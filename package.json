@@ -1,0 +1,31 @@
+{
+  "name": "money-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Personal, multi-user-ready money manager for web and Android.",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev --workspace @money-manager/api",
+    "dev:web": "npm run dev --workspace @money-manager/web",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e:api": "npm run test:e2e --workspace @money-manager/api",
+    "format": "npm run format --workspaces --if-present",
+    "format:check": "npm run format:check --workspaces --if-present",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "check": "npm run lint && npm run test && npm run test:e2e:api && npm run build"
+  },
+  "devDependencies": {
+    "supabase": "2.119.0"
+  },
+  "engines": {
+    "node": ">=24.12.0",
+    "npm": ">=11.0.0"
+  }
+}

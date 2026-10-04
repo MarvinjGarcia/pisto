@@ -1,0 +1,57 @@
+# Operating systems and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Node.js
+node_modules/
+dist/
+coverage/
+.vite/
+.npm-cache/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Flutter and Dart
+.dart_tool/
+.pub-cache/
+.flutter-plugins
+.flutter-plugins-dependencies
+apps/mobile/build/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+apps/mobile/android/key.properties
+*.jks
+*.keystore
+
+# Supabase local state
+supabase/.branches/
+supabase/.temp/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+
+# Financial data and private imports
+*.mmbackup
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+backups/
+imports/
+private/
+receipts/
+
+# Logs and temporary files
+*.log
+tmp/
+temp/
+
