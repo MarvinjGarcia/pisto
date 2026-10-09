@@ -14,6 +14,7 @@ async function bootstrap() {
   );
 
   app.setGlobalPrefix('api/v1');
+  app.enableShutdownHooks();
   app.useGlobalPipes(
     new ValidationPipe({
       forbidNonWhitelisted: true,
@@ -30,6 +31,7 @@ async function bootstrap() {
   app.enableCors({
     credentials: true,
     origin: allowedOrigins,
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'OPTIONS'],
   });
 
   if (process.env.NODE_ENV !== 'production') {

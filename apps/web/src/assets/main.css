@@ -131,6 +131,182 @@ main {
   max-width: 760px;
 }
 
+.auth-form {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 2rem;
+  max-width: 420px;
+}
+.auth-form label {
+  font-weight: 650;
+}
+.auth-form input {
+  padding: 0.9rem;
+  border: 1px solid #809486;
+  border-radius: 0.5rem;
+  font: inherit;
+  width: 100%;
+}
+button {
+  padding: 0.8rem 1rem;
+  border: 1px solid #166534;
+  border-radius: 0.5rem;
+  background: #166534;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.secondary-button {
+  background: transparent;
+  color: #166534;
+}
+.password-field {
+  display: grid;
+  gap: 0.8rem;
+}
+.password-control {
+  position: relative;
+}
+.password-control input {
+  padding-right: 3.5rem;
+}
+.password-toggle {
+  position: absolute;
+  right: 0.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #166534;
+}
+.password-toggle:hover {
+  background: #eef7ef;
+}
+.password-toggle:focus-visible {
+  outline: 2px solid #166534;
+  outline-offset: 2px;
+}
+.form-error {
+  color: #9f2525 !important;
+}
+.workspace-role {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.accounts-section {
+  margin-top: 2rem;
+  padding-top: 2rem;
+  border-top: 1px solid #dce5da;
+}
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.section-heading h2 {
+  margin: 0 0 0.4rem;
+}
+.accounts-section button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.account-form {
+  display: grid;
+  gap: 1rem;
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border: 1px solid #dce5da;
+  border-radius: 0.8rem;
+  background: #f3f6f1;
+  max-width: 540px;
+}
+.account-form h3 {
+  margin: 0;
+}
+.account-form label {
+  display: grid;
+  gap: 0.5rem;
+  font-weight: 650;
+}
+.account-form input:not([type='checkbox']),
+.account-form select {
+  width: 100%;
+  padding: 0.85rem;
+  border: 1px solid #809486;
+  border-radius: 0.5rem;
+  font: inherit;
+  background: white;
+  color: inherit;
+}
+.account-form .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.account-list {
+  display: grid;
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+.account-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1.25rem;
+  border: 1px solid #dce5da;
+  border-radius: 0.8rem;
+}
+.account-detail {
+  flex: 1;
+  min-width: 150px;
+  overflow-wrap: anywhere;
+}
+.account-detail h3 {
+  margin: 0 0 0.3rem;
+}
+.account-balance {
+  display: block;
+  margin-top: 0.75rem;
+  font-size: 1.2rem;
+}
+.negative-balance {
+  color: #9f2525;
+}
+.account-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding: 1rem;
+  background: #eef7ef;
+  border-radius: 0.8rem;
+}
+.accounts-section .form-hint {
+  font-size: 0.95rem;
+}
+
 @media (max-width: 640px) {
   .app-header {
     align-items: flex-start;
@@ -141,4 +317,50 @@ main {
   .foundation-list {
     grid-template-columns: 1fr;
   }
+}
+
+.category-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.5rem 0;
+}
+.category-filters [aria-pressed='true'],
+.icon-picker [aria-pressed='true'] {
+  background: #dcefe0;
+  border-color: #14532d;
+  box-shadow: inset 0 0 0 1px #14532d;
+}
+.icon-picker-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.icon-picker-fieldset legend {
+  font-weight: 650;
+  margin-bottom: 0.5rem;
+}
+.icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 0.5rem;
+}
+.icon-picker button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.5rem;
+  font-size: 0.85rem;
+}
+.category-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.category-form input[type='color'] {
+  height: 48px;
+  max-width: 100px;
+  padding: 0.25rem;
 }

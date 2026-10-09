@@ -1,0 +1,120 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { DatabaseService } from '../database/database.service.js';
+import type { CreateAccountDto, UpdateAccountDto } from './accounts.dto.js';
+
+export interface Account {
+  id: string;
+  workspace_id: string;
+  name: string;
+  kind: string;
+  currency: string;
+  include_in_total: boolean;
+  balance_minor: string;
+}
+const accountQuery = `SELECT a.id,a.workspace_id,a.name,a.kind,a.currency,a.include_in_total,
+  b.balance_minor::text FROM public.accounts a JOIN public.account_balances b
+  ON b.account_id=a.id AND b.workspace_id=a.workspace_id
+  WHERE a.workspace_id=$1 AND a.archived_at IS NULL`;
+
+@Injectable()
+export class AccountsService {
+  constructor(private readonly database: DatabaseService) {}
+
+  async list(userId: string, workspaceId: string) {
+    return this.database.withUser(userId, async (client) => {
+      const workspace = await client.query(
+        'SELECT id FROM public.workspaces WHERE id=$1',
+        [workspaceId],
+      );
+      if (!workspace.rows.length)
+        throw new NotFoundException('Workspace not found');
+      return (
+        await client.query<Account>(
+          `${accountQuery} ORDER BY a.created_at,a.id`,
+          [workspaceId],
+        )
+      ).rows;
+    });
+  }
+
+  async create(userId: string, workspaceId: string, data: CreateAccountDto) {
+    if (
+      BigInt(data.openingBalanceMinor) > 9007199254740991n ||
+      BigInt(data.openingBalanceMinor) < -9007199254740991n
+    ) {
+      throw new BadRequestException(
+        'Opening balance exceeds the supported range',
+      );
+    }
+    return this.database.withUser(userId, async (client) => {
+      await this.write(
+        client,
+        'SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)',
+        [
+          workspaceId,
+          data.operationId,
+          data.name,
+          data.kind,
+          data.currency,
+          data.openingBalanceMinor,
+          data.includeInTotal,
+        ],
+      );
+      return this.get(client, workspaceId, data.operationId);
+    });
+  }
+
+  async update(
+    userId: string,
+    workspaceId: string,
+    accountId: string,
+    data: UpdateAccountDto,
+  ) {
+    return this.database.withUser(userId, async (client) => {
+      await this.write(
+        client,
+        'SELECT private.update_account($1,$2,$3,$4,$5)',
+        [workspaceId, accountId, data.name, data.kind, data.includeInTotal],
+      );
+      return this.get(client, workspaceId, accountId);
+    });
+  }
+
+  private async get(
+    client: PoolClient,
+    workspaceId: string,
+    accountId: string,
+  ) {
+    const result = await client.query<Account>(`${accountQuery} AND a.id=$2`, [
+      workspaceId,
+      accountId,
+    ]);
+    if (!result.rows[0]) throw new NotFoundException('Account not found');
+    return result.rows[0];
+  }
+
+  private async write(client: PoolClient, sql: string, values: unknown[]) {
+    try {
+      await client.query(sql, values);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === '42501')
+        throw new ForbiddenException('Workspace write access denied');
+      if (code === '23505')
+        throw new ConflictException(
+          'Creation attempt already used with different data',
+        );
+      if (code === 'P0002') throw new NotFoundException('Account not found');
+      if (code === '22023')
+        throw new BadRequestException('Invalid account data');
+      throw error;
+    }
+  }
+}

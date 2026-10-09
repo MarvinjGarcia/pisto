@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+
+test('account operations are atomic, idempotent and enforce workspace write roles', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE SCHEMA auth;
+      CREATE TABLE auth.users(id uuid PRIMARY KEY);
+      CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
+        $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+      GRANT USAGE ON SCHEMA auth TO authenticated;
+      GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;`);
+    for (const file of ['20261009000100_financial_foundation.sql','20261009000200_account_operations.sql']) {
+      await db.exec(readFileSync(new URL(`../supabase/migrations/${file}`,import.meta.url),'utf8'));
+    }
+    const alice = randomUUID(), bob = randomUUID();
+    await db.query('INSERT INTO auth.users VALUES ($1),($2)', [alice,bob]);
+    const members = (await db.query('SELECT user_id,workspace_id FROM public.workspace_members')).rows;
+    const wa = members.find(row => row.user_id === alice).workspace_id;
+    const wb = members.find(row => row.user_id === bob).workspace_id;
+    const asUser = async (user, operation) => {
+      await db.exec('BEGIN; SET LOCAL ROLE authenticated');
+      try {
+        await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)", [user]);
+        const result = await operation();
+        await db.exec('COMMIT');
+        return result;
+      } catch (error) { await db.exec('ROLLBACK'); throw error; }
+    };
+    const create = (workspace,id,name,amount,currency='HNL') => db.query(
+      'SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)', [workspace,id,name,'cash',currency,amount,true]);
+    const aid = randomUUID();
+    await asUser(alice, () => create(wa,aid,'Efectivo','12345'));
+    await asUser(alice, () => create(wa,aid,'Efectivo','12345'));
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM public.accounts')).rows[0].n,1);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM public.financial_transactions')).rows[0].n,1);
+    assert.equal(String((await db.query('SELECT balance_minor FROM public.account_balances WHERE account_id=$1',[aid])).rows[0].balance_minor),'12345');
+    await assert.rejects(asUser(alice, () => create(wa,aid,'Different','12345')), error => error.code==='23505');
+    await assert.rejects(asUser(bob, () => create(wa,randomUUID(),'Forbidden','500')), error => error.code==='42501');
+    await assert.rejects(asUser(bob, () => db.query('SELECT private.update_account($1,$2,$3,$4,$5)',[wb,aid,'Hacked','bank',true])), error => error.code==='P0002');
+    await assert.rejects(asUser(alice, () => create(wa,randomUUID(),'Invalid','9007199254740992')), error => error.code==='22023');
+    await assert.rejects(asUser(alice, () => create(wa,randomUUID(),'Invalid currency','10','JPY')), error => error.code==='22023');
+    await assert.rejects(asUser(alice, () => create(wa,randomUUID(),'   ','10')), error => error.code==='22023');
+    await asUser(alice, () => db.query('SELECT private.update_account($1,$2,$3,$4,$5)',[wa,aid,'Banco','bank',false]));
+    assert.equal((await db.query('SELECT name FROM public.accounts WHERE id=$1',[aid])).rows[0].name,'Banco');
+    assert.equal(String((await db.query('SELECT balance_minor FROM public.account_balances WHERE account_id=$1',[aid])).rows[0].balance_minor),'12345');
+    const zero = randomUUID(), negative = randomUUID();
+    await asUser(alice, () => create(wa,zero,'Empty','0'));
+    await asUser(alice, () => create(wa,negative,'Debt','-50000','USD'));
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM public.financial_transactions')).rows[0].n,2);
+    assert.equal(String((await db.query('SELECT balance_minor FROM public.account_balances WHERE account_id=$1',[negative])).rows[0].balance_minor),'-50000');
+    await db.query("INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES ($1,$2,'viewer')",[wa,bob]);
+    await assert.rejects(asUser(bob, () => create(wa,randomUUID(),'Viewer cannot write','10')), error => error.code==='42501');
+    await assert.rejects(asUser(bob, () => db.query('SELECT private.update_account($1,$2,$3,$4,$5)',[wa,aid,'Viewer edit','bank',true])), error => error.code==='42501');
+    await assert.rejects(asUser(alice, () => db.query("INSERT INTO public.accounts(workspace_id,name) VALUES ($1,'Direct')",[wa])), error => error.code==='42501');
+    await asUser(alice, async () => {
+      assert.equal((await db.query('SELECT * FROM public.accounts WHERE workspace_id=$1',[wb])).rows.length,0);
+    });
+    // A collision in the movement ID must roll back the account insertion as well.
+    const collision = randomUUID();
+    await db.exec('BEGIN');
+    await db.query(`INSERT INTO public.financial_transactions(id,workspace_id,kind,occurred_at,created_by,idempotency_key)
+      VALUES ($1,$2,'opening_balance',now(),$3,gen_random_uuid())`,[collision,wa,alice]);
+    await db.query(`INSERT INTO public.transaction_entries(workspace_id,transaction_id,account_id,currency,amount_minor)
+      VALUES ($1,$2,$3,'HNL',999)`,[wa,collision,aid]);
+    await db.exec('COMMIT');
+    await assert.rejects(asUser(alice, () => create(wa,collision,'Must roll back','100')), error => error.code==='23505');
+    assert.equal((await db.query('SELECT * FROM public.accounts WHERE id=$1',[collision])).rows.length,0);
+    // Explicit rollback also restores user claims/role on a pooled connection.
+    assert.equal((await db.query("SELECT current_setting('request.jwt.claim.sub',true) AS sub")).rows[0].sub,'');
+    await db.exec('SET ROLE anon');
+    await assert.rejects(create(wa,randomUUID(),'Anonymous','1'), error => error.code==='42501');
+  } finally { await db.close(); }
+});

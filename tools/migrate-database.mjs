@@ -1,0 +1,77 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+
+// This project's database only. Does not depend on or change the Supabase CLI login.
+const env = parseEnv(readFileSync(new URL('../apps/api/.env',import.meta.url),'utf8'));
+const target = new URL(env.DATABASE_URL);
+if (target.hostname !== 'db.loasrjnvhsalzwcinucl.supabase.co' || target.pathname !== '/postgres') {
+  throw new Error('Expected the Money Manager personal database');
+}
+if (!env.DATABASE_CA_CERT_PATH) throw new Error('Database CA certificate is required');
+const apply = process.argv.includes('--apply');
+const migrationsDir = new URL('../supabase/migrations/',import.meta.url);
+const files = readdirSync(migrationsDir).filter(file => /^\d{14}_[a-z_]+\.sql$/.test(file)).sort();
+const client = new pg.Client({ connectionString: env.DATABASE_URL,
+  ssl: { rejectUnauthorized: true, ca: readFileSync(env.DATABASE_CA_CERT_PATH,'utf8') },
+  connectionTimeoutMillis: 5000, query_timeout: 30000 });
+try {
+  await client.connect();
+  await client.query('BEGIN');
+  await client.query("SET LOCAL lock_timeout='5s'");
+  await client.query('SELECT pg_advisory_xact_lock(20261009)');
+  const history = (await client.query('SELECT version FROM supabase_migrations.schema_migrations ORDER BY version')).rows.map(row => row.version);
+  if (history.some(version => !files.some(file => file.startsWith(`${version}_`)))) throw new Error('UNKNOWN_REMOTE_MIGRATION');
+  const pending = [];
+  for (const file of files) {
+    const version = file.slice(0,14), name = file.slice(15,-4);
+    if (history.includes(version)) continue;
+    if (history.some(applied => applied > version)) throw new Error('OUT_OF_ORDER_MIGRATION');
+    const sql = readFileSync(new URL(file,migrationsDir),'utf8');
+    await client.query(sql);
+    await client.query('INSERT INTO supabase_migrations.schema_migrations(version,statements,name) VALUES ($1,$2,$3)',[version,[sql],name]);
+    pending.push(file);
+  }
+  // Probe with an existing owner's identity. Everything under this savepoint is
+  // rolled back, including the test account: no user financial data is retained.
+  if (pending.includes('20261009000200_account_operations.sql')) {
+    const owner = (await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
+    if (owner) {
+      await client.query('SAVEPOINT account_probe');
+      await client.query('SET LOCAL ROLE authenticated');
+      await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[owner.user_id]);
+      const id = randomUUID();
+      const args = [owner.workspace_id,id,'Migration probe','cash','HNL','12345',true];
+      await client.query('SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)',args);
+      await client.query('SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)',args);
+      await client.query('SELECT private.update_account($1,$2,$3,$4,$5)',[owner.workspace_id,id,'Migration probe renamed','bank',false]);
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      const balance = (await client.query('SELECT balance_minor::text FROM public.account_balances WHERE account_id=$1',[id])).rows[0];
+      if (balance?.balance_minor !== '12345') throw new Error('ACCOUNT_PROBE_FAILED');
+      await client.query('ROLLBACK TO SAVEPOINT account_probe');
+    }
+  }
+  if (pending.includes('20261009000300_category_operations.sql')) {
+    const owner = (await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
+    if (owner) {
+      await client.query('SAVEPOINT category_probe');
+      await client.query('SET LOCAL ROLE authenticated');
+      await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[owner.user_id]);
+      const id=randomUUID();
+      const args=[owner.workspace_id,id,'Migration category probe','expense','#18864b','tag'];
+      await client.query('SELECT private.create_category($1,$2,$3,$4,$5,$6)',args);
+      await client.query('SELECT private.create_category($1,$2,$3,$4,$5,$6)',args);
+      await client.query('SELECT private.update_category($1,$2,$3,$4,$5)',[owner.workspace_id,id,'Migration category probe renamed','#234567','utensils']);
+      const category=(await client.query('SELECT name,kind,color,icon FROM public.categories WHERE id=$1',[id])).rows[0];
+      if (category?.name !== 'Migration category probe renamed' || category.kind !== 'expense' || category.icon !== 'utensils' || category.color !== '#234567') throw new Error('CATEGORY_PROBE_FAILED');
+      await client.query('ROLLBACK TO SAVEPOINT category_probe');
+    }
+  }
+  await client.query(apply ? 'COMMIT' : 'ROLLBACK');
+  console.log(JSON.stringify({ status: apply ? 'applied' : 'validated_and_rolled_back', migrations: pending }));
+} catch (error) {
+  await client.query('ROLLBACK').catch(() => {});
+  console.error(JSON.stringify({ status: 'failed', code: error.code ?? 'MIGRATION_FAILED' }));
+  process.exitCode=1;
+} finally { await client.end(); }
