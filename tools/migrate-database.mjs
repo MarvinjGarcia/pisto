@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { parseEnv } from 'node:util';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import pg from 'pg';
 
 // This project's database only. Does not depend on or change the Supabase CLI login.
@@ -107,6 +107,27 @@ try {
       }
       await client.query('SET CONSTRAINTS ALL IMMEDIATE');
       await client.query('ROLLBACK TO SAVEPOINT archive_probe');
+    }
+  }
+  if (pending.includes('20261009000600_backup_import.sql')) {
+    const owner=(await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
+    if(owner) {
+      await client.query('SAVEPOINT import_probe');
+      await client.query('SET LOCAL ROLE authenticated');
+      await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[owner.user_id]);
+      const workspace=randomUUID(),cash=randomUUID(),bank=randomUUID(),food=randomUUID(),expense=randomUUID(),transfer=randomUUID(),hash=createHash('sha256').update(randomUUID()).digest('hex');
+      const accounts=[{id:cash,externalId:'cash',name:'Synthetic cash',currency:'HNL',includeInTotal:true,openingMinor:'10000',expectedMinor:'7000',archived:false},{id:bank,externalId:'bank',name:'Synthetic bank',currency:'HNL',includeInTotal:true,openingMinor:'0',expectedMinor:'2000',archived:true}];
+      const categories=[{id:food,externalId:'food',name:'Synthetic food',kind:'expense',color:'#6366f1',archived:true}];
+      const movements=[{id:expense,externalId:'expense',kind:'expense',accountId:cash,categoryId:food,destinationId:null,amountMinor:'1000',occurredAt:'2026-10-04T18:00:00Z',note:'Synthetic'},{id:transfer,externalId:'transfer',kind:'transfer',accountId:cash,categoryId:null,destinationId:bank,amountMinor:'2000',occurredAt:'2026-10-04T18:00:00Z',note:'Synthetic'}];
+      const args=[owner.workspace_id,workspace,'Import probe',hash,'-06:00',JSON.stringify(accounts),JSON.stringify(categories),JSON.stringify(movements)];
+      for(let i=0;i<2;i++) {
+        const result=await client.query('SELECT private.import_money_manager($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb) AS id',args);
+        if(result.rows[0].id!==workspace)throw new Error('IMPORT_PROBE_FAILED');
+      }
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      const references=await client.query('SELECT count(*)::int AS n FROM public.import_references WHERE run_id IN (SELECT id FROM public.import_runs WHERE workspace_id=$1)',[workspace]);
+      if(references.rows[0].n!==5)throw new Error('IMPORT_REFERENCES_PROBE_FAILED');
+      await client.query('ROLLBACK TO SAVEPOINT import_probe');
     }
   }
   await client.query(apply ? 'COMMIT' : 'ROLLBACK');

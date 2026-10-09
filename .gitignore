@@ -47,11 +47,13 @@ supabase/.temp/
 *.sqlite
 *.sqlite3
 backups/
-imports/
+# Private root import data, not the API/web source modules named imports.
+/imports/
 private/
 receipts/
 
 # Logs and temporary files
+.playwright-cli/
 *.log
 tmp/
 temp/

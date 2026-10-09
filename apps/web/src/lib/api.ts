@@ -6,7 +6,11 @@ export interface Identity {
   workspaces: { id: string; name: string; base_currency: string; role: string }[]
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  showValidationMessage = false,
+): Promise<T> {
   const { data, error } = await requireSupabase().auth.getSession()
   if (error || !data.session) throw new Error('Inicia sesión para continuar.')
   const base = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1'
@@ -18,6 +22,14 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     ...options,
     headers,
   })
+  if (showValidationMessage && [400, 409, 413, 503].includes(response.status)) {
+    const body = (await response.json().catch(() => null)) as { message?: unknown } | null
+    throw new Error(
+      typeof body?.message === 'string' && body.message.length <= 400
+        ? body.message
+        : 'No pudimos procesar el respaldo. Revisa su tamaño y formato.',
+    )
+  }
   if (response.status === 401) throw new Error('Tu sesión no es válida. Vuelve a iniciar sesión.')
   if (response.status === 403) throw new Error('No tienes permiso para modificar este espacio.')
   if (response.status === 404)

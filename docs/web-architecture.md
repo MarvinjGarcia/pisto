@@ -11,6 +11,9 @@ anteriores y evitar conservar formularios o datos del otro espacio.
 - `/dashboard/accounts`: cuentas y saldos iniciales.
 - `/dashboard/categories`: categorías de ingreso y gasto.
 - `/dashboard/transactions`: registro, historial, filtros, correcciones y anulaciones.
+- `/dashboard/imports`: análisis y confirmación de respaldo en un espacio nuevo.
+- `/dashboard/statistics`: gráficos mensuales, categorías y totales con filtros.
+- `/dashboard/settings`: perfil, zona horaria, espacio y preferencia de tema.
 
 Cada módulo dispone de una entrada en `src/modules/finance`, con carga diferida por el
 router. Los paneles y formularios existentes se reutilizan sin duplicar reglas. El resumen
@@ -40,3 +43,9 @@ adapta controles nativos. `ThemeControl` está disponible incluso en login.
 El menú pasa a dos columnas en pantallas pequeñas y todos los controles conservan
 indicadores de foco para navegación con teclado. Las rutas vuelven a cargar su contenido
 al navegar; no necesitan eventos globales de actualización entre módulos.
+# Estadísticas y configuración
+
+Rutas independientes `/dashboard/statistics` y `/dashboard/settings`, con carga
+diferida y el mismo contexto de espacio. Estadísticas agrega en backend y no
+mezcla monedas. Configuración persiste perfil/espacio mediante endpoints protegidos
+y reutiliza ThemeControl. Contratos y límites: `docs/statistics-settings.md`.

@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, ref } from 'vue'
-import { LayoutDashboard, Wallet, Tags, ArrowLeftRight } from '@lucide/vue'
+import {
+  LayoutDashboard,
+  Wallet,
+  Tags,
+  ArrowLeftRight,
+  FileUp,
+  ChartColumn,
+  Settings,
+} from '@lucide/vue'
+import { useRoute } from 'vue-router'
 import { getIdentity, type Identity } from '../lib/api'
 import { workspaceKey } from '../modules/finance/workspace'
 const identity = ref<Identity | null>(null)
 const selected = ref('')
+const route = useRoute()
 const loading = ref(true)
 const error = ref('')
 const abort = new AbortController()
@@ -17,13 +27,19 @@ const links = [
   { to: '/dashboard/accounts', label: 'Cuentas', icon: Wallet },
   { to: '/dashboard/categories', label: 'Categorías', icon: Tags },
   { to: '/dashboard/transactions', label: 'Movimientos', icon: ArrowLeftRight },
+  { to: '/dashboard/imports', label: 'Importar respaldo', icon: FileUp },
+  { to: '/dashboard/statistics', label: 'Estadísticas', icon: ChartColumn },
+  { to: '/dashboard/settings', label: 'Configuración', icon: Settings },
 ]
 async function load() {
   loading.value = true
   error.value = ''
   try {
     identity.value = await getIdentity(abort.signal)
-    selected.value = identity.value.workspaces[0]?.id ?? ''
+    selected.value =
+      identity.value.workspaces.find((w) => w.id === route.query.workspace)?.id ??
+      identity.value.workspaces[0]?.id ??
+      ''
   } catch (cause) {
     if (!abort.signal.aborted)
       error.value = cause instanceof Error ? cause.message : 'No pudimos cargar tus espacios.'

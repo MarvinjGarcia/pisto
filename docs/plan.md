@@ -42,7 +42,7 @@ de usuarios quedan para etapas posteriores. No ampliar el MVP sin acuerdo del us
 | 4. Categorías | Implementado; prueba de uso pendiente | Crear/listar/editar ingresos y gastos con color/icono, tipo inmutable y aislamiento por espacio. |
 | 5. Movimientos | Implementado; prueba personal pendiente | Ingresos, gastos y transferencias atómicas; correcciones y anulaciones auditadas; saldos exactos e idempotencia. |
 | 6. Historial y resumen | Implementado; prueba personal pendiente | Paginación, filtros por fecha/cuenta/categoría/tipo, anulados opcionales y resumen por moneda. |
-| 7. Importación del respaldo | Pendiente | Lectura local, vista previa, mapeo al modelo canónico, validación, conciliación de saldos y prevención de duplicados. |
+| 7. Importación del respaldo | Implementado; confirmación personal pendiente | Vista previa, espacio nuevo, mapeo canónico, validación, conciliación y reintentos sin duplicados. |
 | 8. Flutter funcional | Estructura inicial; flujos pendientes | Autenticación y flujos financieros contra la misma API; pruebas en Android. |
 | 9. Despliegue y recuperación | Pendiente | HTTPS, configuración de producción, revisión de seguridad/costos y estrategia probada de exportación/restauración. |
 
@@ -63,7 +63,8 @@ Los presupuestos, adjuntos, recurrencias, conversión de divisas y sincronizaci�
 quedan fuera del primer flujo operativo; requieren decisiones posteriores.
 
 Prioridad vigente: CRUD web/backend implementados, incluido archivado seguro de cuentas
-y categorías; siguiente etapa: importación del respaldo personal para cerrar el MVP.
+y categorías e importador implementado; siguiente paso: revisar la vista previa y
+confirmar personalmente la importación para cerrar el MVP con los datos reales.
 Flutter y mejoras visuales adicionales quedan después del MVP. El respaldo real no se
 ha subido ni se incluirá en el repositorio. Las entregas siguientes describen el orden
 histórico; esta definición de alcance prevalece sobre sus referencias a próximos pasos.
@@ -123,3 +124,34 @@ histórico; esta definición de alcance prevalece sobre sus referencias a próxi
   contratos HTTP y formularios web. `npm run check` pasó: 22 pruebas API, 38 web,
   17 API e2e y 3 suites SQL, además de lint, tipos y compilación.
 - Siguiente etapa del MVP: importador con vista previa, mapeo, validación y conciliación.
+
+## Importación del respaldo
+
+- El usuario confirmó importar en un espacio nuevo Respaldo personal, sin mezclar
+  cuentas actuales. El módulo tiene vista previa, advertencias y confirmación explícita.
+- Lectura local del respaldo real compatible: 7 cuentas, 47 categorías resultantes y
+  1,324 movimientos importables. Solo se inspeccionó/normalizó localmente; no se envió
+  el respaldo ni se escribieron sus registros en Supabase.
+- Pruebas de datos sintéticos cubren ZIP/SQLite, CRC, referencias, fechas, monedas,
+  aislamiento, saldos, rollback completo, reintentos y confirmación de la interfaz.
+- Migración `20261009000600_backup_import.sql` validada con rollback y aplicada al
+  Supabase personal. El ensayo remoto utilizó únicamente datos sintéticos y se revirtió.
+  `npm run check` pasó: 25 pruebas API, 41 web, 18 API e2e y 3 suites SQL, además de
+  lint, comprobación de tipos y compilación. Lectura del respaldo real comprobada también
+  con el worker compilado y una conexión de base simulada, sin escrituras remotas.
+- Límites, datos excluidos y decisiones de conciliación en `docs/import-backup.md`.
+- El MVP no se considera aceptado con los datos reales hasta que el usuario revise
+  los importes y saldos de la vista previa y confirme su importación.
+## Extensión del MVP: estadísticas y configuración
+
+Solicitada después del importador: dos módulos independientes en el menú.
+Estadísticas ofrece filtros, totales por moneda, evolución mensual y distribución
+por categorías, excluyendo transferencias, apertura y anulaciones. Configuración
+permite editar perfil/zona horaria y nombre/moneda base del espacio (owner/admin),
+además del tema existente. No se alteran los importes históricos ni se convierte
+ninguna moneda. Detalles en `docs/statistics-settings.md`.
+
+Migración 007 validada con rollback y aplicada al Supabase personal. Validación
+local: 27 pruebas API, 45 web, 19 contratos HTTP y 3 suites SQL, lint y compilación.
+Revisión con Playwright y API simulada para escritorio oscuro y móvil; ningún
+movimiento real fue escrito durante estas comprobaciones.

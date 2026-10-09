@@ -15,3 +15,12 @@ El archivo `.mmbackup` se tratará como un formato externo. Su SQLite orientará
 - La operación completa confirma o revierte como una unidad.
 - Los identificadores externos se conservan para lograr idempotencia.
 
+## Implementación del MVP
+
+El usuario confirmó importar en un espacio nuevo, sin mezclar las cuentas existentes.
+El adaptador de ejecución se ubica en `apps/api/src/imports/adapters` para distribuirse
+con la API; `tools/money-manager-importer` conserva la inspección local. El servidor
+normaliza en un worker, conserva una vista previa temporal y confirma mediante una
+función PostgreSQL atómica. La huella de la base y las referencias externas previenen
+duplicados del mismo respaldo por usuario. Respaldos diferentes generan instantáneas
+separadas; no se implementa sincronización incremental. Consultar `docs/import-backup.md`.

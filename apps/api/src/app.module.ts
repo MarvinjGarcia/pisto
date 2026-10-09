@@ -7,6 +7,9 @@ import { AuthModule } from './auth/auth.module.js';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { TransactionsModule } from './transactions/transactions.module.js';
+import { ImportsModule } from './imports/imports.module.js';
+import { StatisticsModule } from './statistics/statistics.module.js';
+import { SettingsModule } from './settings/settings.module.js';
 
 @Module({
   imports: [
@@ -16,6 +19,9 @@ import { TransactionsModule } from './transactions/transactions.module.js';
     AccountsModule,
     CategoriesModule,
     TransactionsModule,
+    ImportsModule,
+    StatisticsModule,
+    SettingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -1,4 +1,30 @@
 @import './theme.css';
+.module-menu svg {
+  flex-shrink: 0;
+}
+.import-warnings {
+  color: var(--color-muted);
+  line-height: 1.7;
+  padding-left: 1.25rem;
+}
+.import-table-wrapper {
+  overflow-x: auto;
+}
+.import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.import-table th,
+.import-table td {
+  padding: 0.8rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+.import-table th {
+  color: var(--color-accent);
+  background: var(--color-surface-muted);
+}
 .archive-filter {
   display: grid;
   gap: 0.5rem;
@@ -531,5 +557,82 @@ main {
   }
   .foundation-list {
     grid-template-columns: 1fr;
+  }
+}
+/* Charts use semantic theme colors and remain readable without color alone. */
+.statistics-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+  margin: 1.5rem 0;
+}
+.statistics-filters label {
+  flex: 1 1 150px;
+  display: grid;
+  gap: 0.5rem;
+}
+.statistics-currency {
+  margin-top: 2rem;
+}
+.chart-month,
+.category-stat {
+  margin: 1rem 0;
+}
+.chart-line {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) minmax(7rem, auto);
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+.chart-track {
+  height: 0.8rem;
+  background: var(--color-border);
+  border-radius: 0.4rem;
+  overflow: hidden;
+}
+.chart-bar {
+  height: 100%;
+  border-radius: 0.4rem;
+}
+.chart-bar.income {
+  background: var(--color-chart-income);
+}
+.chart-bar.expense {
+  background: var(--color-chart-expense);
+}
+.legend-income {
+  border-bottom: 3px solid var(--color-chart-income);
+}
+.legend-expense {
+  border-bottom: 3px solid var(--color-chart-expense);
+}
+.category-stat strong {
+  float: right;
+}
+.settings-section {
+  display: grid;
+  gap: 1rem;
+  max-width: 620px;
+  margin: 2rem 0;
+}
+.settings-section button {
+  justify-self: start;
+}
+.settings-section > label {
+  display: grid;
+  gap: 0.5rem;
+}
+@media (max-width: 600px) {
+  .chart-line {
+    grid-template-columns: 4rem minmax(0, 1fr);
+  }
+  .chart-line > span:last-child {
+    grid-column: 2;
+  }
+  .category-stat strong {
+    float: none;
+    display: block;
   }
 }

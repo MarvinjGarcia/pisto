@@ -10,6 +10,12 @@ import { UnauthorizedException, ValidationPipe } from '@nestjs/common';
 import { AccountsService } from '../src/accounts/accounts.service.js';
 import { CategoriesService } from '../src/categories/categories.service.js';
 import { TransactionsService } from '../src/transactions/transactions.service.js';
+import { ImportsService } from '../src/imports/imports.service.js';
+import { StatisticsService } from '../src/statistics/statistics.service.js';
+import { SettingsService } from '../src/settings/settings.service.js';
+const statistics = { report: vi.fn() };
+const settings = { updateProfile: vi.fn(), updateWorkspace: vi.fn() };
+const imports = { preview: vi.fn(), confirm: vi.fn() };
 
 const accounts = {
   list: vi.fn(),
@@ -59,6 +65,150 @@ const accountData = {
 
 describe('AppController (e2e)', () => {
   let app: NestFastifyApplication;
+  it('authenticates and validates statistics and settings routes', async () => {
+    const url = `/api/v1/workspaces/${workspaceId}/statistics`;
+    const headers = { authorization: 'Bearer valid-test-token' };
+    expect((await app.inject({ method: 'GET', url })).statusCode).toBe(401);
+    for (const query of [
+      '',
+      '?from=2026-10-01&to=invalid',
+      '?from=2026-10-01&to=2026-10-31&accountId=invalid',
+      '?from=2026-10-01&to=2026-10-31&currency=usd',
+    ]) {
+      expect(
+        (await app.inject({ method: 'GET', url: url + query, headers }))
+          .statusCode,
+      ).toBe(400);
+    }
+    statistics.report.mockResolvedValue({ totals: [] });
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: url + '?from=2026-10-01&to=2026-10-31',
+          headers,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: '/api/v1/me/settings',
+          headers,
+          payload: { displayName: 'Test', timezone: 'UTC', userId: accountId },
+        })
+      ).statusCode,
+    ).toBe(400);
+    settings.updateProfile.mockResolvedValue({
+      display_name: 'Test',
+      timezone: 'UTC',
+    });
+    expect(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: '/api/v1/me/settings',
+          headers,
+          payload: { displayName: 'Test', timezone: 'UTC' },
+        })
+      ).statusCode,
+    ).toBe(200);
+    const workspaceUrl = `/api/v1/workspaces/${workspaceId}/settings`;
+    expect(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: workspaceUrl,
+          headers,
+          payload: { name: 'Test', baseCurrency: 'usd' },
+        })
+      ).statusCode,
+    ).toBe(400);
+    settings.updateWorkspace.mockResolvedValue({
+      name: 'Test',
+      base_currency: 'USD',
+    });
+    expect(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: workspaceUrl,
+          headers,
+          payload: { name: 'Test', baseCurrency: 'USD' },
+        })
+      ).statusCode,
+    ).toBe(200);
+  });
+  it('requires authentication, validated backup parameters and explicit import confirmation', async () => {
+    const url = `/api/v1/workspaces/${workspaceId}/imports`,
+      headers = { authorization: 'Bearer valid-test-token' };
+    expect(
+      (await app.inject({ method: 'POST', url: `${url}/preview`, payload: {} }))
+        .statusCode,
+    ).toBe(401);
+    for (const payload of [
+      { backupBase64: 'a'.repeat(44), dateOffset: 'invalid' },
+      { backupBase64: 'short', dateOffset: '-06:00' },
+      { backupBase64: 'a'.repeat(44), dateOffset: '-06:00', userId: accountId },
+    ])
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: `${url}/preview`,
+            headers,
+            payload,
+          })
+        ).statusCode,
+      ).toBe(400);
+    imports.preview.mockResolvedValue({ previewId: accountId });
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `${url}/preview`,
+          headers,
+          payload: { backupBase64: 'a'.repeat(44), dateOffset: '-06:00' },
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect(imports.preview).toHaveBeenCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      { backupBase64: 'a'.repeat(44), dateOffset: '-06:00' },
+    );
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `${url}/confirm`,
+          headers,
+          payload: {
+            previewId: accountId,
+            name: 'Respaldo personal',
+            confirm: false,
+          },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(imports.confirm).not.toHaveBeenCalled();
+    imports.confirm.mockResolvedValue({ workspaceId: accountId });
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `${url}/confirm`,
+          headers,
+          payload: {
+            previewId: accountId,
+            name: 'Respaldo personal',
+            confirm: true,
+          },
+        })
+      ).statusCode,
+    ).toBe(201);
+  });
   it('validates archive requests and status filters for both resources', async () => {
     for (const [resource, id, mock] of [
       ['accounts', accountId, accounts],
@@ -166,6 +316,12 @@ describe('AppController (e2e)', () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
+      .overrideProvider(StatisticsService)
+      .useValue(statistics)
+      .overrideProvider(SettingsService)
+      .useValue(settings)
+      .overrideProvider(ImportsService)
+      .useValue(imports)
       .overrideProvider(AuthService)
       .useValue({
         verifyToken: vi.fn(async (token: string) => {

@@ -19,6 +19,21 @@ const router = createRouter({
       component: () => import('../layouts/WorkspaceLayout.vue'),
       meta: { requiresAuth: true },
       children: [
+        {
+          path: 'statistics',
+          name: 'statistics',
+          component: () => import('../modules/finance/statistics/StatisticsView.vue'),
+        },
+        {
+          path: 'settings',
+          name: 'settings',
+          component: () => import('../modules/finance/settings/SettingsView.vue'),
+        },
+        {
+          path: 'imports',
+          name: 'imports',
+          component: () => import('../modules/finance/imports/ImportsView.vue'),
+        },
         { path: '', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
         {
           path: 'accounts',

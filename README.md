@@ -222,7 +222,16 @@ Endpoints autenticados bajo `/api/v1/workspaces/:workspaceId/transactions`:
 - `GET /:transactionId/revisions`: versiones anteriores.
 
 Migración: `supabase/migrations/20261009000400_transaction_operations.sql`.
-Flutter, importación del respaldo y mejoras visuales siguen pendientes.
+Flutter y mejoras visuales adicionales siguen pendientes.
+
+### Importar tu respaldo personal
+
+Mi espacio → Importar respaldo permite seleccionar un `.mmbackup`, analizarlo sin
+escribir y revisar saldos e importes antes de confirmar. La importación crea un espacio
+nuevo «Respaldo personal» y no mezcla ni reemplaza tus cuentas actuales. Confirmar el
+mismo respaldo otra vez no duplica datos. Consulta `docs/import-backup.md` para el
+mapeo, ajustes iniciales, límites y datos excluidos. El respaldo no se conserva en Git
+ni Supabase Storage. La API necesita Node >=24.12.0, como indica el proyecto.
 
 ### Configurar autenticación web
 
