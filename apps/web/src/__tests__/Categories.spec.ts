@@ -6,6 +6,10 @@ import CategoryIcon from '../components/CategoryIcon.vue'
 import type { Category, NewCategory, CategoryChanges } from '../lib/categories'
 
 const mocks = vi.hoisted(() => ({
+  setCategoryArchived:
+    vi.fn<
+      (workspace: string, id: string, archived: boolean, signal?: AbortSignal) => Promise<Category>
+    >(),
   listCategories: vi.fn<(workspace: string, signal?: AbortSignal) => Promise<Category[]>>(),
   createCategory:
     vi.fn<(workspace: string, data: NewCategory, signal?: AbortSignal) => Promise<Category>>(),
@@ -34,6 +38,27 @@ const food: Category = {
 }
 
 describe('categories', () => {
+  it('archives and restores without exposing archived metadata editing', async () => {
+    mocks.listCategories.mockResolvedValue([food])
+    mocks.setCategoryArchived
+      .mockResolvedValueOnce({ ...food, archived_at: '2026-10-09T12:00:00Z' })
+      .mockResolvedValueOnce({ ...food, archived_at: null })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const wrapper = mount(CategoriesPanel, { props: { workspace } })
+    await flushPromises()
+    await wrapper.get('[aria-label="Archivar categoría Comida"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.account-card')).toHaveLength(0)
+    await wrapper.get('.archive-filter select').setValue('archived')
+    expect(wrapper.findAll('.account-card')).toHaveLength(1)
+    expect(wrapper.find('[aria-label="Editar categoría Comida"]').exists()).toBe(false)
+    await wrapper.get('[aria-label="Restaurar categoría Comida"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('.archive-filter select').setValue('active')
+    expect(wrapper.findAll('.account-card')).toHaveLength(1)
+    confirm.mockRestore()
+    wrapper.unmount()
+  })
   beforeEach(() => {
     vi.resetAllMocks()
     mocks.listCategories.mockResolvedValue([])

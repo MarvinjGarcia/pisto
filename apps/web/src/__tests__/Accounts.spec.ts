@@ -5,6 +5,10 @@ import AccountForm from '../components/AccountForm.vue'
 import type { Account, NewAccount, AccountChanges } from '../lib/accounts'
 
 const mocks = vi.hoisted(() => ({
+  setAccountArchived:
+    vi.fn<
+      (workspace: string, id: string, archived: boolean, signal?: AbortSignal) => Promise<Account>
+    >(),
   listAccounts: vi.fn<(workspace: string, signal?: AbortSignal) => Promise<Account[]>>(),
   createAccount:
     vi.fn<(workspace: string, data: NewAccount, signal?: AbortSignal) => Promise<Account>>(),
@@ -34,6 +38,37 @@ const cash: Account = {
 }
 
 describe('accounts', () => {
+  it('confirms archive, preserves totals and restores from the archived filter', async () => {
+    mocks.listAccounts.mockResolvedValue([cash])
+    mocks.setAccountArchived
+      .mockResolvedValueOnce({ ...cash, archived_at: '2026-10-09T12:00:00Z' })
+      .mockResolvedValueOnce({ ...cash, archived_at: null })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const wrapper = mount(AccountsPanel, { props: { workspace } })
+    await flushPromises()
+    await wrapper.get('[aria-label="Archivar cuenta Efectivo"]').trigger('click')
+    expect(mocks.setAccountArchived).not.toHaveBeenCalled()
+    confirm.mockReturnValue(true)
+    await wrapper.get('[aria-label="Archivar cuenta Efectivo"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.account-card')).toHaveLength(0)
+    expect(wrapper.get('.account-totals').text()).toContain('123.45 HNL')
+    await wrapper.get('.archive-filter select').setValue('archived')
+    expect(wrapper.get('.archive-badge').text()).toBe('Archivada')
+    expect(wrapper.find('[aria-label="Editar Efectivo"]').exists()).toBe(false)
+    await wrapper.get('[aria-label="Restaurar cuenta Efectivo"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('.archive-filter select').setValue('active')
+    expect(wrapper.findAll('.account-card')).toHaveLength(1)
+    expect(mocks.setAccountArchived).toHaveBeenLastCalledWith(
+      workspace.id,
+      cash.id,
+      false,
+      expect.any(AbortSignal),
+    )
+    confirm.mockRestore()
+    wrapper.unmount()
+  })
   beforeEach(() => {
     vi.resetAllMocks()
     mocks.listAccounts.mockResolvedValue([])

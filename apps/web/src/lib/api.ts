@@ -10,13 +10,13 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   const { data, error } = await requireSupabase().auth.getSession()
   if (error || !data.session) throw new Error('Inicia sesión para continuar.')
   const base = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1'
+  const headers = new Headers(options.headers)
+  if (options.body !== undefined && !headers.has('Content-Type'))
+    headers.set('Content-Type', 'application/json')
+  headers.set('Authorization', `Bearer ${data.session.access_token}`)
   const response = await fetch(`${base.replace(/\/$/, '')}${path}`, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-      Authorization: `Bearer ${data.session.access_token}`,
-    },
+    headers,
   })
   if (response.status === 401) throw new Error('Tu sesión no es válida. Vuelve a iniciar sesión.')
   if (response.status === 403) throw new Error('No tienes permiso para modificar este espacio.')

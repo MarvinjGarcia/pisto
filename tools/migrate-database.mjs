@@ -68,6 +68,47 @@ try {
       await client.query('ROLLBACK TO SAVEPOINT category_probe');
     }
   }
+  if (pending.includes('20261009000400_transaction_operations.sql')) {
+    const owner=(await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
+    if(owner){
+      await client.query('SAVEPOINT movement_probe');
+      await client.query('SET LOCAL ROLE authenticated');
+      await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[owner.user_id]);
+      const cash=randomUUID(),bank=randomUUID(),food=randomUUID(),salary=randomUUID(),income=randomUUID(),expense=randomUUID(),transfer=randomUUID();
+      for(const [id,name] of [[cash,'Probe cash'],[bank,'Probe bank']])await client.query('SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)',[owner.workspace_id,id,name,'cash','HNL','0',true]);
+      for(const [id,name,kind] of [[food,'Probe food','expense'],[salary,'Probe salary','income']])await client.query('SELECT private.create_category($1,$2,$3,$4,$5,$6)',[owner.workspace_id,id,name,kind,'#18864b','tag']);
+      const save=async(id,kind,category,destination,amount,update=false)=>client.query('SELECT private.save_transaction($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[owner.workspace_id,id,kind,cash,category,destination,amount,'2026-10-09T12:00:00Z','Movement probe',update]);
+      await save(income,'income',salary,null,'10000');await save(income,'income',salary,null,'10000');
+      await save(expense,'expense',food,null,'1500');await save(transfer,'transfer',null,bank,'2000');
+      await save(expense,'expense',food,null,'1000',true);
+      await client.query('SELECT private.cancel_transaction($1,$2)',[owner.workspace_id,transfer]);
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      const balances=await client.query('SELECT account_id,balance_minor::text FROM public.account_balances WHERE account_id=ANY($1::uuid[])',[[cash,bank]]);
+      if(balances.rows.find(row=>row.account_id===cash)?.balance_minor!=='9000'||balances.rows.find(row=>row.account_id===bank)?.balance_minor!=='0')throw new Error('MOVEMENT_BALANCE_PROBE_FAILED');
+      const audit=await client.query('SELECT count(*)::int AS n FROM public.transaction_revisions WHERE transaction_id=ANY($1::uuid[])',[[expense,transfer]]);
+      if(audit.rows[0].n!==2)throw new Error('MOVEMENT_AUDIT_PROBE_FAILED');
+      await client.query('ROLLBACK TO SAVEPOINT movement_probe');
+    }
+  }
+  if (pending.includes('20261009000500_archive_operations.sql')) {
+    const owner=(await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
+    if(owner) {
+      await client.query('SAVEPOINT archive_probe');
+      await client.query('SET LOCAL ROLE authenticated');
+      await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[owner.user_id]);
+      const account=randomUUID(),category=randomUUID();
+      await client.query('SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)',[owner.workspace_id,account,'Archive probe','cash','HNL','12345',true]);
+      await client.query('SELECT private.create_category($1,$2,$3,$4,$5,$6)',[owner.workspace_id,category,'Archive probe','expense','#18864b','tag']);
+      for(const archived of [true,true,false]) {
+        await client.query('SELECT private.set_account_archived($1,$2,$3)',[owner.workspace_id,account,archived]);
+        await client.query('SELECT private.set_category_archived($1,$2,$3)',[owner.workspace_id,category,archived]);
+        const row=(await client.query('SELECT a.archived_at,b.balance_minor::text FROM public.accounts a JOIN public.account_balances b ON b.account_id=a.id WHERE a.id=$1',[account])).rows[0];
+        if(!!row.archived_at!==archived||row.balance_minor!=='12345')throw new Error('ARCHIVE_PROBE_FAILED');
+      }
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await client.query('ROLLBACK TO SAVEPOINT archive_probe');
+    }
+  }
   await client.query(apply ? 'COMMIT' : 'ROLLBACK');
   console.log(JSON.stringify({ status: apply ? 'applied' : 'validated_and_rolled_back', migrations: pending }));
 } catch (error) {

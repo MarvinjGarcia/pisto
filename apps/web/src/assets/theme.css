@@ -1,0 +1,34 @@
+/* Semantic tokens: new modules must reuse these instead of hard-coded theme colors. */
+:root {
+  color-scheme: light;
+  --color-bg: #f4f5fb;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef0fa;
+  --color-text: #20243b;
+  --color-muted: #5b617d;
+  --color-border: #d9ddee;
+  --color-input-border: #9199b6;
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-accent: #4338ca;
+  --color-active: #e7e7ff;
+  --color-danger: #b42336;
+  --color-on-primary: #ffffff;
+  --shadow-panel: 0 12px 40px rgb(39 42 86 / 6%);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0e1120;
+  --color-surface: #181c30;
+  --color-surface-muted: #20253d;
+  --color-text: #eef0ff;
+  --color-muted: #b1b8d2;
+  --color-border: #343b58;
+  --color-input-border: #667092;
+  --color-primary: #6366f1;
+  --color-primary-hover: #7477fa;
+  --color-accent: #b0b2ff;
+  --color-active: #30345c;
+  --color-danger: #ff9aa9;
+  --shadow-panel: 0 12px 40px rgb(0 0 0 / 15%);
+}

@@ -9,9 +9,36 @@ import { DatabaseService } from '../src/database/database.service.js';
 import { UnauthorizedException, ValidationPipe } from '@nestjs/common';
 import { AccountsService } from '../src/accounts/accounts.service.js';
 import { CategoriesService } from '../src/categories/categories.service.js';
+import { TransactionsService } from '../src/transactions/transactions.service.js';
 
-const accounts = { list: vi.fn(), create: vi.fn(), update: vi.fn() };
-const categories = { list: vi.fn(), create: vi.fn(), update: vi.fn() };
+const accounts = {
+  list: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  setArchived: vi.fn(),
+};
+const categories = {
+  list: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  setArchived: vi.fn(),
+};
+const transactions = {
+  list: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  cancel: vi.fn(),
+  revisions: vi.fn(),
+};
+const movementData = {
+  operationId: '00000000-0000-4000-8000-000000000050',
+  kind: 'expense',
+  accountId: '00000000-0000-4000-8000-000000000020',
+  categoryId: '00000000-0000-4000-8000-000000000030',
+  amountMinor: '1250',
+  occurredAt: '2026-10-09T12:00:00-06:00',
+  note: 'Lunch',
+};
 const categoryData = {
   operationId: '00000000-0000-4000-8000-000000000030',
   name: 'Comida',
@@ -32,9 +59,94 @@ const accountData = {
 
 describe('AppController (e2e)', () => {
   let app: NestFastifyApplication;
+  it('validates archive requests and status filters for both resources', async () => {
+    for (const [resource, id, mock] of [
+      ['accounts', accountId, accounts],
+      ['categories', categoryData.operationId, categories],
+    ] as const) {
+      mock.setArchived.mockResolvedValue({
+        id,
+        archived_at: '2026-10-09T12:00:00Z',
+      });
+      const url = `/api/v1/workspaces/${workspaceId}/${resource}/${id}/archive`;
+      expect(
+        (
+          await app.inject({
+            method: 'PATCH',
+            url,
+            payload: { archived: true },
+          })
+        ).statusCode,
+      ).toBe(401);
+      const headers = { authorization: 'Bearer valid-test-token' };
+      for (const payload of [
+        { archived: 'true' },
+        {},
+        { archived: true, userId: accountId },
+      ]) {
+        expect(
+          (await app.inject({ method: 'PATCH', url, headers, payload }))
+            .statusCode,
+        ).toBe(400);
+      }
+      expect(
+        (
+          await app.inject({
+            method: 'PATCH',
+            url,
+            headers,
+            payload: { archived: true },
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(mock.setArchived).toHaveBeenCalledWith(
+        '00000000-0000-0000-0000-000000000001',
+        workspaceId,
+        id,
+        true,
+      );
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/api/v1/workspaces/${workspaceId}/${resource}?status=invalid`,
+            headers,
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/api/v1/workspaces/${workspaceId}/${resource}?status=archived`,
+            headers,
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(mock.list).toHaveBeenLastCalledWith(
+        '00000000-0000-0000-0000-000000000001',
+        workspaceId,
+        'archived',
+      );
+    }
+  });
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    transactions.list.mockResolvedValue({
+      items: [],
+      total: 0,
+      summary: [],
+      limit: 25,
+      offset: 0,
+    });
+    transactions.create.mockResolvedValue({ id: movementData.operationId });
+    transactions.update.mockResolvedValue({ id: movementData.operationId });
+    transactions.cancel.mockResolvedValue({
+      id: movementData.operationId,
+      deleted_at: '2026-10-09T18:00:00Z',
+    });
+    transactions.revisions.mockResolvedValue([]);
     categories.list.mockResolvedValue([]);
     categories.create.mockResolvedValue({
       ...categoryData,
@@ -69,6 +181,8 @@ describe('AppController (e2e)', () => {
       .useValue(accounts)
       .overrideProvider(CategoriesService)
       .useValue(categories)
+      .overrideProvider(TransactionsService)
+      .useValue(transactions)
       .compile();
 
     app = moduleFixture.createNestApplication<NestFastifyApplication>(
@@ -98,6 +212,133 @@ describe('AppController (e2e)', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ status: 'ok' });
+  });
+
+  it('requires authentication for creation, history, edits, cancellation and audit', async () => {
+    for (const [method, suffix] of [
+      ['GET', ''],
+      ['POST', ''],
+      ['PATCH', `/${movementData.operationId}`],
+      ['POST', `/${movementData.operationId}/cancel`],
+      ['GET', `/${movementData.operationId}/revisions`],
+    ] as const) {
+      expect(
+        (
+          await app.inject({
+            method,
+            url: `/api/v1/workspaces/${workspaceId}/transactions${suffix}`,
+          })
+        ).statusCode,
+      ).toBe(401);
+    }
+    expect(transactions.create).not.toHaveBeenCalled();
+    expect(transactions.cancel).not.toHaveBeenCalled();
+  });
+  it('creates, edits and cancels movements with a verified identity', async () => {
+    const headers = { authorization: 'Bearer valid-test-token' },
+      url = `/api/v1/workspaces/${workspaceId}/transactions`;
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url,
+          headers,
+          payload: movementData,
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect(transactions.create).toHaveBeenCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      expect.objectContaining({ amountMinor: '1250' }),
+    );
+    const { operationId: _id, ...changes } = movementData;
+    expect(
+      (
+        await app.inject({
+          method: 'PATCH',
+          url: `${url}/${movementData.operationId}`,
+          headers,
+          payload: changes,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `${url}/${movementData.operationId}/cancel`,
+          headers,
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect(transactions.cancel).toHaveBeenCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      movementData.operationId,
+    );
+  });
+  it('validates money, timestamps, kinds and client-supplied identity', async () => {
+    for (const payload of [
+      { ...movementData, amountMinor: 12.5 },
+      { ...movementData, amountMinor: '0' },
+      { ...movementData, amountMinor: '-5' },
+      { ...movementData, amountMinor: '1.25' },
+      { ...movementData, kind: 'opening_balance' },
+      { ...movementData, occurredAt: '2026-10-09' },
+      { ...movementData, occurredAt: '2026-02-30T12:00:00Z' },
+      { ...movementData, createdBy: accountId },
+      { ...movementData, note: 'x'.repeat(1001) },
+    ]) {
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: `/api/v1/workspaces/${workspaceId}/transactions`,
+            headers: { authorization: 'Bearer valid-test-token' },
+            payload,
+          })
+        ).statusCode,
+      ).toBe(400);
+    }
+    expect(transactions.create).not.toHaveBeenCalled();
+  });
+  it('parses safe pagination and rejects malformed history filters', async () => {
+    const headers = { authorization: 'Bearer valid-test-token' },
+      url = `/api/v1/workspaces/${workspaceId}/transactions`;
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `${url}?limit=10&offset=20&includeCancelled=true&kind=expense`,
+          headers,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(transactions.list).toHaveBeenCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      expect.objectContaining({
+        limit: 10,
+        offset: 20,
+        includeCancelled: true,
+        kind: 'expense',
+      }),
+    );
+    for (const query of [
+      'limit=101',
+      'offset=-1',
+      'includeCancelled=yes',
+      'accountId=invalid',
+      'from=invalid',
+      'kind=invalid',
+    ]) {
+      expect(
+        (await app.inject({ method: 'GET', url: `${url}?${query}`, headers }))
+          .statusCode,
+      ).toBe(400);
+    }
+    expect(transactions.list).toHaveBeenCalledTimes(1);
   });
 
   it('requires authentication on every category endpoint', async () => {

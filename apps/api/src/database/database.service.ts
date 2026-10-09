@@ -52,6 +52,7 @@ export class DatabaseService implements OnApplicationShutdown {
   async withUser<T>(
     userId: string,
     operation: (client: PoolClient) => Promise<T>,
+    repeatableRead = false,
   ): Promise<T> {
     if (!this.pool)
       throw new ServiceUnavailableException('Database is not configured');
@@ -59,7 +60,9 @@ export class DatabaseService implements OnApplicationShutdown {
       throw new ServiceUnavailableException('Database is unavailable');
     });
     try {
-      await client.query('BEGIN');
+      await client.query(
+        repeatableRead ? 'BEGIN ISOLATION LEVEL REPEATABLE READ' : 'BEGIN',
+      );
       // Administrative connection drops privileges for every user request.
       // SET LOCAL and transaction-local claims cannot leak through the pool.
       await client.query('SET LOCAL ROLE authenticated');

@@ -21,6 +21,7 @@ export interface Category {
   kind: CategoryKind
   color: string | null
   icon: string | null
+  archived_at?: string | null
 }
 export interface CategoryChanges {
   name: string
@@ -32,8 +33,24 @@ export interface NewCategory extends CategoryChanges {
   kind: CategoryKind
 }
 const path = (workspace: string) => `/workspaces/${encodeURIComponent(workspace)}/categories`
-export function listCategories(workspace: string, signal?: AbortSignal) {
-  return apiRequest<Category[]>(path(workspace), { signal })
+export function listCategories(
+  workspace: string,
+  signal?: AbortSignal,
+  status: 'active' | 'archived' | 'all' = 'active',
+) {
+  return apiRequest<Category[]>(`${path(workspace)}?status=${status}`, { signal })
+}
+export function setCategoryArchived(
+  workspace: string,
+  id: string,
+  archived: boolean,
+  signal?: AbortSignal,
+) {
+  return apiRequest<Category>(`${path(workspace)}/${encodeURIComponent(id)}/archive`, {
+    method: 'PATCH',
+    body: JSON.stringify({ archived }),
+    signal,
+  })
 }
 export function createCategory(workspace: string, data: NewCategory, signal?: AbortSignal) {
   return apiRequest<Category>(path(workspace), {

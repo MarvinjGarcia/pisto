@@ -10,6 +10,7 @@ export interface Account {
   currency: string
   include_in_total: boolean
   balance_minor: string
+  archived_at?: string | null
 }
 export interface AccountChanges {
   name: string
@@ -28,8 +29,24 @@ export const accountKinds: Record<AccountKind, string> = {
   other: 'Otra',
 }
 const path = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/accounts`
-export function listAccounts(workspaceId: string, signal?: AbortSignal) {
-  return apiRequest<Account[]>(path(workspaceId), { signal })
+export function listAccounts(
+  workspaceId: string,
+  signal?: AbortSignal,
+  status: 'active' | 'archived' | 'all' = 'active',
+) {
+  return apiRequest<Account[]>(`${path(workspaceId)}?status=${status}`, { signal })
+}
+export function setAccountArchived(
+  workspaceId: string,
+  id: string,
+  archived: boolean,
+  signal?: AbortSignal,
+) {
+  return apiRequest<Account>(`${path(workspaceId)}/${encodeURIComponent(id)}/archive`, {
+    method: 'PATCH',
+    body: JSON.stringify({ archived }),
+    signal,
+  })
 }
 export function createAccount(workspaceId: string, data: NewAccount, signal?: AbortSignal) {
   return apiRequest<Account>(path(workspaceId), {

@@ -13,6 +13,7 @@ coverage/
 .npm-cache/
 playwright-report/
 test-results/
+output/playwright/
 *.tsbuildinfo
 
 # Flutter and Dart
@@ -54,4 +55,3 @@ receipts/
 *.log
 tmp/
 temp/
-

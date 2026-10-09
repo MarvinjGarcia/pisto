@@ -16,15 +16,20 @@ export interface Category {
   kind: 'income' | 'expense';
   color: string | null;
   icon: string | null;
+  archived_at: string | null;
 }
-const categoryQuery = `SELECT id,workspace_id,name,kind,color,icon FROM public.categories
-  WHERE workspace_id=$1 AND archived_at IS NULL`;
+const categoryQuery = `SELECT id,workspace_id,name,kind,color,icon,archived_at FROM public.categories
+  WHERE workspace_id=$1`;
 
 @Injectable()
 export class CategoriesService {
   constructor(private readonly database: DatabaseService) {}
 
-  list(userId: string, workspaceId: string) {
+  list(
+    userId: string,
+    workspaceId: string,
+    status: 'active' | 'archived' | 'all' = 'active',
+  ) {
     return this.database.withUser(userId, async (client) => {
       const workspace = await client.query(
         'SELECT id FROM public.workspaces WHERE id=$1',
@@ -33,9 +38,10 @@ export class CategoriesService {
       if (!workspace.rows.length)
         throw new NotFoundException('Workspace not found');
       return (
-        await client.query<Category>(`${categoryQuery} ORDER BY kind,name,id`, [
-          workspaceId,
-        ])
+        await client.query<Category>(
+          `${categoryQuery} ${status === 'all' ? '' : status === 'archived' ? 'AND archived_at IS NOT NULL' : 'AND archived_at IS NULL'} ORDER BY kind,name,id`,
+          [workspaceId],
+        )
       ).rows;
     });
   }
@@ -69,6 +75,22 @@ export class CategoriesService {
         client,
         'SELECT private.update_category($1,$2,$3,$4,$5)',
         [workspaceId, categoryId, data.name, data.color, data.icon],
+      );
+      return this.get(client, workspaceId, categoryId);
+    });
+  }
+
+  setArchived(
+    userId: string,
+    workspaceId: string,
+    categoryId: string,
+    archived: boolean,
+  ) {
+    return this.database.withUser(userId, async (client) => {
+      await this.write(
+        client,
+        'SELECT private.set_category_archived($1,$2,$3)',
+        [workspaceId, categoryId, archived],
       );
       return this.get(client, workspaceId, categoryId);
     });

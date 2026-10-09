@@ -17,17 +17,22 @@ export interface Account {
   currency: string;
   include_in_total: boolean;
   balance_minor: string;
+  archived_at: string | null;
 }
-const accountQuery = `SELECT a.id,a.workspace_id,a.name,a.kind,a.currency,a.include_in_total,
+const accountQuery = `SELECT a.id,a.workspace_id,a.name,a.kind,a.currency,a.include_in_total,a.archived_at,
   b.balance_minor::text FROM public.accounts a JOIN public.account_balances b
   ON b.account_id=a.id AND b.workspace_id=a.workspace_id
-  WHERE a.workspace_id=$1 AND a.archived_at IS NULL`;
+  WHERE a.workspace_id=$1`;
 
 @Injectable()
 export class AccountsService {
   constructor(private readonly database: DatabaseService) {}
 
-  async list(userId: string, workspaceId: string) {
+  async list(
+    userId: string,
+    workspaceId: string,
+    status: 'active' | 'archived' | 'all' = 'active',
+  ) {
     return this.database.withUser(userId, async (client) => {
       const workspace = await client.query(
         'SELECT id FROM public.workspaces WHERE id=$1',
@@ -37,7 +42,7 @@ export class AccountsService {
         throw new NotFoundException('Workspace not found');
       return (
         await client.query<Account>(
-          `${accountQuery} ORDER BY a.created_at,a.id`,
+          `${accountQuery} ${status === 'all' ? '' : status === 'archived' ? 'AND a.archived_at IS NOT NULL' : 'AND a.archived_at IS NULL'} ORDER BY a.created_at,a.id`,
           [workspaceId],
         )
       ).rows;
@@ -82,6 +87,22 @@ export class AccountsService {
         client,
         'SELECT private.update_account($1,$2,$3,$4,$5)',
         [workspaceId, accountId, data.name, data.kind, data.includeInTotal],
+      );
+      return this.get(client, workspaceId, accountId);
+    });
+  }
+
+  async setArchived(
+    userId: string,
+    workspaceId: string,
+    accountId: string,
+    archived: boolean,
+  ) {
+    return this.database.withUser(userId, async (client) => {
+      await this.write(
+        client,
+        'SELECT private.set_account_archived($1,$2,$3)',
+        [workspaceId, accountId, archived],
       );
       return this.get(client, workspaceId, accountId);
     });

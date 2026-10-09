@@ -1,6 +1,9 @@
 # Money Manager
 
-Aplicación personal para administrar cuentas, ingresos, gastos, transferencias y presupuestos. El proyecto nace preparado para múltiples usuarios y para importar, de forma segura, respaldos de Money Manager (`.mmbackup`) sin copiar su modelo de datos interno.
+Aplicación personal para administrar cuentas, ingresos, gastos y transferencias. El MVP
+incluye los flujos CRUD de los módulos web/backend y termina con la importación segura
+del respaldo personal de Money Manager (`.mmbackup`), sin copiar su modelo de datos
+interno. Presupuestos y otras ampliaciones quedan fuera del MVP. Consulta `docs/plan.md`.
 
 ## Aplicaciones
 
@@ -138,7 +141,8 @@ Se soportan HNL, USD y EUR (dos decimales). Los saldos negativos representan deu
 El saldo inicial crea un movimiento `opening_balance` junto con la cuenta, atómicamente;
 un saldo cero no crea una entrada vacía. Cada intento usa un UUID estable para reintentos sin duplicados.
 Los totales se calculan por moneda, respetando la opción de inclusión; no se mezclan monedas.
-La edición cambia nombre, tipo e inclusión, nunca moneda ni saldo. No hay borrado de cuentas en este hito.
+La edición cambia nombre, tipo e inclusión, nunca moneda ni saldo. Las cuentas se archivan
+y restauran, no se borran. El archivado conserva el saldo y su inclusión en el total.
 Los roles owner/admin/member pueden modificar; viewer solo consulta.
 
 Endpoints autenticados:
@@ -156,7 +160,7 @@ Las migraciones de este hito están en `supabase/migrations/20261009000200_accou
 En **Mi espacio → Categorías**, crea categorías de ingreso o gasto y elige color e icono.
 La lista permite filtrar Todas/Gastos/Ingresos. Puedes editar nombre, color e icono, pero
 no el tipo: se mantiene estable para proteger su relación con el historial. No se crean
-categorías predeterminadas, ni se agrega borrado o archivado en este hito.
+categorías predeterminadas. Las categorías se archivan y restauran sin borrar el historial.
 
 Los colores se validan como `#RRGGBB`, y los iconos son identificadores de un catálogo
 controlado de Lucide (no URLs ni SVG proporcionados por el cliente). Las categorías
@@ -171,6 +175,54 @@ Endpoints autenticados:
 - `PATCH /api/v1/workspaces/:workspaceId/categories/:categoryId`
 
 Migración aplicada al proyecto personal: `supabase/migrations/20261009000300_category_operations.sql`.
+
+### Navegación y tema
+
+Mi espacio tiene pantallas independientes para Resumen, Cuentas, Categorías y Movimientos,
+con menú compartido y selector de espacio financiero. El selector de tema en la cabecera
+ofrece Claro, Oscuro y Sistema; recuerda la elección y utiliza una paleta índigo común.
+Consulta `docs/web-architecture.md` para añadir módulos y reutilizar los tokens de tema.
+
+### Archivado seguro
+
+Cuentas y Categorías ofrecen filtros Activas/Archivadas/Todas y acciones Archivar
+(con confirmación) y Restaurar. Las archivadas no se pueden editar ni seleccionar
+para movimientos nuevos. El historial permite filtrarlas; se pueden anular movimientos
+anteriores aunque sus recursos estén archivados. Para corregirlos, restaura los recursos
+o selecciona otros activos. Archivar nunca cancela movimientos ni modifica saldos;
+los totales incluidos contemplan cuentas activas y archivadas.
+
+Los listados API aceptan `?status=active|archived|all` (por defecto `active`).
+`PATCH /api/v1/workspaces/:workspaceId/accounts/:accountId/archive` y el equivalente
+`categories/:categoryId/archive` reciben `{ "archived": true }` o `false` para restaurar.
+Son idempotentes y requieren rol owner/admin/member. No se permiten escrituras directas.
+Migración: `supabase/migrations/20261009000500_archive_operations.sql`.
+
+### Movimientos, historial y resumen
+
+Desde Mi espacio puedes registrar ingresos, gastos y transferencias, corregirlos y
+anularlos con confirmación. Los saldos se actualizan automáticamente; las anulaciones
+conservan el registro y las correcciones guardan la versión anterior en Cambios.
+El historial incluye filtros por tipo, cuenta, categoría y fechas, paginación y resumen
+de ingresos/gastos por moneda. Los saldos iniciales y las transferencias no cuentan
+como ingresos o gastos en el resumen.
+
+Las transferencias requieren dos cuentas distintas de la misma moneda. El tipo de
+movimiento es inmutable y los saldos iniciales no se editan ni anulan desde este flujo.
+Los importes se envían como cadenas de unidades menores exactas. Cada creación usa
+un UUID estable para evitar duplicados al reintentar; todas las escrituras son atómicas
+y se validan por espacio y rol en PostgreSQL.
+
+Endpoints autenticados bajo `/api/v1/workspaces/:workspaceId/transactions`:
+
+- `GET /`: historial paginado y resumen del filtro.
+- `POST /`: crear ingreso, gasto o transferencia.
+- `PATCH /:transactionId`: corregir un movimiento.
+- `POST /:transactionId/cancel`: anular sin borrar.
+- `GET /:transactionId/revisions`: versiones anteriores.
+
+Migración: `supabase/migrations/20261009000400_transaction_operations.sql`.
+Flutter, importación del respaldo y mejoras visuales siguen pendientes.
 
 ### Configurar autenticación web
 

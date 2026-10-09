@@ -16,9 +16,26 @@ const router = createRouter({
     },
     {
       path: '/dashboard',
-      name: 'dashboard',
-      component: () => import('../views/DashboardView.vue'),
+      component: () => import('../layouts/WorkspaceLayout.vue'),
       meta: { requiresAuth: true },
+      children: [
+        { path: '', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
+        {
+          path: 'accounts',
+          name: 'accounts',
+          component: () => import('../modules/finance/accounts/AccountsView.vue'),
+        },
+        {
+          path: 'categories',
+          name: 'categories',
+          component: () => import('../modules/finance/categories/CategoriesView.vue'),
+        },
+        {
+          path: 'transactions',
+          name: 'transactions',
+          component: () => import('../modules/finance/transactions/TransactionsView.vue'),
+        },
+      ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
