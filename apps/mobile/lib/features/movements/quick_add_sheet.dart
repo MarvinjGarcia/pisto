@@ -1,0 +1,715 @@
+import 'package:flutter/material.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/format.dart';
+import '../../core/money.dart';
+import '../../core/money_format.dart';
+import '../../core/operation_id.dart';
+import '../../core/usage_store.dart';
+import '../categories/category.dart';
+import '../categories/category_dot.dart';
+import '../workspaces/finance_repository.dart';
+import 'movement_repository.dart';
+
+/// Abre la hoja de alta rápida. Devuelve `true` si se guardó algo.
+Future<bool?> showQuickAdd(
+  BuildContext context, {
+  required Workspace workspace,
+  required FinanceRepository finance,
+  required MovementRepository repository,
+  required UsageStore usage,
+}) => showModalBottomSheet<bool>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  // Como el formulario anterior: no se cierra por accidente mientras se guarda
+  // ni tras una respuesta incierta; hay un botón explícito para salir.
+  isDismissible: false,
+  enableDrag: false,
+  builder: (_) => QuickAddSheet(
+    workspace: workspace,
+    finance: finance,
+    repository: repository,
+    usage: usage,
+  ),
+);
+
+enum _When { today, yesterday, other }
+
+/// Registro de un movimiento en pocos toques: tipo, importe con teclado
+/// numérico, categoría (las más usadas primero, con buscador), cuenta
+/// recordada y fecha. Mantiene las garantías del formulario clásico: un
+/// identificador de operación por intento y los mismos datos al reintentar tras
+/// una respuesta incierta.
+class QuickAddSheet extends StatefulWidget {
+  const QuickAddSheet({
+    super.key,
+    required this.workspace,
+    required this.finance,
+    required this.repository,
+    required this.usage,
+  });
+  final Workspace workspace;
+  final FinanceRepository finance;
+  final MovementRepository repository;
+  final UsageStore usage;
+  @override
+  State<QuickAddSheet> createState() => _QuickAddSheetState();
+}
+
+class _QuickAddSheetState extends State<QuickAddSheet> {
+  final _note = TextEditingController(), _search = TextEditingController();
+  List<Account> _accounts = [];
+  List<Category> _categories = [];
+  List<Movement> _recent = [];
+  bool _loaded = false, _loadFailed = false, _busy = false;
+  bool _noteOpen = false, _showAll = false, _justSaved = false;
+  String _kind = 'expense', _typed = '';
+  String? _account, _destination, _category, _error;
+  _When _when = _When.today;
+  DateTime? _picked;
+  String _operation = operationId();
+  Map<String, Object?>? _attempt;
+  bool get _locked => _busy || _attempt != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<List<Movement>> _recents() async {
+    try {
+      final page = await widget.repository.movements(widget.workspace.id, {
+        'limit': '100',
+        'offset': '0',
+      });
+      return page.items;
+    } catch (_) {
+      return []; // Sin historial las categorías salen por orden alfabético.
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loaded = false;
+      _loadFailed = false;
+    });
+    final id = widget.workspace.id;
+    final last = widget.usage.lastAccount(id);
+    final recent = _recents();
+    try {
+      final results = await Future.wait<Object>([
+        widget.finance.accounts(id),
+        widget.finance.categories(id),
+      ]);
+      final accounts = (results[0] as List<Account>)
+          .where((account) => !account.archived)
+          .toList();
+      final categories = (results[1] as List<Category>)
+          .where((category) => !category.archived)
+          .toList();
+      final remembered = await last;
+      final movements = await recent;
+      if (!mounted) return;
+      setState(() {
+        _accounts = accounts;
+        _categories = categories;
+        _recent = movements;
+        _account = accounts.any((a) => a.id == remembered)
+            ? remembered
+            : accounts.firstOrNull?.id;
+        _loaded = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadFailed = true);
+    }
+  }
+
+  Account? get _source => _accounts.where((a) => a.id == _account).firstOrNull;
+  String get _currency => _source?.currency ?? widget.workspace.currency;
+  List<Account> get _destinations => _accounts
+      .where((a) => a.id != _account && a.currency == _source?.currency)
+      .toList();
+
+  BigInt? get _amountMinor {
+    final text = _typed.endsWith('.')
+        ? _typed.substring(0, _typed.length - 1)
+        : _typed;
+    if (text.isEmpty) return null;
+    try {
+      final value = BigInt.parse(parseAmountMinor(text));
+      return value > BigInt.zero ? value : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  bool get _ready =>
+      _loaded &&
+      _source != null &&
+      _amountMinor != null &&
+      (_kind == 'transfer'
+          ? _destinations.any((a) => a.id == _destination)
+          : _categories.any((c) => c.id == _category && c.kind == _kind));
+
+  /// Categorías del tipo actual, las más usadas recientemente primero.
+  List<Category> get _ranked {
+    final counts = <String, int>{};
+    for (final movement in _recent) {
+      if (movement.cancelled || movement.kind != _kind) continue;
+      final id = movement.data['category_id'] as String?;
+      if (id != null) counts[id] = (counts[id] ?? 0) + 1;
+    }
+    return _categories.where((c) => c.kind == _kind).toList()..sort((a, b) {
+      final byUse = (counts[b.id] ?? 0).compareTo(counts[a.id] ?? 0);
+      return byUse != 0
+          ? byUse
+          : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+  }
+
+  List<Category> get _visible {
+    final query = _search.text.trim().toLowerCase();
+    final ranked = _ranked;
+    if (query.isNotEmpty) {
+      return ranked.where((c) => c.name.toLowerCase().contains(query)).toList();
+    }
+    return _showAll ? ranked : ranked.take(8).toList();
+  }
+
+  void _key(String key) {
+    if (_locked) return;
+    setState(() {
+      _justSaved = false;
+      _error = null;
+      if (key == 'back') {
+        if (_typed.isNotEmpty) _typed = _typed.substring(0, _typed.length - 1);
+      } else if (key == '.') {
+        if (!_typed.contains('.')) _typed = _typed.isEmpty ? '0.' : '$_typed.';
+      } else {
+        final decimals = _typed.contains('.') ? _typed.split('.')[1].length : 0;
+        final digits = _typed.replaceAll('.', '').length;
+        if (digits >= 9 || decimals >= 2) return;
+        _typed = _typed == '0' ? key : '$_typed$key';
+      }
+    });
+  }
+
+  void _setKind(String kind) => setState(() {
+    _kind = kind;
+    _category = null;
+    _destination = kind == 'transfer' ? _destinations.firstOrNull?.id : null;
+    _search.clear();
+    _showAll = false;
+  });
+
+  void _setAccount(String id) => setState(() {
+    _account = id;
+    if (_kind == 'transfer' && !_destinations.any((a) => a.id == _destination)) {
+      _destination = _destinations.firstOrNull?.id;
+    }
+  });
+
+  Future<void> _pickDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _picked ?? DateTime.now(),
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100, 12, 31),
+    );
+    if (date != null && mounted) {
+      setState(() {
+        _picked = date;
+        _when = _When.other;
+      });
+    }
+  }
+
+  DateTime _occurredAt() {
+    final now = DateTime.now();
+    return switch (_when) {
+      _When.today => now,
+      _When.yesterday => DateTime(
+        now.year,
+        now.month,
+        now.day - 1,
+        now.hour,
+        now.minute,
+      ),
+      _When.other => DateTime(
+        _picked!.year,
+        _picked!.month,
+        _picked!.day,
+        now.hour,
+        now.minute,
+      ),
+    };
+  }
+
+  Future<void> _save({bool another = false}) async {
+    if (_busy || !widget.workspace.canWrite) return;
+    try {
+      if (_attempt == null) {
+        final amount = _amountMinor;
+        final source = _source;
+        if (amount == null || source == null) {
+          throw const FormatException('Escribe un importe mayor que cero.');
+        }
+        if (_kind == 'transfer') {
+          if (!_destinations.any((a) => a.id == _destination)) {
+            throw const FormatException(
+              'Selecciona otra cuenta activa de la misma moneda.',
+            );
+          }
+        } else if (!_categories.any(
+          (c) => c.id == _category && c.kind == _kind,
+        )) {
+          throw const FormatException('Selecciona una categoría.');
+        }
+        _attempt = {
+          'kind': _kind,
+          'accountId': source.id,
+          if (_kind == 'transfer')
+            'destinationAccountId': _destination
+          else
+            'categoryId': _category,
+          'amountMinor': amount.toString(),
+          'occurredAt': _occurredAt().toUtc().toIso8601String(),
+          'note': _note.text,
+          'operationId': _operation,
+        };
+      }
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      await widget.repository.saveMovement(widget.workspace.id, _attempt!);
+      await widget.usage.saveLastAccount(widget.workspace.id, _account!);
+      if (!mounted) return;
+      if (another) {
+        setState(() {
+          _attempt = null;
+          _operation = operationId();
+          _typed = '';
+          _category = null;
+          _note.clear();
+          _noteOpen = false;
+          _search.clear();
+          _justSaved = true;
+        });
+      } else {
+        Navigator.pop(context, true);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error is FormatException
+            ? error.message.toString()
+            : error is ApiException
+            ? error.message
+            : 'No pudimos guardar el movimiento.';
+        if (error is ApiException &&
+            error.status != null &&
+            error.status! >= 400 &&
+            error.status! < 500 &&
+            error.status != 409) {
+          _attempt = null; // Rechazo definitivo: se puede corregir y reintentar.
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final transfer = _kind == 'transfer';
+    final canSave = (_ready || _attempt != null) && !_busy;
+    return PopScope(
+      canPop: !_busy,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Nuevo movimiento',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    onPressed: _busy ? null : () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 'expense', label: Text('Gasto')),
+                  ButtonSegment(value: 'income', label: Text('Ingreso')),
+                  ButtonSegment(value: 'transfer', label: Text('Transferencia')),
+                ],
+                selected: {_kind},
+                onSelectionChanged: _locked ? null : (v) => _setKind(v.first),
+              ),
+              const SizedBox(height: 14),
+              _amountDisplay(theme),
+              if (_justSaved)
+                Text(
+                  'Guardado. Puedes añadir otro.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.primary,
+                  ),
+                ),
+              const SizedBox(height: 10),
+              if (_loadFailed) _loadError(theme) else if (!_loaded) _skeleton(scheme)
+              else if (transfer) _transferAccounts() else _categoryPicker(theme),
+              const SizedBox(height: 10),
+              if (_loaded) _detailsRow(),
+              if (_noteOpen)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: TextField(
+                    controller: _note,
+                    enabled: !_locked,
+                    maxLength: 1000,
+                    decoration: const InputDecoration(
+                      labelText: 'Nota',
+                      counterText: '',
+                    ),
+                  ),
+                ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_error!, style: TextStyle(color: scheme.error)),
+                ),
+              if (_attempt != null && !_busy)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'La respuesta no fue concluyente. Reintenta el mismo movimiento; si sales, revisa el historial antes de crear otro.',
+                  ),
+                ),
+              const SizedBox(height: 10),
+              _keypad(),
+              const SizedBox(height: 10),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                onPressed: canSave ? () => _save() : null,
+                child: Text(
+                  _busy
+                      ? 'Guardando…'
+                      : _attempt != null
+                      ? 'Reintentar'
+                      : 'Guardar',
+                ),
+              ),
+              if (_attempt == null)
+                TextButton(
+                  onPressed: _ready && !_busy ? () => _save(another: true) : null,
+                  child: const Text('Guardar y añadir otro'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _amountDisplay(ThemeData theme) {
+    final symbol = currencySymbol(_currency);
+    final empty = _typed.isEmpty;
+    final style = theme.textTheme.displaySmall?.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: empty ? theme.colorScheme.outline : theme.colorScheme.onSurface,
+    );
+    return Semantics(
+      liveRegion: true,
+      label: 'Importe ${formatTypedAmount(_typed)} $_currency',
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              symbol,
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(formatTypedAmount(_typed), style: style),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _skeleton(ColorScheme scheme) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (var i = 0; i < 6; i++)
+        Container(
+          width: 84 + (i % 3) * 22,
+          height: 36,
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+    ],
+  );
+
+  Widget _loadError(ThemeData theme) => Column(
+    children: [
+      Text(
+        'No pudimos cargar tus cuentas y categorías.',
+        style: TextStyle(color: theme.colorScheme.error),
+      ),
+      TextButton(onPressed: _load, child: const Text('Reintentar')),
+    ],
+  );
+
+  Widget _categoryPicker(ThemeData theme) {
+    final visible = _visible;
+    final total = _ranked.length;
+    final searching = _search.text.trim().isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _search,
+          enabled: !_locked,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            isDense: true,
+            hintText: 'Buscar categoría',
+            prefixIcon: Icon(Icons.search),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          searching
+              ? 'Resultados'
+              : _showAll
+              ? 'Todas las categorías'
+              : 'Más usadas',
+          style: theme.textTheme.labelLarge,
+        ),
+        const SizedBox(height: 6),
+        if (visible.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text('No hay categorías para esa búsqueda.'),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final category in visible)
+                ChoiceChip(
+                  avatar: CategoryDot(category: category, size: 24),
+                  label: Text(category.name),
+                  selected: _category == category.id,
+                  onSelected: _locked
+                      ? null
+                      : (_) => setState(() => _category = category.id),
+                ),
+            ],
+          ),
+        if (!searching && total > 8)
+          TextButton(
+            onPressed: () => setState(() => _showAll = !_showAll),
+            child: Text(_showAll ? 'Ver menos' : 'Ver todas ($total)'),
+          ),
+      ],
+    );
+  }
+
+  Widget _accountMenu({
+    required String label,
+    required String? selected,
+    required List<Account> options,
+    required ValueChanged<String> onSelected,
+  }) {
+    final name =
+        options.where((a) => a.id == selected).firstOrNull?.name ?? 'Elegir';
+    return PopupMenuButton<String>(
+      enabled: !_locked && options.isNotEmpty,
+      tooltip: label,
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        for (final account in options)
+          PopupMenuItem(
+            value: account.id,
+            child: Text('${account.name} · ${account.currency}'),
+          ),
+      ],
+      child: Chip(
+        avatar: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+        label: Text(name),
+        deleteIcon: const Icon(Icons.expand_more, size: 18),
+        onDeleted: null,
+      ),
+    );
+  }
+
+  Widget _transferAccounts() => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      const Text('De'),
+      _accountMenu(
+        label: 'Cuenta de origen',
+        selected: _account,
+        options: _accounts,
+        onSelected: _setAccount,
+      ),
+      const Text('a'),
+      _accountMenu(
+        label: 'Cuenta de destino',
+        selected: _destination,
+        options: _destinations,
+        onSelected: (id) => setState(() => _destination = id),
+      ),
+    ],
+  );
+
+  Widget _detailsRow() => Wrap(
+    spacing: 8,
+    runSpacing: 6,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      if (_kind != 'transfer')
+        _accountMenu(
+          label: 'Cuenta',
+          selected: _account,
+          options: _accounts,
+          onSelected: _setAccount,
+        ),
+      ChoiceChip(
+        label: const Text('Hoy'),
+        selected: _when == _When.today,
+        onSelected: _locked ? null : (_) => setState(() => _when = _When.today),
+      ),
+      ChoiceChip(
+        label: const Text('Ayer'),
+        selected: _when == _When.yesterday,
+        onSelected: _locked
+            ? null
+            : (_) => setState(() => _when = _When.yesterday),
+      ),
+      ChoiceChip(
+        avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+        label: Text(_picked == null ? 'Otra fecha' : formatDay(_picked!)),
+        selected: _when == _When.other,
+        onSelected: _locked ? null : (_) => _pickDate(),
+      ),
+      if (!_noteOpen)
+        ActionChip(
+          avatar: const Icon(Icons.add, size: 18),
+          label: const Text('Añadir nota'),
+          onPressed: _locked ? null : () => setState(() => _noteOpen = true),
+        ),
+    ],
+  );
+
+  Widget _keypad() {
+    const rows = [
+      ['1', '2', '3'],
+      ['4', '5', '6'],
+      ['7', '8', '9'],
+      ['.', '0', 'back'],
+    ];
+    return Column(
+      children: [
+        for (final row in rows)
+          Row(
+            children: [
+              for (final key in row)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: _KeyButton(
+                      label: key,
+                      onTap: _locked ? null : () => _key(key),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _KeyButton extends StatelessWidget {
+  const _KeyButton({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final back = label == 'back';
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: back
+          ? 'Borrar'
+          : label == '.'
+          ? 'Punto decimal'
+          : label,
+      excludeSemantics: true,
+      child: Material(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: SizedBox(
+            height: 50,
+            child: Center(
+              child: back
+                  ? Icon(Icons.backspace_outlined, color: scheme.onSurface)
+                  : Text(
+                      label,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: onTap == null
+                            ? scheme.onSurface.withValues(alpha: .38)
+                            : scheme.onSurface,
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

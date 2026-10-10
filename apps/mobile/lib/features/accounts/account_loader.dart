@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/api/api_client.dart';
 import '../../core/widgets/error_panel.dart';
 import '../workspaces/finance_repository.dart';
 
@@ -54,7 +55,9 @@ class _AccountLoaderState extends State<AccountLoader> {
       if (snapshot.hasError) {
         return Center(
           child: ErrorPanel(
-            message: snapshot.error.toString(),
+            message: snapshot.error is ApiException
+                ? (snapshot.error as ApiException).message
+                : 'No pudimos cargar los saldos. Revisa tu conexión e inténtalo de nuevo.',
             retry: _refresh,
           ),
         );
@@ -63,7 +66,7 @@ class _AccountLoaderState extends State<AccountLoader> {
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
           children: widget.builder(context, snapshot.data ?? []),
         ),
       );

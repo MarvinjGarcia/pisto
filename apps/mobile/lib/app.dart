@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/auth/session_controller.dart';
+import 'core/format.dart';
+import 'core/usage_store.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/login_screen.dart';
 import 'features/workspaces/finance_repository.dart';
@@ -18,6 +21,7 @@ class MoneyManagerApp extends StatelessWidget {
     this.movements,
     this.statistics,
     this.settings,
+    this.usage,
   });
   final SessionController session;
   final FinanceRepository repository;
@@ -25,13 +29,21 @@ class MoneyManagerApp extends StatelessWidget {
   final MovementRepository? movements;
   final StatisticsRepository? statistics;
   final SettingsRepository? settings;
+  final UsageStore? usage;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([session, theme]),
     builder: (context, _) => MaterialApp(
       key: ValueKey('session:${session.userId}'),
       debugShowCheckedModeBanner: false,
-      title: 'Money Manager',
+      title: 'Pisto',
+      locale: const Locale(appLocale),
+      supportedLocales: const [Locale(appLocale)],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: moneyTheme(Brightness.light),
       darkTheme: moneyTheme(Brightness.dark),
       themeMode: theme.mode,
@@ -45,6 +57,7 @@ class MoneyManagerApp extends StatelessWidget {
               movements: movements,
               statistics: statistics,
               settings: settings,
+              usage: usage,
             ),
     ),
   );

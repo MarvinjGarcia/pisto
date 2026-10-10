@@ -12,6 +12,8 @@ class FakeAuth implements AuthGateway {
   FakeAuth([this.userId]);
   @override
   String? userId;
+  @override
+  String? get email => userId == null ? null : 'test@example.invalid';
   final events = StreamController<String?>.broadcast();
   int signIns = 0;
   @override
@@ -151,6 +153,8 @@ void main() {
     'changes workspace without mixing balances and navigates accounts independently',
     (tester) async {
       await render(tester, signedIn: true);
+      await tester.tap(find.byTooltip('Mi cuenta'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Respaldo · USD').last);
@@ -158,7 +162,7 @@ void main() {
       expect(find.text('7.00 USD'), findsOneWidget);
       expect(find.text('25.00 HNL'), findsNothing);
       expect(find.textContaining('Solo lectura'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.menu));
+      await tester.tap(find.text('Más'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cuentas'));
       await tester.pumpAndSettle();
@@ -172,10 +176,18 @@ void main() {
       await render(tester, signedIn: true);
       final pending = Completer<List<Account>>();
       finance.pending['one'] = pending;
-      await tester.tap(find.byTooltip('Actualizar espacios'));
+      // Volver a Inicio lo reconstruye y deja su consulta pendiente.
+      await tester.tap(find.text('Más'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inicio'));
       await tester.pump();
       await tester.pump();
+      // Con una consulta pendiente `pumpAndSettle` no termina: se avanza a mano.
+      await tester.tap(find.byTooltip('Mi cuenta'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('Respaldo · USD').last);
       await tester.pumpAndSettle();
@@ -195,7 +207,7 @@ void main() {
         tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
         ThemeMode.dark,
       );
-      await tester.tap(find.byIcon(Icons.menu));
+      await tester.tap(find.byTooltip('Mi cuenta'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cerrar sesión'));
       await tester.pumpAndSettle();
@@ -207,7 +219,7 @@ void main() {
     tester,
   ) async {
     await render(tester, signedIn: true);
-    await tester.tap(find.byIcon(Icons.menu));
+    await tester.tap(find.text('Más'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cuentas'));
     await tester.pumpAndSettle();

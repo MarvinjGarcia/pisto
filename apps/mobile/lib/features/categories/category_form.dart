@@ -107,7 +107,10 @@ class _CategoryFormState extends State<CategoryForm> {
                 controller: _name,
                 enabled: !_locked,
                 maxLength: 100,
-                decoration: const InputDecoration(labelText: 'Nombre'),
+                decoration: const InputDecoration(
+                  labelText: 'Nombre',
+                  counterText: '',
+                ),
                 validator: (value) =>
                     value == null ||
                         value.trim().isEmpty ||
@@ -163,6 +166,7 @@ class _CategoryFormState extends State<CategoryForm> {
                 maxLength: 7,
                 decoration: const InputDecoration(
                   labelText: 'Color hexadecimal',
+                  counterText: '',
                   helperText: 'Formato #RRGGBB',
                 ),
                 onChanged: (_) => setState(() {}),

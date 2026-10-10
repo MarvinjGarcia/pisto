@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/format.dart';
 import '../workspaces/finance_repository.dart';
 import 'statistics_repository.dart';
 import 'statistics_report.dart';
@@ -119,7 +120,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
         children: [
           Text(
             'Estadísticas',
@@ -128,19 +129,24 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           const Text(
             'Ingresos y gastos reales, sin transferencias, saldos iniciales ni movimientos anulados. Cada moneda se analiza por separado.',
           ),
+          const SizedBox(height: 16),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
-              TextButton(
+              OutlinedButton.icon(
                 onPressed: _loading ? null : () => _pick(true),
-                child: Text('Desde: ${_date(_from)}'),
+                icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                label: Text('Desde: ${formatDay(_from)}'),
               ),
-              TextButton(
+              OutlinedButton.icon(
                 onPressed: _loading ? null : () => _pick(false),
-                child: Text('Hasta: ${_date(_to)}'),
+                icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                label: Text('Hasta: ${formatDay(_to)}'),
               ),
             ],
           ),
+          const SizedBox(height: 16),
           DropdownButtonFormField<String>(
             key: ValueKey('account:$_account'),
             initialValue: _account,
@@ -162,6 +168,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 ? null
                 : (value) => _change(() => _account = value),
           ),
+          const SizedBox(height: 16),
           DropdownButtonFormField<String>(
             key: ValueKey('currency:$_currency'),
             initialValue: _currency,

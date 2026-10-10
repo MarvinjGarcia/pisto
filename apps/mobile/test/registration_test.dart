@@ -9,12 +9,12 @@ import 'widget_test.dart' show FakeAuth;
 class RegistrationAuth extends FakeAuth {
   int registrations = 0;
   bool registrationFails = false;
-  String? email, password;
+  String? lastEmail, password;
   Completer<bool>? pending;
   @override
   Future<bool> signUp(String email, String password) async {
     registrations++;
-    this.email = email;
+    lastEmail = email;
     this.password = password;
     if (registrationFails) throw Exception('private server details');
     return pending == null ? false : pending!.future;
@@ -87,7 +87,7 @@ void main() {
     await tester.tap(find.text('Registrarme'));
     await tester.pumpAndSettle();
     expect(auth.registrations, 1);
-    expect(auth.email, 'person@example.invalid');
+    expect(auth.lastEmail, 'person@example.invalid');
     expect(auth.password, 'password123');
     expect(
       find.text(

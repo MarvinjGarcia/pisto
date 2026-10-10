@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'semantic_colors.dart';
+
 class ThemeController extends ChangeNotifier {
   ThemeController({ThemeMode initial = ThemeMode.system, this.persist = true})
     : mode = initial;
@@ -39,4 +41,7 @@ ThemeData moneyTheme(Brightness brightness) => ThemeData(
   inputDecorationTheme: const InputDecorationTheme(
     border: OutlineInputBorder(),
   ),
+  extensions: [
+    brightness == Brightness.dark ? PistoColors.dark : PistoColors.light,
+  ],
 );

@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 abstract interface class AuthGateway {
   String? get userId;
+  String? get email;
   Stream<String?> get changes;
   Future<String> accessToken();
   Future<void> signIn(String email, String password);
@@ -17,6 +18,8 @@ class SupabaseAuthGateway implements AuthGateway {
   final SupabaseClient client;
   @override
   String? get userId => client.auth.currentUser?.id;
+  @override
+  String? get email => client.auth.currentUser?.email;
   @override
   Stream<String?> get changes =>
       client.auth.onAuthStateChange.map((event) => event.session?.user.id);

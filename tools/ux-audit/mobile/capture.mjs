@@ -42,14 +42,16 @@ const open = async (query) => {
 };
 const shot = async (page, name) => { await page.waitForTimeout(700); await page.screenshot({ path: join(out, `m-${name}.png`) }); };
 const tap = async (page, name) => {
-  const button = page.getByRole('button', { name }).first();
-  if (await button.count()) { await button.click({ force: true }); await page.waitForTimeout(900); return; }
+  // Flutter web exposes chips (ChoiceChip/ActionChip) as checkboxes, everything else tappable as buttons.
+  for (const role of ['button', 'checkbox']) {
+    const target = page.getByRole(role, { name }).first();
+    if (await target.count()) { await target.click({ force: true }); await page.waitForTimeout(900); return; }
+  }
   const node = page.locator('flt-semantics[aria-label]').filter({ hasText: name }).first();
   if (await node.count()) { await node.click({ force: true }); await page.waitForTimeout(900); return; }
   log.missing.push(String(name));
 };
 const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page.mouse.wheel(0, dy); await page.waitForTimeout(700); };
-const drawer = async (page, item) => { await tap(page, /navigation menu/i); await tap(page, item); };
 
 { // signed out
   const { context, page } = await open('');
@@ -58,30 +60,45 @@ const drawer = async (page, item) => { await tap(page, /navigation menu/i); awai
   await shot(page, 'register');
   await context.close();
 }
-{ // signed in, light
+{ // signed in, light: tabs, Más, profile, modules
   const { context, page } = await open('?in=1');
   await shot(page, 'summary');
-  await tap(page, /navigation menu/i);
-  await shot(page, 'drawer');
+  await tap(page, /Mi cuenta/);
+  await shot(page, 'profile');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  await tap(page, /^Más/);
+  await shot(page, 'more');
   await tap(page, /^Cuentas/);
   await shot(page, 'accounts');
-  await drawer(page, /^Categorías/);
+  await tap(page, /Atrás/);
+  await tap(page, /^Categorías/);
   await shot(page, 'categories');
-  await drawer(page, /^Movimientos/);
+  await tap(page, /Atrás/);
+  await tap(page, /^Movimientos/);
   await shot(page, 'movements');
   await scroll(page, 700);
   await shot(page, 'movements-scrolled');
   await scroll(page, -2000);
-  await tap(page, /Filtros/);
+  await tap(page, /Farmacia/);
+  await shot(page, 'movement-detail');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  await tap(page, /^Filtros/);
   await shot(page, 'movements-filters');
-  await tap(page, /Filtros/);
-  await tap(page, /Nuevo movimiento/);
-  await shot(page, 'movement-form');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  await tap(page, /Registrar movimiento/);
+  await page.waitForTimeout(800);
+  await shot(page, 'quickadd-empty');
+  await tap(page, /Alimentación/);
+  for (const key of ['4', '5', '0']) await tap(page, new RegExp(`^${key}$`));
+  await shot(page, 'quickadd-filled');
   await context.close();
 }
 {
   const { context, page } = await open('?in=1');
-  await drawer(page, /^Estadísticas/);
+  await tap(page, /^Estadísticas/);
   await shot(page, 'statistics');
   await scroll(page, 700);
   await shot(page, 'statistics-scrolled');
@@ -94,26 +111,27 @@ const drawer = async (page, item) => { await tap(page, /navigation menu/i); awai
 }
 {
   const { context, page } = await open('?in=1');
-  await drawer(page, /^Configuración/);
+  await tap(page, /^Más/);
+  await tap(page, /^Configuración/);
   await shot(page, 'settings');
   await context.close();
 }
 { // dark
   const { context, page } = await open('?in=1&theme=dark');
   await shot(page, 'dark-summary');
-  await drawer(page, /^Movimientos/);
+  await tap(page, /^Movimientos/);
   await shot(page, 'dark-movements');
-  await drawer(page, /^Estadísticas/);
+  await tap(page, /^Estadísticas/);
   await shot(page, 'dark-statistics');
   await context.close();
 }
 
 // Contact sheets: four phones side by side, easier to review than 18 separate images.
 const sheets = [
-  ['login', 'register', 'summary', 'drawer'],
-  ['accounts', 'categories', 'movements', 'movements-scrolled'],
-  ['movement-form', 'movements-filters', 'statistics', 'statistics-scrolled'],
-  ['datepicker', 'settings', 'dark-summary', 'dark-movements'],
+  ['login', 'register', 'summary', 'profile'],
+  ['more', 'accounts', 'movements', 'movements-scrolled'],
+  ['movement-detail', 'movements-filters', 'quickadd-empty', 'quickadd-filled'],
+  ['statistics', 'datepicker', 'settings', 'dark-movements'],
 ];
 const sheetPage = await browser.newPage({ viewport: { width: 1600, height: 880 } });
 for (const [index, names] of sheets.entries()) {

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pisto: iniciales y logo</title>
+<style>
+html[data-theme=light]{--page:#F6F2EA;--surface:#FFFDF8;--surface2:#ECE5D8;--line:#DDD4C4;--ink:#1C1914;--ink2:#5B5446;--paper:#F6F2EA;--ok:#1D7A50;--warn:#9A5B00;--bad:#B8352A;color-scheme:light}
+html[data-theme=dark]{--page:#14110D;--surface:#1D1A15;--surface2:#2A261F;--line:#3A352C;--ink:#F3EEE4;--ink2:#B5AC9B;--paper:#14110D;--ok:#55C48C;--warn:#E8B04A;--bad:#FF8F80;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-size:15px;line-height:1.45;transition:background .24s,color .24s}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{max-width:1080px;margin:0 auto;padding:22px clamp(16px,4vw,40px) 56px}
+.top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start}
+h1{font-size:24px;margin:0;font-weight:650;letter-spacing:-.015em}
+.lead{color:var(--ink2);font-size:14px;max-width:70ch;margin:6px 0 0}
+.seg{display:inline-flex;background:var(--surface2);padding:3px;border-radius:12px;gap:2px}
+.seg button{border:0;background:transparent;padding:7px 13px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+h2{font-size:17px;margin:0 0 4px;font-weight:650}
+section{border-top:1px solid var(--line);margin-top:30px;padding-top:24px}
+.note{color:var(--ink2);font-size:13.5px;margin:0 0 16px;max-width:74ch}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:30px 40px}
+.opt h3{margin:0 0 4px;font-size:15px}
+.opt p{margin:6px 0;font-size:13.5px;color:var(--ink2)}.opt p b{color:var(--ink)}
+.tag{font-size:12px;font-weight:650;padding:3px 9px;border-radius:999px;background:var(--surface2);color:var(--ink2);white-space:nowrap;margin-left:8px;vertical-align:2px}
+.tag.go{background:var(--ink);color:var(--paper)}
+.lema{font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.15;margin:14px 0 6px}
+.lema small{display:block;font-size:22px;font-weight:600;letter-spacing:-.01em;margin-top:2px}
+mark{background:none;color:var(--ink);box-shadow:inset 0 -.4em 0 #F2A81D;font-weight:800}
+.store{display:flex;gap:12px;align-items:center;margin:14px 0 4px}
+.tile{width:56px;height:56px;border-radius:18px;background:var(--ink);color:var(--paper);display:grid;place-items:center;flex:none}
+.tile svg{width:36px;height:36px}
+.store b{display:block;font-size:14.5px}.store small{color:var(--ink2);font-size:12.5px}
+.coinbig{display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin:6px 0 4px}
+.coinbig svg.k{width:150px;height:150px;color:var(--ink)}
+.marks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:34px 28px;margin-top:18px}
+.mk figure{margin:0}
+.big{height:110px;display:flex;align-items:center}
+.big svg.g{width:90px;height:90px;color:var(--ink)}
+.row{display:flex;gap:12px;align-items:center;margin:10px 0}
+.ico{width:64px;height:64px;border-radius:21px;background:var(--ink);color:var(--paper);display:grid;place-items:center}
+.ico svg{width:38px;height:38px}
+.ico.mono{background:color-mix(in srgb,var(--ink) 16%,var(--surface2));color:var(--ink)}
+.fav{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink2)}
+.fav svg{width:16px;height:16px;color:var(--ink)}
+.mk h3{margin:12px 0 2px;font-size:15px}.mk p{margin:0;color:var(--ink2);font-size:13px}
+.wm{font-size:64px;font-weight:700;letter-spacing:-.04em;line-height:1;display:flex;align-items:baseline}
+.wm .o{display:inline-block;width:.5em;height:.5em;border:.115em solid currentColor;border-radius:50%;margin-left:.035em}
+.wm.s{font-size:30px}.wm.xs{font-size:16px}
+.wm.inv{background:#14110D;color:#F3EEE4;padding:12px 18px;border-radius:16px}
+dl{margin:0;font-size:13.5px;display:grid;grid-template-columns:150px 1fr;gap:7px 14px}
+dt{color:var(--ink2)}dd{margin:0}
+.ok{color:var(--ok);font-weight:650}.warn{color:var(--warn);font-weight:650}
+.foot{color:var(--ink2);font-size:12.5px;max-width:80ch}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<!-- A: «p» cuyo bucle es una moneda -->
+<symbol id="pA" viewBox="0 0 48 48"><path d="M15 9v34" fill="none" stroke="currentColor" stroke-width="5.500" stroke-linecap="round"/><circle cx="28" cy="22" r="11" fill="none" stroke="currentColor" stroke-width="5.500"/><circle cx="28" cy="22" r="2.800" fill="currentColor"/></symbol>
+<!-- B0: moneda limpia (icono) -->
+<symbol id="pB0" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="4.200"/><path d="M19.500 14v20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="26" cy="21" r="5.200" fill="none" stroke="currentColor" stroke-width="4"/></symbol>
+<!-- B: moneda con marca de ceca «mg» (tamaños grandes) -->
+<symbol id="pB" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" stroke-width="2.600"/><circle cx="24" cy="24" r="17.500" fill="none" stroke="currentColor" stroke-width="1.100"/><path d="M19.500 11v17" fill="none" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/><circle cx="26" cy="18" r="4.800" fill="none" stroke="currentColor" stroke-width="3.400"/><text x="24" y="38.600" text-anchor="middle" font-size="6.600" font-weight="800" fill="currentColor" font-family="'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif" letter-spacing=".2">mg</text></symbol>
+</defs>
+</svg>
+
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Pisto: ¿caben tus iniciales?</h1>
+      <p class="lead">«Pisto» no tiene ni M ni G (P-I-S-T-O), así que no se pueden meter en el nombre sin forzarlo. Hay dos formas limpias de llevarlas, y las dos pueden convivir. Color de marca: <b>Tinta</b>.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Tema"><button data-t="light" aria-pressed="true">Claro</button><button data-t="dark" aria-pressed="false">Oscuro</button></div>
+  </div>
+
+  <section style="border-top:0;margin-top:22px;padding-top:0">
+    <h2>Dos formas de llevar tus iniciales</h2>
+    <div class="two">
+      <div class="opt">
+        <h3>1 · En el lema <span class="tag go">Recomendada</span></h3>
+        <div class="lema">Pisto<small><mark>M</mark>i dinero, <mark>G</mark>estionado y <mark>O</mark>rganizado</small></div>
+        <p>Es tu idea original, ahora como <b>lema</b>: la M y la G son las primeras letras de «Mi» y «Gestionado». Para cualquiera es una frase que explica la app; para ti son tus iniciales.</p>
+        <div class="store"><div class="tile"><svg><use href="#pB0"/></svg></div><div><b>Pisto: control de gastos</b><small>Mi dinero, gestionado y organizado</small></div></div>
+        <p>Va como <b>subtítulo en la tienda</b>, en la pantalla de inicio y en «Acerca de». El título de la tienda se queda corto y claro.</p>
+      </div>
+      <div class="opt">
+        <h3>2 · En el logo: la «marca de ceca» <span class="tag go">Recomendada</span></h3>
+        <div class="coinbig"><svg class="k" aria-hidden="true"><use href="#pB"/></svg>
+        <p style="max-width:26ch">Las monedas llevan una pequeña <b>marca de ceca</b> que indica dónde se acuñaron. Aquí lleva «mg». Es un detalle escondido en la moneda, no una firma.</p></div>
+        <p>Solo se ve en tamaños grandes (pantalla de inicio, ficha de la tienda, web). En el icono pequeño se usa la moneda limpia, para que no sea ruido.</p>
+      </div>
+    </div>
+    <p class="note" style="margin-top:20px"><b style="color:var(--ink)">Descarto:</b> llamarla «MiPisto» (solo lleva la M y diluye el nombre), o añadir «MG» al nombre (suena a despacho y no sirve a nadie más).</p>
+  </section>
+
+  <section>
+    <h2>Logo para Pisto: tres ideas en tinta</h2>
+    <p class="note">Cada una se ve grande, como icono de la app, como icono monocromático de Android, y en 16 px.</p>
+    <div class="marks">
+      <div class="mk"><figure>
+        <div class="big"><svg class="g" aria-hidden="true"><use href="#pA"/></svg></div>
+        <div class="row"><div class="ico" aria-hidden="true"><svg><use href="#pA"/></svg></div><div class="ico mono" aria-hidden="true"><svg><use href="#pA"/></svg></div></div>
+        <div class="fav"><svg aria-hidden="true"><use href="#pA"/></svg>16 px</div>
+        <h3>A · La «p» con moneda</h3><p>Una «p» cuyo bucle es una moneda con su centro. Simple y legible en 16 px. Mi preferida para el icono.</p>
+      </figure></div>
+      <div class="mk"><figure>
+        <div class="big"><svg class="g" aria-hidden="true"><use href="#pB0"/></svg></div>
+        <div class="row"><div class="ico" aria-hidden="true"><svg><use href="#pB0"/></svg></div><div class="ico mono" aria-hidden="true"><svg><use href="#pB0"/></svg></div></div>
+        <div class="fav"><svg aria-hidden="true"><use href="#pB0"/></svg>16 px</div>
+        <h3>B · Moneda con «p»</h3><p>Una moneda con su borde y una «p» dentro. Es la base de la versión con marca de ceca «mg» (arriba). Más literal.</p>
+      </figure></div>
+      <div class="mk"><figure>
+        <div class="big"><div class="wm" role="img" aria-label="Pisto">Pist<span class="o"></span></div></div>
+        <div class="row"><div class="ico" aria-hidden="true" style="font-weight:700;font-size:36px;letter-spacing:-.04em">P</div><div class="ico mono" aria-hidden="true" style="font-weight:700;font-size:36px">P</div></div>
+        <div class="fav"><div class="wm xs" aria-hidden="true">Pist<span class="o"></span></div></div>
+        <h3>C · Logotipo con «o» moneda</h3><p>La «o» final es una moneda. Funciona como logotipo, no como icono (el icono sería una «P» sencilla).</p>
+      </figure></div>
+    </div>
+    <div class="row" style="gap:26px;flex-wrap:wrap;margin-top:22px">
+      <div class="wm s">Pist<span class="o"></span></div>
+      <div class="wm s inv">Pist<span class="o"></span></div>
+    </div>
+    <p class="note" style="margin-top:16px"><b style="color:var(--ink)">Mi propuesta:</b> icono con <b>A</b> y logotipo horizontal con <b>C</b>; la moneda con marca «mg» (B grande) para la pantalla de inicio y la ficha de la tienda.</p>
+  </section>
+
+  <section>
+    <h2>Lo que comprobé de Pisto</h2>
+    <dl>
+      <dt>Significado</dt><dd><span class="ok">Dinero</span> en El Salvador, Guatemala, Honduras y Nicaragua (lo recoge la RAE). En <span class="warn">México</span> es una bebida alcohólica («pistear» es beber) y en <span class="warn">España</span> es un guiso de verduras.</dd>
+      <dt>Choques</dt><dd class="ok">Ninguna app ni empresa de finanzas llamada Pisto en mis búsquedas (solo un desarrollador «Pisto Soft», de otra cosa).</dd>
+      <dt>Dominio exacto</dt><dd class="warn">pisto.com, pisto.app y pisto.hn están registrados.</dd>
+      <dt>Variantes sin registro</dt><dd>usepisto.app · getpisto.app · usepisto.com · pisto.money · pisto.finance</dd>
+    </dl>
+    <p class="note" style="margin-top:14px"><b style="color:var(--ink)">Qué implica:</b> es un nombre muy fuerte en Centroamérica y menos claro fuera. En México puede leerse como una marca de bebidas; si algún día publicas allí, conviene el subtítulo «control de gastos» para quitar dudas. Las comprobaciones son búsquedas web: falta que busques el nombre exacto en Google Play y App Store y hagas la búsqueda de marca.</p>
+  </section>
+
+  <p class="foot" style="margin-top:30px">Dominios por consulta pública de registro (RDAP) el 2026-10-09. «Sin registro» debe confirmarse en un registrador antes de comprar.</p>
+</div>
+<script>
+document.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
+if(matchMedia('(prefers-color-scheme: dark)').matches)document.querySelector('[data-t=dark]').click();
+</script>
+</body>
+</html>

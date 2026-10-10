@@ -67,7 +67,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Money Manager')),
+    appBar: AppBar(title: const Text('Pisto')),
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/format.dart';
 import '../workspaces/finance_repository.dart';
 import 'statistics_repository.dart';
 
@@ -38,7 +39,7 @@ class StatisticsReport extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        'Período: ${report.from} — ${report.to} (ambos incluidos).\nZona horaria: ${report.timezone}',
+        'Período: ${formatApiDay(report.from)} — ${formatApiDay(report.to)} (ambos incluidos).',
       ),
       if (report.totals.isEmpty)
         const Padding(
@@ -83,7 +84,7 @@ class StatisticsReport extends StatelessWidget {
             ),
             for (final row in months) ...[
               const SizedBox(height: 12),
-              Text(row['month'] as String),
+              Text(formatMonth(row['month'] as String)),
               _bar(
                 context,
                 'Ingreso',

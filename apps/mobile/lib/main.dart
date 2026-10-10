@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -7,6 +8,7 @@ import 'core/auth/session_controller.dart';
 import 'core/auth/secure_session_storage.dart';
 import 'core/api/api_client.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/usage_store.dart';
 import 'features/workspaces/finance_repository.dart';
 import 'features/movements/movement_repository.dart';
 import 'features/statistics/statistics_repository.dart';
@@ -17,8 +19,11 @@ Future<void> main() async {
   await AppConfig.load();
   if (!AppConfig.configured) {
     runApp(
-      const StartupScreen(
-        message: 'Falta configurar Supabase. Usa F5 con la configuración «Money Manager · Flutter» en VS Code.',
+      StartupScreen(
+        // En una versión instalada no hay IDE: el mensaje de desarrollo no ayuda.
+        message: kReleaseMode
+            ? 'No pudimos iniciar la app. Vuelve a abrirla o inténtalo más tarde.'
+            : 'Falta configurar Supabase. Usa F5 con la configuración «Money Manager · Flutter» en VS Code.',
       ),
     );
     return;
@@ -44,6 +49,7 @@ Future<void> main() async {
         movements: ApiMovementRepository(api),
         statistics: ApiStatisticsRepository(api),
         settings: ApiSettingsRepository(api),
+        usage: PrefsUsageStore(),
         theme: theme,
       ),
     );
@@ -64,7 +70,7 @@ class StartupScreen extends StatelessWidget {
     theme: moneyTheme(Brightness.light),
     darkTheme: moneyTheme(Brightness.dark),
     home: Scaffold(
-      appBar: AppBar(title: const Text('Money Manager')),
+      appBar: AppBar(title: const Text('Pisto')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),

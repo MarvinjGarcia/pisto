@@ -9,8 +9,10 @@ Seguridad: ninguna captura usa tu Supabase, tu API ni tus credenciales.
 - **Web**: la API y Supabase se simulan en el navegador (`web/mock.mjs`); toda petición a un
   origen distinto del servidor de desarrollo se aborta y se registra.
 - **Móvil**: se compila la app real para navegador con repositorios en memoria
-  (`mobile/audit_main.dart`). Se trabaja sobre una **copia temporal**: `apps/mobile` no se
-  modifica y no se copia `dart-defines.local.json`.
+  (`apps/mobile/tool/ux_audit/audit_main.dart`). La compilación se hace sobre una **copia
+  temporal**: la app no se modifica y no se copia `dart-defines.local.json`. El archivo vive dentro
+  del paquete Flutter (carpeta `tool/`, que no se incluye en la app) para que el editor lo
+  resuelva sin errores y `flutter analyze` lo vigile.
 
 Las imágenes se guardan en `output/ux-audit/<web|mobile>/<etiqueta>/`, carpeta **ignorada por
 git**: cada ronda pesa unos 3 MB y los PNG no se pueden reducir del historial. Lo versionado es
@@ -46,6 +48,6 @@ En móvil se generan además cuatro hojas de contacto (`sheet1.png` … `sheet4.
   `mobile/capture.mjs` (la app móvil se maneja por etiquetas de accesibilidad).
 - Si cambian las interfaces de los repositorios de Flutter (`FinanceRepository`,
   `MovementRepository`, `StatisticsRepository`, `SettingsRepository`, `AuthGateway`), actualiza
-  `mobile/audit_main.dart`.
+  `apps/mobile/tool/ux_audit/audit_main.dart`.
 - Si la API añade endpoints usados por pantallas nuevas, simúlalos en `web/mock.mjs`
   (`unmocked` en el resumen avisa de rutas sin simular).

@@ -309,33 +309,52 @@ void main() {
       expect(repository.saves.single.containsKey('operationId'), isFalse);
     },
   );
-  testWidgets('viewer can read and paginate but cannot write', (tester) async {
-    final repository = FakeMovements();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: MovementsScreen(
-            workspace: const Workspace(
-              id: 'ws',
-              name: 'Personal',
-              currency: 'HNL',
-              role: 'viewer',
+  testWidgets(
+    'viewer can read, keeps loading pages while the list is short, and cannot write',
+    (tester) async {
+      final repository = FakeMovements();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MovementsScreen(
+              workspace: const Workspace(
+                id: 'ws',
+                name: 'Personal',
+                currency: 'HNL',
+                role: 'viewer',
+              ),
+              finance: FakeFinance(),
+              repository: repository,
             ),
-            finance: FakeFinance(),
-            repository: repository,
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Nuevo movimiento'), findsNothing);
-    expect(find.text('Corregir'), findsNothing);
-    expect(find.text('Anular'), findsNothing);
-    await tester.scrollUntilVisible(find.byTooltip('Página siguiente'), 300);
-    await tester.tap(find.byTooltip('Página siguiente'));
-    await tester.pumpAndSettle();
-    expect(repository.filters.last['offset'], '25');
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo movimiento'), findsNothing);
+      // Cada página trae un solo registro y el total es 26. Al abrir se piden
+      // las necesarias para llenar la pantalla, no todas.
+      final initial = repository.filters.length;
+      expect(initial, greaterThan(1));
+      expect(initial, lessThan(26));
+      expect(repository.filters[1]['offset'], '1');
+      // Al desplazarse hasta el final se piden las que faltan, sin repetir.
+      for (var i = 0; i < 40; i++) {
+        if (find.text('26 movimientos en total').evaluate().isNotEmpty) break;
+        await tester.fling(find.byType(ListView), const Offset(0, -4000), 4000);
+        await tester.pumpAndSettle();
+      }
+      expect(repository.filters.last['offset'], '25');
+      expect(repository.filters.length, 26);
+      expect(find.text('26 movimientos en total'), findsOneWidget);
+      await tester.fling(find.byType(ListView), const Offset(0, 4000), 4000);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Almuerzo').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Cambios'), findsOneWidget);
+      expect(find.text('Corregir'), findsNothing);
+      expect(find.text('Anular'), findsNothing);
+    },
+  );
   testWidgets('cancellation requires confirmation and refreshes history', (
     tester,
   ) async {
@@ -352,17 +371,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Anular'), 200);
+    await tester.tap(find.text('Almuerzo').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Anular'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Volver'));
     await tester.pumpAndSettle();
     expect(repository.cancellations, 0);
+    await tester.tap(find.text('Almuerzo').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Anular'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Anular').last);
     await tester.pumpAndSettle();
     expect(repository.cancellations, 1);
-    expect(find.text('Gasto · Anulado'), findsOneWidget);
+    expect(find.textContaining('Anulado'), findsWidgets);
   });
 }

@@ -21,8 +21,8 @@ const _workspace = Workspace(
   role: 'owner',
 );
 
-class _Acc {
-  const _Acc(this.id, this.name, this.kind, this.currency, this.opening);
+class AuditAccount {
+  const AuditAccount(this.id, this.name, this.kind, this.currency, this.opening);
   final String id, name, kind, currency;
   final int opening;
 }
@@ -33,10 +33,10 @@ class AuditData {
   }
   final categories = <Category>[];
   final accounts = const [
-    _Acc('a-cash', 'Efectivo', 'cash', 'HNL', 350000),
-    _Acc('a-bank', 'Banco Atlántida', 'bank', 'HNL', 4200000),
-    _Acc('a-card', 'Tarjeta Visa', 'credit', 'HNL', 0),
-    _Acc('a-usd', 'Ahorros USD', 'bank', 'USD', 120000),
+    AuditAccount('a-cash', 'Efectivo', 'cash', 'HNL', 350000),
+    AuditAccount('a-bank', 'Banco Atlántida', 'bank', 'HNL', 4200000),
+    AuditAccount('a-card', 'Tarjeta Visa', 'credit', 'HNL', 0),
+    AuditAccount('a-usd', 'Ahorros USD', 'bank', 'USD', 120000),
   ];
   final movements = <Map<String, dynamic>>[];
   int _n = 1000;
@@ -44,7 +44,7 @@ class AuditData {
   final _now = DateTime.now();
 
   Category _cat(String name) => categories.firstWhere((c) => c.name == name);
-  _Acc _acc(String name) => accounts.firstWhere((a) => a.name == name);
+  AuditAccount _acc(String name) => accounts.firstWhere((a) => a.name == name);
   int _between(int min, int max) =>
       ((min + _rand.nextDouble() * (max - min)) / 100).round() * 100;
 
@@ -53,7 +53,7 @@ class AuditData {
     DateTime date,
     Category? category,
     String note,
-    List<(_Acc, int)> entries,
+    List<(AuditAccount, int)> entries,
   ) {
     if (date.isAfter(_now)) return;
     movements.add({
@@ -132,7 +132,7 @@ class AuditData {
     }
   }
 
-  BigInt balance(_Acc a) {
+  BigInt balance(AuditAccount a) {
     var total = BigInt.zero;
     for (final m in movements) {
       for (final e in (m['entries'] as List).cast<Map<String, dynamic>>()) {
@@ -149,6 +149,8 @@ class FakeAuth implements AuthGateway {
   final _changes = StreamController<String?>.broadcast();
   @override
   String? get userId => _id;
+  @override
+  String? get email => _id == null ? null : 'demo@example.invalid';
   @override
   Stream<String?> get changes => _changes.stream;
   @override
@@ -229,7 +231,7 @@ class FakeMovements implements MovementRepository {
     }
     final offset = int.tryParse(f['offset'] ?? '0') ?? 0;
     return MovementPage({
-      'items': all.skip(offset).take(25).toList(),
+      'items': all.skip(offset).take(int.tryParse(f['limit'] ?? '25') ?? 25).toList(),
       'total': all.length,
       'summary': [
         for (final e in totals.entries)

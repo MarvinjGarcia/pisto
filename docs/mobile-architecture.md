@@ -10,8 +10,18 @@
 - `lib/core/api`: HTTP con bearer token, tiempo máximo y errores sin detalles
   privados. Las finanzas se leen exclusivamente mediante la API NestJS.
 - `lib/core/theme`: tema índigo Claro/Oscuro/Sistema; preferencia local.
+- `lib/core/format.dart`: formatos de fecha en español (`intl`); ninguna pantalla muestra fechas ISO.
+  La app fija la localización en español (`es`) y usa los delegados de Material, de modo que
+  selectores de fecha, tooltips y botones del sistema salen en español.
 - `lib/features/auth`: ingreso con correo/contraseña y botón de ojo.
-- `lib/features/workspaces`: modelos, repositorio y menú/selector comunes.
+- `lib/features/workspaces`: modelos, repositorio y contenedor principal (`WorkspaceShell`). Barra
+  inferior (`core/widgets/pisto_nav_bar.dart`) con Inicio, Movimientos, Estadísticas y Más, y botón
+  flotante «+» para registrar un movimiento. «Más» abre Cuentas, Categorías y Configuración a
+  pantalla completa. La hoja de cuenta (avatar) ofrece espacio (si hay varios), tema y cerrar
+  sesión. Atrás vuelve a Inicio desde cualquier pestaña. Las pestañas se reconstruyen al abrirse y
+  al tocar la activa, para no mostrar datos desactualizados. «+» abre la hoja de alta rápida
+  (`features/movements/quick_add_sheet.dart`); la última cuenta usada por espacio se recuerda con
+  `core/usage_store.dart` (`SharedPreferencesAsync`, solo un identificador, nunca importes).
 - `lib/features/summary`: saldos incluidos por moneda y cantidad de cuentas.
 - `lib/features/accounts`: alta, consulta, edición, archivado/restauración y formulario.
 - `lib/features/categories`: catálogo ingreso/gasto, iconos, colores, formularios y
@@ -125,8 +135,12 @@ un hot reload no sustituye los dart-defines.
 La sesión real, persistencia nativa y lectura de la API se deben comprobar en
 emulador/teléfono; las pruebas simuladas no reemplazan esa comprobación.
 
-Movimientos está separado en repositorio/contratos, formulario y pantalla de
-historial. Consume los endpoints compartidos de gastos, ingresos, transferencias,
+Movimientos está separado en repositorio/contratos, alta rápida (hoja inferior),
+formulario de corrección y pantalla de historial. La lista agrupa por día
+(`movement_groups.dart`) con neto diario por moneda, muestra cada fila con
+`CategoryDot` + importe con signo (`movement_row.dart`, `core/money_format.dart`) y abre
+el detalle en una hoja. Las categorías del alta se ordenan por uso reciente a partir de
+los últimos 100 movimientos; el buscador de categorías es local. Consume los endpoints compartidos de gastos, ingresos, transferencias,
 correcciones, anulación e historial de revisiones. Incluye filtros por tipo,
 cuenta, categoría, rango de fechas y anulados, paginación de 25 registros y
 totales exactos por moneda. Las fechas del formulario/filtros usan la zona local

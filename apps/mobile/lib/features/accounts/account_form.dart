@@ -116,7 +116,10 @@ class _AccountFormState extends State<AccountForm> {
                 controller: _name,
                 enabled: !_locked,
                 maxLength: 100,
-                decoration: const InputDecoration(labelText: 'Nombre'),
+                decoration: const InputDecoration(
+                  labelText: 'Nombre',
+                  counterText: '',
+                ),
                 validator: (value) =>
                     value == null ||
                         value.trim().isEmpty ||

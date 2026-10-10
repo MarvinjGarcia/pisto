@@ -139,24 +139,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'Mi perfil',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _displayName,
                   enabled: !disabled,
                   maxLength: 100,
                   decoration: const InputDecoration(
                     labelText: 'Nombre visible',
+                    counterText: '',
                   ),
                   validator: _required,
                 ),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _timezone,
                   enabled: !disabled,
                   maxLength: 100,
                   decoration: const InputDecoration(
                     labelText: 'Zona horaria IANA',
+                    counterText: '',
                   ),
                   validator: _required,
                 ),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   children: [
@@ -199,21 +204,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const Text(
                   'Solo el propietario y los administradores pueden modificar este espacio.',
                 ),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _name,
                 enabled: !disabled && _canManage,
                 maxLength: 100,
                 decoration: const InputDecoration(
                   labelText: 'Nombre del espacio',
+                  counterText: '',
                 ),
                 validator: _required,
               ),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _currency,
                 enabled: !disabled && _canManage,
                 maxLength: 3,
                 textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(labelText: 'Moneda base'),
+                decoration: const InputDecoration(
+                  labelText: 'Moneda base',
+                  counterText: '',
+                ),
                 validator: (value) =>
                     RegExp(r'^[A-Z]{3}$')
                         .hasMatch(value?.trim().toUpperCase() ?? '')
@@ -233,9 +244,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 24),
         Text('Apariencia', style: Theme.of(context).textTheme.titleLarge),
-        const Text(
-          'Preferencia local de este dispositivo. El estilo índigo se conserva en ambos temas.',
-        ),
+        const Text('Preferencia local de este dispositivo.'),
+        const SizedBox(height: 12),
         DropdownButtonFormField<ThemeMode>(
           initialValue: widget.theme.mode,
           decoration: const InputDecoration(labelText: 'Tema'),
