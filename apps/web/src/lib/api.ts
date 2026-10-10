@@ -6,6 +6,16 @@ export interface Identity {
   workspaces: { id: string; name: string; base_currency: string; role: string }[]
 }
 
+/** Error de la API con el estado HTTP, para distinguir un rechazo definitivo (4xx) de una duda. */
+export class ApiError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
@@ -24,23 +34,28 @@ export async function apiRequest<T>(
   })
   if (showValidationMessage && [400, 409, 413, 503].includes(response.status)) {
     const body = (await response.json().catch(() => null)) as { message?: unknown } | null
-    throw new Error(
+    throw new ApiError(
       typeof body?.message === 'string' && body.message.length <= 400
         ? body.message
         : 'No pudimos procesar el respaldo. Revisa su tamaño y formato.',
+      response.status,
     )
   }
-  if (response.status === 401) throw new Error('Tu sesión no es válida. Vuelve a iniciar sesión.')
-  if (response.status === 403) throw new Error('No tienes permiso para modificar este espacio.')
+  if (response.status === 401)
+    throw new ApiError('Tu sesión no es válida. Vuelve a iniciar sesión.', 401)
+  if (response.status === 403)
+    throw new ApiError('No tienes permiso para modificar este espacio.', 403)
   if (response.status === 404)
-    throw new Error('No encontramos el registro o el espacio solicitado.')
+    throw new ApiError('No encontramos el registro o el espacio solicitado.', 404)
   if (response.status === 409)
-    throw new Error(
+    throw new ApiError(
       'Este intento ya se guardó con otros datos. Recarga la lista antes de crear otro registro.',
+      409,
     )
   if (response.status === 400)
-    throw new Error('Revisa los datos ingresados y el formato de los campos.')
-  if (!response.ok) throw new Error('No pudimos completar la operación. Intenta nuevamente.')
+    throw new ApiError('Revisa los datos ingresados y el formato de los campos.', 400)
+  if (!response.ok)
+    throw new ApiError('No pudimos completar la operación. Intenta nuevamente.', response.status)
   return response.json() as Promise<T>
 }
 

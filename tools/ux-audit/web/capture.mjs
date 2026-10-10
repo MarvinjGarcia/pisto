@@ -89,9 +89,9 @@ for (const profile of profiles) {
   // Forms (desktop and mobile, light only).
   if (profile.theme === 'light') {
     await page.goto(ORIGIN + '/dashboard/transactions', { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: /Nuevo movimiento/ }).click();
+    await page.getByRole('button', { name: /Nuevo movimiento/ }).first().click();
     await settle();
-    await page.screenshot({ path: `${out}${profile.id}-transactions-form.png`, fullPage: true });
+    await page.screenshot({ path: `${out}${profile.id}-transactions-form.png` });
     await page.goto(ORIGIN + '/dashboard/accounts', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Nueva cuenta/ }).click();
     await settle();

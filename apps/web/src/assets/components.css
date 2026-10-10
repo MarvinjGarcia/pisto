@@ -1,0 +1,434 @@
+/* Piezas reutilizables de la interfaz: chips, control segmentado, campos, círculo de
+   categoría, esqueletos y estados vacíos. Mismos principios que la app móvil: ingreso en
+   verde, gasto en tinta, rojo solo para lo negativo; el amarillo, solo para actuar. */
+
+/* ------------------------------------------------------------------ campos */
+.field {
+  display: grid;
+  gap: 0.35rem;
+}
+.field > span {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+}
+.form-error {
+  color: var(--color-danger);
+}
+.align-start {
+  align-self: flex-start;
+}
+
+/* ------------------------------------------------------------------ chips y segmentado */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+.chip:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+.chip.is-selected {
+  background: var(--color-text);
+  border-color: var(--color-text);
+  color: var(--color-bg);
+}
+.chip.is-selected:hover:not(:disabled) {
+  background: var(--color-text);
+}
+.chip-fixed {
+  align-self: flex-start;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+.segmented label {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  padding: 0 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+.segmented label + label {
+  border-left: 1px solid var(--color-input-border);
+}
+.segmented label.is-selected {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+.segmented:has(input:focus-visible) {
+  outline: 3px solid var(--color-text);
+  outline-offset: 2px;
+}
+.group-label {
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--color-muted);
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+.search-field input {
+  flex: 1;
+  padding: 0.65rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+}
+.search-field input:focus-visible {
+  outline: none;
+}
+.search-field:has(input:focus-visible) {
+  outline: 3px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ círculo de categoría */
+.category-dot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 34%;
+  color: var(--dot, var(--color-muted));
+  background: color-mix(in srgb, var(--dot, var(--color-muted)) 16%, var(--color-surface));
+}
+
+/* ------------------------------------------------------------------ importe grande */
+.amount-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.amount-symbol {
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.amount-input {
+  width: 100%;
+  max-width: 11ch;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+  font-size: 3rem;
+  font-weight: 650;
+  line-height: 1.15;
+  text-align: center;
+}
+.amount-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--color-text);
+}
+.amount-echo {
+  text-align: center;
+  min-height: 1.5em;
+}
+.saved-note {
+  text-align: center;
+  color: var(--color-action-text);
+  font-size: 0.9rem;
+}
+.movement-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.sheet-actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+/* ------------------------------------------------------------------ esqueletos */
+.skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  animation: skeleton-pulse 1.1s ease-in-out infinite alternate;
+}
+@keyframes skeleton-pulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ tema (cabecera pública) */
+.theme-control {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--color-muted);
+}
+.theme-control select {
+  padding: 0.45rem 0.6rem;
+  max-width: 120px;
+  font-size: 0.875rem;
+}
+
+/* ------------------------------------------------------------------ páginas */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.small {
+  font-size: 0.85rem;
+}
+.icon-button.small {
+  width: 32px;
+  height: 32px;
+}
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+.search-field.wide {
+  width: 100%;
+}
+.filter-row {
+  align-items: center;
+}
+.totals {
+  display: grid;
+  gap: 0.15rem;
+}
+.totals p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  font-weight: 650;
+}
+.totals .is-income,
+.movement-amount.is-income {
+  color: var(--color-income);
+}
+.notice-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  color: var(--color-danger);
+}
+
+/* ------------------------------------------------------------------ lista de movimientos */
+.day-group {
+  display: grid;
+  gap: 0.25rem;
+}
+.day-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--color-muted);
+}
+.movement-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--color-border);
+}
+.movement-list > li {
+  border-bottom: 1px solid var(--color-border);
+}
+.movement-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  min-height: 64px;
+  padding: 0.55rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.movement-row:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+.movement-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.movement-title,
+.movement-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.movement-sub {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+.movement-amount {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.is-cancelled .movement-title,
+.is-cancelled .movement-amount,
+.detail-amount.is-cancelled {
+  text-decoration: line-through;
+  color: var(--color-muted);
+}
+.plain-dot {
+  color: var(--color-muted);
+  background: var(--color-surface-muted);
+  border-radius: 34%;
+  width: 40px;
+  height: 40px;
+}
+.list-foot {
+  display: grid;
+  justify-items: center;
+  padding: 1rem 0;
+  min-height: 1px;
+}
+.skeleton-list {
+  display: grid;
+  gap: 0.25rem;
+}
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 64px;
+  padding: 0.55rem 0.5rem;
+}
+.skeleton-lines {
+  display: grid;
+  flex: 1;
+  gap: 0.4rem;
+}
+
+/* ------------------------------------------------------------------ estado vacío */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 2.5rem 1rem;
+  text-align: center;
+}
+.empty-state.is-compact {
+  padding: 1.5rem 1rem;
+}
+.empty-state p {
+  max-width: 44ch;
+}
+.empty-actions {
+  margin-top: 0.5rem;
+}
+
+/* ------------------------------------------------------------------ detalle */
+.detail-hero {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.detail-amount {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.detail-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+.detail-list > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.detail-list dt {
+  color: var(--color-muted);
+}
+.detail-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.revisions ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.revisions li {
+  display: grid;
+  gap: 0.1rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--color-border);
+}

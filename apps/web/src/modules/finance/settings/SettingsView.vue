@@ -119,9 +119,7 @@ onUnmounted(() => abort.abort())
     <section class="settings-section">
       <h2>Apariencia</h2>
       <ThemeControl />
-      <p>
-        La preferencia se guarda en este navegador.
-      </p>
+      <p>La preferencia se guarda en este navegador.</p>
     </section>
   </section>
 </template>

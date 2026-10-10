@@ -33,6 +33,10 @@ export interface MovementFilters {
   to?: string
   includeCancelled?: boolean
   offset?: number
+  /** Tamaño de la página (la API acepta hasta 100; por omisión, 25). */
+  limit?: number
+  /** Texto buscado en la nota, la categoría y la cuenta. */
+  q?: string
 }
 export interface MovementPage {
   items: Movement[]
@@ -43,7 +47,7 @@ export interface MovementPage {
 }
 export interface MovementRevision {
   id: string
-  action: 'edit' | 'cancel'
+  action: 'edit' | 'cancel' | 'restore'
   created_at: string
   snapshot: {
     note: string
@@ -83,6 +87,13 @@ export function updateMovement(
 }
 export function cancelMovement(workspace: string, id: string, signal?: AbortSignal) {
   return apiRequest<Movement>(`${path(workspace)}/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+    signal,
+  })
+}
+/** Deshace una anulación: el movimiento vuelve a contar en los saldos (idempotente). */
+export function restoreMovement(workspace: string, id: string, signal?: AbortSignal) {
+  return apiRequest<Movement>(`${path(workspace)}/${encodeURIComponent(id)}/restore`, {
     method: 'POST',
     signal,
   })

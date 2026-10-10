@@ -1,44 +1,74 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, ref } from 'vue'
-import {
-  LayoutDashboard,
-  Wallet,
-  Tags,
-  ArrowLeftRight,
-  FileUp,
-  ChartColumn,
-  Settings,
-} from '@lucide/vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, onUnmounted, provide, ref, type Component } from 'vue'
+import { Monitor, Moon, Plus, Search, Sun, LogOut } from '@lucide/vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getIdentity, type Identity } from '../lib/api'
-import { workspaceKey } from '../modules/finance/workspace'
+import { profileKey, workspaceKey } from '../modules/finance/workspace'
+import { useAuthStore } from '../stores/auth'
+import { useThemeStore } from '../stores/theme'
+import { useUiStore } from '../stores/ui'
+import AppSidebar from '../components/layout/AppSidebar.vue'
+import BottomBar from '../components/layout/BottomBar.vue'
+import CommandPalette, { type PaletteItem } from '../components/layout/CommandPalette.vue'
+import MoreSheet from '../components/layout/MoreSheet.vue'
+import UserMenu from '../components/layout/UserMenu.vue'
+import MovementSheet from '../components/MovementSheet.vue'
+import PistoLogo from '../components/PistoLogo.vue'
+import { allLinks } from './navigation'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const theme = useThemeStore()
+const ui = useUiStore()
+theme.initialize()
+
 const identity = ref<Identity | null>(null)
 const selected = ref('')
-const route = useRoute()
 const loading = ref(true)
 const error = ref('')
+const signingOut = ref(false)
 const abort = new AbortController()
+const workspaceStorageKey = 'pisto.workspace'
+
 const workspace = computed(
   () => identity.value?.workspaces.find((w) => w.id === selected.value) ?? null,
 )
 provide(workspaceKey, workspace)
-const links = [
-  { to: '/dashboard', label: 'Resumen', icon: LayoutDashboard },
-  { to: '/dashboard/accounts', label: 'Cuentas', icon: Wallet },
-  { to: '/dashboard/categories', label: 'Categorías', icon: Tags },
-  { to: '/dashboard/transactions', label: 'Movimientos', icon: ArrowLeftRight },
-  { to: '/dashboard/imports', label: 'Importar respaldo', icon: FileUp },
-  { to: '/dashboard/statistics', label: 'Estadísticas', icon: ChartColumn },
-  { to: '/dashboard/settings', label: 'Configuración', icon: Settings },
-]
+const canWrite = computed(() => ['owner', 'admin', 'member'].includes(workspace.value?.role ?? ''))
+const displayName = computed(() => identity.value?.profile?.display_name?.trim() ?? '')
+const email = computed(() => identity.value?.user.email ?? auth.session?.user.email ?? '')
+provide(
+  profileKey,
+  computed(() => ({ name: displayName.value, email: email.value })),
+)
+
+function remembered() {
+  try {
+    return localStorage.getItem(workspaceStorageKey) ?? ''
+  } catch {
+    return ''
+  }
+}
+function select(id: string) {
+  selected.value = id
+  try {
+    localStorage.setItem(workspaceStorageKey, id)
+  } catch {
+    /* Es solo una comodidad. */
+  }
+}
+
 async function load() {
   loading.value = true
   error.value = ''
   try {
     identity.value = await getIdentity(abort.signal)
+    const spaces = identity.value.workspaces
     selected.value =
-      identity.value.workspaces.find((w) => w.id === route.query.workspace)?.id ??
-      identity.value.workspaces[0]?.id ??
+      spaces.find((w) => w.id === route.query.workspace)?.id ??
+      spaces.find((w) => w.id === remembered())?.id ??
+      spaces[0]?.id ??
       ''
   } catch (cause) {
     if (!abort.signal.aborted)
@@ -47,47 +77,157 @@ async function load() {
     loading.value = false
   }
 }
-onMounted(load)
-onUnmounted(() => abort.abort())
+
+async function signOut() {
+  if (signingOut.value) return
+  signingOut.value = true
+  try {
+    await auth.signOut()
+    await router.replace('/login')
+  } catch {
+    error.value = 'No pudimos cerrar sesión. Intenta nuevamente.'
+  } finally {
+    signingOut.value = false
+  }
+}
+
+const paletteItems = computed<PaletteItem[]>(() => {
+  const items: PaletteItem[] = []
+  if (canWrite.value)
+    items.push({
+      id: 'new',
+      label: 'Nuevo movimiento',
+      group: 'Acciones',
+      icon: Plus as Component,
+      keywords: 'registrar gasto ingreso transferencia agregar',
+      run: () => ui.openMovementSheet(),
+    })
+  for (const link of allLinks)
+    items.push({
+      id: link.to,
+      label: link.label,
+      group: 'Ir a',
+      icon: link.icon,
+      keywords: link.keywords,
+      run: () => void router.push(link.to),
+    })
+  for (const [value, label, icon] of [
+    ['light', 'Tema claro', Sun],
+    ['dark', 'Tema oscuro', Moon],
+    ['system', 'Tema del sistema', Monitor],
+  ] as const)
+    items.push({
+      id: `theme-${value}`,
+      label,
+      group: 'Apariencia',
+      icon,
+      keywords: 'tema modo apariencia',
+      run: () => (theme.preference = value),
+    })
+  for (const space of identity.value?.workspaces ?? [])
+    if ((identity.value?.workspaces.length ?? 0) > 1 && space.id !== selected.value)
+      items.push({
+        id: `space-${space.id}`,
+        label: `Cambiar a ${space.name}`,
+        group: 'Espacios',
+        keywords: 'espacio cuenta',
+        run: () => select(space.id),
+      })
+  items.push({
+    id: 'signout',
+    label: 'Cerrar sesión',
+    group: 'Cuenta',
+    icon: LogOut,
+    keywords: 'salir',
+    run: () => void signOut(),
+  })
+  return items
+})
+
+function onKey(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    ui.paletteOpen = !ui.paletteOpen
+  }
+}
+onMounted(() => {
+  void load()
+  window.addEventListener('keydown', onKey)
+})
+onUnmounted(() => {
+  abort.abort()
+  window.removeEventListener('keydown', onKey)
+})
 </script>
+
 <template>
-  <p v-if="loading" role="status">Cargando tus espacios…</p>
-  <div v-else-if="error" class="panel" role="alert">
+  <p v-if="loading" class="boot" role="status">Cargando tus espacios…</p>
+  <div v-else-if="error" class="boot boot-error" role="alert">
     <p>{{ error }}</p>
-    <button @click="load">Reintentar</button>
+    <button class="btn btn-primary" @click="load">Reintentar</button>
   </div>
-  <div v-else class="workspace-layout">
-    <aside class="workspace-sidebar">
-      <p class="eyebrow">Mi espacio</p>
-      <label class="workspace-selector"
-        >Espacio financiero
-        <select v-model="selected" :disabled="!identity?.workspaces.length">
-          <option v-for="item in identity?.workspaces" :key="item.id" :value="item.id">
-            {{ item.name }} · {{ item.base_currency }}
-          </option>
-        </select>
-      </label>
-      <nav class="module-menu" aria-label="Módulos financieros">
-        <RouterLink
-          v-for="link in links"
-          :key="link.to"
-          :to="link.to"
-          active-class=""
-          exact-active-class="module-active"
-        >
-          <component :is="link.icon" :size="20" aria-hidden="true" />{{ link.label }}
+  <div v-else class="shell" :class="{ 'is-collapsed': ui.sidebarCollapsed }">
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <AppSidebar
+      :collapsed="ui.sidebarCollapsed"
+      :can-write="canWrite"
+      @toggle="ui.toggleSidebar()"
+      @new-movement="ui.openMovementSheet()"
+    />
+    <div class="shell-main">
+      <header class="topbar">
+        <RouterLink class="brand topbar-brand" to="/dashboard" aria-label="Pisto, inicio">
+          <PistoLogo />
         </RouterLink>
-      </nav>
-      <p v-if="workspace" class="workspace-caption">
-        {{ workspace.role === 'viewer' ? 'Solo lectura' : 'Espacio personal de trabajo' }}
-      </p>
-    </aside>
-    <div class="module-content">
-      <RouterView v-if="workspace" :key="workspace.id" />
-      <section v-else class="panel">
-        <h1>Sin espacios</h1>
-        <p>Todavía no tienes un espacio financiero asignado.</p>
-      </section>
+        <p v-if="workspace" class="topbar-space">
+          <span>{{ workspace.name }}</span>
+          <span v-if="workspace.role === 'viewer'" class="pill">Solo lectura</span>
+        </p>
+        <span class="spacer" />
+        <button
+          type="button"
+          class="search-trigger"
+          aria-label="Buscar o ir a…"
+          aria-haspopup="dialog"
+          @click="ui.paletteOpen = true"
+        >
+          <Search :size="18" aria-hidden="true" />
+          <span class="search-text">Buscar o ir a…</span>
+          <kbd class="search-keys" aria-hidden="true">Ctrl K</kbd>
+        </button>
+        <UserMenu
+          :name="displayName"
+          :email="email"
+          :workspaces="identity?.workspaces ?? []"
+          :selected="selected"
+          :signing-out="signingOut"
+          @select="select"
+          @sign-out="signOut"
+        />
+      </header>
+      <main id="contenido" class="content" tabindex="-1">
+        <RouterView v-if="workspace" :key="workspace.id" v-slot="{ Component }">
+          <Transition name="page" mode="out-in">
+            <component :is="Component" :key="route.path" />
+          </Transition>
+        </RouterView>
+        <section v-else class="empty-space">
+          <h1>Sin espacios</h1>
+          <p class="muted">Todavía no tienes un espacio financiero asignado.</p>
+        </section>
+      </main>
     </div>
+    <BottomBar
+      :can-write="canWrite"
+      @new-movement="ui.openMovementSheet()"
+      @more="ui.moreOpen = true"
+    />
+    <MoreSheet :open="ui.moreOpen" @update:open="(value) => (ui.moreOpen = value)" />
+    <CommandPalette
+      :open="ui.paletteOpen"
+      :items="paletteItems"
+      @update:open="(value) => (ui.paletteOpen = value)"
+    />
+    <MovementSheet v-if="workspace && canWrite" :key="workspace.id" :workspace="workspace" />
   </div>
 </template>

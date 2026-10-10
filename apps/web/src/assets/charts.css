@@ -1,0 +1,454 @@
+/* Gráficas, cifras grandes y las pantallas de Inicio y Estadísticas. Ingreso en verde, gasto en
+   tinta; el amarillo solo marca «hoy». Toda animación se apaga con «reducir movimiento». */
+
+/* ------------------------------------------------------------------ cifras */
+.balance-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  margin: 0;
+  line-height: 1.05;
+}
+.balance-symbol,
+.balance-cents {
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.balance-units {
+  font-size: clamp(2.6rem, 2rem + 3vw, 3.75rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.balance-figure.is-negative .balance-symbol,
+.balance-figure.is-negative .balance-units {
+  color: var(--color-negative);
+}
+.balance-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.4rem 0 0.9rem;
+}
+.balance-delta {
+  font-weight: 650;
+}
+.balance-delta.is-up {
+  color: var(--color-income);
+}
+.trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--color-border);
+}
+.trio > div {
+  min-width: 0;
+  padding: 0.8rem 0.9rem;
+}
+.trio > div + div {
+  border-left: 1px solid var(--color-border);
+}
+.trio-value {
+  font-size: clamp(0.95rem, 0.8rem + 0.5vw, 1.15rem);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.trio-value.is-income {
+  color: var(--color-income);
+}
+.trio-delta {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.trio-delta.is-good {
+  color: var(--color-income);
+}
+
+/* ------------------------------------------------------------------ tendencia y barras diarias */
+.sparkline {
+  position: relative;
+  height: 76px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.sparkline svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.spark-area {
+  fill: var(--color-surface-muted);
+  opacity: 0.8;
+}
+.spark-line {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: draw-line 800ms var(--ease-standard) both;
+}
+.spark-dot {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--color-bg);
+  border-radius: 50%;
+  background: var(--color-text);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.chart-caption {
+  margin-top: 0.35rem;
+  font-size: 0.875rem;
+}
+.daily-bars {
+  display: grid;
+  align-items: end;
+  gap: 3px;
+  height: 84px;
+  cursor: crosshair;
+}
+.daily-bar {
+  height: var(--h);
+  border-radius: 3px 3px 0 0;
+  background: var(--color-chart-other);
+  transform-origin: bottom;
+  animation: bar-grow 520ms var(--ease-standard) both;
+  animation-delay: calc(var(--i, 0) * 14ms);
+}
+.daily-bar.is-last {
+  background: var(--color-primary);
+}
+.daily-bar.is-active {
+  background: var(--color-text);
+}
+
+/* ------------------------------------------------------------------ ingresos y gastos por tramo */
+.flow {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  grid-template-rows: 220px auto;
+  column-gap: 0.4rem;
+}
+.flow-y {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+}
+.flow-y span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  font-size: 0.72rem;
+  color: var(--color-muted);
+}
+.flow-plot {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+}
+.flow-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--color-border);
+}
+.flow-cols {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 2px;
+}
+.flow-col {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.flow-col:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+.flow-col.is-selected {
+  background: var(--color-surface-muted);
+}
+.flow-col.is-dim .flow-bar {
+  opacity: 0.35;
+}
+.flow-bar {
+  flex: 1;
+  max-width: 14px;
+  height: var(--h);
+  border-radius: 3px 3px 0 0;
+  transform-origin: bottom;
+  animation: bar-grow 520ms var(--ease-standard) both;
+  animation-delay: calc(var(--i, 0) * 14ms);
+}
+.flow-bar.is-income {
+  background: var(--color-chart-income);
+}
+.flow-bar.is-expense {
+  background: var(--color-chart-expense);
+}
+.flow-x {
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--color-muted);
+  text-align: center;
+}
+.flow-x span {
+  white-space: nowrap;
+  overflow: visible;
+}
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  min-height: 2.5rem;
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+.legend {
+  display: inline-flex;
+  gap: 1rem;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+}
+
+/* ------------------------------------------------------------------ anillo y categorías */
+.breakdown {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+  align-items: center;
+  gap: 1.5rem;
+}
+.donut {
+  position: relative;
+  width: 100%;
+  max-width: 220px;
+  aspect-ratio: 1;
+}
+.donut svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.donut-track,
+.donut-arc {
+  fill: none;
+  stroke-width: 14;
+}
+.donut-track {
+  stroke: var(--color-surface-muted);
+}
+.donut-arc {
+  animation: fade-in 600ms var(--ease-standard) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  font-size: 0.85rem;
+}
+.donut-center strong {
+  font-size: 1rem;
+}
+.breakdown-list {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.breakdown-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+.breakdown-row.is-static {
+  cursor: default;
+}
+button.breakdown-row:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+.breakdown-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.breakdown-amount {
+  font-weight: 650;
+  min-width: 7ch;
+  text-align: right;
+}
+.is-compact .breakdown-row {
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+}
+
+/* ------------------------------------------------------------------ Inicio y Estadísticas */
+.page-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+.account-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.account-strip li {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 150px;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.skeleton-stack {
+  display: grid;
+  gap: 0.75rem;
+}
+.range-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+.filter-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+.field.inline {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.stats-body {
+  display: grid;
+  gap: 1.5rem;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.stats-body.is-loading {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.stats-headline {
+  font-size: clamp(1.9rem, 1.5rem + 2vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.stats-delta {
+  font-weight: 650;
+}
+.stats-delta.is-good {
+  color: var(--color-income);
+}
+.table-wrap {
+  margin-top: 0.75rem;
+  overflow-x: auto;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.data-table th,
+.data-table td {
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  white-space: nowrap;
+}
+.data-table th[scope='row'],
+.data-table thead th:first-child {
+  text-align: left;
+}
+
+@media (max-width: 480px) {
+  .trio > div {
+    padding: 0.7rem 0.55rem;
+  }
+}
+@media (max-width: 899px) {
+  .home-grid,
+  .breakdown {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .breakdown .donut {
+    margin-inline: auto;
+  }
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+}

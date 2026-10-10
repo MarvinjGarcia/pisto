@@ -1,7 +1,11 @@
 @import './theme.css';
-.module-menu svg {
-  flex-shrink: 0;
-}
+@import './base.css';
+@import './layout.css';
+@import './components.css';
+@import './charts.css';
+
+/* Estilos de las pantallas que aún no se han rediseñado (cuentas, categorías, importar y
+   configuración). Se van retirando a medida que cada una pasa al sistema nuevo. */
 .import-warnings {
   color: var(--color-muted);
   line-height: 1.7;
@@ -40,93 +44,6 @@
   background: var(--color-surface-muted);
   color: var(--color-muted);
 }
-:root {
-  color: var(--color-text);
-  background: var(--color-bg);
-  font-family: var(--font-sans);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-}
-* {
-  box-sizing: border-box;
-}
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-}
-a {
-  color: var(--color-accent);
-}
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-input,
-select,
-textarea {
-  color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-input-border);
-  border-radius: 0.6rem;
-  padding: 0.75rem;
-  min-width: 0;
-}
-input[type='checkbox'] {
-  accent-color: var(--color-primary);
-}
-:where(a, button, input, select, textarea):focus-visible {
-  outline: 3px solid var(--color-accent);
-  outline-offset: 3px;
-}
-button {
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--color-primary);
-  border-radius: 0.6rem;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  cursor: pointer;
-}
-button:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-}
-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.secondary-button {
-  background: transparent;
-  color: var(--color-accent);
-  border-color: var(--color-border);
-}
-.secondary-button:hover:not(:disabled) {
-  background: var(--color-active);
-}
-.app-shell {
-  min-height: 100vh;
-}
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem clamp(1rem, 4vw, 3rem);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-}
-.brand {
-  display: inline-flex;
-  align-items: center;
-  color: var(--color-text);
-  text-decoration: none;
-}
-.pisto-logo {
-  display: block;
-  height: var(--logo-height, 28px);
-  width: auto;
-}
 .login-brand {
   margin-bottom: 1.25rem;
 }
@@ -136,25 +53,6 @@ button:disabled {
 .login-brand p {
   margin: 0.5rem 0 0;
   color: var(--color-muted);
-}
-nav {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-nav a {
-  color: var(--color-muted);
-  font-weight: 650;
-  text-decoration: none;
-}
-nav a.router-link-active {
-  color: var(--color-accent);
-}
-main {
-  width: min(1440px, calc(100% - 3rem));
-  margin: 0 auto;
-  padding: 2rem 0;
 }
 .hero,
 .panel {
@@ -256,69 +154,6 @@ main {
 .workspace-role {
   display: block;
   margin-top: 0.5rem;
-  font-size: 0.85rem;
-}
-.workspace-layout {
-  display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  gap: 1.5rem;
-  align-items: start;
-}
-.workspace-sidebar {
-  position: sticky;
-  top: 1.5rem;
-  padding: 1.25rem;
-  border: 1px solid var(--color-border);
-  border-radius: 1rem;
-  background: var(--color-surface);
-}
-.workspace-selector {
-  display: grid;
-  gap: 0.6rem;
-  font-size: 0.85rem;
-  color: var(--color-muted);
-}
-.workspace-selector select {
-  width: 100%;
-}
-.module-menu {
-  display: grid;
-  gap: 0.4rem;
-  margin-top: 1.5rem;
-}
-.module-menu a {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.85rem;
-  border-radius: 0.65rem;
-}
-.module-menu a:hover,
-.module-menu a.module-active {
-  background: var(--color-active);
-  color: var(--color-accent);
-}
-.module-menu a.module-active {
-  box-shadow: inset 3px 0 var(--color-accent);
-}
-.workspace-caption {
-  font-size: 0.8rem;
-  color: var(--color-muted);
-  line-height: 1.5;
-  margin: 1.5rem 0 0;
-}
-.module-content {
-  min-width: 0;
-}
-.theme-control {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--color-accent);
-}
-.theme-control select {
-  padding: 0.5rem;
-  max-width: 110px;
   font-size: 0.85rem;
 }
 .summary-grid {
