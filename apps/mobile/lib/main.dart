@@ -1,58 +1,76 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main() {
-  runApp(const MoneyManagerApp());
-}
+import 'app.dart';
+import 'core/config.dart';
+import 'core/auth/session_controller.dart';
+import 'core/auth/secure_session_storage.dart';
+import 'core/api/api_client.dart';
+import 'core/theme/theme_controller.dart';
+import 'features/workspaces/finance_repository.dart';
+import 'features/movements/movement_repository.dart';
+import 'features/statistics/statistics_repository.dart';
+import 'features/settings/settings_repository.dart';
 
-class MoneyManagerApp extends StatelessWidget {
-  const MoneyManagerApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Money Manager',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF166534)),
-        useMaterial3: true,
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AppConfig.load();
+  if (!AppConfig.configured) {
+    runApp(
+      const StartupScreen(
+        message: 'Falta configurar Supabase. Usa F5 con la configuración «Money Manager · Flutter» en VS Code.',
       ),
-      home: const FoundationScreen(),
     );
+    return;
   }
-}
-
-class FoundationScreen extends StatelessWidget {
-  const FoundationScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Money Manager')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Fundación técnica lista',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'El siguiente hito incorporará autenticación y el modelo financiero compartido con la aplicación web.',
-                    style: Theme.of(context).textTheme.bodyLarge,
-                  ),
-                ],
-              ),
-            ),
-          ),
+  try {
+    await Supabase.initialize(
+      url: AppConfig.supabaseUrl,
+      publishableKey: AppConfig.supabaseKey,
+      authOptions: FlutterAuthClientOptions(
+        localStorage: SecureSessionStorage(
+          'money-manager.session.${Uri.parse(AppConfig.supabaseUrl).host}',
         ),
       ),
     );
+    final auth = SupabaseAuthGateway(Supabase.instance.client);
+    final theme = ThemeController();
+    await theme.load();
+    final api = ApiClient(baseUrl: AppConfig.apiUrl, auth: auth);
+    runApp(
+      MoneyManagerApp(
+        session: SessionController(auth),
+        repository: ApiFinanceRepository(api),
+        movements: ApiMovementRepository(api),
+        statistics: ApiStatisticsRepository(api),
+        settings: ApiSettingsRepository(api),
+        theme: theme,
+      ),
+    );
+  } catch (_) {
+    runApp(
+      const StartupScreen(
+        message: 'No pudimos iniciar la app. Revisa la configuración y el almacenamiento del dispositivo, y vuelve a abrirla.',
+      ),
+    );
   }
+}
+
+class StartupScreen extends StatelessWidget {
+  const StartupScreen({super.key, required this.message});
+  final String message;
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    theme: moneyTheme(Brightness.light),
+    darkTheme: moneyTheme(Brightness.dark),
+    home: Scaffold(
+      appBar: AppBar(title: const Text('Money Manager')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(message, textAlign: TextAlign.center),
+        ),
+      ),
+    ),
+  );
 }

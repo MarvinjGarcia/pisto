@@ -1,0 +1,39 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+class AppConfig {
+  static String supabaseUrl = const String.fromEnvironment('SUPABASE_URL');
+  static String supabaseKey = const String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+  );
+  static String apiUrl = const String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.0.2.2:3000/api/v1',
+  );
+  static bool get configured =>
+      supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
+
+  // Default IDE launches may omit dart-defines. Only debug builds may fall
+  // back to this generated public allowlist; never bundle the full .env.
+  static Future<void> load() async {
+    if (!kDebugMode || configured) return;
+    try {
+      final values = jsonDecode(
+        await rootBundle.loadString('dart-defines.local.json'),
+      ) as Map<String, dynamic>;
+      if (supabaseUrl.isEmpty) {
+        supabaseUrl = values['SUPABASE_URL'] as String? ?? '';
+      }
+      if (supabaseKey.isEmpty) {
+        supabaseKey = values['SUPABASE_PUBLISHABLE_KEY'] as String? ?? '';
+      }
+      if (!const bool.hasEnvironment('API_BASE_URL')) {
+        apiUrl = values['API_BASE_URL'] as String? ?? apiUrl;
+      }
+    } catch (_) {
+      // Keep startup errors generic: never expose configuration values.
+    }
+  }
+}

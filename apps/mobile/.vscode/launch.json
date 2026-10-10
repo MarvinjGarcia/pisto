@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Money Manager · Flutter",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "program": "${workspaceFolder}/lib/main.dart",
+      "flutterMode": "debug",
+      "preLaunchTask": "Preparar configuración Flutter",
+      "toolArgs": ["--dart-define-from-file=${workspaceFolder}/dart-defines.local.json"]
+    }
+  ]
+}

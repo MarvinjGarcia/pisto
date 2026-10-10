@@ -1,0 +1,88 @@
+import '../../core/api/api_client.dart';
+
+const movementNames = {
+  'expense': 'Gasto',
+  'income': 'Ingreso',
+  'transfer': 'Transferencia',
+  'opening_balance': 'Saldo inicial',
+};
+
+class Movement {
+  Movement(this.data);
+  final Map<String, dynamic> data;
+  String get id => data['id'] as String;
+  String get kind => data['kind'] as String;
+  String get note => data['note'] as String? ?? '';
+  bool get cancelled => data['deleted_at'] != null;
+  DateTime get occurred =>
+      DateTime.parse(data['occurred_at'] as String).toLocal();
+  List<Map<String, dynamic>> get entries =>
+      (data['entries'] as List).cast<Map<String, dynamic>>();
+}
+
+class MovementPage {
+  MovementPage(Map<String, dynamic> data)
+    : items = (data['items'] as List)
+          .map((item) => Movement(item as Map<String, dynamic>))
+          .toList(),
+      total = data['total'] as int,
+      summary = (data['summary'] as List).cast<Map<String, dynamic>>();
+  final List<Movement> items;
+  final int total;
+  final List<Map<String, dynamic>> summary;
+}
+
+abstract interface class MovementRepository {
+  Future<MovementPage> movements(String workspace, Map<String, String> filters);
+  Future<void> saveMovement(
+    String workspace,
+    Map<String, Object?> data, {
+    String? id,
+  });
+  Future<void> cancelMovement(String workspace, String id);
+  Future<List<Map<String, dynamic>>> revisions(String workspace, String id);
+}
+
+class ApiMovementRepository implements MovementRepository {
+  ApiMovementRepository(this.api);
+  final ApiClient api;
+  String path(String workspace) =>
+      '/workspaces/${Uri.encodeComponent(workspace)}/transactions';
+  @override
+  Future<MovementPage> movements(
+    String workspace,
+    Map<String, String> filters,
+  ) async => MovementPage(
+    await api.get(
+      '${path(workspace)}?${Uri(queryParameters: {'limit': '25', ...filters}).query}',
+    ) as Map<String, dynamic>,
+  );
+  @override
+  Future<void> saveMovement(
+    String workspace,
+    Map<String, Object?> data, {
+    String? id,
+  }) async {
+    await api.request(
+      id == null ? 'POST' : 'PATCH',
+      '${path(workspace)}${id == null ? '' : '/${Uri.encodeComponent(id)}'}',
+      body: data,
+    );
+  }
+
+  @override
+  Future<void> cancelMovement(String workspace, String id) async {
+    await api.request(
+      'POST',
+      '${path(workspace)}/${Uri.encodeComponent(id)}/cancel',
+    );
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> revisions(
+    String workspace,
+    String id,
+  ) async => (await api.get(
+    '${path(workspace)}/${Uri.encodeComponent(id)}/revisions',
+  ) as List).cast<Map<String, dynamic>>();
+}

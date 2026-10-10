@@ -1,0 +1,13 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Preparar configuración Flutter",
+      "type": "process",
+      "command": "node",
+      "args": ["${workspaceFolder}/../../tools/prepare-mobile-config.mjs"],
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "dedicated" }
+    }
+  ]
+}

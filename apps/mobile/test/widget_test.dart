@@ -1,11 +1,223 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/main.dart';
+import 'package:money_manager/app.dart';
+import 'package:money_manager/core/auth/session_controller.dart';
+import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:money_manager/features/categories/category.dart';
+
+class FakeAuth implements AuthGateway {
+  FakeAuth([this.userId]);
+  @override
+  String? userId;
+  final events = StreamController<String?>.broadcast();
+  int signIns = 0;
+  @override
+  Future<bool> signUp(String email, String password) async => false;
+  bool fail = false;
+  @override
+  Stream<String?> get changes => events.stream;
+  @override
+  Future<String> accessToken() async => 'synthetic-token';
+  @override
+  Future<void> signIn(String email, String password) async {
+    signIns++;
+    if (fail) throw Exception('Private server error');
+    userId = 'user';
+    events.add(userId);
+  }
+
+  @override
+  Future<void> signOut() async {
+    userId = null;
+    events.add(null);
+  }
+}
+
+class FakeFinance implements FinanceRepository {
+  @override
+  Future<Account> saveAccount(
+    String workspaceId,
+    Map<String, Object?> data, {
+    String? id,
+  }) => throw UnimplementedError();
+  @override
+  Future<Account> archiveAccount(
+    String workspaceId,
+    String id,
+    bool archived,
+  ) => throw UnimplementedError();
+  @override
+  Future<List<Category>> categories(String workspaceId) async => [];
+  @override
+  Future<Category> saveCategory(
+    String workspaceId,
+    Map<String, Object?> data, {
+    String? id,
+  }) => throw UnimplementedError();
+  @override
+  Future<Category> archiveCategory(
+    String workspaceId,
+    String id,
+    bool archived,
+  ) => throw UnimplementedError();
+  final calls = <String>[];
+  bool fail = false;
+  final pending = <String, Completer<List<Account>>>{};
+  @override
+  Future<List<Workspace>> workspaces() async => const [
+    Workspace(id: 'one', name: 'Personal', currency: 'HNL', role: 'owner'),
+    Workspace(id: 'two', name: 'Respaldo', currency: 'USD', role: 'viewer'),
+  ];
+  @override
+  Future<List<Account>> accounts(String id) async {
+    calls.add(id);
+    if (pending.containsKey(id)) return pending[id]!.future;
+    if (fail) throw Exception('API no disponible');
+    return [
+      Account(
+        id: id,
+        name: 'Cuenta $id',
+        currency: id == 'one' ? 'HNL' : 'USD',
+        balance: BigInt.from(id == 'one' ? 2500 : 700),
+        included: true,
+        archived: false,
+      ),
+    ];
+  }
+}
 
 void main() {
-  testWidgets('renders the application foundation', (tester) async {
-    await tester.pumpWidget(const MoneyManagerApp());
+  late FakeAuth auth;
+  late FakeFinance finance;
+  late SessionController session;
+  late ThemeController theme;
+  Future<void> render(WidgetTester tester, {bool signedIn = false}) async {
+    auth = FakeAuth(signedIn ? 'user' : null);
+    finance = FakeFinance();
+    session = SessionController(auth);
+    theme = ThemeController(persist: false);
+    await tester.pumpWidget(
+      MoneyManagerApp(session: session, repository: finance, theme: theme),
+    );
+    await tester.pumpAndSettle();
+  }
 
-    expect(find.text('Money Manager'), findsOneWidget);
-    expect(find.text('Fundación técnica lista'), findsOneWidget);
+  tearDown(() async {
+    session.dispose();
+    theme.dispose();
+    await auth.events.close();
+  });
+  testWidgets(
+    'validates login, toggles password and opens summary after authentication',
+    (tester) async {
+      await render(tester);
+      await tester.tap(find.text('Ingresar'));
+      await tester.pumpAndSettle();
+      expect(auth.signIns, 0);
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'test@example.invalid',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), 'test-password');
+      await tester.tap(find.byTooltip('Mostrar contraseña'));
+      await tester.pump();
+      expect(find.byTooltip('Ocultar contraseña'), findsOneWidget);
+      await tester.tap(find.text('Ingresar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Resumen'), findsOneWidget);
+      expect(find.text('25.00 HNL'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'sanitizes failed authentication without exposing server errors',
+    (tester) async {
+      await render(tester);
+      auth.fail = true;
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'test@example.invalid',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), 'test-password');
+      await tester.tap(find.text('Ingresar'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Revisa tus credenciales'), findsOneWidget);
+      expect(find.textContaining('Private server'), findsNothing);
+    },
+  );
+  testWidgets(
+    'changes workspace without mixing balances and navigates accounts independently',
+    (tester) async {
+      await render(tester, signedIn: true);
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Respaldo · USD').last);
+      await tester.pumpAndSettle();
+      expect(find.text('7.00 USD'), findsOneWidget);
+      expect(find.text('25.00 HNL'), findsNothing);
+      expect(find.textContaining('Solo lectura'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cuentas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cuenta two'), findsOneWidget);
+      expect(finance.calls.last, 'two');
+    },
+  );
+  testWidgets(
+    'late response from the previous workspace cannot replace current data',
+    (tester) async {
+      await render(tester, signedIn: true);
+      final pending = Completer<List<Account>>();
+      finance.pending['one'] = pending;
+      await tester.tap(find.byTooltip('Actualizar espacios'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Respaldo · USD').last);
+      await tester.pumpAndSettle();
+      pending.complete([]);
+      await tester.pumpAndSettle();
+      expect(find.text('7.00 USD'), findsOneWidget);
+      expect(find.text('25.00 HNL'), findsNothing);
+    },
+  );
+  testWidgets(
+    'theme changes rebuild consistently and logout removes financial views',
+    (tester) async {
+      await render(tester, signedIn: true);
+      await theme.setMode(ThemeMode.dark);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.dark,
+      );
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cerrar sesión'));
+      await tester.pumpAndSettle();
+      expect(find.text('Iniciar sesión'), findsOneWidget);
+      expect(find.text('25.00 HNL'), findsNothing);
+    },
+  );
+  testWidgets('session expiration also removes open financial dialogs', (
+    tester,
+  ) async {
+    await render(tester, signedIn: true);
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cuentas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nueva cuenta'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saldo inicial'), findsOneWidget);
+    auth.userId = null;
+    auth.events.add(null);
+    await tester.pumpAndSettle();
+    expect(find.text('Iniciar sesión'), findsOneWidget);
+    expect(find.text('Saldo inicial'), findsNothing);
   });
 }

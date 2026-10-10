@@ -55,14 +55,18 @@ cd C:\PROJECTS\MM\money-manager\apps\web
 npm run dev
 ```
 
-Para Android:
-
-```powershell
-cd C:\PROJECTS\MM\money-manager\apps\mobile
-flutter run
-```
+Para Android, abre `money-manager` o `apps/mobile` en VS Code con las extensiones
+Dart/Flutter, selecciona el emulador y la configuración **Money Manager · Flutter**
+en Ejecutar y depurar, y pulsa **F5**. Mantén encendido el backend.
 
 Direcciones locales predeterminadas:
+
+Flutter ya tiene ingreso con la cuenta web, selección de espacio, resumen y CRUD
+de cuentas/categorías, además del tema índigo Claro/Oscuro/Sistema. Para ver la importación,
+selecciona **Respaldo personal**. La tarea previa de F5 reutiliza la configuración pública de
+Supabase de la web y apunta a `10.0.2.2:3000` en un emulador Android. Arranca primero
+el emulador y el backend. Detalles para dispositivos físicos y arquitectura en
+`docs/mobile-architecture.md`. El siguiente módulo móvil será Movimientos.
 
 - Web: `http://localhost:5173`
 - API: `http://localhost:3000/api/v1`
@@ -132,7 +136,8 @@ cerradas. Las cuentas se crean y editan mediante funciones acotadas que validan 
 La migración crea un workspace personal para nuevos
 usuarios de Supabase Auth. La web incluye registro, login, cierre de sesión y dashboard privado.
 El backend verifica el token con Supabase Auth y `/api/v1/me` consulta el perfil y los espacios
-con RLS y privilegios de usuario, no administrativos. Flutter e importación quedan pendientes.
+con RLS y privilegios de usuario, no administrativos. La importación está implementada;
+Flutter cuenta con autenticación, resumen y CRUD de cuentas/categorías; movimientos pendientes.
 
 ### Cuentas financieras
 
@@ -222,7 +227,8 @@ Endpoints autenticados bajo `/api/v1/workspaces/:workspaceId/transactions`:
 - `GET /:transactionId/revisions`: versiones anteriores.
 
 Migración: `supabase/migrations/20261009000400_transaction_operations.sql`.
-Flutter y mejoras visuales adicionales siguen pendientes.
+Flutter ya incorpora autenticación, espacios, resumen y CRUD de cuentas/categorías;
+movimientos, estadísticas/configuración completa y mejoras visuales siguen pendientes.
 
 ### Importar tu respaldo personal
 
