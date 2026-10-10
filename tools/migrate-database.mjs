@@ -110,6 +110,27 @@ try {
       await client.query('ROLLBACK TO SAVEPOINT movement_probe');
     }
   }
+  if (pending.includes('20261010000200_transaction_restore.sql')) {
+    const owner=(await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
+    if(owner){
+      await client.query('SAVEPOINT restore_probe');
+      await client.query('SET LOCAL ROLE authenticated');
+      await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[owner.user_id]);
+      const cash=randomUUID(),food=randomUUID(),expense=randomUUID();
+      await client.query('SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)',[owner.workspace_id,cash,'Restore probe','cash','HNL','10000',true]);
+      await client.query('SELECT private.create_category($1,$2,$3,$4,$5,$6)',[owner.workspace_id,food,'Restore probe','expense','#18864b','tag']);
+      await client.query('SELECT private.save_transaction($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[owner.workspace_id,expense,'expense',cash,food,null,'1500','2026-10-09T12:00:00Z','Restore probe',false]);
+      const balance=async()=>(await client.query('SELECT balance_minor::text FROM public.account_balances WHERE account_id=$1',[cash])).rows[0]?.balance_minor;
+      await client.query('SELECT private.cancel_transaction($1,$2)',[owner.workspace_id,expense]);
+      if(await balance()!=='10000')throw new Error('RESTORE_PROBE_CANCEL_FAILED');
+      for(let i=0;i<2;i++)await client.query('SELECT private.restore_transaction($1,$2)',[owner.workspace_id,expense]);
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      if(await balance()!=='8500')throw new Error('RESTORE_PROBE_BALANCE_FAILED');
+      const actions=(await client.query('SELECT action FROM public.transaction_revisions WHERE transaction_id=$1 ORDER BY action',[expense])).rows.map(row=>row.action).join();
+      if(actions!=='cancel,restore')throw new Error('RESTORE_PROBE_AUDIT_FAILED');
+      await client.query('ROLLBACK TO SAVEPOINT restore_probe');
+    }
+  }
   if (pending.includes('20261009000500_archive_operations.sql')) {
     const owner=(await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
     if(owner) {

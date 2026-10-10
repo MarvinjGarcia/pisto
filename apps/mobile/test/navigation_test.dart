@@ -74,6 +74,7 @@ void main() {
     expect(find.text('Cuentas'), findsOneWidget);
     expect(find.text('Categorías'), findsOneWidget);
     expect(find.text('Apariencia'), findsOneWidget);
+    expect(find.text('Acerca de Pisto'), findsOneWidget);
   });
 
   testWidgets('without optional modules the bar only shows what exists', (
@@ -152,6 +153,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Todos'), findsOneWidget);
     expect(find.text('Filtros'), findsOneWidget);
+  });
+
+  testWidgets('Más leads to "Acerca de Pisto" with the tagline', (
+    tester,
+  ) async {
+    await render(tester);
+    await tester.tap(find.text('Más'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Acerca de Pisto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mi dinero, Gestionado y Organizado'), findsOneWidget);
+    expect(find.text('Tus datos'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Categorías'), findsOneWidget);
   });
 
   testWidgets('tapping the current tab refreshes its data', (tester) async {

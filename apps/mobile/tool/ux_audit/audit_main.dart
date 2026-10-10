@@ -384,8 +384,28 @@ class FakeMovements implements MovementRepository {
     String workspace,
     Map<String, String> f,
   ) async {
+    String fold(Object? text) => '$text'
+        .toLowerCase()
+        .replaceAll(RegExp('[áàäâã]'), 'a')
+        .replaceAll(RegExp('[éèëê]'), 'e')
+        .replaceAll(RegExp('[íìïî]'), 'i')
+        .replaceAll(RegExp('[óòöôõ]'), 'o')
+        .replaceAll(RegExp('[úùüû]'), 'u')
+        .replaceAll('ñ', 'n');
+    final q = fold(f['q'] ?? '');
     final all =
         data.movements.where((m) {
+          if (m['deleted_at'] != null && f['includeCancelled'] != 'true') {
+            return false;
+          }
+          if (q.isNotEmpty &&
+              ![
+                m['note'],
+                m['category_name'],
+                for (final e in (m['entries'] as List)) e['account_name'],
+              ].any((text) => fold(text).contains(q))) {
+            return false;
+          }
           if (f['kind'] != null && m['kind'] != f['kind']) return false;
           if (f['categoryId'] != null && m['category_id'] != f['categoryId']) {
             return false;
@@ -439,7 +459,19 @@ class FakeMovements implements MovementRepository {
     String? id,
   }) async {}
   @override
-  Future<void> cancelMovement(String w, String id) async {}
+  Future<void> cancelMovement(String w, String id) async {
+    for (final m in data.movements.where((m) => m['id'] == id)) {
+      m['deleted_at'] = '2026-10-10T12:00:00Z';
+    }
+  }
+
+  @override
+  Future<void> restoreMovement(String w, String id) async {
+    for (final m in data.movements.where((m) => m['id'] == id)) {
+      m['deleted_at'] = null;
+    }
+  }
+
   @override
   Future<List<Map<String, dynamic>>> revisions(String w, String id) async => [];
 }

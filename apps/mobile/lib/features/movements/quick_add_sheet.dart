@@ -15,14 +15,18 @@ import 'movement_repository.dart';
 
 /// Abre la hoja de alta rápida. Devuelve `true` si se guardó algo.
 ///
-/// [onFirstMovement] se avisa una sola vez, al guardar el primer movimiento del
-/// espacio (sin contar las aperturas de saldo), para poder celebrarlo.
+/// Con [movement] la misma hoja **corrige** ese movimiento: el tipo no cambia,
+/// los demás datos vienen rellenos y se guarda con PATCH. [usage] solo sirve para
+/// recordar la última cuenta al crear. [onFirstMovement] se avisa una sola vez, al
+/// guardar el primer movimiento del espacio (sin contar las aperturas de saldo),
+/// para poder celebrarlo.
 Future<bool?> showQuickAdd(
   BuildContext context, {
   required Workspace workspace,
   required FinanceRepository finance,
   required MovementRepository repository,
-  required UsageStore usage,
+  UsageStore? usage,
+  Movement? movement,
   VoidCallback? onFirstMovement,
 }) => showModalBottomSheet<bool>(
   context: context,
@@ -37,11 +41,20 @@ Future<bool?> showQuickAdd(
     finance: finance,
     repository: repository,
     usage: usage,
+    movement: movement,
     onFirstMovement: onFirstMovement,
   ),
 );
 
 enum _When { today, yesterday, other }
+
+/// [minor] (centavos) como se teclea en la hoja: «1250.5» → «12.50».
+@visibleForTesting
+String typedAmount(BigInt minor) {
+  final units = minor ~/ BigInt.from(100);
+  final cents = (minor % BigInt.from(100)).toInt();
+  return cents == 0 ? '$units' : '$units.${cents.toString().padLeft(2, '0')}';
+}
 
 /// Registro de un movimiento en pocos toques: tipo, importe con teclado
 /// numérico, categoría (las más usadas primero, con buscador), cuenta
@@ -54,13 +67,17 @@ class QuickAddSheet extends StatefulWidget {
     required this.workspace,
     required this.finance,
     required this.repository,
-    required this.usage,
+    this.usage,
+    this.movement,
     this.onFirstMovement,
   });
   final Workspace workspace;
   final FinanceRepository finance;
   final MovementRepository repository;
-  final UsageStore usage;
+  final UsageStore? usage;
+
+  /// Movimiento que se corrige; sin él, la hoja crea uno nuevo.
+  final Movement? movement;
   final VoidCallback? onFirstMovement;
   @override
   State<QuickAddSheet> createState() => _QuickAddSheetState();
@@ -83,6 +100,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   String _operation = operationId();
   Map<String, Object?>? _attempt;
   bool get _locked => _busy || _attempt != null;
+  bool get _editing => widget.movement != null;
 
   @override
   void initState() {
@@ -116,8 +134,8 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       _loadFailed = false;
     });
     final id = widget.workspace.id;
-    final last = widget.usage.lastAccount(id);
-    final recent = _recents();
+    final last = widget.usage?.lastAccount(id) ?? Future<String?>.value();
+    final recent = _editing ? Future<List<Movement>?>.value([]) : _recents();
     try {
       final results = await Future.wait<Object>([
         widget.finance.accounts(id),
@@ -137,15 +155,62 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         _categories = categories;
         _recent = movements ?? [];
         _noHistory =
+            !_editing &&
             movements != null &&
             movements.every((m) => m.kind == 'opening_balance');
         _account = accounts.any((a) => a.id == remembered)
             ? remembered
             : accounts.firstOrNull?.id;
+        if (_editing) _prefill(accounts);
         _loaded = true;
       });
     } catch (_) {
       if (mounted) setState(() => _loadFailed = true);
+    }
+  }
+
+  /// Rellena la hoja con los datos del movimiento que se corrige. Si su cuenta o
+  /// su categoría ya no están activas, queda sin elegir (la API exige activas).
+  void _prefill(List<Account> accounts) {
+    final movement = widget.movement!;
+    final entries = movement.entries;
+    bool negative(Map<String, dynamic> e) =>
+        BigInt.parse(e['amount_minor'].toString()).isNegative;
+    final from = entries.firstWhere(negative, orElse: () => entries.first);
+    final to = entries.firstWhere(
+      (e) => !negative(e),
+      orElse: () => entries.last,
+    );
+    _kind = movement.kind;
+    final source = movement.kind == 'income' ? to : from;
+    _account = accounts.any((a) => a.id == source['account_id'])
+        ? source['account_id'] as String
+        : null;
+    if (_kind == 'transfer') {
+      _destination = accounts.any((a) => a.id == to['account_id'])
+          ? to['account_id'] as String
+          : null;
+    } else {
+      final category = movement.data['category_id'] as String?;
+      _category = _categories.any((c) => c.id == category) ? category : null;
+    }
+    _typed = typedAmount(BigInt.parse(to['amount_minor'].toString()).abs());
+    _note.text = movement.note;
+    _noteOpen = movement.note.isNotEmpty;
+    final now = DateTime.now();
+    final day = DateTime(
+      movement.occurred.year,
+      movement.occurred.month,
+      movement.occurred.day,
+    );
+    final today = DateTime(now.year, now.month, now.day);
+    if (day == today) {
+      _when = _When.today;
+    } else if (day == DateTime(now.year, now.month, now.day - 1)) {
+      _when = _When.yesterday;
+    } else {
+      _when = _When.other;
+      _picked = day;
     }
   }
 
@@ -252,6 +317,23 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   DateTime _occurredAt() {
     final now = DateTime.now();
+    if (_editing) {
+      // Al corregir se conserva la hora original; solo cambia el día si se eligió otro.
+      final original = widget.movement!.occurred;
+      final day = switch (_when) {
+        _When.today => DateTime(now.year, now.month, now.day),
+        _When.yesterday => DateTime(now.year, now.month, now.day - 1),
+        _When.other => _picked!,
+      };
+      return DateTime(
+        day.year,
+        day.month,
+        day.day,
+        original.hour,
+        original.minute,
+        original.second,
+      );
+    }
     return switch (_when) {
       _When.today => now,
       _When.yesterday => DateTime(
@@ -301,15 +383,22 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           'amountMinor': amount.toString(),
           'occurredAt': _occurredAt().toUtc().toIso8601String(),
           'note': _note.text,
-          'operationId': _operation,
+          // Al corregir no hay operación de alta: el movimiento ya existe.
+          if (!_editing) 'operationId': _operation,
         };
       }
       setState(() {
         _busy = true;
         _error = null;
       });
-      await widget.repository.saveMovement(widget.workspace.id, _attempt!);
-      await widget.usage.saveLastAccount(widget.workspace.id, _account!);
+      await widget.repository.saveMovement(
+        widget.workspace.id,
+        _attempt!,
+        id: widget.movement?.id,
+      );
+      if (!_editing) {
+        await widget.usage?.saveLastAccount(widget.workspace.id, _account!);
+      }
       Haptics.saved();
       if (_noHistory) {
         _noHistory = false;
@@ -358,6 +447,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     final scheme = theme.colorScheme;
     final transfer = _kind == 'transfer';
     final canSave = (_ready || _attempt != null) && !_busy;
+    final missingAccount = _editing && _loaded && _source == null;
     return PopScope(
       canPop: !_busy,
       child: Padding(
@@ -373,7 +463,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Nuevo movimiento',
+                      _editing ? 'Corregir movimiento' : 'Nuevo movimiento',
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
@@ -384,19 +474,28 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   ),
                 ],
               ),
-              SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 'expense', label: Text('Gasto')),
-                  ButtonSegment(value: 'income', label: Text('Ingreso')),
-                  ButtonSegment(
-                    value: 'transfer',
-                    label: Text('Transferencia'),
+              if (_editing)
+                // El tipo de un movimiento no se cambia: se anula y se crea otro.
+                Center(
+                  child: Chip(
+                    label: Text(movementNames[_kind] ?? _kind),
+                    visualDensity: VisualDensity.compact,
                   ),
-                ],
-                selected: {_kind},
-                onSelectionChanged: _locked ? null : (v) => _setKind(v.first),
-              ),
+                )
+              else
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 'expense', label: Text('Gasto')),
+                    ButtonSegment(value: 'income', label: Text('Ingreso')),
+                    ButtonSegment(
+                      value: 'transfer',
+                      label: Text('Transferencia'),
+                    ),
+                  ],
+                  selected: {_kind},
+                  onSelectionChanged: _locked ? null : (v) => _setKind(v.first),
+                ),
               const SizedBox(height: 14),
               _amountDisplay(theme),
               if (_justSaved)
@@ -418,6 +517,16 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 _categoryPicker(theme),
               const SizedBox(height: 10),
               if (_loaded) _detailsRow(),
+              if (missingAccount)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'La cuenta de este movimiento ya no está activa. Elige otra o restáurala desde Cuentas.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
+                    ),
+                  ),
+                ),
               if (_noteOpen)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -456,10 +565,12 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                       ? 'Guardando…'
                       : _attempt != null
                       ? 'Reintentar'
+                      : _editing
+                      ? 'Guardar cambios'
                       : 'Guardar',
                 ),
               ),
-              if (_attempt == null)
+              if (_attempt == null && !_editing)
                 TextButton(
                   onPressed: _ready && !_busy
                       ? () => _save(another: true)

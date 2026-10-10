@@ -33,9 +33,32 @@ const selectMovement = `SELECT t.id,t.kind,t.category_id,c.name AS category_name
     FROM public.transaction_entries e JOIN public.accounts a ON a.id=e.account_id AND a.workspace_id=e.workspace_id
     WHERE e.workspace_id=t.workspace_id AND e.transaction_id=t.id) AS entries
   FROM public.financial_transactions t LEFT JOIN public.categories c ON c.id=t.category_id AND c.workspace_id=t.workspace_id`;
+
+// Búsqueda sin mayúsculas ni tildes. La misma tabla se aplica al texto de la base
+// de datos (translate) y al de la persona (foldSearchText), de modo que coinciden
+// con independencia de la configuración regional de PostgreSQL.
+const accentFrom = 'áàäâãéèëêíìïîóòöôõúùüûñçÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ';
+const accentTo = 'aaaaaeeeeiiiiooooouuuuncaaaaaeeeeiiiiooooouuuunc';
+const fold = (sql: string) =>
+  `translate(lower(${sql}),'${accentFrom}','${accentTo}')`;
+export function foldSearchText(value: string): string {
+  let folded = '';
+  for (const char of value.toLowerCase()) {
+    const index = accentFrom.indexOf(char);
+    folded += index >= 0 ? accentTo[index] : char;
+  }
+  return folded;
+}
+// Lo que se lee en la fila cuando no hay nota ni categoría: «Transferencia» o «Saldo inicial».
+const kindLabel = `CASE t.kind WHEN 'transfer' THEN 'transferencia' WHEN 'opening_balance' THEN 'saldo inicial' ELSE '' END`;
+const search = `($8::text IS NULL OR strpos(${fold('t.note')},$8)>0 OR strpos(${kindLabel},$8)>0
+  OR EXISTS(SELECT 1 FROM public.categories c WHERE c.workspace_id=t.workspace_id AND c.id=t.category_id AND strpos(${fold('c.name')},$8)>0)
+  OR EXISTS(SELECT 1 FROM public.transaction_entries e JOIN public.accounts a ON a.workspace_id=e.workspace_id AND a.id=e.account_id
+    WHERE e.workspace_id=t.workspace_id AND e.transaction_id=t.id AND strpos(${fold('a.name')},$8)>0))`;
 const filters = `t.workspace_id=$1 AND ($2::boolean OR t.deleted_at IS NULL)
   AND ($3::text IS NULL OR t.kind=$3) AND ($4::uuid IS NULL OR EXISTS(SELECT 1 FROM public.transaction_entries e WHERE e.transaction_id=t.id AND e.workspace_id=t.workspace_id AND e.account_id=$4))
-  AND ($5::uuid IS NULL OR t.category_id=$5) AND ($6::timestamptz IS NULL OR t.occurred_at >= $6) AND ($7::timestamptz IS NULL OR t.occurred_at < $7)`;
+  AND ($5::uuid IS NULL OR t.category_id=$5) AND ($6::timestamptz IS NULL OR t.occurred_at >= $6) AND ($7::timestamptz IS NULL OR t.occurred_at < $7)
+  AND ${search}`;
 
 @Injectable()
 export class TransactionsService {
@@ -55,9 +78,10 @@ export class TransactionsService {
           query.categoryId ?? null,
           query.from ?? null,
           query.to ?? null,
+          query.q ? foldSearchText(query.q) : null,
         ];
         const rows = await client.query<Movement>(
-          `${selectMovement} WHERE ${filters} ORDER BY t.occurred_at DESC,t.id DESC LIMIT $8 OFFSET $9`,
+          `${selectMovement} WHERE ${filters} ORDER BY t.occurred_at DESC,t.id DESC LIMIT $9 OFFSET $10`,
           [...args, query.limit, query.offset],
         );
         const totals = await client.query(
@@ -126,6 +150,15 @@ export class TransactionsService {
   cancel(userId: string, workspaceId: string, id: string) {
     return this.database.withUser(userId, async (client) => {
       await this.write(client, 'SELECT private.cancel_transaction($1,$2)', [
+        workspaceId,
+        id,
+      ]);
+      return this.get(client, workspaceId, id);
+    });
+  }
+  restore(userId: string, workspaceId: string, id: string) {
+    return this.database.withUser(userId, async (client) => {
+      await this.write(client, 'SELECT private.restore_transaction($1,$2)', [
         workspaceId,
         id,
       ]);

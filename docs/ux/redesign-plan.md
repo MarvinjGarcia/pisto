@@ -274,11 +274,8 @@ que debe aplicar el usuario con sus credenciales.
 - **Frecuentes sin endpoint nuevo**: el orden por uso sale de los últimos 100 movimientos de la
   lista ya existente, no de `GET .../categories/usage?days=90`. Basta para uso personal; el
   endpoint sigue en 10.4b si el perfil de datos lo exige.
-- **Búsqueda de movimientos** (`q`) no está: solo se buscan categorías (en el cliente) y se filtra
-  por tipo, cuenta, categoría, fechas y anulados.
-- **Deshacer** no existe todavía: «Anular» se mantiene con confirmación. Depende de `restore` (10.4b).
-- **«Corregir» y «Cambios» conservan** el diálogo de formulario y el historial anteriores; unificarlos
-  en una sola hoja sigue diferido (ver 10.7).
+- **Búsqueda de movimientos** (`q`), **deshacer** y **«Corregir» con la hoja de alta**: *(resueltos
+  en 10.4b, abajo)*.
 - **Pestañas**: *(resuelto en 10.7)* ahora se conservan y se actualizan en segundo plano sin perder
   la posición ni los filtros.
 
@@ -304,12 +301,57 @@ que debe aplicar el usuario con sus credenciales.
 - [x] Del Inicio a un gasto guardado en **≤ 4 interacciones** con cuenta y tipo predeterminados:
   «+», categoría, importe (un dígito) y «Guardar» (`quick_add_test.dart`); cada dígito extra suma un toque.
 - [x] Reintento tras respuesta incierta no duplica (misma operación y mismo *payload*; un 4xx desbloquea).
-- [ ] Deshacer restaura saldos exactos (API e2e + SQL); viewer no puede escribir. → **10.4b**.
+- [x] Deshacer restaura saldos exactos (API e2e + SQL); viewer no puede escribir. → hecho en 10.4b.
 - [~] Con el perfil de escala real (1 324 movimientos, 47 categorías) la lista carga por páginas y el
   selector es usable (prueba con datos simulados y capturas; falta confirmarlo en el emulador).
 - [ ] Fuente al 200 % sin desbordes y TalkBack leyendo hoja y filas: **pendiente de comprobar en el
   dispositivo** (las capturas `after-10-4` están hechas y las etiquetas semánticas verificadas en la
   versión web).
+
+### 10.4b Búsqueda, deshacer y corrección en la hoja — M
+
+**Estado: hecha el 2026-10-10** (sobre `main`, sin commit). Requiere **aplicar una migración** (ver
+«Antes de usarla»).
+
+**Hecho**
+- ✅ **API**: `GET …/transactions?q=` busca en la nota, la categoría y el nombre de las cuentas, sin
+  distinguir mayúsculas ni tildes (la misma tabla de equivalencias en PostgreSQL y en Node; los
+  comodines `%` y `_` y la inyección son texto literal; también se encuentran «Transferencia» y «Saldo
+  inicial» por su nombre). Combina con los demás filtros y con los totales.
+- ✅ **API/BD**: `POST …/transactions/:id/restore` (`private.restore_transaction`, migración
+  `20261010000200_transaction_restore.sql`): vuelve a contar el movimiento con los saldos exactos de
+  antes, deja una revisión «restore», es idempotente, exige permiso de escritura, no restaura una
+  apertura de saldo y **rechaza restaurar en una cuenta archivada** (hay que restaurar la cuenta antes).
+- ✅ **Móvil, lista**: campo de búsqueda con espera de 350 ms y botón de borrar, estado «No encontramos
+  movimientos con «…»» y «Limpiar filtros» también limpia la búsqueda; **deslizar para anular** sin
+  confirmación con «Deshacer» (6 s); en el detalle, un movimiento anulado ofrece «Restaurar»; el
+  historial nombra «Restauración».
+- ✅ **«Corregir» usa la hoja de alta** en modo corrección (tipo fijo, datos rellenos, conserva la hora,
+  PATCH sin operación, mismo reintento con datos congelados). El formulario clásico se eliminó.
+- ✅ **«Acerca de Pisto»** en «Más» (logotipo, lema, versión instalada, qué guarda la app).
+- ✅ **Pestañas coherentes**: tras anular, restaurar o corregir, Inicio y Estadísticas se actualizan al
+  mostrarse (`onDataChanged`). De paso se corrigió que la lista de Movimientos no quitaba su
+  suscripción al desmontarse.
+- ✅ Pruebas: API 44 + 21 e2e (restaurar, buscar, permisos, cuenta archivada, apertura), la comprobación
+  de la migración se ejecutó sobre PostgreSQL embebido, y 40+ pruebas móviles nuevas.
+
+**Antes de usarla (en este orden)**
+1. `node tools/migrate-database.mjs` (muestra lo pendiente; la migración es `20261010000200`) y luego
+   `--apply`. Antes de desplegar la API: sin la función, «Deshacer» devuelve error.
+2. Desplegar la API (la app nueva ya envía `q` y llama a `/restore`).
+3. Reinstalar la app (se añadió un plugin: `package_info_plus`).
+
+**Desviaciones**
+- **`GET …/categories/usage?days=90`** no se hizo: el orden por uso sale de los últimos 100 movimientos y
+  basta para uso personal; sigue abierto si el perfil de datos lo exige.
+- **«Deshacer» tras «Anular» del detalle** también se ofrece (misma tira), además del deslizamiento.
+- **Búsqueda por importe** (teclear «450») no está: el plan pedía nota, categoría y cuenta.
+
+**Aceptación**
+- [x] Deshacer restaura saldos exactos (API integración + comprobación de migración).
+- [x] Un *viewer* no puede restaurar ni deslizar (API 403, prueba de widget).
+- [x] Buscar «peña» encuentra «Pupusería La Peña» (prueba contra PostgreSQL).
+- [ ] Probar en el teléfono: deslizar, «Deshacer», búsqueda con teclado y «Corregir».
 
 ### 10.5 Inicio y Estadísticas con gráficas (móvil + API) — L
 

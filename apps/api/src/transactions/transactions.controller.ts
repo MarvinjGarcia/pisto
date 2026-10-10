@@ -58,6 +58,14 @@ export class TransactionsController {
   ) {
     return this.transactions.cancel(req.user.id, ws, id);
   }
+  @Post(':id/restore')
+  restore(
+    @Req() req: AuthenticatedRequest,
+    @Param('workspaceId', new ParseUUIDPipe()) ws: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.transactions.restore(req.user.id, ws, id);
+  }
   @Get(':id/revisions')
   revisions(
     @Req() req: AuthenticatedRequest,

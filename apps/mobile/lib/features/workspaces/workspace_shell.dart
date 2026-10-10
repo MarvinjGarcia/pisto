@@ -10,6 +10,7 @@ import '../../core/theme/theme_controller.dart';
 import '../../core/usage_store.dart';
 import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/pisto_nav_bar.dart';
+import '../about/about_screen.dart';
 import '../accounts/accounts_screen.dart';
 import '../categories/categories_screen.dart';
 import '../home/home_screen.dart';
@@ -292,6 +293,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     }
   }
 
+  /// Se cambió algo desde la pestaña visible (corregir, anular, restaurar): ella ya
+  /// se actualiza sola; las demás (saldos, estadísticas) lo harán al mostrarse.
+  void _markOthersStale() {
+    for (final tab in _opened) {
+      if (tab != _tab) _stale.add(tab);
+    }
+  }
+
   /// Otro espacio: las pestañas ya vistas se descartan y se vuelven a abrir
   /// con los datos del nuevo.
   void _resetTabs() {
@@ -403,6 +412,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         repository: widget.movements!,
         showCreateButton: false,
         preset: _preset,
+        onDataChanged: _markOthersStale,
       ),
       _Tab.statistics => StatisticsScreen(
         key: ValueKey('$scope:statistics'),
@@ -469,6 +479,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                       }),
                     ),
             ),
+          ),
+          MoreEntry(
+            icon: Icons.info_outline,
+            title: 'Acerca de Pisto',
+            subtitle: 'Versión, lema y tus datos',
+            onTap: () => _open(const AboutScreen()),
           ),
         ],
       ),

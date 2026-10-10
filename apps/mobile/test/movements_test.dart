@@ -7,7 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/features/categories/category.dart';
-import 'package:money_manager/features/movements/movement_form.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
@@ -39,7 +38,7 @@ class FakeMovements implements MovementRepository {
   final saves = <Map<String, Object?>>[];
   final filters = <Map<String, String>>[];
   bool fail = false;
-  int cancellations = 0;
+  int cancellations = 0, restores = 0;
   String? edited;
   @override
   Future<void> saveMovement(
@@ -62,7 +61,7 @@ class FakeMovements implements MovementRepository {
   ) async {
     filters.add(Map.of(query));
     return MovementPage({
-      'items': [record(cancelled: cancellations > 0)],
+      'items': [record(cancelled: cancellations > restores)],
       'total': 26,
       'summary': [
         {'currency': 'HNL', 'income_minor': '0', 'expense_minor': '1250'},
@@ -73,6 +72,11 @@ class FakeMovements implements MovementRepository {
   @override
   Future<void> cancelMovement(String workspace, String id) async {
     cancellations++;
+  }
+
+  @override
+  Future<void> restoreMovement(String workspace, String id) async {
+    restores++;
   }
 
   @override
@@ -123,53 +127,7 @@ const space = Workspace(
   role: 'owner',
 );
 
-Future<void> select(WidgetTester tester, String label, String item) async {
-  await tester.tap(
-    find.byWidgetPredicate(
-      (widget) =>
-          widget is DropdownButtonFormField<String> &&
-          widget.decoration.labelText == label,
-    ),
-  );
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(item).last);
-  await tester.pumpAndSettle();
-}
-
 void main() {
-  testWidgets(
-    'income requires a positive amount and category of the same kind',
-    (tester) async {
-      final repository = FakeMovements();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: MovementForm(
-              workspace: space,
-              repository: repository,
-              accounts: accounts,
-              categories: categories,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await select(tester, 'Tipo', 'Ingreso');
-      await select(tester, 'Cuenta', 'cash · HNL');
-      await select(tester, 'Categoría', 'Salario');
-      await tester.enterText(find.byType(TextField).first, '-1');
-      await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      expect(repository.saves, isEmpty);
-      expect(find.text('El importe debe ser mayor que cero.'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).first, '100.01');
-      await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      expect(repository.saves.single['amountMinor'], '10001');
-      expect(repository.saves.single['kind'], 'income');
-      expect(repository.saves.single['categoryId'], 'salary');
-    },
-  );
   test(
     'movement HTTP contract includes filters, save, cancel and revisions',
     () async {
@@ -198,10 +156,12 @@ void main() {
         'offset': '25',
         'kind': 'expense',
         'includeCancelled': 'true',
+        'q': 'peña',
       });
       expect(page.items.single.entries.single['amount_minor'], '-1250');
       expect(requests.first.url.queryParameters, containsPair('limit', '25'));
       expect(requests.first.url.queryParameters, containsPair('offset', '25'));
+      expect(requests.first.url.queryParameters, containsPair('q', 'peña'));
       await repository.saveMovement('ws', {
         'operationId': 'stable',
         'amountMinor': '1250',
@@ -210,106 +170,25 @@ void main() {
         'amountMinor': '1300',
       }, id: 'movement');
       await repository.cancelMovement('ws', 'movement');
+      await repository.restoreMovement('ws', 'movement');
       await repository.revisions('ws', 'movement');
       expect(requests.map((r) => r.method).toList(), [
         'GET',
         'POST',
         'PATCH',
         'POST',
+        'POST',
         'GET',
       ]);
       expect(jsonDecode(requests[1].body)['operationId'], 'stable');
       expect(requests[3].url.path, endsWith('/movement/cancel'));
-      expect(requests[4].url.path, endsWith('/movement/revisions'));
+      expect(requests[4].url.path, endsWith('/movement/restore'));
+      expect(requests[5].url.path, endsWith('/movement/revisions'));
       api.dispose();
       await auth.events.close();
     },
   );
 
-  Future<void> form(
-    WidgetTester tester,
-    FakeMovements repository, {
-    Movement? movement,
-  }) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => MovementForm(
-                  workspace: space,
-                  repository: repository,
-                  accounts: accounts,
-                  categories: categories,
-                  movement: movement,
-                ),
-              ),
-              child: const Text('Abrir'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Abrir'));
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets(
-    'expense validation and uncertain retry retain operation and exact payload',
-    (tester) async {
-      final repository = FakeMovements()..fail = true;
-      await form(tester, repository);
-      await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      expect(repository.saves, isEmpty);
-      await select(tester, 'Cuenta', 'cash · HNL');
-      await select(tester, 'Categoría', 'Comida');
-      await tester.enterText(find.byType(TextField).first, '12,50');
-      await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      expect(repository.saves.single['amountMinor'], '1250');
-      expect(find.text('Respuesta incierta'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(find.byType(TextField).first).enabled,
-        isFalse,
-      );
-      await tester.tap(find.text('Reintentar'));
-      await tester.pumpAndSettle();
-      expect(repository.saves[1], repository.saves[0]);
-      expect(find.text('Nuevo movimiento'), findsNothing);
-    },
-  );
-  testWidgets(
-    'transfer only offers a different active account with same currency',
-    (tester) async {
-      final repository = FakeMovements();
-      await form(tester, repository);
-      await select(tester, 'Tipo', 'Transferencia');
-      await select(tester, 'Cuenta', 'cash · HNL');
-      await select(tester, 'Destino', 'bank');
-      await tester.enterText(find.byType(TextField).first, '5');
-      await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      expect(repository.saves.single['destinationAccountId'], 'bank');
-      expect(repository.saves.single.containsKey('categoryId'), isFalse);
-      expect(repository.saves.single['kind'], 'transfer');
-    },
-  );
-  testWidgets(
-    'correction preserves kind, original amount and omits creation operation',
-    (tester) async {
-      final repository = FakeMovements();
-      await form(tester, repository, movement: Movement(record()));
-      expect(find.text('Tipo'), findsNothing);
-      await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      expect(repository.edited, 'movement');
-      expect(repository.saves.single['amountMinor'], '1250');
-      expect(repository.saves.single.containsKey('operationId'), isFalse);
-    },
-  );
   testWidgets(
     'viewer can read, keeps loading pages while the list is short, and cannot write',
     (tester) async {

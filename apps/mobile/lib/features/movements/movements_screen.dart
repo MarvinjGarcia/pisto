@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
@@ -9,9 +11,9 @@ import '../../core/theme/semantic_colors.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../workspaces/finance_repository.dart';
-import 'movement_form.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
+import 'quick_add_sheet.dart';
 import '../../core/widgets/empty_state.dart';
 import 'movement_row.dart';
 import 'movements_preset.dart';
@@ -25,6 +27,7 @@ class MovementsScreen extends StatefulWidget {
     this.showCreateButton = true,
     this.preset,
     this.refresh,
+    this.onDataChanged,
   });
   final Workspace workspace;
   final FinanceRepository finance;
@@ -39,6 +42,10 @@ class MovementsScreen extends StatefulWidget {
   /// Avisa de que los datos pudieron cambiar: se actualiza la primera página sin
   /// perder los filtros ni la posición de la lista.
   final Listenable? refresh;
+
+  /// Se avisa tras cambiar datos desde aquí (corregir, anular, restaurar): las
+  /// demás pestañas (saldos, estadísticas) deben actualizarse al mostrarse.
+  final VoidCallback? onDataChanged;
   @override
   State<MovementsScreen> createState() => _MovementsScreenState();
 }
@@ -53,12 +60,17 @@ class _Footer {
 
 class _MovementsScreenState extends State<MovementsScreen> {
   final _scroll = ScrollController();
+  final _searchField = TextEditingController();
+  Timer? _searchTimer;
   List<Movement> _items = [];
   List<Map<String, dynamic>> _summary = [];
   List<Account> _accounts = [];
   List<Category> _categories = [];
   int _total = 0;
   String? _kind, _account, _category, _error;
+
+  /// Texto buscado (nota, categoría o cuenta); vacío = sin búsqueda.
+  String _query = '';
   DateTime? _from, _to;
   bool _cancelled = false, _loading = true, _loadingMore = false;
   bool _writing = false;
@@ -85,8 +97,20 @@ class _MovementsScreenState extends State<MovementsScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant MovementsScreen old) {
+    super.didUpdateWidget(old);
+    if (old.refresh != widget.refresh) {
+      old.refresh?.removeListener(_onRefresh);
+      widget.refresh?.addListener(_onRefresh);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.refresh?.removeListener(_onRefresh);
     _generation++;
+    _searchTimer?.cancel();
+    _searchField.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -102,9 +126,14 @@ class _MovementsScreenState extends State<MovementsScreen> {
       (_to != null ? 1 : 0) +
       (_cancelled ? 1 : 0);
 
+  /// Hay algo que limita la lista: búsqueda, tipo o filtros.
+  bool get _filtering =>
+      _activeFilters > 0 || _kind != null || _query.isNotEmpty;
+
   Map<String, String> _filters(int offset) => {
     'offset': '$offset',
     'includeCancelled': '$_cancelled',
+    if (_query.isNotEmpty) 'q': _query,
     'kind': ?_kind,
     'accountId': ?_account,
     'categoryId': ?_category,
@@ -205,22 +234,22 @@ class _MovementsScreenState extends State<MovementsScreen> {
     }
   }
 
+  /// Crea (sin [movement]) o corrige con la misma hoja de alta rápida.
   Future<void> _form([Movement? movement]) async {
     if (!widget.workspace.canWrite || _loading || _writing) return;
-    await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => MovementForm(
-        workspace: widget.workspace,
-        repository: widget.repository,
-        accounts: _accounts,
-        categories: _categories,
-        movement: movement,
-      ),
+    await showQuickAdd(
+      context,
+      workspace: widget.workspace,
+      finance: widget.finance,
+      repository: widget.repository,
+      movement: movement,
     );
-    if (mounted) await _load();
+    // Se refresca siempre: tras una respuesta incierta el servidor pudo guardar.
+    widget.onDataChanged?.call();
+    if (mounted) await _load(silent: true);
   }
 
+  /// Anular desde el detalle: pide confirmación (y ofrece «Deshacer» después).
   Future<void> _cancel(Movement movement) async {
     if (!widget.workspace.canWrite || _loading || _writing) return;
     final confirmed = await showDialog<bool>(
@@ -243,21 +272,87 @@ class _MovementsScreenState extends State<MovementsScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    await _applyCancel(movement);
+  }
+
+  /// Deslizar para anular: la fila ya salió (la quita `Dismissible`), no se pide
+  /// confirmación porque «Deshacer» lo revierte.
+  Future<void> _swipeCancel(Movement movement) async {
+    setState(() {
+      _items = _items.where((item) => item.id != movement.id).toList();
+      if (_total > 0) _total--;
+    });
+    // `Dismissible` exige que la fila salga del árbol en este mismo cuadro: se
+    // espera a que se pinte antes de seguir, por si el servidor falla enseguida
+    // y la lista vuelve a incluirla.
+    await WidgetsBinding.instance.endOfFrame;
+    await _applyCancel(movement);
+  }
+
+  Future<void> _applyCancel(Movement movement) async {
+    if (!mounted) return;
+    var cancelled = false;
     setState(() => _writing = true);
     try {
       await widget.repository.cancelMovement(widget.workspace.id, movement.id);
+      cancelled = true;
       Haptics.cancelled();
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     } finally {
       if (mounted) setState(() => _writing = false);
     }
+    widget.onDataChanged?.call();
+    if (cancelled && mounted) _offerUndo(movement);
     // Refresh even after an uncertain response, but keep its warning visible.
     if (mounted) {
       final warning = _error;
-      await _load();
+      await _load(silent: true);
       if (mounted && warning != null) setState(() => _error = warning);
     }
+  }
+
+  void _offerUndo(Movement movement) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Movimiento anulado'),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(
+            label: 'Deshacer',
+            onPressed: () => _restore(movement),
+          ),
+        ),
+      );
+  }
+
+  /// Deshace una anulación (desde «Deshacer» o desde el detalle). Es idempotente:
+  /// tras una respuesta incierta basta con mirar la lista, que se vuelve a leer.
+  Future<void> _restore(Movement movement) async {
+    if (!widget.workspace.canWrite || _writing) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => _writing = true);
+    String? failure;
+    try {
+      await widget.repository.restoreMovement(widget.workspace.id, movement.id);
+      Haptics.saved();
+    } catch (error) {
+      failure = error is ApiException && error.status == 400
+          ? 'No se pudo restaurar: la cuenta del movimiento está archivada. Restáurala desde Cuentas.'
+          : 'No pudimos deshacer la anulación. Revisa la lista antes de reintentar.';
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
+    widget.onDataChanged?.call();
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(failure ?? 'Movimiento restaurado')),
+      );
+    if (mounted) await _load(silent: true);
   }
 
   Future<void> _revisions(Movement movement) async {
@@ -290,11 +385,11 @@ class _MovementsScreenState extends State<MovementsScreen> {
                   children: revisions.map((revision) {
                     final data = revision['snapshot'] as Map<String, dynamic>;
                     return ListTile(
-                      title: Text(
-                        revision['action'] == 'cancel'
-                            ? 'Anulación'
-                            : 'Corrección',
-                      ),
+                      title: Text(switch (revision['action']) {
+                        'cancel' => 'Anulación',
+                        'restore' => 'Restauración',
+                        _ => 'Corrección',
+                      }),
                       subtitle: Text(
                         '${formatDateTime(DateTime.parse(revision['created_at'] as String).toLocal())}\nFecha anterior: ${formatDateTime(DateTime.parse(data['occurred_at'] as String).toLocal())}\n${data['note'] ?? ''}\n${(data['entries'] as List).map((entry) => formatAmount(BigInt.parse(entry['amount_minor'].toString()), entry['currency'] as String)).join(' · ')}',
                       ),
@@ -313,6 +408,29 @@ class _MovementsScreenState extends State<MovementsScreen> {
         ],
       ),
     );
+  }
+
+  void _onSearchChanged(String text) {
+    setState(() {}); // El icono de borrar aparece o desaparece.
+    _searchTimer?.cancel();
+    _searchTimer = Timer(
+      const Duration(milliseconds: 350),
+      () => _applySearch(text),
+    );
+  }
+
+  void _applySearch(String text) {
+    final query = text.trim();
+    if (!mounted || query == _query) return;
+    setState(() => _query = query);
+    _load();
+  }
+
+  void _clearSearch() {
+    _searchTimer?.cancel();
+    _searchField.clear();
+    _applySearch('');
+    setState(() {});
   }
 
   void _setKind(String? kind) {
@@ -360,6 +478,14 @@ class _MovementsScreenState extends State<MovementsScreen> {
             widget.workspace.canWrite &&
             !movement.cancelled &&
             movement.kind != 'opening_balance',
+        canRestore:
+            widget.workspace.canWrite &&
+            movement.cancelled &&
+            movement.kind != 'opening_balance',
+        onRestore: () {
+          Navigator.pop(sheet);
+          _restore(movement);
+        },
         onCorrect: () {
           Navigator.pop(sheet);
           _form(movement);
@@ -401,6 +527,28 @@ class _MovementsScreenState extends State<MovementsScreen> {
               label: const Text('Nuevo movimiento'),
             ),
           ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _searchField,
+          textInputAction: TextInputAction.search,
+          onChanged: _onSearchChanged,
+          onSubmitted: (text) {
+            _searchTimer?.cancel();
+            _applySearch(text);
+          },
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: 'Buscar por nota, categoría o cuenta',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _searchField.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Borrar búsqueda',
+                    onPressed: _clearSearch,
+                    icon: const Icon(Icons.close),
+                  ),
+          ),
+        ),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -481,14 +629,25 @@ class _MovementsScreenState extends State<MovementsScreen> {
             child: MovementSkeleton(),
           ),
         if (!_loading && _items.isEmpty && _error == null)
-          _activeFilters > 0 || _kind != null
+          _query.isNotEmpty && _activeFilters == 0 && _kind == null
+              ? EmptyState(
+                  compact: true,
+                  title: 'No encontramos movimientos con «$_query».',
+                  message: 'Prueba con otra palabra: se busca en la nota, la categoría y la cuenta.',
+                  actionLabel: 'Borrar búsqueda',
+                  onAction: _clearSearch,
+                )
+              : _filtering
               ? EmptyState(
                   compact: true,
                   title: 'No hay movimientos para estos filtros.',
                   message: 'Prueba con otro tipo, cuenta o rango de fechas.',
                   actionLabel: 'Limpiar filtros',
                   onAction: () {
+                    _searchTimer?.cancel();
+                    _searchField.clear();
                     setState(() {
+                      _query = '';
                       _kind = _account = _category = null;
                       _from = _to = null;
                       _cancelled = false;
@@ -505,6 +664,14 @@ class _MovementsScreenState extends State<MovementsScreen> {
       ],
     );
   }
+
+  /// Quien puede escribir anula con un deslizamiento; la apertura de saldo y lo
+  /// ya anulado no se deslizan (tienen su propio camino en el detalle).
+  bool _canSwipe(Movement movement) =>
+      widget.workspace.canWrite &&
+      !_writing &&
+      !movement.cancelled &&
+      movement.kind != 'opening_balance';
 
   @override
   Widget build(BuildContext context) {
@@ -536,15 +703,24 @@ class _MovementsScreenState extends State<MovementsScreen> {
           }
           if (entry is Movement) {
             final category = byId[entry.data['category_id']];
+            final row = MovementRow(
+              movement: entry,
+              category: category,
+              onTap: () => _showDetail(entry, category),
+            );
             return StaggeredEntry(
               key: ValueKey('${entry.id}:$index'),
               index: index,
               enabled: _entering,
-              child: MovementRow(
-                movement: entry,
-                category: category,
-                onTap: () => _showDetail(entry, category),
-              ),
+              child: _canSwipe(entry)
+                  ? Dismissible(
+                      key: ValueKey('swipe:${entry.id}'),
+                      direction: DismissDirection.endToStart,
+                      background: const _SwipeBackground(),
+                      onDismissed: (_) => _swipeCancel(entry),
+                      child: row,
+                    )
+                  : row,
             );
           }
           if (_loadingMore) {
@@ -570,6 +746,34 @@ class _MovementsScreenState extends State<MovementsScreen> {
           }
           return const SizedBox.shrink();
         },
+      ),
+    );
+  }
+}
+
+/// Lo que se ve debajo de la fila al deslizarla hacia la izquierda.
+class _SwipeBackground extends StatelessWidget {
+  const _SwipeBackground();
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 20),
+      color: scheme.errorContainer,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Anular',
+            style: TextStyle(
+              color: scheme.onErrorContainer,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.block, color: scheme.onErrorContainer),
+        ],
       ),
     );
   }
@@ -735,14 +939,16 @@ class _MovementDetail extends StatelessWidget {
     required this.movement,
     required this.category,
     required this.canEdit,
+    required this.canRestore,
     required this.onCorrect,
     required this.onCancel,
+    required this.onRestore,
     required this.onChanges,
   });
   final Movement movement;
   final Category? category;
-  final bool canEdit;
-  final VoidCallback onCorrect, onCancel, onChanges;
+  final bool canEdit, canRestore;
+  final VoidCallback onCorrect, onCancel, onRestore, onChanges;
 
   @override
   Widget build(BuildContext context) {
@@ -833,6 +1039,11 @@ class _MovementDetail extends StatelessWidget {
                   OutlinedButton(
                     onPressed: onCancel,
                     child: const Text('Anular'),
+                  ),
+                if (canRestore)
+                  FilledButton.tonal(
+                    onPressed: onRestore,
+                    child: const Text('Restaurar'),
                   ),
                 TextButton(onPressed: onChanges, child: const Text('Cambios')),
               ],

@@ -34,6 +34,7 @@ const transactions = {
   create: vi.fn(),
   update: vi.fn(),
   cancel: vi.fn(),
+  restore: vi.fn(),
   revisions: vi.fn(),
 };
 const movementData = {
@@ -350,6 +351,10 @@ describe('AppController (e2e)', () => {
       id: movementData.operationId,
       deleted_at: '2026-10-09T18:00:00Z',
     });
+    transactions.restore.mockResolvedValue({
+      id: movementData.operationId,
+      deleted_at: null,
+    });
     transactions.revisions.mockResolvedValue([]);
     categories.list.mockResolvedValue([]);
     categories.create.mockResolvedValue({
@@ -430,6 +435,7 @@ describe('AppController (e2e)', () => {
       ['POST', ''],
       ['PATCH', `/${movementData.operationId}`],
       ['POST', `/${movementData.operationId}/cancel`],
+      ['POST', `/${movementData.operationId}/restore`],
       ['GET', `/${movementData.operationId}/revisions`],
     ] as const) {
       expect(
@@ -443,6 +449,7 @@ describe('AppController (e2e)', () => {
     }
     expect(transactions.create).not.toHaveBeenCalled();
     expect(transactions.cancel).not.toHaveBeenCalled();
+    expect(transactions.restore).not.toHaveBeenCalled();
   });
   it('creates, edits and cancels movements with a verified identity', async () => {
     const headers = { authorization: 'Bearer valid-test-token' },
@@ -487,6 +494,57 @@ describe('AppController (e2e)', () => {
       workspaceId,
       movementData.operationId,
     );
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `${url}/${movementData.operationId}/restore`,
+          headers,
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect(transactions.restore).toHaveBeenCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      movementData.operationId,
+    );
+    // Un identificador que no es UUID no llega al servicio.
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `${url}/not-a-uuid/restore`,
+          headers,
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+  it('passes a trimmed search text and rejects an oversized one', async () => {
+    const headers = { authorization: 'Bearer valid-test-token' },
+      url = `/api/v1/workspaces/${workspaceId}/transactions`;
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `${url}?q=%20Pe%C3%B1a%20`,
+          headers,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(transactions.list).toHaveBeenLastCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      expect.objectContaining({ q: 'Peña' }),
+    );
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `${url}?q=${'x'.repeat(101)}`,
+          headers,
+        })
+      ).statusCode,
+    ).toBe(400);
   });
   it('validates money, timestamps, kinds and client-supplied identity', async () => {
     for (const payload of [

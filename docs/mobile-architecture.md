@@ -41,6 +41,15 @@
   `quick_actions`): solo se ofrece a quien puede registrar; si la app se abre desde él, la hoja de
   alta se abre en cuanto cargan los espacios. El icono (`ic_shortcut_add`) está protegido del reductor
   de recursos en `res/raw/keep.xml`.
+- `lib/features/movements`: lista agrupada por día con **búsqueda** (nota, categoría o cuenta; espera
+  350 ms tras teclear), filtros y detalle en hoja. **Deslizar** una fila a la izquierda la anula sin
+  pedir confirmación y ofrece «Deshacer» (`POST …/restore`); desde el detalle, «Anular» sí pide
+  confirmación y un movimiento anulado ofrece «Restaurar». **Corregir** abre la misma hoja de alta
+  (`quick_add_sheet.dart`) en modo corrección: el tipo no cambia, todo viene relleno, conserva la hora
+  original y se guarda con PATCH sin identificador de operación; si la cuenta del movimiento ya está
+  archivada hay que elegir otra. Cada cambio avisa a `WorkspaceShell` (`onDataChanged`) para que las
+  demás pestañas se actualicen al mostrarse. El formulario clásico en diálogo se eliminó.
+- `lib/features/about`: «Acerca de Pisto» (logotipo, lema, versión instalada con `package_info_plus`).
 - `lib/features/home`: Inicio (saldos, gráficas, cuentas y últimos movimientos).
 - `lib/features/accounts`: alta, consulta, edición, archivado/restauración y formulario;
   `account_style.dart` (icono y color por tipo, sugerencia de tipo por nombre) y el asistente

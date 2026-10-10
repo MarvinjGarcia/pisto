@@ -241,6 +241,49 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await context.close();
 }
 
+{ // 10.4b: search, correcting with the quick sheet, undoing a cancellation, About
+  const { context, page } = await open('?in=1');
+  await tap(page, /^Movimientos/);
+  await page.waitForTimeout(900);
+  const field = page.getByRole('textbox', { name: /Buscar/ }).first();
+  if (await field.count()) await field.click({ force: true });
+  else await page.getByRole('textbox').first().click({ force: true });
+  await page.keyboard.type('farm', { delay: 80 });
+  await page.waitForTimeout(1500);
+  await shot(page, 'search-results');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('zzzz', { delay: 80 });
+  await page.waitForTimeout(1500);
+  await shot(page, 'search-empty');
+  await tap(page, /Borrar búsqueda/);
+  await page.waitForTimeout(900);
+  await tap(page, /Farmacia/);
+  await tap(page, /^Corregir/);
+  await page.waitForTimeout(900);
+  await shot(page, 'movement-edit');
+  await tap(page, /^Cerrar/);
+  await page.waitForTimeout(800);
+  // Deslizar la fila hacia la izquierda: se anula y aparece «Deshacer».
+  const row = page.getByRole('button', { name: /Farmacia/ }).first();
+  const box = await row.boundingBox();
+  if (box) {
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width - 20, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 20, y, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForTimeout(1500);
+  } else log.missing.push('fila Farmacia');
+  await shot(page, 'movement-undo');
+  await tap(page, /Deshacer/);
+  await page.waitForTimeout(900);
+  await tap(page, /^Más/);
+  await tap(page, /^Acerca de/);
+  await page.waitForTimeout(800);
+  await shot(page, 'about');
+  await context.close();
+}
+
 // Contact sheets: four phones side by side, easier to review than 18 separate images.
 const sheets = [
   ['login', 'register', 'profile', 'more'],
@@ -254,6 +297,8 @@ const sheets = [
   ['accounts-legacy', 'classifier', 'accounts-classified', 'tz-picker'],
   ['currency-picker', 'home-empty', 'movements-empty', 'statistics-empty'],
   ['accounts-empty', 'categories-empty', 'login-reset', 'new-password'],
+  ['search-results', 'search-empty', 'movement-edit', 'movement-undo'],
+  ['about', 'more'],
 ];
 const sheetPage = await browser.newPage({ viewport: { width: 1600, height: 880 } });
 for (const [index, names] of sheets.entries()) {

@@ -40,6 +40,10 @@ abstract interface class MovementRepository {
     String? id,
   });
   Future<void> cancelMovement(String workspace, String id);
+
+  /// Deshace una anulación: el movimiento vuelve a contar en los saldos.
+  /// Repetirlo no hace nada (es seguro reintentar tras una respuesta incierta).
+  Future<void> restoreMovement(String workspace, String id);
   Future<List<Map<String, dynamic>>> revisions(String workspace, String id);
 }
 
@@ -75,6 +79,14 @@ class ApiMovementRepository implements MovementRepository {
     await api.request(
       'POST',
       '${path(workspace)}/${Uri.encodeComponent(id)}/cancel',
+    );
+  }
+
+  @override
+  Future<void> restoreMovement(String workspace, String id) async {
+    await api.request(
+      'POST',
+      '${path(workspace)}/${Uri.encodeComponent(id)}/restore',
     );
   }
 

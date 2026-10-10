@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import type { PoolClient } from 'pg';
 import type { DatabaseService } from '../database/database.service.js';
-import { TransactionsService } from './transactions.service.js';
+import { TransactionsService, foldSearchText } from './transactions.service.js';
 import { AccountsService } from '../accounts/accounts.service.js';
 import { CategoriesService } from '../categories/categories.service.js';
 import {
@@ -76,6 +76,7 @@ describe('TransactionsService with real PostgreSQL semantics', () => {
       '20261009000300_category_operations.sql',
       '20261009000400_transaction_operations.sql',
       '20261009000500_archive_operations.sql',
+      '20261010000200_transaction_restore.sql',
     ]) {
       await db.exec(
         readFileSync(
@@ -426,5 +427,151 @@ describe('TransactionsService with real PostgreSQL semantics', () => {
       db.query('SELECT * FROM public.transaction_revisions'),
     ).rejects.toMatchObject({ code: '42501' });
     await db.exec('RESET ROLE');
+  });
+
+  it('restores a cancelled movement with exact balances, audit and permissions', async () => {
+    const data = request({ amountMinor: '2500', note: 'Pizza' });
+    await service.create(alice, wa, data);
+    const start = await balance(cash);
+    await service.cancel(alice, wa, data.operationId);
+    expect(await balance(cash)).toBe(String(Number(start) + 2500));
+    const restored = await service.restore(alice, wa, data.operationId);
+    expect(restored.deleted_at).toBeNull();
+    expect(await balance(cash)).toBe(start);
+    // Un reintento no duplica el historial ni mueve los saldos.
+    await service.restore(alice, wa, data.operationId);
+    expect(await balance(cash)).toBe(start);
+    expect(
+      (
+        (await service.revisions(alice, wa, data.operationId)) as {
+          action: string;
+        }[]
+      ).map((revision) => revision.action),
+    ).toEqual(['cancel', 'restore']);
+    // Restaurado, vuelve a poder corregirse; se puede anular y restaurar otra vez.
+    const { operationId: _operationId, ...changes } = data;
+    await service.update(alice, wa, data.operationId, {
+      ...changes,
+      note: 'Pizza grande',
+    });
+    await service.cancel(alice, wa, data.operationId);
+    await service.restore(alice, wa, data.operationId);
+    expect(await balance(cash)).toBe(start);
+    // Solo quien puede escribir en ese espacio; nunca en otro espacio.
+    await expect(
+      service.restore(bob, wa, data.operationId),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      service.restore(bob, wb, data.operationId),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      service.restore(alice, wa, randomUUID()),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+  it('does not restore into an archived account, nor an opening balance', async () => {
+    const accounts = new AccountsService({
+      withUser,
+    } as unknown as DatabaseService);
+    const temp = randomUUID();
+    await db.query(
+      "INSERT INTO public.accounts(id,workspace_id,name,currency) VALUES($1,$2,'Temporal','HNL')",
+      [temp, wa],
+    );
+    const data = request({ accountId: temp, amountMinor: '300' });
+    await service.create(alice, wa, data);
+    await service.cancel(alice, wa, data.operationId);
+    await accounts.setArchived(alice, wa, temp, true);
+    await expect(
+      service.restore(alice, wa, data.operationId),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(await balance(temp)).toBe('0');
+    await accounts.setArchived(alice, wa, temp, false);
+    await service.restore(alice, wa, data.operationId);
+    expect(await balance(temp)).toBe('-300');
+    // La apertura de saldo es inmutable: ni se anula ni se restaura.
+    const opening = randomUUID();
+    await withUser(alice, (client) =>
+      client.query('SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)', [
+        wa,
+        opening,
+        'Con apertura',
+        'cash',
+        'HNL',
+        '5000',
+        true,
+      ]),
+    );
+    const openingMovement = (
+      await db.query<{ id: string }>(
+        `SELECT t.id FROM public.financial_transactions t JOIN public.transaction_entries e ON e.transaction_id=t.id
+         WHERE e.account_id=$1 AND t.kind='opening_balance'`,
+        [opening],
+      )
+    ).rows[0].id;
+    await expect(
+      service.restore(alice, wa, openingMovement),
+    ).rejects.toMatchObject({ status: 400 });
+    // Se deja el espacio como estaba para no alterar las demás pruebas.
+    await db.exec('BEGIN');
+    await db.query(
+      'DELETE FROM public.transaction_revisions WHERE transaction_id IN (SELECT transaction_id FROM public.transaction_entries WHERE account_id IN ($1,$2))',
+      [temp, opening],
+    );
+    await db.query(
+      'DELETE FROM public.transaction_entries WHERE account_id IN ($1,$2)',
+      [temp, opening],
+    );
+    await db.query(
+      'DELETE FROM public.financial_transactions WHERE id IN ($1,$2)',
+      [data.operationId, openingMovement],
+    );
+    await db.query('DELETE FROM public.accounts WHERE id IN ($1,$2)', [
+      temp,
+      opening,
+    ]);
+    await db.exec('COMMIT');
+  });
+  it('searches note, category, account and kind without caring for case or accents', async () => {
+    await service.create(
+      alice,
+      wa,
+      request({ note: 'Pupusería La Peña', amountMinor: '700' }),
+    );
+    const search = async (q: string, extra: Partial<MovementQueryDto> = {}) =>
+      service.list(
+        alice,
+        wa,
+        Object.assign(new MovementQueryDto(), { q, ...extra }),
+      );
+    expect(foldSearchText('ÁÉÍÓÚÜÑ Peña')).toBe('aeiouun pena');
+    for (const text of ['pena', 'PEÑA', 'peña', 'pupuseria', 'PUPUSERÍA la'])
+      expect((await search(text)).total).toBe(1);
+    // Categoría y cuenta.
+    const byCategory = await search('food');
+    expect(byCategory.total).toBeGreaterThanOrEqual(2);
+    expect(
+      byCategory.items.every((item) => item.category_name === 'Food'),
+    ).toBe(true);
+    expect((await search('cash')).total).toBeGreaterThanOrEqual(2);
+    // Lo anulado solo aparece si se pide; las transferencias se encuentran por su nombre.
+    expect((await search('bank')).total).toBe(0);
+    expect((await search('bank', { includeCancelled: true })).total).toBe(1);
+    expect(
+      (await search('transferencia', { includeCancelled: true })).total,
+    ).toBe(1);
+    // Se combina con los demás filtros y con los totales.
+    const combined = await search('pena', { kind: 'expense' });
+    expect(combined.total).toBe(1);
+    expect(combined.summary).toEqual([
+      { currency: 'HNL', income_minor: '0', expense_minor: '700' },
+    ]);
+    expect((await search('pena', { kind: 'income' })).total).toBe(0);
+    // Los comodines de LIKE y la inyección son texto literal.
+    for (const text of ['%', '_', "'; DROP TABLE public.accounts;--"])
+      expect((await search(text)).total).toBe(0);
+    // Sin texto no filtra.
+    expect(
+      (await service.list(alice, wa, new MovementQueryDto())).total,
+    ).toBeGreaterThanOrEqual(3);
   });
 });

@@ -261,6 +261,25 @@ void main() {
       expect(listRequests(), before + 1, reason: 'ya está al día');
     });
 
+    testWidgets(
+      'a cancellation in Movimientos refreshes Inicio when it is shown',
+      (tester) async {
+        await render(tester, repository: QuickFinance());
+        await go(tester, 'Movimientos');
+        final before = statistics.requests.length;
+        await tester.drag(find.text('Almuerzo').first, const Offset(-600, 0));
+        await tester.pumpAndSettle();
+        expect(movements.cancellations, 1);
+        expect(
+          statistics.requests.length,
+          before,
+          reason: 'Inicio sigue oculto',
+        );
+        await go(tester, 'Inicio');
+        expect(statistics.requests.length, greaterThan(before));
+      },
+    );
+
     testWidgets('a tab untouched for a while is refreshed when shown', (
       tester,
     ) async {

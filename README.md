@@ -208,8 +208,9 @@ Migración: `supabase/migrations/20261009000500_archive_operations.sql`.
 Desde Mi espacio puedes registrar ingresos, gastos y transferencias, corregirlos y
 anularlos con confirmación. Los saldos se actualizan automáticamente; las anulaciones
 conservan el registro y las correcciones guardan la versión anterior en Cambios.
-El historial incluye filtros por tipo, cuenta, categoría y fechas, paginación y resumen
-de ingresos/gastos por moneda. Los saldos iniciales y las transferencias no cuentan
+El historial incluye búsqueda de texto (nota, categoría y cuenta, sin distinguir
+mayúsculas ni tildes), filtros por tipo, cuenta, categoría y fechas, paginación y resumen
+de ingresos/gastos por moneda. Una anulación se puede deshacer. Los saldos iniciales y las transferencias no cuentan
 como ingresos o gastos en el resumen.
 
 Las transferencias requieren dos cuentas distintas de la misma moneda. El tipo de
@@ -220,13 +221,18 @@ y se validan por espacio y rol en PostgreSQL.
 
 Endpoints autenticados bajo `/api/v1/workspaces/:workspaceId/transactions`:
 
-- `GET /`: historial paginado y resumen del filtro.
+- `GET /`: historial paginado y resumen del filtro (`q` busca texto en la nota, la categoría
+  y la cuenta; hasta 100 caracteres, sin comodines).
 - `POST /`: crear ingreso, gasto o transferencia.
 - `PATCH /:transactionId`: corregir un movimiento.
 - `POST /:transactionId/cancel`: anular sin borrar.
+- `POST /:transactionId/restore`: deshacer una anulación (idempotente; deja constancia en
+  `revisions`; se rechaza si una cuenta del movimiento está archivada; la apertura de saldo no
+  se restaura).
 - `GET /:transactionId/revisions`: versiones anteriores.
 
-Migración: `supabase/migrations/20261009000400_transaction_operations.sql`.
+Migraciones: `supabase/migrations/20261009000400_transaction_operations.sql` y, para
+restaurar, `20261010000200_transaction_restore.sql`.
 Flutter ya incorpora autenticación, espacios, resumen y CRUD de cuentas/categorías;
 movimientos, estadísticas/configuración completa y mejoras visuales siguen pendientes.
 
