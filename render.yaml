@@ -1,0 +1,36 @@
+# Backend only. Credentials and the CA file are supplied in the Render dashboard.
+# Keep the repository root as the working directory for the npm workspace lockfile.
+services:
+  - type: web
+    name: pisto-api
+    runtime: node
+    plan: free
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - apps/api/**
+        - package.json
+        - package-lock.json
+        - .nvmrc
+        - render.yaml
+        - .github/workflows/**
+    buildCommand: npm ci --workspace @money-manager/api --include=dev && npm run build --workspace @money-manager/api
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: NODE_VERSION
+        value: 24.17.0
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CA_CERT_PATH
+        value: /etc/secrets/prod-ca-2021.crt

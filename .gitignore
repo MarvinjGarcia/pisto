@@ -12,6 +12,7 @@ Thumbs.db
 !/apps/mobile/.vscode/launch.json
 !/apps/mobile/.vscode/tasks.json
 apps/mobile/dart-defines.local.json
+apps/mobile/dart-defines.release.json
 *.swp
 
 # Node.js
@@ -22,8 +23,8 @@ coverage/
 .npm-cache/
 playwright-report/
 test-results/
-output/playwright/
-output/ux-audit/
+# Local generated evidence: screenshots, browser audits and deployment captures.
+/output/
 *.tsbuildinfo
 
 # Flutter and Dart
