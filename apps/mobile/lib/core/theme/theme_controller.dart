@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'semantic_colors.dart';
-
 class ThemeController extends ChangeNotifier {
   ThemeController({ThemeMode initial = ThemeMode.system, this.persist = true})
     : mode = initial;
@@ -31,17 +29,3 @@ class ThemeController extends ChangeNotifier {
     }
   }
 }
-
-ThemeData moneyTheme(Brightness brightness) => ThemeData(
-  useMaterial3: true,
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: const Color(0xFF4F46E5),
-    brightness: brightness,
-  ),
-  inputDecorationTheme: const InputDecorationTheme(
-    border: OutlineInputBorder(),
-  ),
-  extensions: [
-    brightness == Brightness.dark ? PistoColors.dark : PistoColors.light,
-  ],
-);

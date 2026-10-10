@@ -1,0 +1,340 @@
+import 'package:flutter/material.dart';
+
+import '../../core/widgets/apply_bar.dart';
+import '../../core/widgets/error_panel.dart';
+import '../../core/widgets/tinted_dot.dart';
+import '../workspaces/finance_repository.dart';
+import 'category.dart';
+import 'category_icons.dart';
+import 'category_palette.dart';
+import 'category_style_editor.dart';
+import 'category_suggestions.dart';
+
+class _Row {
+  _Row(this.category, this.suggestion)
+    : icon = suggestion?.icon ?? genericCategoryIcon,
+      color = suggestion?.color ?? _validColor(category.color),
+      selected = suggestion != null;
+  final Category category;
+  final CategorySuggestion? suggestion;
+  String icon, color;
+  bool selected;
+  bool failed = false;
+
+  static String _validColor(String? value) =>
+      RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value ?? '')
+      ? value!.toLowerCase()
+      : defaultCategoryColor;
+
+  /// Ya tiene un icono propio (sugerido o elegido a mano), no el genérico.
+  bool get decided => icon != genericCategoryIcon;
+}
+
+/// Asistente para ponerle icono y color a las categorías que siguen con el
+/// genérico (las importadas, por ejemplo). Propone según el nombre; el usuario
+/// revisa, cambia lo que quiera y aplica. Nada se guarda hasta «Aplicar».
+class CategoryOrganizerScreen extends StatefulWidget {
+  const CategoryOrganizerScreen({
+    super.key,
+    required this.workspace,
+    required this.repository,
+  });
+  final Workspace workspace;
+  final FinanceRepository repository;
+  @override
+  State<CategoryOrganizerScreen> createState() =>
+      _CategoryOrganizerScreenState();
+}
+
+class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
+  List<_Row> _rows = [];
+  bool _loading = true, _applying = false;
+  String? _error;
+  int _done = 0, _total = 0, _applied = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final all = await widget.repository.categories(widget.workspace.id);
+      if (!mounted) return;
+      setState(() {
+        _rows = [
+          for (final category in all)
+            if (!category.archived && needsPresentation(category))
+              _Row(
+                category,
+                suggestCategory(category.name, kind: category.kind),
+              ),
+        ];
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _error = 'No pudimos cargar tus categorías. Revisa tu conexión.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _edit(_Row row) async {
+    if (_applying) return;
+    final style = await showCategoryStyleEditor(
+      context,
+      name: row.category.name,
+      icon: row.icon,
+      color: row.color,
+    );
+    if (style == null || !mounted) return;
+    setState(() {
+      row.icon = style.icon;
+      row.color = style.color;
+      // Quien elige a mano lo quiere aplicar; el genérico no hay que aplicarlo.
+      row.selected = row.decided;
+      row.failed = false;
+    });
+  }
+
+  Future<void> _apply() async {
+    if (_applying) return;
+    final chosen = _rows.where((r) => r.selected).toList();
+    if (chosen.isEmpty) return;
+    setState(() {
+      _applying = true;
+      _done = 0;
+      _total = chosen.length;
+      _error = null;
+    });
+    var failures = 0;
+    for (final row in chosen) {
+      try {
+        await widget.repository.saveCategory(widget.workspace.id, {
+          'name': row.category.name,
+          'color': row.color,
+          'icon': row.icon,
+        }, id: row.category.id);
+        _applied++;
+        if (mounted) {
+          setState(() {
+            _rows.remove(row);
+            _done++;
+          });
+        }
+      } catch (_) {
+        failures++;
+        if (mounted) {
+          setState(() {
+            row.failed = true;
+            _done++;
+          });
+        }
+      }
+      if (!mounted) return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _applying = false;
+      if (failures > 0) {
+        _error =
+            '$failures ${failures == 1 ? 'categoría no se pudo actualizar' : 'categorías no se pudieron actualizar'}. Revisa tu conexión y vuelve a aplicar.';
+      }
+    });
+    if (failures == 0) Navigator.pop(context, _applied);
+  }
+
+  Widget _tile(_Row row) {
+    final theme = Theme.of(context);
+    final info = categoryIconFor(row.icon);
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        label:
+            '${row.category.name}, ${row.decided ? info.label : 'sin icono'}. Toca para cambiar.',
+        child: InkWell(
+          onTap: _applying ? null : () => _edit(row),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Checkbox(
+                  value: row.selected,
+                  onChanged: _applying || !row.decided
+                      ? null
+                      : (value) =>
+                            setState(() => row.selected = value ?? false),
+                ),
+                TintedDot(
+                  color: categoryColor(row.color),
+                  icon: row.decided ? info.icon : null,
+                  initial: String.fromCharCode(row.category.name.runes.first)
+                      .toUpperCase(),
+                  size: 40,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        row.category.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      Text(
+                        row.failed
+                            ? 'No se pudo guardar. Toca para reintentar.'
+                            : row.decided
+                            ? '${info.label} · ${paletteName(row.color)} · ${row.category.kind == 'income' ? 'ingreso' : 'gasto'}'
+                            : 'Toca para elegir icono y color',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: row.failed
+                              ? theme.colorScheme.error
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final proposed = _rows.where((r) => r.suggestion != null).toList();
+    final others = _rows.where((r) => r.suggestion == null).toList();
+    final pending = _rows.where((r) => r.selected).length;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Organizar categorías')),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null && _rows.isEmpty
+            ? Center(
+                child: ErrorPanel(message: _error!, retry: _load),
+              )
+            : _rows.isEmpty
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Todas tus categorías ya tienen icono. Puedes cambiar cualquiera desde la lista.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                ),
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                          child: Text(
+                            'Estas categorías tienen el icono genérico. Te proponemos uno según su nombre: revisa, cambia lo que quieras y aplica. Nada se guarda hasta que aplicas.',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                        if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _error!,
+                                style: TextStyle(
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (proposed.isNotEmpty) ...[
+                          _Header('Con propuesta (${proposed.length})'),
+                          for (final row in proposed) _tile(row),
+                        ],
+                        if (others.isNotEmpty) ...[
+                          _Header('Sin propuesta (${others.length})'),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                            child: Text(
+                              'No reconocimos estos nombres: elige un icono o déjalos como están.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          for (final row in others) _tile(row),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (_applying)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          LinearProgressIndicator(
+                            value: _total == 0 ? null : _done / _total,
+                          ),
+                          const SizedBox(height: 4),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text('Guardando $_done de $_total…'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ApplyBar(
+                    onDismiss: _applying
+                        ? null
+                        : () => Navigator.pop(context, _applied),
+                    onApply: _applying || pending == 0 ? null : _apply,
+                    applyLabel: pending == 0
+                        ? 'Aplicar'
+                        : 'Aplicar $pending ${pending == 1 ? 'cambio' : 'cambios'}',
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+    ),
+  );
+}

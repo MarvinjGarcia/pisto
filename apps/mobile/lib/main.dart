@@ -7,6 +7,8 @@ import 'core/config.dart';
 import 'core/auth/session_controller.dart';
 import 'core/auth/secure_session_storage.dart';
 import 'core/api/api_client.dart';
+import 'core/brand/pisto_logo.dart';
+import 'core/theme/pisto_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/usage_store.dart';
 import 'features/workspaces/finance_repository.dart';
@@ -38,7 +40,10 @@ Future<void> main() async {
         ),
       ),
     );
-    final auth = SupabaseAuthGateway(Supabase.instance.client);
+    final auth = SupabaseAuthGateway(
+      Supabase.instance.client,
+      redirectTo: AppConfig.authRedirectUrl,
+    );
     final theme = ThemeController();
     await theme.load();
     final api = ApiClient(baseUrl: AppConfig.apiUrl, auth: auth);
@@ -67,14 +72,20 @@ class StartupScreen extends StatelessWidget {
   final String message;
   @override
   Widget build(BuildContext context) => MaterialApp(
-    theme: moneyTheme(Brightness.light),
-    darkTheme: moneyTheme(Brightness.dark),
+    theme: pistoTheme(Brightness.light),
+    darkTheme: pistoTheme(Brightness.dark),
     home: Scaffold(
-      appBar: AppBar(title: const Text('Pisto')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(message, textAlign: TextAlign.center),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const PistoLogo(height: 40),
+              const SizedBox(height: 24),
+              Text(message, textAlign: TextAlign.center),
+            ],
+          ),
         ),
       ),
     ),

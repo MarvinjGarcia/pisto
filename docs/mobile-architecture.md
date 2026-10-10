@@ -9,7 +9,14 @@
   cerrar las sesiones de la web.
 - `lib/core/api`: HTTP con bearer token, tiempo máximo y errores sin detalles
   privados. Las finanzas se leen exclusivamente mediante la API NestJS.
-- `lib/core/theme`: tema índigo Claro/Oscuro/Sistema; preferencia local.
+- `lib/core/theme`: tema de Pisto Claro/Oscuro/Sistema (preferencia local). `pisto_theme.dart` arma
+  el `ColorScheme` explícito y los temas de componentes desde `tokens.g.dart`, generado de
+  `design/tokens.json`; `PistoColors` expone los colores con significado (ingreso, gasto, saldo
+  negativo, texto de acción). El amarillo es solo color de acción: los controles que Material pinta
+  con `primary` (foco, progreso) van en tinta y los textos de acción usan `actionText`.
+- `lib/core/brand`: el logotipo y el isotipo como vector (`PistoLogo`), a partir de
+  `design/brand/v1/masters` mediante `npm run brand`. La tipografía es Figtree (OFL), incluida en
+  `assets/fonts`; nunca se descarga en ejecución.
 - `lib/core/format.dart`: formatos de fecha en español (`intl`); ninguna pantalla muestra fechas ISO.
   La app fija la localización en español (`es`) y usa los delegados de Material, de modo que
   selectores de fecha, tooltips y botones del sistema salen en español.
@@ -18,20 +25,66 @@
   inferior (`core/widgets/pisto_nav_bar.dart`) con Inicio, Movimientos, Estadísticas y Más, y botón
   flotante «+» para registrar un movimiento. «Más» abre Cuentas, Categorías y Configuración a
   pantalla completa. La hoja de cuenta (avatar) ofrece espacio (si hay varios), tema y cerrar
-  sesión. Atrás vuelve a Inicio desde cualquier pestaña. Las pestañas se reconstruyen al abrirse y
-  al tocar la activa, para no mostrar datos desactualizados. «+» abre la hoja de alta rápida
+  sesión. Atrás vuelve a Inicio desde cualquier pestaña. «+» abre la hoja de alta rápida
   (`features/movements/quick_add_sheet.dart`); la última cuenta usada por espacio se recuerda con
   `core/usage_store.dart` (`SharedPreferencesAsync`, solo un identificador, nunca importes).
-- `lib/features/summary`: saldos incluidos por moneda y cantidad de cuentas.
-- `lib/features/accounts`: alta, consulta, edición, archivado/restauración y formulario.
-- `lib/features/categories`: catálogo ingreso/gasto, iconos, colores, formularios y
-  archivado/restauración, con filtros por estado y tipo.
+  **Pestañas vivas**: cada pestaña se construye la primera vez que se abre y después se mantiene
+  (`Offstage` + `TickerMode`: oculta no se pinta ni anima), así que conserva posición, filtros y
+  periodo al volver. Los datos se actualizan **en segundo plano** (sin vaciar la pantalla y
+  conservando lo que había si falla) cuando: se toca la pestaña activa; algo pudo cambiar los datos
+  (se cerró la hoja de alta o un módulo de «Más»: la pestaña visible al momento, las demás al
+  mostrarse); o pasaron 5 minutos desde su última carga. Cada pantalla recibe un `Listenable refresh`.
+  Elegir Movimientos a mano descarta el filtro con que se llegó desde una gráfica; cambiar de espacio
+  descarta todas las pestañas ya vistas.
+  **Acceso directo del icono** «Registrar gasto» (`core/shortcuts/app_shortcuts.dart`, plugin
+  `quick_actions`): solo se ofrece a quien puede registrar; si la app se abre desde él, la hoja de
+  alta se abre en cuanto cargan los espacios. El icono (`ic_shortcut_add`) está protegido del reductor
+  de recursos en `res/raw/keep.xml`.
+- `lib/features/home`: Inicio (saldos, gráficas, cuentas y últimos movimientos).
+- `lib/features/accounts`: alta, consulta, edición, archivado/restauración y formulario;
+  `account_style.dart` (icono y color por tipo, sugerencia de tipo por nombre) y el asistente
+  `account_classifier.dart`.
+- `lib/features/categories`: catálogo ingreso/gasto con 69 iconos (`category_icons.dart`), paleta
+  de 16 colores (`category_palette.dart`), sugerencias por nombre (`category_suggestions.dart`),
+  formulario, selector de iconos y asistente `category_organizer.dart`.
+- `lib/core/motion`: el movimiento de la app (ver «Movimiento» abajo).
+- `lib/core/catalogs`: monedas (con nombre en español) y zonas horarias para los selectores.
+- `lib/core/widgets`: `EmptyState` (ilustración de monedas), `PickerField` y
+  `showSearchablePicker` (listas con buscador), `HintBanner`, `ApplyBar`, `TintedDot`.
 - `lib/features/settings`: apariencia. Perfil/espacio completos se portarán después.
 
 El cambio de espacio o usuario desmonta la vista anterior. No se guardan
 movimientos ni saldos en el dispositivo ni se usa una clave administrativa.
 Los importes se procesan con BigInt; archivar una cuenta no elimina su saldo.
 La sesión persistida y el tema son locales a cada instalación. No es modo offline.
+
+## Movimiento
+
+Toda animación propia **respeta «reducir animaciones»** (en Android, «Quitar animaciones»): se
+calcula con `motionDuration(context, …)` o se comprueba `reduceMotion(context)`
+(`MediaQuery.disableAnimationsOf`), y sin movimiento queda el estado final. Duraciones y curva salen
+de `design/tokens.json` (`PistoMotion`). Piezas en `lib/core/motion`:
+
+| Pieza | Para qué |
+| --- | --- |
+| `StaggeredEntry` | Entrada escalonada (fundido + 14 px) de la primera carga de listas y secciones; el retraso va dentro de la curva, sin temporizadores. No se repite al actualizar ni al desplazar. |
+| `CountUp` | La cifra grande de Inicio «cuenta» al aparecer o al cambiar de moneda. Solo visual: usa `BigInt` exacto (nunca `double`), termina en el valor exacto y el lector de pantalla oye siempre el valor final. No cuenta si los saldos están ocultos. |
+| `Skeleton` / `SkeletonPage` | Esqueletos con la forma de Inicio, Estadísticas y Movimientos; un solo anuncio accesible en vez de decenas de bloques. |
+| `Haptics` | `saved` (media) al guardar, `cancelled` (fuerte) al anular, `selection`. Nunca falla. |
+| `showCelebration` | Tarjeta breve con el isotipo al guardar el **primer movimiento** del espacio (las aperturas de saldo no cuentan; si no se pudo leer el historial no se asume que esté vacío). No bloquea toques; se va sola. |
+| `PistoPageTransitionsBuilder` | Eje compartido horizontal para Cuentas, Categorías, Configuración… (paquete `animations`). |
+| `TabFade` | Fundido corto al cambiar de pestaña. |
+
+**Rendimiento**: no se puede medir en el emulador de escritorio (los tiempos de ráster no son los de
+un teléfono). Para medirlo: `flutter run --profile` en un teléfono físico, abrir DevTools →
+Performance, y mirar que al desplazar Movimientos y abrir la hoja de alta no haya cuadros de más de
+16 ms de forma sostenida (`flutter run --profile --trace-skia` si hace falta). `StaggeredEntry` no crea
+controlador si no va a animar, y todos se liberan en `dispose`.
+
+**Familia de iconos**: la app usa **iconos Material** y la web **Lucide**; no se unifican. Los
+identificadores de categoría son nombres de Lucide (así los entienden ambas) con un glifo Material
+equivalente en la app. Pasar el móvil a Lucide añadiría una dependencia y un riesgo de desfase sin
+mejorar nada que la persona perciba.
 
 ## CRUD de cuentas y categorías
 
@@ -44,8 +97,21 @@ La moneda y saldo inicial de las cuentas solo se establecen al crearlas. Editar
 envía nombre, tipo e inclusión en el total, nunca sobrescribe saldos. El saldo
 inicial acepta signos, punto/coma decimal y hasta dos decimales, sin separadores
 de miles; se convierte a unidades menores con BigInt y se verifica el límite.
-Las categorías mantienen su tipo ingreso/gasto al editar y reutilizan las diez
-claves de iconos de la web/API con iconos Material equivalentes.
+Las categorías mantienen su tipo ingreso/gasto al editar. Sus iconos son identificadores de
+lucide (los de la web) con un glifo Material equivalente en la app; la lista permitida vive en
+`apps/api/src/categories/icon-catalog.ts` y un test móvil exige que ambas coincidan. Para
+**añadir un icono**: agregarlo a esa lista de la API, a `categoryIconCatalog` (con etiqueta,
+grupo, glifo y sinónimos) y, si la web debe dibujarlo, a `CategoryIcon.vue`; no hace falta migración.
+
+Los asistentes «Organizar categorías» y «Clasificar cuentas» proponen según el nombre pero no
+guardan nada hasta «Aplicar»; guardan una a una (idempotente, con el mismo PATCH que el formulario),
+informan los fallos sin detalles internos y se pueden repetir. Las cuentas solo cambian de tipo.
+
+**Restablecer contraseña**: el acceso envía el correo con `resetPasswordForEmail` y responde igual
+exista o no la cuenta. El enlace vuelve a la app por `pisto://auth-callback` (filtro de intención en
+el manifiesto de Android; configurable con `AUTH_REDIRECT_URL`) y debe estar en las URL de
+redirección de Supabase. Al abrirlo, `SessionController.recovering` muestra la pantalla de
+contraseña nueva antes de la app; cerrar sesión lo cancela. iOS no está configurado.
 
 Archivar requiere confirmación; restaurar es directo. Los recursos archivados
 no ofrecen edición hasta restaurarlos. No existe borrado destructivo.
@@ -150,12 +216,23 @@ la creación conserva UUID y payload al reintentar respuestas inciertas.
 La corrección conserva el tipo, el saldo inicial no se modifica desde este módulo
 y viewer solo puede consultar. El cierre/caducidad de sesión elimina sus diálogos.
 
-Estadísticas tiene repositorio, pantalla de filtros y visualización separados:
-totales/neto por moneda, barras mensuales y distribución por categoría con
-porcentajes. Importes BigInt; solo las proporciones gráficas acotadas se convierten
-a double. Fechas civiles inclusivas, cuenta (también archivada) y moneda; la API
-utiliza la zona horaria del perfil. El reporte anterior se oculta al modificar
-filtros/cargar y las respuestas de espacios abandonados se ignoran. Acceso viewer.
+Estadísticas tiene repositorio con modelos tipados (`BigInt`), pantalla y widgets de
+gráfica separados (`core/charts` para lo genérico; `flow_bars`, `category_breakdown` y
+`stat_trio` en `features/statistics`). Periodos rápidos o rango propio con tramo automático
+(diario hasta un mes, semanal hasta ~4 meses, mensual después), comparación con el periodo
+anterior (`compare=previous`), barras de ingresos y gastos, tabla equivalente y reparto por
+categoría que abre Movimientos ya filtrado (`MovementsPreset`). Importes BigInt; solo las
+coordenadas de dibujo pasan a double. Fechas civiles inclusivas, cuenta (también archivada);
+la moneda se elige en el cliente (una a la vez) y la API usa la zona horaria del perfil. Al
+cambiar de periodo se conserva el dibujo anterior atenuado y se ignoran las respuestas
+atrasadas o de espacios abandonados. Acceso viewer.
+
+Inicio (`features/home`) reúne en paralelo cuentas, categorías, estadísticas del mes con
+comparación, gasto de 30 días, serie de saldo de 30 días y los últimos cinco movimientos.
+Solo las cuentas son imprescindibles: si una gráfica falla se muestra el resto con
+«Reintentar». «Ocultar saldos» enmascara todos los importes de la pantalla y se guarda en
+`UsageStore`. Requiere la API con `granularity`, `compare` y `balance-series`; el modelo
+tolera respuestas sin `series` (usa `monthly`), pero la API anterior rechaza los parámetros nuevos.
 
 Configuración integra perfil (nombre visible/zona IANA validada por API), datos
 del espacio (nombre/moneda base, solo owner/admin) y tema local. El perfil es

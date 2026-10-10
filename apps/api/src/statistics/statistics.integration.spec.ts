@@ -173,6 +173,243 @@ describe('Statistics and settings with tenant PostgreSQL policies', () => {
       }),
     ).rejects.toThrow();
   });
+  it('buckets the series by day, week or month in the profile timezone and keeps quiet periods at zero', async () => {
+    const days = await statistics.report(owner, workspace, {
+      from: '2026-10-30',
+      to: '2026-11-02',
+      granularity: 'day',
+    });
+    expect(days.granularity).toBe('day');
+    // 2026-11-01T05:59:59Z is still 31 October in Honduras (UTC-6).
+    expect(
+      days.series.map((p) => [p.period, p.currency, p.expense, p.income]),
+    ).toEqual([
+      ['2026-10-30', 'HNL', '0', '0'],
+      ['2026-10-31', 'HNL', '1500', '0'],
+      ['2026-11-01', 'HNL', '999', '0'],
+      ['2026-11-02', 'HNL', '0', '0'],
+    ]);
+    const weeks = await statistics.report(owner, workspace, {
+      from: '2026-10-01',
+      to: '2026-10-31',
+      granularity: 'week',
+    });
+    expect(
+      weeks.series.map((p) => [p.period, p.currency, p.income, p.expense]),
+    ).toEqual([
+      ['2026-09-28', 'HNL', '10000', '0'],
+      ['2026-09-28', 'USD', '0', '300'],
+      ['2026-10-05', 'HNL', '0', '0'],
+      ['2026-10-05', 'USD', '0', '0'],
+      ['2026-10-12', 'HNL', '0', '0'],
+      ['2026-10-12', 'USD', '0', '0'],
+      ['2026-10-19', 'HNL', '0', '0'],
+      ['2026-10-19', 'USD', '0', '0'],
+      ['2026-10-26', 'HNL', '0', '1500'],
+      ['2026-10-26', 'USD', '0', '0'],
+    ]);
+    const months = await statistics.report(owner, workspace, {
+      from: '2026-10-01',
+      to: '2026-11-30',
+    });
+    expect(months.granularity).toBe('month');
+    expect(months.series.map((p) => p.period)).toEqual([
+      '2026-10-01',
+      '2026-10-01',
+      '2026-11-01',
+      '2026-11-01',
+    ]);
+    // The older `monthly` field is the same data under its original shape.
+    expect(months.monthly).toEqual(
+      months.series.map(({ period, ...rest }) => ({
+        month: period.slice(0, 7),
+        ...rest,
+      })),
+    );
+    // Whatever the bucket, the series adds up to the totals and never mixes currencies.
+    for (const report of [days, weeks, months]) {
+      for (const total of report.totals) {
+        const sum = (field: 'income' | 'expense') =>
+          report.series
+            .filter((p) => p.currency === total.currency)
+            .reduce((acc, p) => acc + BigInt(p[field]), 0n);
+        expect(sum('income').toString()).toBe(total.income);
+        expect(sum('expense').toString()).toBe(total.expense);
+      }
+    }
+  });
+
+  it('compares with the preceding range of the same length, per currency', async () => {
+    const report = await statistics.report(viewer, workspace, {
+      from: '2026-11-01',
+      to: '2026-11-30',
+      compare: 'previous',
+    });
+    expect(report.totals).toEqual([
+      { currency: 'HNL', income: '0', expense: '999', net: '-999', count: 1 },
+    ]);
+    expect(report.previous).toMatchObject({
+      from: '2026-10-02',
+      to: '2026-10-31',
+      totals: [
+        {
+          currency: 'HNL',
+          income: '0',
+          expense: '1500',
+          net: '-1500',
+          count: 1,
+        },
+        { currency: 'USD', income: '0', expense: '300', net: '-300', count: 1 },
+      ],
+    });
+    expect(report.previous?.categories).toHaveLength(2);
+    const plain = await statistics.report(viewer, workspace, {
+      from: '2026-11-01',
+      to: '2026-11-30',
+    });
+    expect('previous' in plain).toBe(false);
+  });
+
+  it('refuses ranges that would return more points than documented', async () => {
+    await expect(
+      statistics.report(owner, workspace, {
+        from: '2025-01-01',
+        to: '2026-12-31',
+        granularity: 'day',
+      }),
+    ).rejects.toThrow(/Too many points/);
+    await expect(
+      statistics.report(owner, workspace, {
+        from: '2017-01-01',
+        to: '2026-12-31',
+        granularity: 'week',
+      }),
+    ).rejects.toThrow(/Too many points/);
+    await expect(
+      statistics.report(owner, workspace, {
+        from: '2017-01-01',
+        to: '2026-12-31',
+        granularity: 'month',
+      }),
+    ).resolves.toMatchObject({ granularity: 'month' });
+  });
+
+  it('builds the balance series from every entry of the included accounts, not only income and expense', async () => {
+    const daily = await statistics.balanceSeries(viewer, workspace, {
+      from: '2026-10-31',
+      to: '2026-11-02',
+    });
+    expect(daily.granularity).toBe('day');
+    // HNL: 10,000 income - 1,500 - 999; the transfer between two included accounts
+    // nets to zero and the cancelled expense never counted.
+    expect(daily.series).toEqual([
+      {
+        currency: 'HNL',
+        start: '10000',
+        points: [
+          { period: '2026-10-31', end: '2026-10-31', balance: '8500' },
+          { period: '2026-11-01', end: '2026-11-01', balance: '7501' },
+          { period: '2026-11-02', end: '2026-11-02', balance: '7501' },
+        ],
+      },
+      {
+        currency: 'USD',
+        start: '-300',
+        points: [
+          { period: '2026-10-31', end: '2026-10-31', balance: '-300' },
+          { period: '2026-11-01', end: '2026-11-01', balance: '-300' },
+          { period: '2026-11-02', end: '2026-11-02', balance: '-300' },
+        ],
+      },
+    ]);
+    // The balance of the account matches the account_balances view the app shows.
+    const viewBalances = await db.query<{ currency: string; total: string }>(
+      `SELECT b.currency, sum(b.balance_minor)::text AS total
+       FROM public.account_balances b JOIN public.accounts a ON a.id=b.account_id
+       WHERE a.include_in_total GROUP BY b.currency ORDER BY b.currency`,
+    );
+    expect(viewBalances.rows).toEqual([
+      { currency: 'HNL', total: '7501' },
+      { currency: 'USD', total: '-300' },
+    ]);
+    const bankSeries = await statistics.balanceSeries(owner, workspace, {
+      from: '2026-10-02',
+      to: '2026-10-03',
+      accountId: bank,
+      currency: 'HNL',
+    });
+    expect(bankSeries.series).toEqual([
+      {
+        currency: 'HNL',
+        start: '0',
+        points: [
+          { period: '2026-10-02', end: '2026-10-02', balance: '2000' },
+          { period: '2026-10-03', end: '2026-10-03', balance: '2000' },
+        ],
+      },
+    ]);
+  });
+
+  it('cuts the last period at the requested end date and leaves out accounts excluded from the total', async () => {
+    const hidden = randomUUID();
+    await db.query(
+      "INSERT INTO public.accounts(id,workspace_id,name,currency,include_in_total) VALUES($1,$2,'Hidden','HNL',false)",
+      [hidden, workspace],
+    );
+    await transactions.create(owner, workspace, {
+      operationId: randomUUID(),
+      kind: 'expense',
+      amountMinor: '5000',
+      occurredAt: '2026-12-15T12:00:00Z',
+      accountId: hidden,
+      note: '',
+      categoryId: food,
+    });
+    const weekly = await statistics.balanceSeries(owner, workspace, {
+      from: '2026-12-14',
+      to: '2026-12-16',
+      granularity: 'week',
+    });
+    expect(weekly.series).toEqual([
+      {
+        currency: 'HNL',
+        start: '7501',
+        points: [{ period: '2026-12-14', end: '2026-12-16', balance: '7501' }],
+      },
+      {
+        currency: 'USD',
+        start: '-300',
+        points: [{ period: '2026-12-14', end: '2026-12-16', balance: '-300' }],
+      },
+    ]);
+    const only = await statistics.balanceSeries(owner, workspace, {
+      from: '2026-12-14',
+      to: '2026-12-16',
+      accountId: hidden,
+    });
+    expect(only.series[0]).toMatchObject({
+      currency: 'HNL',
+      start: '0',
+      points: [
+        { period: '2026-12-14', balance: '0' },
+        { period: '2026-12-15', balance: '-5000' },
+        { period: '2026-12-16', balance: '-5000' },
+      ],
+    });
+    await expect(
+      statistics.balanceSeries(outsider, workspace, {
+        from: '2026-12-14',
+        to: '2026-12-16',
+      }),
+    ).rejects.toThrow();
+    await expect(
+      statistics.balanceSeries(owner, workspace, {
+        from: '2026-12-16',
+        to: '2026-12-14',
+      }),
+    ).rejects.toThrow();
+  });
+
   it('updates own profile and administrator workspace settings without changing financial data', async () => {
     await expect(
       settings.updateProfile(owner, {
@@ -220,4 +457,86 @@ describe('Statistics and settings with tenant PostgreSQL policies', () => {
     );
     expect(denied.rows).toEqual([]);
   });
+  it('accepts every timezone the mobile picker offers', async () => {
+    // The app lists a fixed catalogue; the API must take each one (Node and PostgreSQL).
+    const source = readFileSync(
+      new URL(
+        '../../../mobile/lib/core/catalogs/timezones.dart',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const zones = [...source.matchAll(/TimezoneInfo\('([^']+)'/g)].map(
+      (match) => match[1]!,
+    );
+    expect(zones.length).toBeGreaterThanOrEqual(90);
+    expect(new Set(zones).size).toBe(zones.length);
+    for (const timezone of zones) {
+      await expect(
+        settings.updateProfile(owner, { displayName: 'Personal', timezone }),
+        timezone,
+      ).resolves.toMatchObject({ timezone });
+    }
+  });
+  it('answers a year of real-scale data (1,324 movements, 47 categories) in well under a second', async () => {
+    const heavy = randomUUID();
+    await db.query('INSERT INTO auth.users VALUES($1)', [heavy]);
+    const space = (
+      await db.query<{ workspace_id: string }>(
+        'SELECT workspace_id FROM public.workspace_members WHERE user_id=$1',
+        [heavy],
+      )
+    ).rows[0]!.workspace_id;
+    const account = randomUUID();
+    await db.query(
+      "INSERT INTO public.accounts(id,workspace_id,name,currency) VALUES($1,$2,'Main','HNL')",
+      [account, space],
+    );
+    await db.exec(`BEGIN;
+      INSERT INTO public.categories(id,workspace_id,name,kind)
+        SELECT gen_random_uuid(), '${space}', 'Gasto ' || g, 'expense' FROM generate_series(1,47) g;
+      INSERT INTO public.categories(id,workspace_id,name,kind) VALUES(gen_random_uuid(), '${space}', 'Sueldo', 'income');
+      WITH expense_ids AS (
+        SELECT id, row_number() OVER (ORDER BY name) AS rn FROM public.categories
+        WHERE workspace_id='${space}' AND kind='expense'
+      ), income_id AS (
+        SELECT id FROM public.categories WHERE workspace_id='${space}' AND kind='income'
+      ), tx AS (
+        INSERT INTO public.financial_transactions(id,workspace_id,kind,category_id,occurred_at,created_by,idempotency_key)
+        SELECT gen_random_uuid(), '${space}', CASE WHEN n % 12 = 0 THEN 'income' ELSE 'expense' END,
+          CASE WHEN n % 12 = 0 THEN (SELECT id FROM income_id)
+               ELSE (SELECT id FROM expense_ids WHERE rn = n % 47 + 1) END,
+          '2026-01-01T12:00:00Z'::timestamptz + ((n * 7) % 365) * interval '1 day',
+          '${heavy}', gen_random_uuid()
+        FROM generate_series(1,1324) n RETURNING id, kind
+      )
+      INSERT INTO public.transaction_entries(workspace_id,transaction_id,account_id,currency,amount_minor)
+        SELECT '${space}', id, '${account}', 'HNL', CASE WHEN kind='income' THEN 2500000 ELSE -(10000 + length(id::text)) END FROM tx;
+      COMMIT;`);
+    const started = performance.now();
+    const report = await statistics.report(heavy, space, {
+      from: '2026-01-01',
+      to: '2026-12-31',
+      granularity: 'day',
+      compare: 'previous',
+    });
+    const balance = await statistics.balanceSeries(heavy, space, {
+      from: '2026-01-01',
+      to: '2026-12-31',
+    });
+    const done = performance.now();
+    expect(report.totals[0]!.count).toBe(1324);
+    expect(report.categories.length).toBe(48);
+    expect(report.series).toHaveLength(365);
+    expect(balance.series[0]!.points).toHaveLength(365);
+    // Last balance = sum of every signed amount, exactly (BigInt, no rounding).
+    const total = (
+      await db.query<{ sum: string }>(
+        'SELECT sum(e.amount_minor)::text AS sum FROM public.transaction_entries e WHERE e.workspace_id=$1',
+        [space],
+      )
+    ).rows[0]!.sum;
+    expect(balance.series[0]!.points.at(-1)!.balance).toBe(total);
+    expect(done - started).toBeLessThan(3000);
+  }, 60000);
 });

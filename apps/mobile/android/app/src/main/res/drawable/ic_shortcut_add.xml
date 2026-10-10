@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono del acceso directo «Registrar gasto»: un «+» de tinta sobre el amarillo
+     de acción de Pisto (design/tokens.json: color.light.action y brand.ink). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#F2A81D"
+        android:pathData="M24,24m-24,0a24,24 0,1 1,48 0a24,24 0,1 1,-48 0" />
+    <path
+        android:fillColor="#1C1914"
+        android:pathData="M22,13h4v9h9v4h-9v9h-4v-9h-9v-4h9z" />
+</vector>

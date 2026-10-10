@@ -1,7 +1,7 @@
 <template>
   <div class="app-shell">
     <header class="app-header">
-      <RouterLink class="brand" to="/">Money Manager</RouterLink>
+      <RouterLink class="brand" to="/" aria-label="Pisto, inicio"><PistoLogo /></RouterLink>
       <nav aria-label="Navegación principal">
         <ThemeControl />
         <RouterLink to="/">Inicio</RouterLink>
@@ -26,6 +26,7 @@ import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 import ThemeControl from './components/ThemeControl.vue'
+import PistoLogo from './components/PistoLogo.vue'
 
 const auth = useAuthStore()
 const router = useRouter()

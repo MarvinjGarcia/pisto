@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/app.dart';
+import 'package:money_manager/core/brand/pisto_logo.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
@@ -49,7 +50,9 @@ void main() {
 
   testWidgets('the app is called Pisto', (tester) async {
     await render(tester, FakeFinance());
-    expect(find.text('Pisto'), findsOneWidget);
+    // El nombre se ve como el logotipo, no como texto; la app se titula Pisto.
+    expect(find.byType(PistoLogo), findsOneWidget);
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).title, 'Pisto');
     expect(find.text('Money Manager'), findsNothing);
   });
 

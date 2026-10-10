@@ -120,7 +120,7 @@ onUnmounted(() => abort.abort())
       <h2>Apariencia</h2>
       <ThemeControl />
       <p>
-        La preferencia se guarda en este navegador. El estilo índigo se mantiene en ambos temas.
+        La preferencia se guarda en este navegador.
       </p>
     </section>
   </section>

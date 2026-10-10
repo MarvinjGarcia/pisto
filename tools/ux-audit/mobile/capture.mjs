@@ -63,6 +63,14 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
 { // signed in, light: tabs, Más, profile, modules
   const { context, page } = await open('?in=1');
   await shot(page, 'summary');
+  await scroll(page, 560);
+  await shot(page, 'summary-scrolled');
+  await scroll(page, 620);
+  await shot(page, 'summary-scrolled2');
+  await scroll(page, -3000);
+  await tap(page, /Ocultar saldos/);
+  await shot(page, 'summary-hidden');
+  await tap(page, /Mostrar saldos/);
   await tap(page, /Mi cuenta/);
   await shot(page, 'profile');
   await page.keyboard.press('Escape');
@@ -100,13 +108,28 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   const { context, page } = await open('?in=1');
   await tap(page, /^Estadísticas/);
   await shot(page, 'statistics');
-  await scroll(page, 700);
+  await scroll(page, 520);
   await shot(page, 'statistics-scrolled');
-  await scroll(page, 900);
+  await scroll(page, 760);
   await shot(page, 'statistics-scrolled2');
   await scroll(page, -4000);
-  await tap(page, /Desde/);
+  await tap(page, /Ver como tabla/);
+  await scroll(page, 560);
+  await shot(page, 'statistics-table');
+  await scroll(page, -4000);
+  await tap(page, /Este año/);
+  await shot(page, 'statistics-year');
+  await tap(page, /Otro/);
+  await page.waitForTimeout(600);
   await shot(page, 'datepicker');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  await tap(page, /90 días/);
+  await scroll(page, -4000);
+  await tap(page, /Ocultar tabla/);
+  await scroll(page, 1000);
+  await tap(page, /Alimentación[\s\S]*movimiento/);
+  await shot(page, 'stats-to-movements');
   await context.close();
 }
 {
@@ -121,17 +144,116 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await shot(page, 'dark-summary');
   await tap(page, /^Movimientos/);
   await shot(page, 'dark-movements');
+  await tap(page, /^Inicio/);
+  await scroll(page, 560);
+  await shot(page, 'dark-summary-scrolled');
+  await scroll(page, -3000);
   await tap(page, /^Estadísticas/);
   await shot(page, 'dark-statistics');
+  await scroll(page, 760);
+  await shot(page, 'dark-statistics-scrolled');
+  await context.close();
+}
+
+{ // 10.6: accounts and categories, forms and pickers (tidy data)
+  const { context, page } = await open('?in=1');
+  await tap(page, /^Más/);
+  await tap(page, /^Cuentas/);
+  await tap(page, /Nueva cuenta/);
+  await page.waitForTimeout(500);
+  await shot(page, 'account-form');
+  await tap(page, /Cancelar/);
+  await tap(page, /Atrás/);
+  await tap(page, /^Categorías/);
+  await tap(page, /Nueva categoría/);
+  await page.waitForTimeout(500);
+  await page.getByRole('textbox').first().click({ force: true });
+  await page.keyboard.type('Gasolina');
+  await page.waitForTimeout(500);
+  await shot(page, 'category-form');
+  await tap(page, /^Icono/);
+  await page.waitForTimeout(700);
+  await shot(page, 'icon-picker');
+  await context.close();
+}
+{ // 10.6: what an import leaves behind, and the assistants that tidy it
+  const { context, page } = await open('?in=1&data=legacy');
+  await tap(page, /^Más/);
+  await tap(page, /^Categorías/);
+  await shot(page, 'categories-legacy');
+  await tap(page, /sin icono propio/);
+  await page.waitForTimeout(800);
+  await shot(page, 'organizer');
+  await scroll(page, 700);
+  await shot(page, 'organizer-scrolled');
+  await scroll(page, -3000);
+  await tap(page, /^Aplicar/);
+  await page.waitForTimeout(1500);
+  await shot(page, 'categories-organized');
+  await tap(page, /Atrás/);
+  await tap(page, /^Cuentas/);
+  await shot(page, 'accounts-legacy');
+  await tap(page, /cuentas sin tipo/);
+  await page.waitForTimeout(800);
+  await shot(page, 'classifier');
+  await tap(page, /^Aplicar/);
+  await page.waitForTimeout(1500);
+  await shot(page, 'accounts-classified');
+  await tap(page, /Atrás/);
+  await tap(page, /^Configuración/);
+  await page.waitForTimeout(800);
+  await tap(page, /^Zona horaria/);
+  await page.waitForTimeout(700);
+  await shot(page, 'tz-picker');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  await scroll(page, 500);
+  await tap(page, /^Moneda base/);
+  await page.waitForTimeout(700);
+  await shot(page, 'currency-picker');
+  await context.close();
+}
+{ // 10.6: a brand-new space, before anything is created
+  const { context, page } = await open('?in=1&data=empty');
+  await shot(page, 'home-empty');
+  await tap(page, /^Movimientos/);
+  await shot(page, 'movements-empty');
+  await tap(page, /^Estadísticas/);
+  await shot(page, 'statistics-empty');
+  await tap(page, /^Más/);
+  await tap(page, /^Cuentas/);
+  await shot(page, 'accounts-empty');
+  await tap(page, /Atrás/);
+  await tap(page, /^Categorías/);
+  await shot(page, 'categories-empty');
+  await context.close();
+}
+{ // 10.6: sign-in help and the page the email link opens
+  const { context, page } = await open('');
+  await tap(page, /Olvidaste/);
+  await shot(page, 'login-reset');
+  await context.close();
+}
+{
+  const { context, page } = await open('?in=1&screen=recovery');
+  await page.waitForTimeout(2200);
+  await shot(page, 'new-password');
   await context.close();
 }
 
 // Contact sheets: four phones side by side, easier to review than 18 separate images.
 const sheets = [
-  ['login', 'register', 'summary', 'profile'],
-  ['more', 'accounts', 'movements', 'movements-scrolled'],
-  ['movement-detail', 'movements-filters', 'quickadd-empty', 'quickadd-filled'],
-  ['statistics', 'datepicker', 'settings', 'dark-movements'],
+  ['login', 'register', 'profile', 'more'],
+  ['summary', 'summary-scrolled', 'summary-scrolled2', 'summary-hidden'],
+  ['accounts', 'movements', 'movement-detail', 'quickadd-filled'],
+  ['statistics', 'statistics-scrolled', 'statistics-scrolled2', 'statistics-table'],
+  ['statistics-year', 'datepicker', 'stats-to-movements', 'settings'],
+  ['dark-summary', 'dark-summary-scrolled', 'dark-statistics', 'dark-statistics-scrolled'],
+  ['account-form', 'category-form', 'icon-picker', 'categories'],
+  ['categories-legacy', 'organizer', 'organizer-scrolled', 'categories-organized'],
+  ['accounts-legacy', 'classifier', 'accounts-classified', 'tz-picker'],
+  ['currency-picker', 'home-empty', 'movements-empty', 'statistics-empty'],
+  ['accounts-empty', 'categories-empty', 'login-reset', 'new-password'],
 ];
 const sheetPage = await browser.newPage({ viewport: { width: 1600, height: 880 } });
 for (const [index, names] of sheets.entries()) {

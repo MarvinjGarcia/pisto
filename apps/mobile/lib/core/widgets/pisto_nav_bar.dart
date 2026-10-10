@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../motion/motion.dart';
+
 class NavItem {
   const NavItem({
     required this.label,
@@ -37,7 +39,7 @@ class PistoNavBar extends StatelessWidget {
       ),
     );
     return Material(
-      color: scheme.surface,
+      color: scheme.surfaceContainerLowest,
       surfaceTintColor: Colors.transparent,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -87,7 +89,7 @@ class _NavButton extends StatelessWidget {
           alignment: Alignment.topCenter,
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
+              duration: motionDuration(context, const Duration(milliseconds: 160)),
               width: selected ? 26 : 0,
               height: 3,
               decoration: BoxDecoration(

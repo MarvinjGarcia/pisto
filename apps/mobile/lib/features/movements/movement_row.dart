@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/money_format.dart';
+import '../../core/motion/skeleton.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
@@ -104,10 +105,14 @@ class MovementRow extends StatelessWidget {
     required this.movement,
     required this.category,
     required this.onTap,
+    this.hideAmount = false,
   });
   final Movement movement;
   final Category? category;
   final VoidCallback onTap;
+
+  /// Oculta el importe («••••»), para el modo de privacidad de Inicio.
+  final bool hideAmount;
 
   @override
   Widget build(BuildContext context) {
@@ -125,7 +130,8 @@ class MovementRow extends StatelessWidget {
           : null,
       decoration: movement.cancelled ? TextDecoration.lineThrough : null,
     );
-    final leading = movement.kind == 'transfer' || movement.kind == 'opening_balance'
+    final leading =
+        movement.kind == 'transfer' || movement.kind == 'opening_balance'
         ? Container(
             width: 40,
             height: 40,
@@ -174,7 +180,10 @@ class MovementRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(movementAmount(movement), style: amountStyle),
+            Text(
+              hideAmount ? '••••' : movementAmount(movement),
+              style: amountStyle,
+            ),
           ],
         ),
       ),
@@ -188,52 +197,42 @@ class MovementSkeleton extends StatelessWidget {
   final int rows;
 
   @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
-    Widget bar(double width, double height) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(6),
-      ),
-    );
-    return Semantics(
-      label: 'Cargando movimientos',
-      child: ExcludeSemantics(
-        child: Column(
-          children: [
-            for (var i = 0; i < rows; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+  Widget build(BuildContext context) => Semantics(
+    label: 'Cargando movimientos',
+    child: ExcludeSemantics(
+      child: Column(
+        children: [
+          for (var i = 0; i < rows; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Row(
+                children: [
+                  const Skeleton(width: 40, height: 40, radius: 14),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Skeleton(
+                          width: 120 + (i % 3) * 36,
+                          height: 14,
+                          radius: 6,
+                        ),
+                        const SizedBox(height: 6),
+                        Skeleton(
+                          width: 80 + (i % 2) * 40,
+                          height: 10,
+                          radius: 6,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          bar(120 + (i % 3) * 36, 14),
-                          const SizedBox(height: 6),
-                          bar(80 + (i % 2) * 40, 10),
-                        ],
-                      ),
-                    ),
-                    bar(64, 14),
-                  ],
-                ),
+                  ),
+                  const Skeleton(width: 64, height: 14, radius: 6),
+                ],
               ),
-          ],
-        ),
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

@@ -1,0 +1,396 @@
+{
+  "version": 1,
+  "sourceHash": "eb1388dea3392ada3ae7ae163e9c61058ff08fb261721acc1e2f7890616c6f4a",
+  "palette": {
+    "ink": "#1C1914",
+    "paper": "#F6F2EA",
+    "light": "#F3EEE4"
+  },
+  "method": "Threshold 120, connected components, contour tracing, RDP 1.25 source pixels, quadratic midpoint smoothing; all exports rendered from same traced SVG paths. AI raster retained as approved provenance. Vector conversion is an approximation, not original font outlines.",
+  "files": [
+    {
+      "file": "source/approved-preview.png",
+      "bytes": 1413217,
+      "sha256": "eb1388dea3392ada3ae7ae163e9c61058ff08fb261721acc1e2f7890616c6f4a",
+      "width": 1536,
+      "height": 1024,
+      "hasAlpha": false
+    },
+    {
+      "file": "masters/wordmark-ink.svg",
+      "bytes": 4177,
+      "sha256": "3c8592e3dd101c818a984297c6c483c799fee3ab30da6f608e410987d7d61494"
+    },
+    {
+      "file": "png/wordmark-ink.png",
+      "bytes": 47008,
+      "sha256": "f1397885e5e0b3c5a8cb09be1a4657401d43425f78e6a447b54d074cb63f38ce",
+      "width": 1500,
+      "height": 683,
+      "hasAlpha": true
+    },
+    {
+      "file": "masters/wordmark-light.svg",
+      "bytes": 4177,
+      "sha256": "d3a3739d15a75b8059f1e24a493052d02a687e34139398796745a48e9b178c1e"
+    },
+    {
+      "file": "png/wordmark-light.png",
+      "bytes": 47693,
+      "sha256": "c1b41b87750cb409fb73f5faab6d8b36ed9901bff5c6c0e8aa0351a95bc182a5",
+      "width": 1500,
+      "height": 683,
+      "hasAlpha": true
+    },
+    {
+      "file": "masters/wordmark-black.svg",
+      "bytes": 4177,
+      "sha256": "82bdacbefc54dbeaaf9f3775cff5182045ba56cf901524273440c633d8118fcd"
+    },
+    {
+      "file": "png/wordmark-black.png",
+      "bytes": 37791,
+      "sha256": "5185e8793c5252723ba18ca18b58a436c4a3d590232e415f862755234de3b6f8",
+      "width": 1500,
+      "height": 683,
+      "hasAlpha": true
+    },
+    {
+      "file": "masters/wordmark-white.svg",
+      "bytes": 4177,
+      "sha256": "a78939c46aaac41e558f96406baf58cdc98ba8747843ba81af7be9666fe88576"
+    },
+    {
+      "file": "png/wordmark-white.png",
+      "bytes": 34835,
+      "sha256": "ee77d9174254b84ba7d465dc3f36d2fdc99a468c3e26610f282382c54c75edaa",
+      "width": 1500,
+      "height": 683,
+      "hasAlpha": true
+    },
+    {
+      "file": "masters/isotype-ink.svg",
+      "bytes": 1105,
+      "sha256": "68c166bb769b51c2f0db697a41a9cebf1b90ff3cb8d053b9ced76ae19769da85"
+    },
+    {
+      "file": "png/isotype-ink.png",
+      "bytes": 35907,
+      "sha256": "6e831ba9f2d1dba8214586bf664bc423f4f0f7939713769a7f2b00e8d6672701",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "masters/isotype-light.svg",
+      "bytes": 1105,
+      "sha256": "6a8e7fd820e3620f15c7f03cddd2b74e61ea323578210c54bb6e71f60f6c5421"
+    },
+    {
+      "file": "png/isotype-light.png",
+      "bytes": 36454,
+      "sha256": "f0283c7ca8b2d5ec2aa7f50b1afbd5a4277f70defb5a91213e4c9d05ffd388dc",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "masters/isotype-black.svg",
+      "bytes": 1105,
+      "sha256": "94b9cbd19f7bc5894cd784d36b70cbf2c1e323a2988a05e6c905e991da872737"
+    },
+    {
+      "file": "png/isotype-black.png",
+      "bytes": 29568,
+      "sha256": "e751011034d5c5d842d5ef660441d812051f0291383552b4da8ec161a3e56cab",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "masters/isotype-white.svg",
+      "bytes": 1105,
+      "sha256": "e7483f6da1fc1bfa6090ceddeeffa582ff5d9ac32c3c23ec872050a99164ad46"
+    },
+    {
+      "file": "png/isotype-white.png",
+      "bytes": 22183,
+      "sha256": "1ec6f6501743117596012177b46ab4c7db50fa1ad179ef7470ef62313c0b53ff",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "masters/app-icon.svg",
+      "bytes": 1159,
+      "sha256": "17acd5fc366c727ad311e00765b2eb0802fd4dffeb1d331866bf28fbac0d5216"
+    },
+    {
+      "file": "masters/app-icon-light.svg",
+      "bytes": 1159,
+      "sha256": "f755d1d5de9d80ce648ba1b40e247161406fb6ec16ea79b668560681b7c9a789"
+    },
+    {
+      "file": "android/store-icon-512.png",
+      "bytes": 13830,
+      "sha256": "08ffea438f383fe2f4bb6554565505b2c824b989e22d3d44d6ac36bd67ddb1ea",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/app-icon-1024.png",
+      "bytes": 39553,
+      "sha256": "da9ff12e3ff4dcf93eba363b0a0348f0e54a9646775778f0baa713d9a4601f56",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/adaptive-foreground.svg",
+      "bytes": 1105,
+      "sha256": "029def7ba62e7dbe8d361b7c74abee2eb6fe531ca7364cf2cdf5dec8f558067d"
+    },
+    {
+      "file": "android/adaptive-foreground-432.png",
+      "bytes": 6870,
+      "sha256": "7524b46b2bea51fb297f9d1296bf377385676d4febc1f6808b7d7f1cfefd08cd",
+      "width": 432,
+      "height": 432,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/adaptive-background.svg",
+      "bytes": 140,
+      "sha256": "b4d0fa2c39dc6dadeed2315f0721ba02e9442872958e87f18fb8490ac9157b92"
+    },
+    {
+      "file": "android/adaptive-monochrome.svg",
+      "bytes": 1105,
+      "sha256": "e9e416a900f38ae1a63495ab1a063b94c950a8dfde669dc5fea44582cbba70d4"
+    },
+    {
+      "file": "android/pisto_foreground.xml",
+      "bytes": 1255,
+      "sha256": "c185c73c61536784da226cb22ffcc747ef25bab59d894d962cdc50e5be8de294"
+    },
+    {
+      "file": "android/pisto_monochrome.xml",
+      "bytes": 1255,
+      "sha256": "cb48844c4a41391b57716a241c262d4f4c02b5f1a356495417f0c2ee326dd27a"
+    },
+    {
+      "file": "android/pisto_background.xml",
+      "bytes": 132,
+      "sha256": "96d7f53dd00fdc43b86c83959a64263e3877323cb4fec37462508e388f48cfc2"
+    },
+    {
+      "file": "android/pisto_adaptive_api26.xml",
+      "bytes": 208,
+      "sha256": "42c3a5655528596886a78b3c0c3f6bd72f9e8b45077e17b01ecf7556ba14d229"
+    },
+    {
+      "file": "android/pisto_adaptive_api33.xml",
+      "bytes": 267,
+      "sha256": "d06c23ee5e1ca58cd4407a30864b9114973d6b6cd4fe1823fd79ade06c5c4b2c"
+    },
+    {
+      "file": "android/legacy/mdpi/ic_launcher.png",
+      "bytes": 864,
+      "sha256": "739665903bd72eed454c69a87a5dd91ec8ecfa7d095aa4492bb92a92eb757a11",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/legacy/hdpi/ic_launcher.png",
+      "bytes": 1160,
+      "sha256": "ab722c5d8d331e28372905b3c108473a7a38cedfcc5c970a7f60c2fa67897f1e",
+      "width": 72,
+      "height": 72,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/legacy/xhdpi/ic_launcher.png",
+      "bytes": 1629,
+      "sha256": "70aa8860f675082ee1f7b2212d4ec5d4ca5fc830ca610e0263e8bb8d78239097",
+      "width": 96,
+      "height": 96,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/legacy/xxhdpi/ic_launcher.png",
+      "bytes": 2579,
+      "sha256": "77a7b46e47b747912823d7753e6b4efedd9edc0ba7e2d7ab6d83a4f225e19faf",
+      "width": 144,
+      "height": 144,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/legacy/xxxhdpi/ic_launcher.png",
+      "bytes": 3604,
+      "sha256": "1b43ce44be2088f2320a47e76b92cf0b642a5aff66a95c81a174a332c455b996",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/icon-16.png",
+      "bytes": 299,
+      "sha256": "7c65739ff679f0c57a7a6e4f24b6a70ad321677f467adf9a29fb06e2d83b38de",
+      "width": 16,
+      "height": 16,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/icon-32.png",
+      "bytes": 574,
+      "sha256": "5c0833cc461a1a4703ae65b909b372b72a497bc822a5198e0f998279adcf54dd",
+      "width": 32,
+      "height": 32,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/icon-48.png",
+      "bytes": 864,
+      "sha256": "739665903bd72eed454c69a87a5dd91ec8ecfa7d095aa4492bb92a92eb757a11",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/icon-180.png",
+      "bytes": 3196,
+      "sha256": "59a71403a31aa91eeebf99387686e692dec2a8b8ada651d5ede9d5ccf7dc6029",
+      "width": 180,
+      "height": 180,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/icon-192.png",
+      "bytes": 3604,
+      "sha256": "1b43ce44be2088f2320a47e76b92cf0b642a5aff66a95c81a174a332c455b996",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/icon-512.png",
+      "bytes": 13830,
+      "sha256": "08ffea438f383fe2f4bb6554565505b2c824b989e22d3d44d6ac36bd67ddb1ea",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/favicon.svg",
+      "bytes": 1146,
+      "sha256": "14135aad53c731b0f319fb559f89542f9efa6a3cec97860115a89dd4a7d2a147"
+    },
+    {
+      "file": "web/logo-ink.svg",
+      "bytes": 4177,
+      "sha256": "3c8592e3dd101c818a984297c6c483c799fee3ab30da6f608e410987d7d61494"
+    },
+    {
+      "file": "web/logo-light.svg",
+      "bytes": 4177,
+      "sha256": "d3a3739d15a75b8059f1e24a493052d02a687e34139398796745a48e9b178c1e"
+    },
+    {
+      "file": "web/icon-maskable-192.png",
+      "bytes": 3604,
+      "sha256": "1b43ce44be2088f2320a47e76b92cf0b642a5aff66a95c81a174a332c455b996",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/icon-maskable-512.png",
+      "bytes": 13830,
+      "sha256": "08ffea438f383fe2f4bb6554565505b2c824b989e22d3d44d6ac36bd67ddb1ea",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/favicon.ico",
+      "bytes": 1791,
+      "sha256": "7a96349540b619c7392acf08f656026d750210176372260aa1f7fabe26b66216"
+    },
+    {
+      "file": "preview/logotype-light.png",
+      "bytes": 26957,
+      "sha256": "dc1b62fe13b7bf9493becfb507a74b275d153c40001b76754830dd2af1e24459",
+      "width": 1040,
+      "height": 360,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/logotype-dark.png",
+      "bytes": 26981,
+      "sha256": "7227139d7a8f5dbf2f235cd1e4f9463ba48b389554cb7189fa55976aa5e8a50d",
+      "width": 1040,
+      "height": 360,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/isotype.png",
+      "bytes": 15284,
+      "sha256": "e2b1ad698707c9256c2dc7c54128b41bab9c4fcad090a68961c34a6da8392a2c",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/app-icon.png",
+      "bytes": 39553,
+      "sha256": "da9ff12e3ff4dcf93eba363b0a0348f0e54a9646775778f0baa713d9a4601f56",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/app-icon-light.png",
+      "bytes": 39540,
+      "sha256": "1e2e569301a2cc01404c16bd326368e9379deb73bfc7a6d1761d871d333d63a5",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/social-preview-1200x630.png",
+      "bytes": 44642,
+      "sha256": "01f6a8f7002e7d5cc32ca2b03ae99a4682f6df83250b2a41ac67d30212274d5a",
+      "width": 1200,
+      "height": 630,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/feature-graphic-1024x500.png",
+      "bytes": 34409,
+      "sha256": "45ae88f593dc45d5b8de5b1343c69f54a46db92a4436164bcf60eb5c57d4fbe9",
+      "width": 1024,
+      "height": 500,
+      "hasAlpha": true
+    },
+    {
+      "file": "web/manifest-icons.json",
+      "bytes": 547,
+      "sha256": "6fb00f37804bd4acd356255712ff3a2f46ca25fa9434aad364c70c3f4da5e9a0"
+    },
+    {
+      "file": "preview/identity-overview.png",
+      "bytes": 59967,
+      "sha256": "4127da65d683b128190a5f15fd60fd08a21b6a2f2836e09713d5e6720dc4bef6",
+      "width": 1440,
+      "height": 840,
+      "hasAlpha": true
+    },
+    {
+      "file": "source/geometry.json",
+      "bytes": 18389,
+      "sha256": "3db129b7dd6039b3e279f7054f80e8c5e795400c481853e94ea4cfc7783778a5"
+    }
+  ]
+}

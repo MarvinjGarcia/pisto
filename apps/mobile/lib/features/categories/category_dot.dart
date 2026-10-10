@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/tinted_dot.dart';
 import 'category.dart';
+import 'category_icons.dart';
 
 /// Círculo de color de una categoría con su icono o, si solo tiene el icono
 /// genérico, con su inicial. Es lo que identifica la categoría en listas y
@@ -12,39 +14,21 @@ class CategoryDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final base = category == null
-        ? scheme.outline
+        ? Theme.of(context).colorScheme.outline
         : categoryColor(category!.color);
-    // El texto y el icono se oscurecen (o aclaran) para leerse sobre su tinte.
-    final strong = Color.lerp(base, dark ? Colors.white : Colors.black, .3)!;
     final icon = category?.icon;
-    final entry = icon == null || icon == 'tag' ? null : categoryIcons[icon];
+    final entry = icon == null || icon == genericCategoryIcon
+        ? null
+        : categoryIconIndex[icon];
     final name = category?.name.trim() ?? '';
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: base.withValues(alpha: .18),
-        borderRadius: BorderRadius.circular(size * .36),
-      ),
-      // Decorativo: la etiqueta accesible es el nombre de la categoría.
-      child: ExcludeSemantics(
-        child: entry != null
-            ? Icon(entry.$2, size: size * .52, color: strong)
-            : Text(
-                name.isEmpty
-                    ? '?'
-                    : String.fromCharCode(name.runes.first).toUpperCase(),
-                style: TextStyle(
-                  color: strong,
-                  fontSize: size * .42,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-      ),
+    return TintedDot(
+      color: base,
+      icon: entry?.icon,
+      initial: name.isEmpty
+          ? '?'
+          : String.fromCharCode(name.runes.first).toUpperCase(),
+      size: size,
     );
   }
 }

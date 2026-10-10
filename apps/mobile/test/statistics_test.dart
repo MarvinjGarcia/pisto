@@ -6,66 +6,171 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:money_manager/core/api/api_client.dart';
+import 'package:money_manager/features/movements/movements_preset.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
+import 'package:money_manager/core/motion/skeleton.dart';
 import 'package:money_manager/features/statistics/statistics_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
+import 'movements_test.dart' as fixtures show accounts;
 import 'widget_test.dart' show FakeAuth, FakeFinance;
 
-Statistics report({bool empty = false, String currency = 'HNL'}) => Statistics({
-  'timezone': 'America/Tegucigalpa',
-  'from': '2026-05-01',
-  'to': '2026-10-09',
-  'totals': empty
+const hugeIncome = '900719925474099101';
+
+String _day(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Respuesta de la API para los filtros recibidos. Los importes incluyen uno
+/// por encima de 2^53 para comprobar que nada pasa por `double`.
+Map<String, dynamic> reportJson(
+  Map<String, String> filters, {
+  bool empty = false,
+  bool two = false,
+  bool previous = true,
+}) {
+  final from = DateTime.parse(filters['from']!);
+  final to = DateTime.parse(filters['to']!);
+  final length = to.difference(from).inDays + 1;
+  final previousTo = from.subtract(const Duration(days: 1));
+  final previousFrom = previousTo.subtract(Duration(days: length - 1));
+  List<Map<String, dynamic>> totals(bool current) => empty && current
       ? []
       : [
           {
-            'currency': currency,
-            'income': '900719925474099101',
-            'expense': '1250',
-            'net': '900719925474097851',
-            'count': 2,
+            'currency': 'HNL',
+            'income': current ? hugeIncome : '0',
+            'expense': current ? '1250' : '1000',
+            'net': current ? '900719925474097851' : '-1000',
+            'count': current ? 2 : 1,
           },
-        ],
-  'monthly': empty
+          if (two)
+            {
+              'currency': 'USD',
+              'income': current ? '50000' : '0',
+              'expense': current ? '2500' : '1000',
+              'net': current ? '47500' : '-1000',
+              'count': current ? 3 : 1,
+            },
+        ];
+  List<Map<String, dynamic>> categories(bool current) => empty && current
       ? []
       : [
           {
-            'month': '2026-10',
-            'currency': currency,
-            'income': '900719925474099101',
-            'expense': '1250',
-            'net': '900719925474097851',
-          },
-        ],
-  'categories': empty
-      ? []
-      : [
-          {
-            'currency': currency,
+            'currency': 'HNL',
             'kind': 'expense',
-            'id': null,
+            'id': 'food',
             'name': 'Comida',
-            'amount': '1250',
+            'amount': current ? '1250' : '1000',
             'count': 1,
           },
-        ],
-});
+          if (current)
+            {
+              'currency': 'HNL',
+              'kind': 'income',
+              'id': 'salary',
+              'name': 'Salario',
+              'amount': hugeIncome,
+              'count': 1,
+            },
+          if (two && current)
+            {
+              'currency': 'USD',
+              'kind': 'expense',
+              'id': 'food',
+              'name': 'Comida',
+              'amount': '2500',
+              'count': 3,
+            },
+        ];
+  final series = empty
+      ? <Map<String, dynamic>>[]
+      : [
+          for (final (i, income, expense) in [
+            (0, hugeIncome, '0'),
+            (1, '0', '1250'),
+            (2, '0', '0'),
+          ])
+            {
+              'period': _day(from.add(Duration(days: i))),
+              'currency': 'HNL',
+              'income': income,
+              'expense': expense,
+              'net': i == 0
+                  ? hugeIncome
+                  : i == 1
+                  ? '-1250'
+                  : '0',
+            },
+        ];
+  return {
+    'timezone': 'America/Tegucigalpa',
+    'from': filters['from'],
+    'to': filters['to'],
+    'granularity': filters['granularity'] ?? 'month',
+    'totals': totals(true),
+    'monthly': series,
+    'series': series,
+    'categories': categories(true),
+    if (filters['compare'] == 'previous' && previous)
+      'previous': {
+        'from': _day(previousFrom),
+        'to': _day(previousTo),
+        'totals': totals(false),
+        'categories': categories(false),
+      },
+  };
+}
 
 class FakeStatistics implements StatisticsRepository {
   final requests = <Map<String, String>>[];
-  Completer<Statistics>? pending;
-  bool fail = false, empty = false;
+  final balanceRequests = <Map<String, String>>[];
+
+  /// Respuestas manuales, en el orden en que se pidan.
+  final queue = <Completer<Statistics>>[];
+  bool fail = false, empty = false, two = false, failBalance = false;
+  bool previous = true;
   @override
   Future<Statistics> statistics(
     String workspace,
     Map<String, String> filters,
   ) async {
     requests.add(Map.of(filters));
-    if (pending != null) return pending!.future;
+    if (queue.isNotEmpty) return queue.removeAt(0).future;
     if (fail) throw Exception('private error');
-    return report(empty: empty);
+    return Statistics(
+      reportJson(filters, empty: empty, two: two, previous: previous),
+    );
   }
+
+  @override
+  Future<BalanceSeries> balanceSeries(
+    String workspace,
+    Map<String, String> filters,
+  ) async {
+    balanceRequests.add(Map.of(filters));
+    if (failBalance) throw Exception('private error');
+    final from = DateTime.parse(filters['from']!);
+    List<Map<String, dynamic>> points(int start, int step) => [
+      for (var i = 0; i < 30; i++)
+        {
+          'period': _day(from.add(Duration(days: i))),
+          'end': _day(from.add(Duration(days: i))),
+          'balance': '${start + i * step}',
+        },
+    ];
+    return BalanceSeries({
+      'series': [
+        {'currency': 'HNL', 'start': '100000', 'points': points(100000, 5000)},
+        if (two)
+          {'currency': 'USD', 'start': '20000', 'points': points(20000, 0)},
+      ],
+    });
+  }
+}
+
+class MultiFinance extends FakeFinance {
+  @override
+  Future<List<Account>> accounts(String id) async => fixtures.accounts;
 }
 
 const space = Workspace(
@@ -74,157 +179,530 @@ const space = Workspace(
   currency: 'HNL',
   role: 'viewer',
 );
+final today = DateTime(2026, 10, 10, 15);
+
 void main() {
   test('ratios retain BigInt precision and handle zeros and bounds', () {
-    expect(
-      chartRatio('900719925474099101', BigInt.parse('1801439850948198202')),
-      .5,
-    );
+    expect(chartRatio(hugeIncome, BigInt.parse('1801439850948198202')), .5);
     expect(chartRatio('0', BigInt.zero), 0);
     expect(chartRatio('-10', BigInt.one), 0);
     expect(chartRatio('10', BigInt.one), 1);
   });
-  test(
-    'statistics endpoint sends inclusive dates and optional filters',
-    () async {
+
+  group('repository', () {
+    Future<void> withApi(
+      Future<void> Function(ApiClient api) body,
+      http.Response Function(http.Request request) respond,
+    ) async {
       final auth = FakeAuth('user');
       final api = ApiClient(
         baseUrl: 'http://localhost/api/v1',
         auth: auth,
-        transport: MockClient((request) async {
-          expect(request.method, 'GET');
-          expect(request.url.path, '/api/v1/workspaces/one/statistics');
-          expect(request.url.queryParameters, {
+        transport: MockClient((request) async => respond(request)),
+      );
+      await body(api);
+      api.dispose();
+      await auth.events.close();
+    }
+
+    test(
+      'statistics sends the range, granularity, comparison and filters',
+      () async {
+        await withApi(
+          (api) async {
+            final result = await ApiStatisticsRepository(api)
+                .statistics('one', {
+                  'from': '2026-09-11',
+                  'to': '2026-10-10',
+                  'granularity': 'day',
+                  'compare': 'previous',
+                  'accountId': 'cash',
+                });
+            expect(result.granularity, 'day');
+            expect(result.totals.single.income, BigInt.parse(hugeIncome));
+            expect(result.series, hasLength(3));
+            expect(result.series.first.period, DateTime(2026, 9, 11));
+            expect(
+              result.previous!.totalsFor('HNL')!.expense,
+              BigInt.from(1000),
+            );
+            expect(
+              result.categoriesFor('HNL', 'expense').single.name,
+              'Comida',
+            );
+          },
+          (request) {
+            expect(request.method, 'GET');
+            expect(request.url.path, '/api/v1/workspaces/one/statistics');
+            expect(request.url.queryParameters, {
+              'from': '2026-09-11',
+              'to': '2026-10-10',
+              'granularity': 'day',
+              'compare': 'previous',
+              'accountId': 'cash',
+            });
+            expect(request.headers['Authorization'], 'Bearer synthetic-token');
+            return http.Response(
+              jsonEncode(
+                reportJson({
+                  'from': '2026-09-11',
+                  'to': '2026-10-10',
+                  'granularity': 'day',
+                  'compare': 'previous',
+                }),
+              ),
+              200,
+            );
+          },
+        );
+      },
+    );
+
+    test('an older API without series or previous still parses', () async {
+      await withApi(
+        (api) async {
+          final result = await ApiStatisticsRepository(api)
+              .statistics('one', {'from': '2026-01-01', 'to': '2026-10-09'});
+          expect(result.granularity, 'month');
+          expect(result.previous, isNull);
+          expect(result.series.single.period, DateTime(2026, 10));
+          expect(result.series.single.expense, BigInt.from(1250));
+        },
+        (_) => http.Response(
+          jsonEncode({
+            'timezone': 'America/Tegucigalpa',
             'from': '2026-01-01',
             'to': '2026-10-09',
-            'accountId': 'cash',
-            'currency': 'USD',
-          });
-          expect(request.headers['Authorization'], 'Bearer synthetic-token');
+            'totals': [],
+            'monthly': [
+              {
+                'month': '2026-10',
+                'currency': 'HNL',
+                'income': '0',
+                'expense': '1250',
+                'net': '-1250',
+              },
+            ],
+            'categories': [],
+          }),
+          200,
+        ),
+      );
+    });
+
+    test('balance-series sends its filters and keeps balances exact', () async {
+      await withApi(
+        (api) async {
+          final result = await ApiStatisticsRepository(api).balanceSeries(
+            'one',
+            {'from': '2026-09-11', 'to': '2026-10-10', 'granularity': 'day'},
+          );
+          final hnl = result.of('HNL')!;
+          expect(hnl.start, BigInt.from(9007199254740993));
+          expect(hnl.points.single.balance, BigInt.parse('-9007199254740995'));
+          expect(hnl.last, BigInt.parse('-9007199254740995'));
+          expect(result.of('USD'), isNull);
+        },
+        (request) {
+          expect(request.url.path, '/api/v1/workspaces/one/balance-series');
+          expect(request.url.queryParameters['granularity'], 'day');
           return http.Response(
             jsonEncode({
-              'timezone': 'America/Tegucigalpa',
-              'from': '2026-01-01',
-              'to': '2026-10-09',
-              'totals': [],
-              'monthly': [],
-              'categories': [],
+              'series': [
+                {
+                  'currency': 'HNL',
+                  'start': '9007199254740993',
+                  'points': [
+                    {
+                      'period': '2026-10-10',
+                      'end': '2026-10-10',
+                      'balance': '-9007199254740995',
+                    },
+                  ],
+                },
+              ],
             }),
             200,
           );
-        }),
+        },
       );
-      final result = await ApiStatisticsRepository(api).statistics('one', {
-        'from': '2026-01-01',
-        'to': '2026-10-09',
-        'accountId': 'cash',
-        'currency': 'USD',
-      });
-      expect(result.timezone, 'America/Tegucigalpa');
-      expect(result.totals, isEmpty);
-      api.dispose();
-      await auth.events.close();
-    },
-  );
-  Future<void> render(
-    WidgetTester tester,
-    FakeStatistics repository, {
-    String key = 'one',
-  }) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatisticsScreen(
-            key: ValueKey(key),
-            workspace: space,
-            finance: FakeFinance(),
-            repository: repository,
+    });
+  });
+
+  group('screen', () {
+    late FakeStatistics repository;
+    final opened = <MovementsPreset>[];
+
+    Future<void> render(
+      WidgetTester tester, {
+      String key = 'one',
+      FakeStatistics? override,
+      FinanceRepository? finance,
+      bool settle = true,
+      Listenable? refresh,
+    }) async {
+      tester.view.physicalSize = const Size(900, 3600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatisticsScreen(
+              key: ValueKey(key),
+              workspace: space,
+              finance: finance ?? FakeFinance(),
+              repository: override ?? repository,
+              onOpenMovements: opened.add,
+              clock: () => today,
+              refresh: refresh,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets(
-    'viewer sees exact totals, monthly chart and category percentages',
-    (tester) async {
-      final repository = FakeStatistics();
-      await render(tester, repository);
-      expect(
-        repository.requests.single['from'],
-        matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')),
       );
-      await tester.scrollUntilVisible(find.text('Evolución mensual'), 200);
+      settle ? await tester.pumpAndSettle() : await tester.pump();
+    }
+
+    setUp(() {
+      repository = FakeStatistics();
+      opened.clear();
+    });
+
+    testWidgets(
+      'starts with the last 30 days, daily, compared with the previous period',
+      (tester) async {
+        await render(tester);
+        expect(repository.requests.single, {
+          'from': '2026-09-11',
+          'to': '2026-10-10',
+          'granularity': 'day',
+          'compare': 'previous',
+        });
+        expect(find.text('Gastos · 30 días'), findsOneWidget);
+      },
+    );
+
+    testWidgets('shows exact amounts, even beyond 2^53, with currency symbol', (
+      tester,
+    ) async {
+      await render(tester);
+      expect(find.text('L 9,007,199,254,740,991.01'), findsOneWidget);
+      expect(find.text('L 12.50'), findsWidgets);
+    });
+
+    testWidgets('compares expenses with the previous period', (tester) async {
+      await render(tester);
+      expect(find.text('↑ 25.0 % más que el período anterior'), findsOneWidget);
+      expect(find.textContaining('Período anterior:'), findsOneWidget);
+    });
+
+    testWidgets(
+      'without a comparison basis it says so instead of a percentage',
+      (tester) async {
+        repository.previous = false;
+        await render(tester);
+        expect(
+          find.textContaining('más que el período anterior'),
+          findsNothing,
+        );
+        expect(find.textContaining('Período anterior:'), findsNothing);
+      },
+    );
+
+    testWidgets('each quick period asks for its own range and granularity', (
+      tester,
+    ) async {
+      await render(tester);
+      final expected = {
+        '7 días': ('2026-10-04', '2026-10-10', 'day'),
+        'Este mes': ('2026-10-01', '2026-10-10', 'day'),
+        'Mes anterior': ('2026-09-01', '2026-09-30', 'day'),
+        '90 días': ('2026-07-13', '2026-10-10', 'week'),
+        'Este año': ('2026-01-01', '2026-10-10', 'month'),
+      };
+      for (final entry in expected.entries) {
+        await tester.ensureVisible(find.text(entry.key));
+        await tester.tap(find.text(entry.key));
+        await tester.pumpAndSettle();
+        final request = repository.requests.last;
+        expect(
+          (request['from'], request['to'], request['granularity']),
+          entry.value,
+          reason: entry.key,
+        );
+        expect(request['compare'], 'previous');
+      }
+    });
+
+    testWidgets('filtering by account sends it and "Todas" removes it', (
+      tester,
+    ) async {
+      await render(tester, finance: MultiFinance());
+      await tester.tap(find.text('Cuenta: Todas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('bank · HNL'));
+      await tester.pumpAndSettle();
+      expect(repository.requests.last['accountId'], 'bank');
+      expect(find.text('Cuenta: bank'), findsOneWidget);
+      await tester.tap(find.text('Cuenta: bank'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Todas las cuentas'));
+      await tester.pumpAndSettle();
+      expect(repository.requests.last.containsKey('accountId'), isFalse);
+    });
+
+    testWidgets(
+      'currencies are shown one at a time and switching does not refetch',
+      (tester) async {
+        repository.two = true;
+        await render(tester);
+        expect(find.text('L 9,007,199,254,740,991.01'), findsOneWidget);
+        expect(find.text(r'$25.00'), findsNothing);
+        final requests = repository.requests.length;
+        await tester.tap(
+          find.descendant(
+            of: find.byType(SegmentedButton<String>).first,
+            matching: find.text('USD'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(r'$25.00'), findsWidgets);
+        expect(find.text('L 9,007,199,254,740,991.01'), findsNothing);
+        expect(repository.requests.length, requests);
+      },
+    );
+
+    testWidgets('the table repeats the chart with exact figures', (
+      tester,
+    ) async {
+      await render(tester);
+      expect(find.text('Tramo'), findsNothing);
+      await tester.tap(find.text('Ver como tabla'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tramo'), findsOneWidget);
+      // Trío del periodo + fila de la tabla.
+      expect(find.text('L 9,007,199,254,740,991.01'), findsNWidgets(2));
+      expect(find.text('−L 12.50'), findsOneWidget);
+      await tester.tap(find.text('Ocultar tabla'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tramo'), findsNothing);
+    });
+
+    testWidgets(
+      'categories list shares, counts and opens Movimientos with the filters',
+      (tester) async {
+        await render(tester);
+        expect(find.text('100.0 %'), findsWidgets);
+        await tester.tap(find.textContaining('1 movimiento'));
+        await tester.pumpAndSettle();
+        final preset = opened.single;
+        expect(preset.kind, 'expense');
+        expect(preset.categoryId, 'food');
+        expect(preset.accountId, isNull);
+        expect(preset.from, DateTime(2026, 9, 11));
+        expect(preset.to, DateTime(2026, 10, 10));
+      },
+    );
+
+    testWidgets('income can be broken down too', (tester) async {
+      await render(tester);
+      expect(find.text('Salario'), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SegmentedButton<String>),
+          matching: find.text('Ingresos'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Salario'), findsWidgets);
+      expect(find.text('Comida'), findsNothing);
+    });
+
+    testWidgets('an empty period says so and keeps the filters', (
+      tester,
+    ) async {
+      repository.empty = true;
+      await render(tester);
       expect(
-        find.text('Ingresos: 9,007,199,254,740,991.01 HNL'),
+        find.text('No hay ingresos o gastos en este período.'),
         findsOneWidget,
       );
-      await tester.scrollUntilVisible(find.text('100.0 %'), 200);
-      expect(find.text('Comida · 1 movimientos: 12.50 HNL'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsWidgets);
-    },
-  );
-  testWidgets('empty report and generic errors can be retried', (tester) async {
-    final repository = FakeStatistics()..fail = true;
-    await render(tester, repository);
-    expect(find.text('No pudimos cargar las estadísticas.'), findsOneWidget);
-    expect(find.text('private error'), findsNothing);
-    repository.fail = false;
-    repository.empty = true;
-    await tester.tap(find.text('Consultar'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('No hay ingresos o gastos en este período.'),
-      findsOneWidget,
-    );
-  });
-  testWidgets(
-    'changing filters clears stale report and includes currency on query',
-    (tester) async {
-      final repository = FakeStatistics();
-      await render(tester, repository);
-      await tester.tap(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is DropdownButtonFormField<String> &&
-              widget.decoration.labelText == 'Moneda',
+      expect(find.text('30 días'), findsOneWidget);
+    });
+
+    testWidgets('nothing overflows with the font at 200 %', (tester) async {
+      repository.two = true;
+      tester.view.physicalSize = const Size(390, 4200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: StatisticsScreen(
+              workspace: space,
+              finance: MultiFinance(),
+              repository: repository,
+              clock: () => today,
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('HNL').last);
+      await tester.tap(find.text('Ver como tabla'));
       await tester.pumpAndSettle();
-      expect(find.text('Evolución mensual'), findsNothing);
-      await tester.tap(find.text('Consultar'));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tramo'), findsOneWidget);
+    });
+
+    testWidgets('errors are generic and can be retried', (tester) async {
+      repository.fail = true;
+      await render(tester);
+      expect(find.text('No pudimos cargar las estadísticas.'), findsOneWidget);
+      expect(find.text('private error'), findsNothing);
+      repository.fail = false;
+      await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
-      expect(repository.requests.last['currency'], 'HNL');
-    },
-  );
-  testWidgets('late response from disposed workspace is ignored', (
-    tester,
-  ) async {
-    final previous = FakeStatistics()..pending = Completer<Statistics>();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatisticsScreen(
-            key: const ValueKey('previous'),
-            workspace: space,
-            finance: FakeFinance(),
-            repository: previous,
+      expect(find.text('Gastos · 30 días'), findsOneWidget);
+    });
+
+    testWidgets(
+      'a slow answer to an earlier period cannot overwrite the latest one',
+      (tester) async {
+        final first = Completer<Statistics>();
+        final second = Completer<Statistics>();
+        repository.queue.addAll([first, second]);
+        await render(tester, settle: false);
+        // Mientras la primera sigue pendiente se elige otro periodo.
+        await tester.tap(find.text('7 días'));
+        await tester.pump();
+        second.complete(
+          Statistics(
+            reportJson({
+              'from': '2026-10-04',
+              'to': '2026-10-10',
+              'granularity': 'day',
+              'compare': 'previous',
+            }),
           ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Gastos · 7 días'), findsOneWidget);
+        first.complete(
+          Statistics(
+            reportJson({
+              'from': '2026-09-11',
+              'to': '2026-10-10',
+              'granularity': 'day',
+            }, empty: true),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Gastos · 7 días'), findsOneWidget);
+        expect(find.textContaining('No hay ingresos'), findsNothing);
+      },
+    );
+
+    testWidgets('late response from a disposed workspace is ignored', (
+      tester,
+    ) async {
+      final previous = FakeStatistics();
+      final pending = Completer<Statistics>();
+      previous.queue.add(pending);
+      await render(tester, key: 'previous', override: previous, settle: false);
+      await render(
+        tester,
+        key: 'next',
+        override: FakeStatistics()..empty = true,
+      );
+      pending.complete(
+        Statistics(
+          reportJson({
+            'from': '2026-09-11',
+            'to': '2026-10-10',
+            'granularity': 'day',
+          }),
         ),
-      ),
-    );
-    await tester.pump();
-    await render(tester, FakeStatistics()..empty = true, key: 'next');
-    previous.pending!.complete(report());
-    await tester.pumpAndSettle();
-    expect(
-      find.text('No hay ingresos o gastos en este período.'),
-      findsOneWidget,
-    );
-    expect(find.text('Evolución mensual'), findsNothing);
-    expect(tester.takeException(), isNull);
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No hay ingresos o gastos en este período.'),
+        findsOneWidget,
+      );
+      expect(find.text('Gastos · 30 días'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows the shape of the report while it loads', (tester) async {
+      final handle = tester.ensureSemantics();
+      final pending = Completer<Statistics>();
+      repository.queue.add(pending);
+      await render(tester, settle: false);
+      expect(find.byType(Skeleton), findsWidgets);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.bySemanticsLabel('Cargando estadísticas…'), findsOneWidget);
+      pending.complete(
+        Statistics(
+          reportJson({
+            'from': '2026-09-11',
+            'to': '2026-10-10',
+            'granularity': 'day',
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Skeleton), findsNothing);
+      expect(find.text('Gastos · 30 días'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('a refresh signal keeps the period and the report in view', (
+      tester,
+    ) async {
+      final refresh = _Signal();
+      await render(tester, refresh: refresh);
+      await tester.tap(find.text('7 días'));
+      await tester.pumpAndSettle();
+      final before = repository.requests.length;
+      final pending = Completer<Statistics>();
+      repository.queue.add(pending);
+      refresh.fire();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repository.requests.length, before + 1);
+      expect(repository.requests.last['from'], '2026-10-04');
+      expect(find.text('Gastos · 7 días'), findsOneWidget);
+      expect(find.byType(Skeleton), findsNothing);
+      pending.complete(
+        Statistics(
+          reportJson({
+            'from': '2026-10-04',
+            'to': '2026-10-10',
+            'granularity': 'day',
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Gastos · 7 días'), findsOneWidget);
+    });
+
+    testWidgets('a failed refresh does not replace the report with an error', (
+      tester,
+    ) async {
+      final refresh = _Signal();
+      await render(tester, refresh: refresh);
+      repository.fail = true;
+      refresh.fire();
+      await tester.pumpAndSettle();
+      expect(find.text('Gastos · 30 días'), findsOneWidget);
+      expect(find.text('No pudimos cargar las estadísticas.'), findsNothing);
+    });
   });
+}
+
+class _Signal extends ChangeNotifier {
+  void fire() => notifyListeners();
 }

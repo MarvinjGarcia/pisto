@@ -36,6 +36,26 @@ class FakeAuth implements AuthGateway {
     userId = null;
     events.add(null);
   }
+
+  /// Correos a los que se pidió un enlace de restablecimiento.
+  final resets = <String>[];
+  bool failReset = false;
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    resets.add(email);
+    if (failReset) throw Exception('Private reset error');
+  }
+
+  final recoveryEvents = StreamController<void>.broadcast();
+  @override
+  Stream<void> get recoveries => recoveryEvents.stream;
+  final passwords = <String>[];
+  bool failPassword = false;
+  @override
+  Future<void> updatePassword(String password) async {
+    if (failPassword) throw Exception('Private password error');
+    passwords.add(password);
+  }
 }
 
 class FakeFinance implements FinanceRepository {
@@ -129,8 +149,9 @@ void main() {
       expect(find.byTooltip('Ocultar contraseña'), findsOneWidget);
       await tester.tap(find.text('Ingresar'));
       await tester.pumpAndSettle();
-      expect(find.text('Resumen'), findsOneWidget);
-      expect(find.text('25.00 HNL'), findsOneWidget);
+      expect(find.text('Saldo total'), findsOneWidget);
+      // El saldo aparece grande y en la tarjeta de la cuenta.
+      expect(find.text('L 25.00'), findsWidgets);
     },
   );
   testWidgets(
@@ -159,8 +180,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Respaldo · USD').last);
       await tester.pumpAndSettle();
-      expect(find.text('7.00 USD'), findsOneWidget);
-      expect(find.text('25.00 HNL'), findsNothing);
+      expect(find.text(r'$7.00'), findsWidgets);
+      expect(find.text('L 25.00'), findsNothing);
       expect(find.textContaining('Solo lectura'), findsOneWidget);
       await tester.tap(find.text('Más'));
       await tester.pumpAndSettle();
@@ -176,9 +197,7 @@ void main() {
       await render(tester, signedIn: true);
       final pending = Completer<List<Account>>();
       finance.pending['one'] = pending;
-      // Volver a Inicio lo reconstruye y deja su consulta pendiente.
-      await tester.tap(find.text('Más'));
-      await tester.pumpAndSettle();
+      // Tocar Inicio lo actualiza en segundo plano y deja su consulta pendiente.
       await tester.tap(find.text('Inicio'));
       await tester.pump();
       await tester.pump();
@@ -193,8 +212,8 @@ void main() {
       await tester.pumpAndSettle();
       pending.complete([]);
       await tester.pumpAndSettle();
-      expect(find.text('7.00 USD'), findsOneWidget);
-      expect(find.text('25.00 HNL'), findsNothing);
+      expect(find.text(r'$7.00'), findsWidgets);
+      expect(find.text('L 25.00'), findsNothing);
     },
   );
   testWidgets(
@@ -212,7 +231,7 @@ void main() {
       await tester.tap(find.text('Cerrar sesión'));
       await tester.pumpAndSettle();
       expect(find.text('Iniciar sesión'), findsOneWidget);
-      expect(find.text('25.00 HNL'), findsNothing);
+      expect(find.text('L 25.00'), findsNothing);
     },
   );
   testWidgets('session expiration also removes open financial dialogs', (

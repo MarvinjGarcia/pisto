@@ -22,7 +22,11 @@
     "db:migrate": "node tools/migrate-database.mjs",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
-    "check": "npm run lint && npm run test && npm run test:e2e:api && npm run test:database && npm run build"
+    "check": "npm run tokens:check && npm run brand:check && npm run lint && npm run test && npm run test:e2e:api && npm run test:database && npm run build",
+    "tokens": "node tools/design-tokens/build.mjs",
+    "tokens:check": "node tools/design-tokens/build.mjs --check && node tools/design-tokens/contrast.mjs",
+    "brand": "node tools/brand/build.mjs",
+    "brand:check": "node tools/brand/build.mjs --check"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",

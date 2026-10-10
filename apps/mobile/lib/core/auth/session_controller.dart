@@ -11,11 +11,23 @@ abstract interface class AuthGateway {
   Future<void> signIn(String email, String password);
   Future<bool> signUp(String email, String password);
   Future<void> signOut();
+
+  /// Envía el correo con el enlace para crear una contraseña nueva. Por
+  /// privacidad no revela si el correo existe: la respuesta es la misma.
+  Future<void> sendPasswordReset(String email);
+
+  /// Avisa cada vez que se abre un enlace de restablecimiento: la sesión ya
+  /// está iniciada y solo falta que la persona elija su contraseña nueva.
+  Stream<void> get recoveries;
+  Future<void> updatePassword(String password);
 }
 
 class SupabaseAuthGateway implements AuthGateway {
-  SupabaseAuthGateway(this.client);
+  SupabaseAuthGateway(this.client, {this.redirectTo});
   final SupabaseClient client;
+
+  /// A dónde vuelve el enlace del correo (un enlace profundo de la app).
+  final String? redirectTo;
   @override
   String? get userId => client.auth.currentUser?.id;
   @override
@@ -55,6 +67,17 @@ class SupabaseAuthGateway implements AuthGateway {
 
   @override
   Future<void> signOut() => client.auth.signOut(scope: SignOutScope.local);
+  @override
+  Future<void> sendPasswordReset(String email) =>
+      client.auth.resetPasswordForEmail(email.trim(), redirectTo: redirectTo);
+  @override
+  Stream<void> get recoveries => client.auth.onAuthStateChange
+      .where((event) => event.event == AuthChangeEvent.passwordRecovery)
+      .map((_) {});
+  @override
+  Future<void> updatePassword(String password) async {
+    await client.auth.updateUser(UserAttributes(password: password));
+  }
 }
 
 class SessionController extends ChangeNotifier {
@@ -62,16 +85,34 @@ class SessionController extends ChangeNotifier {
     _subscription = gateway.changes.listen((id) {
       if (id != userId) {
         userId = id;
+        // Cerrar sesión cancela cualquier restablecimiento a medias.
+        if (id == null) recovering = false;
         notifyListeners();
       }
+    });
+    _recoveries = gateway.recoveries.listen((_) {
+      recovering = true;
+      notifyListeners();
     });
   }
   final AuthGateway gateway;
   String? userId;
+
+  /// Se abrió un enlace de restablecimiento y falta elegir la contraseña nueva.
+  bool recovering = false;
   late final StreamSubscription<String?> _subscription;
+  late final StreamSubscription<void> _recoveries;
+
+  void finishRecovery() {
+    if (!recovering) return;
+    recovering = false;
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _subscription.cancel();
+    _recoveries.cancel();
     super.dispose();
   }
 }

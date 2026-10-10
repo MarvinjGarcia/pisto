@@ -2,8 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/operation_id.dart';
+import '../../core/widgets/picker_field.dart';
+import '../../core/widgets/tinted_dot.dart';
 import '../workspaces/finance_repository.dart';
 import 'category.dart';
+import 'category_icon_picker.dart';
+import 'category_icons.dart';
+import 'category_palette.dart';
+import 'category_suggestions.dart';
+import 'category_swatches.dart';
 
 class CategoryForm extends StatefulWidget {
   const CategoryForm({
@@ -23,17 +30,45 @@ class _CategoryFormState extends State<CategoryForm> {
   final _form = GlobalKey<FormState>();
   final _operation = operationId();
   late final _name = TextEditingController(text: widget.category?.name ?? '');
-  late final _color = TextEditingController(
-    text: widget.category?.color ?? '#6366f1',
-  );
+  late String _color =
+      RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(widget.category?.color ?? '')
+      ? widget.category!.color!.toLowerCase()
+      : defaultCategoryColor;
   late String _kind = widget.category?.kind ?? 'expense';
-  late String _icon = categoryIcons.containsKey(widget.category?.icon)
+  late String _icon = categoryIconIndex.containsKey(widget.category?.icon)
       ? widget.category!.icon!
-      : 'tag';
+      : genericCategoryIcon;
+
+  /// Mientras el usuario no elija icono ni color, el nombre los propone solo.
+  bool _chosen = false;
   bool _busy = false;
   String? _error;
   Map<String, Object?>? _attempt;
   bool get _locked => _busy || _attempt != null;
+
+  void _suggest() {
+    if (_chosen || widget.category != null) return;
+    final suggestion = suggestCategory(_name.text, kind: _kind);
+    setState(() {
+      _icon = suggestion?.icon ?? genericCategoryIcon;
+      _color = suggestion?.color ?? defaultCategoryColor;
+    });
+  }
+
+  Future<void> _pickIcon() async {
+    final icon = await showCategoryIconPicker(
+      context,
+      selected: _icon,
+      color: categoryColor(_color),
+    );
+    if (icon != null && mounted) {
+      setState(() {
+        _icon = icon;
+        _chosen = true;
+      });
+    }
+  }
+
   Future<void> _save() async {
     if (_busy ||
         !widget.workspace.canWrite ||
@@ -45,7 +80,7 @@ class _CategoryFormState extends State<CategoryForm> {
         _attempt ??
         {
           'name': _name.text.trim(),
-          'color': _color.text.trim(),
+          'color': _color,
           'icon': _icon,
           if (widget.category == null) ...{
             'operationId': _operation,
@@ -67,7 +102,9 @@ class _CategoryFormState extends State<CategoryForm> {
     } catch (cause) {
       if (!mounted) return;
       setState(() {
-        _error = cause is ApiException ? cause.message : 'No pudimos confirmar el guardado. Reintenta con los mismos datos.';
+        _error = cause is ApiException
+            ? cause.message
+            : 'No pudimos confirmar el guardado. Reintenta con los mismos datos.';
         if (cause is ApiException &&
             cause.status != null &&
             cause.status! >= 400 &&
@@ -84,163 +121,146 @@ class _CategoryFormState extends State<CategoryForm> {
   @override
   void dispose() {
     _name.dispose();
-    _color.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: AlertDialog(
-      title: Text(
-        widget.category == null ? 'Nueva categoría' : 'Editar categoría',
-      ),
-      scrollable: true,
-      content: SizedBox(
-        width: 480,
-        child: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: _name,
-                enabled: !_locked,
-                maxLength: 100,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre',
-                  counterText: '',
-                ),
-                validator: (value) =>
-                    value == null ||
-                        value.trim().isEmpty ||
-                        value.trim().length > 100
-                    ? 'Escribe un nombre de 1 a 100 caracteres.'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              if (widget.category == null)
-                DropdownButtonFormField<String>(
-                  initialValue: _kind,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo de categoría',
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'expense', child: Text('Gasto')),
-                    DropdownMenuItem(value: 'income', child: Text('Ingreso')),
+  Widget build(BuildContext context) {
+    final info = categoryIconFor(_icon);
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+        title: Text(
+          widget.category == null ? 'Nueva categoría' : 'Editar categoría',
+        ),
+        scrollable: true,
+        content: SizedBox(
+          width: 480,
+          child: Form(
+            key: _form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    TintedDot(
+                      color: categoryColor(_color),
+                      icon: _icon == genericCategoryIcon ? null : info.icon,
+                      initial: _name.text.trim().isEmpty
+                          ? '?'
+                          : String.fromCharCode(
+                              _name.text.trim().runes.first,
+                            ).toUpperCase(),
+                      size: 52,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _name,
+                        enabled: !_locked,
+                        maxLength: 100,
+                        textCapitalization: TextCapitalization.sentences,
+                        onChanged: (_) {
+                          setState(() {});
+                          _suggest();
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Nombre',
+                          counterText: '',
+                        ),
+                        validator: (value) =>
+                            value == null ||
+                                value.trim().isEmpty ||
+                                value.trim().length > 100
+                            ? 'Escribe un nombre de 1 a 100 caracteres.'
+                            : null,
+                      ),
+                    ),
                   ],
-                  onChanged: _locked
-                      ? null
-                      : (value) => setState(() => _kind = value!),
-                )
-              else
-                Text(
-                  'Tipo: ${_kind == 'income' ? 'Ingreso' : 'Gasto'}. No cambia al editar.',
                 ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                initialValue: _icon,
-                decoration: const InputDecoration(labelText: 'Icono'),
-                items: categoryIcons.entries
-                    .map(
-                      (entry) => DropdownMenuItem(
-                        value: entry.key,
-                        child: Row(
-                          children: [
-                            Icon(entry.value.$2),
-                            const SizedBox(width: 8),
-                            Text(entry.value.$1),
-                          ],
+                const SizedBox(height: 16),
+                if (widget.category == null)
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'expense', label: Text('Gasto')),
+                      ButtonSegment(value: 'income', label: Text('Ingreso')),
+                    ],
+                    selected: {_kind},
+                    onSelectionChanged: _locked
+                        ? null
+                        : (value) {
+                            setState(() => _kind = value.single);
+                            _suggest();
+                          },
+                  )
+                else
+                  Text(
+                    'Tipo: ${_kind == 'income' ? 'Ingreso' : 'Gasto'}. No cambia al editar.',
+                  ),
+                const SizedBox(height: 16),
+                PickerField(
+                  label: 'Icono',
+                  value: info.label,
+                  leading: Icon(info.icon, color: categoryColor(_color)),
+                  onTap: _locked ? null : _pickIcon,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Color · ${paletteName(_color)}',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 4),
+                CategorySwatches(
+                  selected: _color,
+                  enabled: !_locked,
+                  onSelected: (hex) => setState(() {
+                    _color = hex;
+                    _chosen = true;
+                  }),
+                ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
                         ),
                       ),
-                    )
-                    .toList(),
-                onChanged: _locked
-                    ? null
-                    : (value) => setState(() => _icon = value!),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _color,
-                enabled: !_locked,
-                maxLength: 7,
-                decoration: const InputDecoration(
-                  labelText: 'Color hexadecimal',
-                  counterText: '',
-                  helperText: 'Formato #RRGGBB',
-                ),
-                onChanged: (_) => setState(() {}),
-                validator: (value) =>
-                    RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value?.trim() ?? '')
-                    ? null
-                    : 'Escribe un color como #6366f1.',
-              ),
-              Wrap(
-                spacing: 8,
-                children:
-                    [
-                          '#6366f1',
-                          '#18864b',
-                          '#dc2626',
-                          '#d97706',
-                          '#0284c7',
-                          '#9333ea',
-                        ]
-                        .map(
-                          (color) => ChoiceChip(
-                            label: Text(color),
-                            avatar: CircleAvatar(
-                              backgroundColor: categoryColor(color),
-                              radius: 8,
-                            ),
-                            selected: _color.text.toLowerCase() == color,
-                            onSelected: _locked
-                                ? null
-                                : (_) => setState(() => _color.text = color),
-                          ),
-                        )
-                        .toList(),
-              ),
-              const SizedBox(height: 12),
-              Icon(
-                categoryIcons[_icon]!.$2,
-                color: categoryColor(_color.text),
-                size: 32,
-              ),
-              if (_error != null)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                ),
-              if (_attempt != null && !_busy)
-                const Text(
-                  'El reintento conservará exactamente los mismos datos. Si cierras, verifica la lista antes de crear otro registro.',
-                ),
-            ],
+                if (_attempt != null && !_busy)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text(
+                      'El reintento conservará exactamente los mismos datos. Si cierras, verifica la lista antes de crear otro registro.',
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: _busy ? null : _save,
+            child: Text(
+              _busy
+                  ? 'Guardando…'
+                  : _attempt != null
+                  ? 'Reintentar guardado'
+                  : 'Guardar',
+            ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context, false),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _save,
-          child: Text(
-            _busy
-                ? 'Guardando…'
-                : _attempt != null
-                ? 'Reintentar guardado'
-                : 'Guardar',
-          ),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }

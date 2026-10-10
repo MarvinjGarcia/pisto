@@ -1,21 +1,28 @@
 import 'package:flutter/material.dart';
 
-/// Colores con significado financiero, separados del color de marca:
-/// el ingreso va en verde, el gasto en el color de texto normal y el rojo se
-/// reserva para saldos negativos y errores.
+import 'tokens.g.dart';
+
+/// Colores con significado de Pisto, separados del `ColorScheme` de Material:
+/// ingreso en verde, gasto en tinta, rojo solo para saldos negativos y errores,
+/// y el texto de acción (amarillo oscuro) para lo que el amarillo de relleno no
+/// puede ser: texto sobre papel. Salen de `design/tokens.json`.
 @immutable
 class PistoColors extends ThemeExtension<PistoColors> {
-  const PistoColors({required this.income, required this.negative});
-  final Color income, negative;
+  const PistoColors(this.palette);
+  final PistoPalette palette;
 
-  static const light = PistoColors(
-    income: Color(0xFF1D7A50),
-    negative: Color(0xFFB8352A),
-  );
-  static const dark = PistoColors(
-    income: Color(0xFF55C48C),
-    negative: Color(0xFFFF8F80),
-  );
+  static const light = PistoColors(PistoTokens.light);
+  static const dark = PistoColors(PistoTokens.dark);
+
+  Color get income => palette.income;
+  Color get negative => palette.negative;
+  Color get expense => palette.expense;
+
+  /// Texto y enlaces de acción: legible sobre el papel, a diferencia del amarillo.
+  Color get actionText => palette.actionText;
+  Color get surfaceMuted => palette.surfaceMuted;
+  Color get line => palette.line;
+  Color get lineStrong => palette.lineStrong;
 
   /// Funciona también en pruebas con un `MaterialApp` sin esta extensión.
   static PistoColors of(BuildContext context) {
@@ -25,17 +32,12 @@ class PistoColors extends ThemeExtension<PistoColors> {
   }
 
   @override
-  PistoColors copyWith({Color? income, Color? negative}) => PistoColors(
-    income: income ?? this.income,
-    negative: negative ?? this.negative,
-  );
+  PistoColors copyWith({PistoPalette? palette}) =>
+      PistoColors(palette ?? this.palette);
 
   @override
   PistoColors lerp(ThemeExtension<PistoColors>? other, double t) =>
       other is! PistoColors
       ? this
-      : PistoColors(
-          income: Color.lerp(income, other.income, t)!,
-          negative: Color.lerp(negative, other.negative, t)!,
-        );
+      : PistoColors(PistoPalette.lerp(palette, other.palette, t));
 }

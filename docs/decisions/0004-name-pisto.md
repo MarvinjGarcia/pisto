@@ -19,11 +19,24 @@ y una fintech homónima) condujeron a **Pisto**. Detalle y comprobaciones en
    usado como subtítulo, en la pantalla de inicio y en «Acerca de».
 3. **Iniciales del autor (M y G)**: no van en el nombre. Se llevan en el lema (primeras letras de «Mi» y
    «Gestionado») y en una **marca de ceca «mg»** discreta dentro del logo grande.
-4. **Marca visual**: color Tinta (monocromo cálido) y moneda como motivo. Propuesta de partida: icono
-   «p» con moneda, logotipo con la «o» como moneda; la forma final se decide en 10.1.
+4. **Marca visual**: color Tinta (monocromo cálido). *Superada el 2026-10-10 por el kit de identidad v1
+   (ver «Actualización» abajo):* la «p» con moneda y la marca «mg» se descartaron.
+   Propuesta original: icono «p» con moneda, logotipo con la «o» como moneda.
 5. **`applicationId`**: **pendiente**; se fija al final de la fase 10.1 y es **permanente** tras publicar.
    Propuesta de partida: `com.marvinjgarcia.pisto`, que reutiliza el espacio de nombres actual y no
    depende de un dominio ajeno (`pisto.com` y `pisto.app` ya están registrados por terceros).
+
+## Actualización 2026-10-10: logotipo elegido
+
+Se eligió y vectorizó el kit **pisto-brand-kit v1** (copiado a `design/brand/v1`, con su procedencia en
+`design/brand/v1/README.md`): la palabra **pisto** en minúsculas, redondeada, con una **muesca
+semicircular en la «o»**; el **isotipo** es esa misma «o». Tinta `#1C1914`, papel `#F6F2EA`, claro sobre
+oscuro `#F3EEE4`. El lema va como texto real, no dentro del arte. Consecuencias:
+
+- Las iniciales M y G ya no se llevan en una marca «mg» sino solo en el lema.
+- El amarillo caléndula sigue siendo color de acción de la interfaz, nunca del logo.
+- El kit advierte que el vector es una **aproximación trazada** del boceto aprobado (no el archivo de
+  una tipografía) y que **no se ha hecho ninguna comprobación jurídica de marca**.
 
 ## Condiciones
 

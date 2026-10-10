@@ -12,6 +12,13 @@ class AppConfig {
     'API_BASE_URL',
     defaultValue: 'http://10.0.2.2:3000/api/v1',
   );
+
+  /// Enlace profundo al que vuelve el correo de restablecimiento de contraseña.
+  /// Debe estar en la lista de URL de redirección de Supabase.
+  static const authRedirectUrl = String.fromEnvironment(
+    'AUTH_REDIRECT_URL',
+    defaultValue: 'pisto://auth-callback',
+  );
   static bool get configured =>
       supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
 

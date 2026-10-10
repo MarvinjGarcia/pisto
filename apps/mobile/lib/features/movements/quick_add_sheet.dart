@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/semantic_colors.dart';
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
 import '../../core/money.dart';
 import '../../core/money_format.dart';
+import '../../core/motion/haptics.dart';
 import '../../core/operation_id.dart';
 import '../../core/usage_store.dart';
 import '../categories/category.dart';
@@ -12,12 +14,16 @@ import '../workspaces/finance_repository.dart';
 import 'movement_repository.dart';
 
 /// Abre la hoja de alta rápida. Devuelve `true` si se guardó algo.
+///
+/// [onFirstMovement] se avisa una sola vez, al guardar el primer movimiento del
+/// espacio (sin contar las aperturas de saldo), para poder celebrarlo.
 Future<bool?> showQuickAdd(
   BuildContext context, {
   required Workspace workspace,
   required FinanceRepository finance,
   required MovementRepository repository,
   required UsageStore usage,
+  VoidCallback? onFirstMovement,
 }) => showModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
@@ -31,6 +37,7 @@ Future<bool?> showQuickAdd(
     finance: finance,
     repository: repository,
     usage: usage,
+    onFirstMovement: onFirstMovement,
   ),
 );
 
@@ -48,11 +55,13 @@ class QuickAddSheet extends StatefulWidget {
     required this.finance,
     required this.repository,
     required this.usage,
+    this.onFirstMovement,
   });
   final Workspace workspace;
   final FinanceRepository finance;
   final MovementRepository repository;
   final UsageStore usage;
+  final VoidCallback? onFirstMovement;
   @override
   State<QuickAddSheet> createState() => _QuickAddSheetState();
 }
@@ -64,6 +73,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   List<Movement> _recent = [];
   bool _loaded = false, _loadFailed = false, _busy = false;
   bool _noteOpen = false, _showAll = false, _justSaved = false;
+
+  /// El espacio aún no tiene ningún movimiento «real»: se celebra el primero.
+  bool _noHistory = false;
   String _kind = 'expense', _typed = '';
   String? _account, _destination, _category, _error;
   _When _when = _When.today;
@@ -85,7 +97,8 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     super.dispose();
   }
 
-  Future<List<Movement>> _recents() async {
+  /// `null` si no se pudo consultar (no se asume que el historial esté vacío).
+  Future<List<Movement>?> _recents() async {
     try {
       final page = await widget.repository.movements(widget.workspace.id, {
         'limit': '100',
@@ -93,7 +106,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       });
       return page.items;
     } catch (_) {
-      return []; // Sin historial las categorías salen por orden alfabético.
+      return null; // Sin historial las categorías salen por orden alfabético.
     }
   }
 
@@ -122,7 +135,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       setState(() {
         _accounts = accounts;
         _categories = categories;
-        _recent = movements;
+        _recent = movements ?? [];
+        _noHistory =
+            movements != null &&
+            movements.every((m) => m.kind == 'opening_balance');
         _account = accounts.any((a) => a.id == remembered)
             ? remembered
             : accounts.firstOrNull?.id;
@@ -213,7 +229,8 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   void _setAccount(String id) => setState(() {
     _account = id;
-    if (_kind == 'transfer' && !_destinations.any((a) => a.id == _destination)) {
+    if (_kind == 'transfer' &&
+        !_destinations.any((a) => a.id == _destination)) {
       _destination = _destinations.firstOrNull?.id;
     }
   });
@@ -293,6 +310,11 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       });
       await widget.repository.saveMovement(widget.workspace.id, _attempt!);
       await widget.usage.saveLastAccount(widget.workspace.id, _account!);
+      Haptics.saved();
+      if (_noHistory) {
+        _noHistory = false;
+        widget.onFirstMovement?.call();
+      }
       if (!mounted) return;
       if (another) {
         setState(() {
@@ -321,7 +343,8 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             error.status! >= 400 &&
             error.status! < 500 &&
             error.status != 409) {
-          _attempt = null; // Rechazo definitivo: se puede corregir y reintentar.
+          _attempt =
+              null; // Rechazo definitivo: se puede corregir y reintentar.
         }
       });
     } finally {
@@ -338,7 +361,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     return PopScope(
       canPop: !_busy,
       child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
           child: Column(
@@ -364,7 +389,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 segments: const [
                   ButtonSegment(value: 'expense', label: Text('Gasto')),
                   ButtonSegment(value: 'income', label: Text('Ingreso')),
-                  ButtonSegment(value: 'transfer', label: Text('Transferencia')),
+                  ButtonSegment(
+                    value: 'transfer',
+                    label: Text('Transferencia'),
+                  ),
                 ],
                 selected: {_kind},
                 onSelectionChanged: _locked ? null : (v) => _setKind(v.first),
@@ -376,12 +404,18 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   'Guardado. Puedes añadir otro.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.primary,
+                    color: PistoColors.of(context).actionText,
                   ),
                 ),
               const SizedBox(height: 10),
-              if (_loadFailed) _loadError(theme) else if (!_loaded) _skeleton(scheme)
-              else if (transfer) _transferAccounts() else _categoryPicker(theme),
+              if (_loadFailed)
+                _loadError(theme)
+              else if (!_loaded)
+                _skeleton(scheme)
+              else if (transfer)
+                _transferAccounts()
+              else
+                _categoryPicker(theme),
               const SizedBox(height: 10),
               if (_loaded) _detailsRow(),
               if (_noteOpen)
@@ -427,7 +461,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               ),
               if (_attempt == null)
                 TextButton(
-                  onPressed: _ready && !_busy ? () => _save(another: true) : null,
+                  onPressed: _ready && !_busy
+                      ? () => _save(another: true)
+                      : null,
                   child: const Text('Guardar y añadir otro'),
                 ),
             ],

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
 import '../../core/money_format.dart';
+import '../../core/motion/haptics.dart';
+import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
@@ -10,7 +12,9 @@ import '../workspaces/finance_repository.dart';
 import 'movement_form.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
+import '../../core/widgets/empty_state.dart';
 import 'movement_row.dart';
+import 'movements_preset.dart';
 
 class MovementsScreen extends StatefulWidget {
   const MovementsScreen({
@@ -19,6 +23,8 @@ class MovementsScreen extends StatefulWidget {
     required this.finance,
     required this.repository,
     this.showCreateButton = true,
+    this.preset,
+    this.refresh,
   });
   final Workspace workspace;
   final FinanceRepository finance;
@@ -26,6 +32,13 @@ class MovementsScreen extends StatefulWidget {
 
   /// El contenedor principal ofrece un botón flotante «+» y lo desactiva aquí.
   final bool showCreateButton;
+
+  /// Filtros iniciales (al llegar desde una gráfica); el usuario puede quitarlos.
+  final MovementsPreset? preset;
+
+  /// Avisa de que los datos pudieron cambiar: se actualiza la primera página sin
+  /// perder los filtros ni la posición de la lista.
+  final Listenable? refresh;
   @override
   State<MovementsScreen> createState() => _MovementsScreenState();
 }
@@ -49,12 +62,25 @@ class _MovementsScreenState extends State<MovementsScreen> {
   DateTime? _from, _to;
   bool _cancelled = false, _loading = true, _loadingMore = false;
   bool _writing = false;
+
+  /// Las primeras filas entran escalonadas; se apaga tras el primer pintado
+  /// para que lo que aparezca al desplazarse o actualizar no se anime.
+  bool _entering = true;
   int _generation = 0;
 
   @override
   void initState() {
     super.initState();
+    final preset = widget.preset;
+    if (preset != null) {
+      _kind = preset.kind;
+      _account = preset.accountId;
+      _category = preset.categoryId;
+      _from = preset.from;
+      _to = preset.to;
+    }
     _scroll.addListener(_maybeLoadMore);
+    widget.refresh?.addListener(_onRefresh);
     _load();
   }
 
@@ -91,7 +117,12 @@ class _MovementsScreenState extends State<MovementsScreen> {
       ).toUtc().toIso8601String(),
   };
 
-  Future<void> _load() async {
+  void _onRefresh() {
+    if (mounted && !_writing) _load(silent: true);
+  }
+
+  /// [silent]: actualización en segundo plano; si falla se conserva la lista.
+  Future<void> _load({bool silent = false}) async {
     final generation = ++_generation;
     setState(() {
       _loading = true;
@@ -106,10 +137,13 @@ class _MovementsScreenState extends State<MovementsScreen> {
       }
       final accounts = await widget.finance.accounts(widget.workspace.id);
       final categories = await widget.finance.categories(widget.workspace.id);
-      final page = await widget.repository.movements(
-        widget.workspace.id,
-        _filters(0),
-      );
+      // Al actualizar en segundo plano se pide lo que ya se había cargado (hasta
+      // el máximo del servidor) para que la lista no se acorte bajo el dedo.
+      final shown = _items.length;
+      final page = await widget.repository.movements(widget.workspace.id, {
+        ..._filters(0),
+        if (silent && shown > 25) 'limit': '${shown > 100 ? 100 : shown}',
+      });
       if (!mounted || generation != _generation) return;
       setState(() {
         _accounts = accounts;
@@ -119,7 +153,9 @@ class _MovementsScreenState extends State<MovementsScreen> {
         _summary = page.summary;
       });
     } catch (error) {
-      if (mounted && generation == _generation) {
+      if (mounted &&
+          generation == _generation &&
+          !(silent && _items.isNotEmpty)) {
         setState(() => _error = _message(error));
       }
     } finally {
@@ -127,6 +163,11 @@ class _MovementsScreenState extends State<MovementsScreen> {
         setState(() => _loading = false);
         // Si la primera página no llena la pantalla, se pide la siguiente.
         WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
+        if (_entering && _items.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _entering = false,
+          );
+        }
       }
     }
   }
@@ -205,6 +246,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
     setState(() => _writing = true);
     try {
       await widget.repository.cancelMovement(widget.workspace.id, movement.id);
+      Haptics.cancelled();
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     } finally {
@@ -439,28 +481,27 @@ class _MovementsScreenState extends State<MovementsScreen> {
             child: MovementSkeleton(),
           ),
         if (!_loading && _items.isEmpty && _error == null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 28),
-            child: Center(
-              child: Column(
-                children: [
-                  const Text('No hay movimientos para estos filtros.'),
-                  if (_activeFilters > 0 || _kind != null)
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _kind = _account = _category = null;
-                          _from = _to = null;
-                          _cancelled = false;
-                        });
-                        _load();
-                      },
-                      child: const Text('Limpiar filtros'),
-                    ),
-                ],
-              ),
-            ),
-          ),
+          _activeFilters > 0 || _kind != null
+              ? EmptyState(
+                  compact: true,
+                  title: 'No hay movimientos para estos filtros.',
+                  message: 'Prueba con otro tipo, cuenta o rango de fechas.',
+                  actionLabel: 'Limpiar filtros',
+                  onAction: () {
+                    setState(() {
+                      _kind = _account = _category = null;
+                      _from = _to = null;
+                      _cancelled = false;
+                    });
+                    _load();
+                  },
+                )
+              : EmptyState(
+                  title: 'Aún no hay movimientos',
+                  message: widget.workspace.canWrite
+                      ? 'Registra tu primer gasto o ingreso con el botón «+». Aquí aparecerán agrupados por día.'
+                      : 'Cuando alguien registre movimientos en este espacio, aparecerán aquí agrupados por día.',
+                ),
       ],
     );
   }
@@ -485,14 +526,25 @@ class _MovementsScreenState extends State<MovementsScreen> {
         itemBuilder: (context, index) {
           final entry = entries[index];
           if (entry is _Intro) return _intro(context);
-          if (entry is DayGroup) return DayHeader(group: entry);
+          if (entry is DayGroup) {
+            return StaggeredEntry(
+              key: ValueKey('day:$index'),
+              index: index,
+              enabled: _entering,
+              child: DayHeader(group: entry),
+            );
+          }
           if (entry is Movement) {
             final category = byId[entry.data['category_id']];
-            return MovementRow(
+            return StaggeredEntry(
               key: ValueKey('${entry.id}:$index'),
-              movement: entry,
-              category: category,
-              onTap: () => _showDetail(entry, category),
+              index: index,
+              enabled: _entering,
+              child: MovementRow(
+                movement: entry,
+                category: category,
+                onTap: () => _showDetail(entry, category),
+              ),
             );
           }
           if (_loadingMore) {
@@ -506,7 +558,9 @@ class _MovementsScreenState extends State<MovementsScreen> {
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Center(
                 child: Text(
-                  _total == 1 ? 'Un movimiento en total' : '$_total movimientos en total',
+                  _total == 1
+                      ? 'Un movimiento en total'
+                      : '$_total movimientos en total',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -629,12 +683,16 @@ class _FiltersSheetState extends State<_FiltersSheet> {
               OutlinedButton.icon(
                 onPressed: () => _pick(true),
                 icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                label: Text('Desde: ${_from == null ? 'Todas' : formatDay(_from!)}'),
+                label: Text(
+                  'Desde: ${_from == null ? 'Todas' : formatDay(_from!)}',
+                ),
               ),
               OutlinedButton.icon(
                 onPressed: () => _pick(false),
                 icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                label: Text('Hasta: ${_to == null ? 'Todas' : formatDay(_to!)}'),
+                label: Text(
+                  'Hasta: ${_to == null ? 'Todas' : formatDay(_to!)}',
+                ),
               ),
             ],
           ),
@@ -691,11 +749,15 @@ class _MovementDetail extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final entries = movement.entries;
-    String account(bool negative) => (entries.firstWhere(
-          (e) => BigInt.parse(e['amount_minor'].toString()).isNegative == negative,
-          orElse: () => entries.first,
-        )['account_name'] ?? '')
-        .toString();
+    String account(bool negative) =>
+        (entries.firstWhere(
+                  (e) =>
+                      BigInt.parse(e['amount_minor'].toString()).isNegative ==
+                      negative,
+                  orElse: () => entries.first,
+                )['account_name'] ??
+                '')
+            .toString();
     Widget line(String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(

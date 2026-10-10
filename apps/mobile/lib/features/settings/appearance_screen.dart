@@ -12,7 +12,7 @@ class AppearanceScreen extends StatelessWidget {
       Text('Apariencia', style: Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height: 16),
       const Text(
-        'La preferencia se guarda en este dispositivo. Todos los módulos usan el mismo estilo índigo.',
+        'La preferencia se guarda en este dispositivo.',
       ),
       const SizedBox(height: 20),
       DropdownButtonFormField<ThemeMode>(

@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../core/catalog_controller.dart';
+import '../../core/money_format.dart';
+import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/archive_confirmation.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_panel.dart';
+import '../../core/widgets/hint_banner.dart';
 import '../workspaces/finance_repository.dart';
+import 'account_classifier.dart';
 import 'account_form.dart';
+import 'account_style.dart';
 
 class AccountsScreen extends StatefulWidget {
   const AccountsScreen({
@@ -20,8 +26,7 @@ class AccountsScreen extends StatefulWidget {
 
 class _AccountsScreenState extends State<AccountsScreen> {
   late final CatalogController<Account> _catalog;
-  String _status = 'active';
-  bool _editing = false;
+  bool _archived = false, _editing = false;
   bool get _busy => _catalog.loading || _catalog.writing || _editing;
   @override
   void initState() {
@@ -37,6 +42,10 @@ class _AccountsScreenState extends State<AccountsScreen> {
     _catalog.dispose();
     super.dispose();
   }
+
+  void _toast(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _edit([Account? account]) async {
     if (_busy || !widget.workspace.canWrite || account?.archived == true) {
@@ -55,9 +64,29 @@ class _AccountsScreenState extends State<AccountsScreen> {
     if (!mounted) return;
     setState(() => _editing = false);
     await _catalog.load();
-    if (mounted && saved == true) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Cuenta guardada.')));
+    if (mounted && saved == true) _toast('Cuenta guardada.');
+  }
+
+  Future<void> _classify() async {
+    if (_busy || !widget.workspace.canWrite) return;
+    setState(() => _editing = true);
+    final applied = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => AccountClassifierScreen(
+          workspace: widget.workspace,
+          repository: widget.repository,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _editing = false);
+    await _catalog.load();
+    if (mounted && applied != null && applied > 0) {
+      _toast(
+        applied == 1
+            ? 'Se actualizó 1 cuenta.'
+            : 'Se actualizaron $applied cuentas.',
+      );
     }
   }
 
@@ -80,13 +109,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
       );
     });
     if (mounted && saved) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            account.archived ? 'Cuenta restaurada.' : 'Cuenta archivada.',
-          ),
-        ),
-      );
+      _toast(account.archived ? 'Cuenta restaurada.' : 'Cuenta archivada.');
     }
   }
 
@@ -94,24 +117,29 @@ class _AccountsScreenState extends State<AccountsScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _catalog,
     builder: (context, _) {
-      final accounts = _catalog.items
-          .where(
-            (a) => _status == 'all' || (_status == 'archived') == a.archived,
-          )
-          .toList();
+      final theme = Theme.of(context);
+      final canWrite = widget.workspace.canWrite;
+      final all = _catalog.items;
+      final shown = all.where((a) => a.archived == _archived).toList();
+      final unclassified = all
+          .where((a) => !a.archived && a.kind == 'other')
+          .length;
       return RefreshIndicator(
         onRefresh: _catalog.load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
           children: [
-            Text('Cuentas', style: Theme.of(context).textTheme.headlineMedium),
-            const SizedBox(height: 8),
+            Text('Cuentas', style: theme.textTheme.headlineMedium),
+            const SizedBox(height: 4),
             Text(
-              '${widget.workspace.name} · ${widget.workspace.canWrite ? 'Cuentas y saldos' : 'Solo lectura'}',
+              '${widget.workspace.name} · ${canWrite ? 'Cuentas y saldos' : 'Solo lectura'}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
-            const SizedBox(height: 16),
-            if (widget.workspace.canWrite)
+            if (canWrite) ...[
+              const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: _busy || _catalog.error != null
                     ? null
@@ -119,23 +147,34 @@ class _AccountsScreenState extends State<AccountsScreen> {
                 icon: const Icon(Icons.add),
                 label: const Text('Nueva cuenta'),
               ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              initialValue: _status,
-              decoration: const InputDecoration(labelText: 'Estado'),
-              items: const [
-                DropdownMenuItem(value: 'active', child: Text('Activas')),
-                DropdownMenuItem(value: 'archived', child: Text('Archivadas')),
-                DropdownMenuItem(value: 'all', child: Text('Todas')),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _status = value!),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Archivar conserva el historial y los saldos. Las cuentas archivadas no se ofrecen para nuevos movimientos.',
-            ),
+            ],
+            if (canWrite && unclassified > 0 && !_catalog.loading) ...[
+              const SizedBox(height: 12),
+              HintBanner(
+                icon: Icons.category_outlined,
+                title: unclassified == 1
+                    ? '1 cuenta sin tipo'
+                    : '$unclassified cuentas sin tipo',
+                message: 'Clasifícalas como efectivo, banco o tarjeta para reconocerlas de un vistazo.',
+                onTap: _busy ? null : _classify,
+              ),
+            ],
+            if (!_catalog.loading &&
+                _catalog.error == null &&
+                all.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                children: [
+                  FilterChip(
+                    label: const Text('Archivadas'),
+                    selected: _archived,
+                    onSelected: (value) => setState(() => _archived = value),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 8),
             if (_catalog.loading)
               const Padding(
                 padding: EdgeInsets.all(24),
@@ -143,74 +182,118 @@ class _AccountsScreenState extends State<AccountsScreen> {
               )
             else if (_catalog.error != null)
               ErrorPanel(message: _catalog.error!, retry: _catalog.load)
+            else if (all.isEmpty)
+              EmptyState(
+                title: 'Crea tu primera cuenta',
+                message: 'Una cuenta es donde está tu dinero: efectivo, una cuenta de banco o una tarjeta. Con ella ya puedes registrar movimientos.',
+                actionLabel: canWrite ? 'Crear mi primera cuenta' : null,
+                onAction: canWrite ? () => _edit() : null,
+              )
+            else if (shown.isEmpty)
+              EmptyState(
+                compact: true,
+                title: 'No hay cuentas archivadas',
+                message: 'Archivar conserva el historial y los saldos; la cuenta deja de ofrecerse en nuevos movimientos.',
+              )
             else ...[
-              if (accounts.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('No hay cuentas en este filtro.'),
+              for (final account in shown)
+                _AccountRow(
+                  account: account,
+                  canWrite: canWrite,
+                  busy: _busy,
+                  onEdit: () => _edit(account),
+                  onArchive: () => _archive(account),
                 ),
-              for (final account in accounts)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.account_balance_wallet_outlined),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                account.name,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          formatMoney(account.balance, account.currency),
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        Text(
-                          '${accountKinds[account.kind] ?? 'Otra'} · ${account.archived ? 'Archivada' : 'Activa'} · ${account.included ? 'Incluida en total' : 'Fuera del total'}',
-                        ),
-                        if (widget.workspace.canWrite)
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              if (!account.archived)
-                                TextButton.icon(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _edit(account),
-                                  icon: const Icon(Icons.edit_outlined),
-                                  label: const Text('Editar'),
-                                ),
-                              TextButton.icon(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _archive(account),
-                                icon: Icon(
-                                  account.archived
-                                      ? Icons.unarchive_outlined
-                                      : Icons.archive_outlined,
-                                ),
-                                label: Text(
-                                  account.archived ? 'Restaurar' : 'Archivar',
-                                ),
-                              ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
+              const SizedBox(height: 12),
+              Text(
+                'Archivar conserva el historial y los saldos. Las cuentas archivadas no se ofrecen para nuevos movimientos.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
+              ),
             ],
           ],
         ),
       );
     },
   );
+}
+
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({
+    required this.account,
+    required this.canWrite,
+    required this.busy,
+    required this.onEdit,
+    required this.onArchive,
+  });
+  final Account account;
+  final bool canWrite, busy;
+  final VoidCallback onEdit, onArchive;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final negative = account.balance.isNegative;
+    // Con fuente grande el saldo baja bajo el nombre para no quitarle sitio.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final balance = Text(
+      formatAmount(account.balance, account.currency),
+      style: theme.textTheme.titleSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: negative ? PistoColors.of(context).negative : null,
+      ),
+    );
+    return InkWell(
+      onTap: canWrite && !account.archived && !busy ? onEdit : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Opacity(
+              opacity: account.archived ? .5 : 1,
+              child: AccountDot(kind: account.kind),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    account.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                  Text(
+                    '${accountKindStyle(account.kind).label} · ${account.currency}${account.included ? '' : ' · Fuera del total'}${account.archived ? ' · Archivada' : ''}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (large) balance,
+                ],
+              ),
+            ),
+            if (!large) ...[const SizedBox(width: 8), balance],
+            if (canWrite)
+              PopupMenuButton<String>(
+                tooltip: 'Acciones de ${account.name}',
+                enabled: !busy,
+                onSelected: (value) => value == 'edit' ? onEdit() : onArchive(),
+                itemBuilder: (_) => [
+                  if (!account.archived)
+                    const PopupMenuItem(value: 'edit', child: Text('Editar')),
+                  PopupMenuItem(
+                    value: 'archive',
+                    child: Text(account.archived ? 'Restaurar' : 'Archivar'),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

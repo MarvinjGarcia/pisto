@@ -26,9 +26,13 @@ Para añadir un módulo: crear su carpeta y vista, registrar una ruta hija y añ
 entrada al menú de WorkspaceLayout. Los componentes específicos pueden vivir junto a
 su vista; los elementos compartidos permanecen en `src/components` y `src/lib`.
 
-## Tema índigo
+## Tema de Pisto
 
-`src/assets/theme.css` contiene los tokens semánticos de ambos temas. Usar
+Los tokens de color, tipografía, radios y movimiento salen de `design/tokens.json`; `npm run tokens`
+genera `src/assets/tokens.generated.css`, que `theme.css` importa (`npm run tokens:check` lo
+vigila y valida los contrastes). La tipografía es Figtree (`@fontsource-variable/figtree`, OFL),
+empaquetada con la web. El logotipo es `PistoLogo.vue` (`currentColor`, trazos generados por
+`npm run brand`). Los nombres semánticos de abajo no cambian. Usar
 `var(--color-surface)`, `var(--color-text)`, `var(--color-muted)`, `var(--color-border)`,
 `var(--color-primary)`, `var(--color-accent)` y `var(--color-danger)` en componentes
 nuevos. No introducir colores claros/oscuros fijos para controles o superficies.

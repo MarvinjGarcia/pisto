@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -386,5 +387,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.cancellations, 1);
     expect(find.textContaining('Anulado'), findsWidgets);
+  });
+
+  testWidgets('cancelling gives a firm tap; backing out does not', (
+    tester,
+  ) async {
+    final vibrations = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') {
+        vibrations.add(call.arguments as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MovementsScreen(
+            workspace: space,
+            finance: FakeFinance(),
+            repository: FakeMovements(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Almuerzo').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anular'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Volver'));
+    await tester.pumpAndSettle();
+    expect(vibrations, isEmpty);
+    await tester.tap(find.text('Almuerzo').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anular'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anular').last);
+    await tester.pumpAndSettle();
+    expect(vibrations, ['HapticFeedbackType.heavyImpact']);
   });
 }

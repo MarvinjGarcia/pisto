@@ -1,0 +1,172 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/core/usage_store.dart';
+import 'package:money_manager/features/movements/movement_repository.dart';
+import 'package:money_manager/features/movements/quick_add_sheet.dart';
+
+import 'movements_test.dart' show FakeMovements, record, space;
+import 'quick_add_test.dart'
+    show QuickFinance, RejectingMovements, ScriptedMovements;
+
+/// El historial no se puede consultar: no se sabe si el espacio está vacío.
+class NoHistoryMovements extends FakeMovements {
+  @override
+  Future<MovementPage> movements(
+    String workspace,
+    Map<String, String> query,
+  ) async => throw Exception('private');
+}
+
+void main() {
+  final vibrations = <String>[];
+  var firstMovements = 0;
+
+  setUp(() {
+    vibrations.clear();
+    firstMovements = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            vibrations.add(call.arguments as String);
+          }
+          return null;
+        });
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null);
+  });
+
+  Future<void> open(WidgetTester tester, FakeMovements repository) async {
+    tester.view.physicalSize = const Size(900, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showQuickAdd(
+                context,
+                workspace: space,
+                finance: QuickFinance(),
+                repository: repository,
+                usage: MemoryUsageStore(),
+                onFirstMovement: () => firstMovements++,
+              ),
+              child: const Text('Abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> fill(WidgetTester tester, {String keys = '5'}) async {
+    await tester.tap(find.text('Comida'));
+    await tester.pump();
+    for (final key in keys.split('')) {
+      await tester.tap(find.widgetWithText(InkWell, key));
+      await tester.pump();
+    }
+  }
+
+  testWidgets('saving gives one medium tap, and again for "añadir otro"', (
+    tester,
+  ) async {
+    await open(tester, FakeMovements());
+    await fill(tester);
+    expect(vibrations, isEmpty, reason: 'escribir no vibra');
+    await tester.tap(find.text('Guardar y añadir otro'));
+    await tester.pumpAndSettle();
+    expect(vibrations, ['HapticFeedbackType.mediumImpact']);
+    await fill(tester, keys: '7');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(vibrations, hasLength(2));
+  });
+
+  testWidgets('a rejected save does not vibrate; the retry does', (
+    tester,
+  ) async {
+    await open(tester, RejectingMovements());
+    await fill(tester);
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(vibrations, isEmpty);
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(vibrations, ['HapticFeedbackType.mediumImpact']);
+  });
+
+  group('first movement', () {
+    testWidgets('is reported once even if several are saved in a row', (
+      tester,
+    ) async {
+      await open(tester, ScriptedMovements([]));
+      await fill(tester);
+      await tester.tap(find.text('Guardar y añadir otro'));
+      await tester.pumpAndSettle();
+      expect(firstMovements, 1);
+      await fill(tester, keys: '7');
+      await tester.tap(find.text('Guardar y añadir otro'));
+      await tester.pumpAndSettle();
+      expect(firstMovements, 1);
+    });
+
+    testWidgets('waits for the save to be confirmed', (tester) async {
+      await open(tester, ScriptedMovements([]));
+      await fill(tester);
+      expect(firstMovements, 0);
+    });
+
+    testWidgets('is not reported when the space already has movements', (
+      tester,
+    ) async {
+      await open(tester, ScriptedMovements([record()]));
+      await fill(tester);
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(firstMovements, 0);
+    });
+
+    testWidgets('an opening balance alone still counts as no history', (
+      tester,
+    ) async {
+      await open(tester, ScriptedMovements([record(kind: 'opening_balance')]));
+      await fill(tester);
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(firstMovements, 1);
+    });
+
+    testWidgets('is not guessed when the history cannot be read', (
+      tester,
+    ) async {
+      await open(tester, NoHistoryMovements());
+      await fill(tester);
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(firstMovements, 0, reason: 'no se asume que esté vacío');
+    });
+
+    testWidgets('after an uncertain answer it is reported on the retry', (
+      tester,
+    ) async {
+      final repository = ScriptedMovements([]);
+      await open(tester, repository);
+      repository.fail = true;
+      await fill(tester);
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(firstMovements, 0);
+      expect(find.text('Reintentar'), findsWidgets);
+      await tester.tap(find.widgetWithText(FilledButton, 'Reintentar'));
+      await tester.pumpAndSettle();
+      expect(firstMovements, 1);
+    });
+  });
+}

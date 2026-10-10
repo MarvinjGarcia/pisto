@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/auth/session_controller.dart';
+import '../../core/brand/pisto_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.auth});
@@ -14,7 +15,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  bool _register = false, _confirmHidden = true;
+  bool _register = false, _reset = false, _confirmHidden = true;
   String? _message;
   bool _hidden = true, _busy = false;
   String? _error;
@@ -26,7 +27,15 @@ class _LoginScreenState extends State<LoginScreen> {
       _message = null;
     });
     try {
-      if (_register) {
+      if (_reset) {
+        await widget.auth.sendPasswordReset(_email.text.trim());
+        if (mounted) {
+          // La misma respuesta exista o no el correo: no revela quién tiene cuenta.
+          setState(
+            () => _message = 'Si ese correo tiene una cuenta, te enviamos un enlace para crear una contraseña nueva. Revisa también la carpeta de spam.',
+          );
+        }
+      } else if (_register) {
         final signedIn = await widget.auth.signUp(
           _email.text.trim(),
           _password.text,
@@ -47,7 +56,9 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error = _register
+          () => _error = _reset
+              ? 'No pudimos enviar el enlace. Revisa tu conexión e inténtalo de nuevo en unos minutos.'
+              : _register
               ? 'No pudimos crear la cuenta. Revisa los datos, los requisitos de contraseña y tu conexión. Si ya tienes cuenta, inicia sesión.'
               : 'No pudimos iniciar sesión. Revisa tus credenciales y conexión.',
         );
@@ -67,7 +78,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Pisto')),
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
@@ -80,17 +90,31 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.account_balance_wallet_outlined, size: 56),
-                    const SizedBox(height: 24),
+                    const Center(child: PistoLogo(height: 56)),
+                    const SizedBox(height: 8),
                     Text(
-                      _register ? 'Crear cuenta' : 'Iniciar sesión',
+                      'Mi dinero, Gestionado y Organizado',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    Text(
+                      _reset
+                          ? 'Restablecer contraseña'
+                          : _register
+                          ? 'Crear cuenta'
+                          : 'Iniciar sesión',
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      _register
-                          ? 'Tu cuenta sirve tanto en la app como en la web.'
-                          : 'Usa la misma cuenta que creaste en la web. No necesitas registrarte de nuevo.',
+                      _reset
+                          ? 'Escribe tu correo y te enviamos un enlace para crear una contraseña nueva.'
+                          : _register
+                          ? 'Crea tu cuenta con tu correo y una contraseña de al menos 8 caracteres.'
+                          : 'Entra con tu correo y tu contraseña.',
                     ),
                     const SizedBox(height: 24),
                     TextFormField(
@@ -110,43 +134,45 @@ class _LoginScreenState extends State<LoginScreen> {
                           ? null
                           : 'Escribe un correo válido.',
                     ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _password,
-                      enabled: !_busy,
-                      obscureText: _hidden,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      autofillHints: [
-                        _register
-                            ? AutofillHints.newPassword
-                            : AutofillHints.password,
-                      ],
-                      onFieldSubmitted: (_) => _submit(),
-                      decoration: InputDecoration(
-                        labelText: 'Contraseña',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          tooltip: _hidden
-                              ? 'Mostrar contraseña'
-                              : 'Ocultar contraseña',
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() => _hidden = !_hidden),
-                          icon: Icon(
-                            _hidden
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                    if (!_reset) ...[
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _password,
+                        enabled: !_busy,
+                        obscureText: _hidden,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        autofillHints: [
+                          _register
+                              ? AutofillHints.newPassword
+                              : AutofillHints.password,
+                        ],
+                        onFieldSubmitted: (_) => _submit(),
+                        decoration: InputDecoration(
+                          labelText: 'Contraseña',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            tooltip: _hidden
+                                ? 'Mostrar contraseña'
+                                : 'Ocultar contraseña',
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() => _hidden = !_hidden),
+                            icon: Icon(
+                              _hidden
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
                           ),
                         ),
+                        validator: (value) => value == null || value.isEmpty
+                            ? 'Escribe tu contraseña.'
+                            : _register && value.length < 8
+                            ? 'Usa al menos 8 caracteres.'
+                            : null,
                       ),
-                      validator: (value) => value == null || value.isEmpty
-                          ? 'Escribe tu contraseña.'
-                          : _register && value.length < 8
-                          ? 'Usa al menos 8 caracteres.'
-                          : null,
-                    ),
-                    if (_register) ...[
+                    ],
+                    if (_register && !_reset) ...[
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _confirm,
@@ -200,15 +226,39 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _busy ? null : _submit,
                       child: Text(
                         _busy
-                            ? (_register ? 'Creando cuenta…' : 'Ingresando…')
-                            : (_register ? 'Registrarme' : 'Ingresar'),
+                            ? (_reset
+                                  ? 'Enviando…'
+                                  : _register
+                                  ? 'Creando cuenta…'
+                                  : 'Ingresando…')
+                            : (_reset
+                                  ? 'Enviar enlace'
+                                  : _register
+                                  ? 'Registrarme'
+                                  : 'Ingresar'),
                       ),
                     ),
+                    if (!_register && !_reset)
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                _reset = true;
+                                _password.clear();
+                                _error = _message = null;
+                                _form.currentState?.reset();
+                              }),
+                        child: const Text('¿Olvidaste tu contraseña?'),
+                      ),
                     TextButton(
                       onPressed: _busy
                           ? null
                           : () => setState(() {
-                              _register = !_register;
+                              if (_reset) {
+                                _reset = false;
+                              } else {
+                                _register = !_register;
+                              }
                               _password.clear();
                               _confirm.clear();
                               _hidden = _confirmHidden = true;
@@ -216,7 +266,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               _form.currentState?.reset();
                             }),
                       child: Text(
-                        _register
+                        _reset
+                            ? 'Volver a iniciar sesión'
+                            : _register
                             ? 'Ya tengo cuenta · Iniciar sesión'
                             : 'Crear cuenta',
                       ),

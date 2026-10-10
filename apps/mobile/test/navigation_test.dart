@@ -21,6 +21,8 @@ void main() {
   late FakeFinance finance;
   late SessionController session;
   late ThemeController theme;
+  late FakeMovements movements;
+  late FakeStatistics statistics;
 
   Future<void> render(
     WidgetTester tester, {
@@ -31,13 +33,15 @@ void main() {
     finance = repository ?? FakeFinance();
     session = SessionController(auth);
     theme = ThemeController(persist: false);
+    movements = FakeMovements();
+    statistics = FakeStatistics();
     await tester.pumpWidget(
       MoneyManagerApp(
         session: session,
         repository: finance,
         theme: theme,
-        movements: full ? FakeMovements() : null,
-        statistics: full ? FakeStatistics() : null,
+        movements: full ? movements : null,
+        statistics: full ? statistics : null,
       ),
     );
     await tester.pumpAndSettle();
@@ -56,7 +60,7 @@ void main() {
     for (final label in ['Inicio', 'Movimientos', 'Estadísticas', 'Más']) {
       expect(find.text(label), findsWidgets);
     }
-    expect(find.text('Resumen'), findsOneWidget);
+    expect(find.text('Saldo total'), findsOneWidget);
     await tester.tap(find.text('Movimientos'));
     await tester.pumpAndSettle();
     // El botón flotante sustituye al botón «Nuevo movimiento» de la lista.
@@ -64,7 +68,7 @@ void main() {
     expect(find.byTooltip('Registrar movimiento'), findsOneWidget);
     await tester.tap(find.text('Estadísticas'));
     await tester.pumpAndSettle();
-    expect(find.text('Consultar'), findsOneWidget);
+    expect(find.text('30 días'), findsOneWidget);
     await tester.tap(find.text('Más'));
     await tester.pumpAndSettle();
     expect(find.text('Cuentas'), findsOneWidget);
@@ -87,11 +91,11 @@ void main() {
     await render(tester);
     await tester.tap(find.text('Estadísticas'));
     await tester.pumpAndSettle();
-    expect(find.text('Consultar'), findsOneWidget);
+    expect(find.text('30 días'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Consultar'), findsNothing);
-    expect(find.text('Resumen'), findsOneWidget);
+    expect(find.text('30 días'), findsNothing);
+    expect(find.text('Saldo total'), findsOneWidget);
   });
 
   testWidgets('back from a module returns to Más, not to Inicio', (
@@ -107,6 +111,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nueva cuenta'), findsNothing);
     expect(find.text('Categorías'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a category from Estadísticas opens Movimientos already filtered',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 3600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await render(tester);
+      await tester.tap(find.text('Estadísticas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('1 movimiento'));
+      await tester.pumpAndSettle();
+      // Ya estamos en Movimientos: categoría, fechas y tipo aplicados.
+      expect(find.text('Filtros · 3'), findsOneWidget);
+      final query = movements.filters.last;
+      expect(query['kind'], 'expense');
+      expect(query['categoryId'], 'food');
+      expect(query['from'], isNotNull);
+      expect(query['to'], isNotNull);
+      // Elegir Movimientos a mano parte de cero.
+      await tester.tap(find.text('Inicio'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Movimientos'));
+      await tester.pumpAndSettle();
+      expect(movements.filters.last.containsKey('categoryId'), isFalse);
+      expect(find.text('Filtros'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Inicio links to the full list of movements', (tester) async {
+    tester.view.physicalSize = const Size(900, 3600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await render(tester);
+    expect(find.text('Últimos movimientos'), findsOneWidget);
+    await tester.ensureVisible(find.text('Ver todos'));
+    await tester.tap(find.text('Ver todos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Todos'), findsOneWidget);
+    expect(find.text('Filtros'), findsOneWidget);
   });
 
   testWidgets('tapping the current tab refreshes its data', (tester) async {
