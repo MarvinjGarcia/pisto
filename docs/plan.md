@@ -45,6 +45,8 @@ de usuarios quedan para etapas posteriores. No ampliar el MVP sin acuerdo del us
 | 7. Importación del respaldo | Implementado; confirmación personal pendiente | Vista previa, espacio nuevo, mapeo canónico, validación, conciliación y reintentos sin duplicados. |
 | 8. Flutter funcional | Autenticación, espacios, resumen y CRUD de cuentas/categorías implementados | Completar movimientos, estadísticas/configuración y verificar en Android contra la misma API. |
 | 9. Despliegue y recuperación | Pendiente | HTTPS, configuración de producción, revisión de seguridad/costos y estrategia probada de exportación/restauración. |
+| 10. Identidad y rediseño, móvil primero | Planificado (acordado 2026-10-09) | Fases 10.0–10.8 de `docs/ux/redesign-plan.md`: nombre/logo y tokens compartidos; navegación; alta rápida de movimientos en ≤ 4 interacciones; Inicio y Estadísticas con gráficas; eliminación de cuenta; movimiento y pulido; después la web. Cada fase con su puerta de salida y capturas antes/después. |
+| 11. Publicación en Google Play | Planificado; depende de los hitos 9 y 10 | Compilación de *release* reproducible y firmada, política de privacidad, eliminación de cuenta, ficha y prueba cerrada (≥ 12 testers durante 14 días, a verificar). Detalle en la sección 6 de `docs/ux/redesign-plan.md`. |
 
 “Implementado” significa que el código y sus comprobaciones automáticas están listos;
 no reemplaza la validación manual del usuario. No se presume aceptado un hito sin su prueba.
@@ -68,6 +70,14 @@ confirmar personalmente la importación para cerrar el MVP con los datos reales.
 Flutter y mejoras visuales adicionales quedan después del MVP. El respaldo real no se
 ha subido ni se incluirá en el repositorio. Las entregas siguientes describen el orden
 histórico; esta definición de alcance prevalece sobre sus referencias a próximos pasos.
+
+**Actualización 2026-10-09.** A efectos de este plan el MVP se da por cerrado: la importación
+real fue confirmada y auditada (7 cuentas, 47 categorías y 1,324 movimientos). El usuario aprobó ampliar el alcance
+con los hitos 10 y 11 (ADR 0003): rediseño con la app móvil primero, nueva identidad visual,
+ampliaciones de API y base de datos, y publicación en Google Play. Siguiente paso: fase 10.0
+de `docs/ux/redesign-plan.md`. Quedan fuera de este alcance el funcionamiento sin conexión,
+iOS y el bloqueo biométrico (hito 12 propuesto, sin compromiso). Los diagnósticos están en
+`docs/ux/web-audit.md` y `docs/ux/mobile-audit.md`.
 
 ## Entrega del hito 4
 

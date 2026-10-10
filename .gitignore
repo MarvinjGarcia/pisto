@@ -23,6 +23,7 @@ coverage/
 playwright-report/
 test-results/
 output/playwright/
+output/ux-audit/
 *.tsbuildinfo
 
 # Flutter and Dart
