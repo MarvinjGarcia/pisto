@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/core/widgets/picker_field.dart';
 import 'package:money_manager/features/settings/settings_repository.dart';
 import 'package:money_manager/features/settings/settings_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
@@ -134,7 +135,7 @@ void main() {
     theme = null;
   });
   testWidgets(
-    'profile validation and suggested timezone save independently of role',
+    'profile validation and a searched timezone save independently of role',
     (tester) async {
       final repository = FakeSettings();
       await render(tester, repository, role: 'viewer');
@@ -149,7 +150,13 @@ void main() {
         -200,
       );
       await tester.enterText(find.byType(TextFormField).first, ' Ana ');
-      await tester.tap(find.text('America/Tegucigalpa'));
+      // La zona se elige de una lista con buscador, por ciudad o por país.
+      await tester.tap(find.textContaining('Tiempo universal'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'hondu');
+      await tester.pumpAndSettle();
+      expect(find.text('Madrid'), findsNothing);
+      await tester.tap(find.text('Tegucigalpa'));
       await tester.pumpAndSettle();
       await tester.scrollSettingsUntilVisible(find.text('Guardar perfil'), 200);
       await tester.tap(find.text('Guardar perfil'));
@@ -159,7 +166,7 @@ void main() {
     },
   );
   testWidgets(
-    'owner validates currency and updates shell metadata without financial conversion',
+    'owner picks a currency by name and updates shell metadata without financial conversion',
     (tester) async {
       final repository = FakeSettings();
       await render(tester, repository);
@@ -167,12 +174,16 @@ void main() {
         find.text('Guardar espacio'),
         200,
       );
-      await tester.enterText(find.byType(TextFormField).at(3), '1');
-      await tester.tap(find.text('Guardar espacio'));
+      await tester.tap(find.textContaining('Lempira'));
       await tester.pumpAndSettle();
-      expect(repository.spaces, 0);
-      await tester.enterText(find.byType(TextFormField).at(3), 'usd');
-      await tester.enterText(find.byType(TextFormField).at(2), 'Nuevo espacio');
+      // Sin tildes y por nombre: «dolar» encuentra el dólar estadounidense.
+      await tester.enterText(find.byType(TextField).last, 'dolar est');
+      await tester.pumpAndSettle();
+      expect(find.text('EUR · Euro'), findsNothing);
+      expect(find.text('USD · Dólar estadounidense'), findsOneWidget);
+      await tester.tap(find.text('USD · Dólar estadounidense'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(1), 'Nuevo espacio');
       await tester.tap(find.text('Guardar espacio'));
       await tester.pumpAndSettle();
       expect(saved?.name, 'Nuevo espacio');
@@ -190,13 +201,11 @@ void main() {
     );
     expect(find.text('Guardar espacio'), findsNothing);
     expect(
-      tester.widget<TextFormField>(find.byType(TextFormField).at(2)).enabled,
+      tester.widget<TextFormField>(find.byType(TextFormField).at(1)).enabled,
       isFalse,
     );
-    expect(
-      tester.widget<TextFormField>(find.byType(TextFormField).at(3)).enabled,
-      isFalse,
-    );
+    final currency = find.widgetWithText(PickerField, 'HNL · Lempira hondureño');
+    expect(tester.widget<PickerField>(currency).onTap, isNull);
   });
   testWidgets('private errors are sanitized and profile save may be retried', (
     tester,

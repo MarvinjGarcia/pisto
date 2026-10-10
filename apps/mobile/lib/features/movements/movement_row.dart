@@ -1,0 +1,238 @@
+import 'package:flutter/material.dart';
+
+import '../../core/money_format.dart';
+import '../../core/motion/skeleton.dart';
+import '../../core/theme/semantic_colors.dart';
+import '../categories/category.dart';
+import '../categories/category_dot.dart';
+import 'movement_groups.dart';
+import 'movement_repository.dart';
+
+/// Título de una fila: la nota si existe; si no, la categoría o el tipo.
+String movementTitle(Movement movement) {
+  if (movement.kind == 'opening_balance') return 'Saldo inicial';
+  if (movement.note.trim().isNotEmpty) return movement.note.trim();
+  if (movement.kind == 'transfer') return 'Transferencia';
+  return movement.data['category_name'] as String? ?? 'Sin categoría';
+}
+
+/// Segunda línea: categoría (si el título es la nota) y cuenta; en una
+/// transferencia, el recorrido «origen → destino».
+String movementSubtitle(Movement movement) {
+  final entries = movement.entries;
+  if (movement.kind == 'transfer' && entries.length > 1) {
+    final from = entries.firstWhere(
+      (e) => BigInt.parse(e['amount_minor'].toString()).isNegative,
+      orElse: () => entries.first,
+    );
+    final to = entries.firstWhere(
+      (e) => !BigInt.parse(e['amount_minor'].toString()).isNegative,
+      orElse: () => entries.last,
+    );
+    return '${from['account_name']} → ${to['account_name']}';
+  }
+  final account = entries.isEmpty ? null : entries.first['account_name'];
+  final category = movement.data['category_name'] as String?;
+  final noteIsTitle = movement.note.trim().isNotEmpty;
+  return [
+    if (noteIsTitle && category != null) category,
+    ?account,
+    if (movement.cancelled) 'Anulado',
+  ].join(' · ');
+}
+
+/// Importe de una fila, con signo en ingresos y gastos.
+String movementAmount(Movement movement) {
+  final entries = movement.entries;
+  if (entries.isEmpty) return '';
+  if (movement.kind == 'transfer') {
+    final entry = entries.firstWhere(
+      (e) => !BigInt.parse(e['amount_minor'].toString()).isNegative,
+      orElse: () => entries.first,
+    );
+    return formatAmount(
+      BigInt.parse(entry['amount_minor'].toString()).abs(),
+      entry['currency'] as String,
+    );
+  }
+  final entry = entries.first;
+  return formatAmount(
+    BigInt.parse(entry['amount_minor'].toString()),
+    entry['currency'] as String,
+    signed: true,
+  );
+}
+
+class DayHeader extends StatelessWidget {
+  const DayHeader({super.key, required this.group});
+  final DayGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final net = group.net.entries
+        .map((e) => formatAmount(e.value, e.key, signed: true))
+        .join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              dayLabel(group.day),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          if (net.isNotEmpty)
+            Text(
+              net,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class MovementRow extends StatelessWidget {
+  const MovementRow({
+    super.key,
+    required this.movement,
+    required this.category,
+    required this.onTap,
+    this.hideAmount = false,
+  });
+  final Movement movement;
+  final Category? category;
+  final VoidCallback onTap;
+
+  /// Oculta el importe («••••»), para el modo de privacidad de Inicio.
+  final bool hideAmount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = PistoColors.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final income = movement.kind == 'income' && !movement.cancelled;
+    final amountStyle = theme.textTheme.titleSmall?.copyWith(
+      fontWeight: FontWeight.w700,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: movement.cancelled
+          ? muted
+          : income
+          ? colors.income
+          : null,
+      decoration: movement.cancelled ? TextDecoration.lineThrough : null,
+    );
+    final leading =
+        movement.kind == 'transfer' || movement.kind == 'opening_balance'
+        ? Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              movement.kind == 'transfer'
+                  ? Icons.swap_horiz
+                  : Icons.flag_outlined,
+              color: muted,
+            ),
+          )
+        : CategoryDot(category: category);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        child: Row(
+          children: [
+            Opacity(opacity: movement.cancelled ? .5 : 1, child: leading),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    movementTitle(movement),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      decoration: movement.cancelled
+                          ? TextDecoration.lineThrough
+                          : null,
+                      color: movement.cancelled ? muted : null,
+                    ),
+                  ),
+                  Text(
+                    movementSubtitle(movement),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              hideAmount ? '••••' : movementAmount(movement),
+              style: amountStyle,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Filas de carga con la forma de la lista, mientras llega la primera página.
+class MovementSkeleton extends StatelessWidget {
+  const MovementSkeleton({super.key, this.rows = 6});
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Cargando movimientos',
+    child: ExcludeSemantics(
+      child: Column(
+        children: [
+          for (var i = 0; i < rows; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Row(
+                children: [
+                  const Skeleton(width: 40, height: 40, radius: 14),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Skeleton(
+                          width: 120 + (i % 3) * 36,
+                          height: 14,
+                          radius: 6,
+                        ),
+                        const SizedBox(height: 6),
+                        Skeleton(
+                          width: 80 + (i % 2) * 40,
+                          height: 10,
+                          radius: 6,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Skeleton(width: 64, height: 14, radius: 6),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}

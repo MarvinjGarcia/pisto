@@ -30,6 +30,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -38,6 +41,9 @@ dependencies:
   http: ^1.2.0
   shared_preferences: ^2.3.0
   flutter_secure_storage: ^10.0.0
+  fl_chart: ^1.2.0
+  animations: ^3.0.0
+  quick_actions: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -62,6 +68,22 @@ flutter:
   uses-material-design: true
   assets:
     - dart-defines.local.json
+    - assets/fonts/OFL.txt
+
+  # Figtree (SIL Open Font License, assets/fonts/OFL.txt), incluida en la app:
+  # nunca se descarga en ejecución.
+  fonts:
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/Figtree-Regular.ttf
+        - asset: assets/fonts/Figtree-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Figtree-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Figtree-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Figtree-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:

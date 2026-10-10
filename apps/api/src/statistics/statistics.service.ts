@@ -3,51 +3,183 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service.js';
-import { StatisticsQueryDto } from './statistics.dto.js';
+import { BalanceSeriesQueryDto, StatisticsQueryDto } from './statistics.dto.js';
+import {
+  type Granularity,
+  MAX_POINTS,
+  inclusiveDays,
+  periodEnd,
+  periodStarts,
+  previousRange,
+} from './periods.js';
+
+interface Filters {
+  accountId?: string;
+  currency?: string;
+}
+
+const MAX_RANGE_DAYS = 3660;
+const DEFAULT_TIMEZONE = 'America/Tegucigalpa';
+
+// Local-time bucket of a transaction. The three expressions are fixed text picked
+// from a whitelist; request input never becomes part of the SQL.
+const PERIOD_SQL: Record<Granularity, string> = {
+  day: `to_char(t.occurred_at AT TIME ZONE $4, 'YYYY-MM-DD')`,
+  week: `to_char(date_trunc('week', t.occurred_at AT TIME ZONE $4), 'YYYY-MM-DD')`,
+  month: `to_char(date_trunc('month', t.occurred_at AT TIME ZONE $4), 'YYYY-MM-DD')`,
+};
+
+interface BucketRow {
+  period: string;
+  currency: string;
+  kind: 'income' | 'expense';
+  amount: string;
+}
+
+const flows = <T extends { income: bigint; expense: bigint }>(value: T) => ({
+  ...value,
+  income: value.income.toString(),
+  expense: value.expense.toString(),
+  net: (value.income - value.expense).toString(),
+});
+
+/** Validates the range and returns the period starts that will be reported. */
+function plan(from: string, to: string, granularity: Granularity): string[] {
+  const days = inclusiveDays(from, to);
+  if (!Number.isFinite(days) || days < 1 || days - 1 > MAX_RANGE_DAYS)
+    throw new BadRequestException('Invalid date range');
+  const starts = periodStarts(from, to, granularity);
+  if (starts.length > MAX_POINTS)
+    throw new BadRequestException(
+      'Too many points for this granularity; choose week or month',
+    );
+  return starts;
+}
 
 @Injectable()
 export class StatisticsService {
   constructor(private readonly database: DatabaseService) {}
 
   async report(userId: string, workspaceId: string, query: StatisticsQueryDto) {
-    const days = (Date.parse(query.to) - Date.parse(query.from)) / 86400000;
-    if (!Number.isFinite(days) || days < 0 || days > 3660)
-      throw new BadRequestException('Invalid date range');
+    const granularity = query.granularity ?? 'month';
+    const starts = plan(query.from, query.to, granularity);
+    const filters: Filters = {
+      accountId: query.accountId,
+      currency: query.currency,
+    };
     return this.database.withUser(
       userId,
       async (client) => {
-        const workspace = await client.query(
-          'SELECT id FROM public.workspaces WHERE id=$1',
-          [workspaceId],
+        const timezone = await this.timezone(client, userId, workspaceId);
+        const current = await this.aggregate(
+          client,
+          workspaceId,
+          timezone,
+          query.from,
+          query.to,
+          filters,
         );
-        if (!workspace.rowCount) throw new NotFoundException();
-        const profile = await client.query<{ timezone: string }>(
-          'SELECT timezone FROM public.profiles WHERE id=$1',
-          [userId],
+        // Currencies without activity in the range stay out of the series.
+        const currencies = current.totals.map((total) => total.currency).sort();
+        const rows = await this.buckets(
+          client,
+          workspaceId,
+          timezone,
+          query.from,
+          query.to,
+          filters,
+          granularity,
         );
-        const timezone = profile.rows[0]?.timezone ?? 'America/Tegucigalpa';
+        // `monthly` keeps its original shape for clients that predate `series`.
+        const monthlyRows =
+          granularity === 'month'
+            ? rows
+            : await this.buckets(
+                client,
+                workspaceId,
+                timezone,
+                query.from,
+                query.to,
+                filters,
+                'month',
+              );
+        const monthly = this.fill(
+          monthlyRows,
+          currencies,
+          periodStarts(query.from, query.to, 'month'),
+        ).map(({ period, ...rest }) => ({
+          month: period.slice(0, 7),
+          ...rest,
+        }));
+        const previousPeriod =
+          query.compare === 'previous'
+            ? previousRange(query.from, query.to)
+            : undefined;
+        const previous = previousPeriod
+          ? {
+              ...previousPeriod,
+              ...(await this.aggregate(
+                client,
+                workspaceId,
+                timezone,
+                previousPeriod.from,
+                previousPeriod.to,
+                filters,
+              )),
+            }
+          : undefined;
+        return {
+          timezone,
+          from: query.from,
+          to: query.to,
+          granularity,
+          totals: current.totals,
+          monthly,
+          series: this.fill(rows, currencies, starts),
+          categories: current.categories,
+          ...(previous ? { previous } : {}),
+        };
+      },
+      true,
+    );
+  }
+
+  /**
+   * Balance at the end of every period, per currency. Unlike `report`, this
+   * counts every entry (opening balances and transfers included) of active
+   * transactions, over the accounts that count towards the total (or the one
+   * account asked for), archived ones included, as the account balance does.
+   */
+  async balanceSeries(
+    userId: string,
+    workspaceId: string,
+    query: BalanceSeriesQueryDto,
+  ) {
+    const granularity = query.granularity ?? 'day';
+    const starts = plan(query.from, query.to, granularity);
+    return this.database.withUser(
+      userId,
+      async (client) => {
+        const timezone = await this.timezone(client, userId, workspaceId);
         const result = await client.query<{
-          month: string;
           currency: string;
-          kind: 'income' | 'expense';
-          category_id: string | null;
-          category: string;
+          period: string | null;
           amount: string;
-          count: string;
         }>(
-          `SELECT to_char(t.occurred_at AT TIME ZONE $4, 'YYYY-MM') AS month,
-        a.currency, t.kind, t.category_id, coalesce(c.name, 'Sin categoría') AS category,
-        sum(abs(e.amount_minor::numeric))::text AS amount, count(*)::text AS count
-        FROM public.financial_transactions t
-        JOIN public.transaction_entries e ON e.transaction_id=t.id
+          `SELECT a.currency,
+        CASE WHEN t.occurred_at < ($2::date::timestamp AT TIME ZONE $4) THEN NULL
+             ELSE ${PERIOD_SQL[granularity]} END AS period,
+        sum(e.amount_minor)::text AS amount
+        FROM public.transaction_entries e
+        JOIN public.financial_transactions t ON t.id=e.transaction_id
         JOIN public.accounts a ON a.id=e.account_id
-        LEFT JOIN public.categories c ON c.id=t.category_id
-        WHERE t.workspace_id=$1 AND t.deleted_at IS NULL AND t.kind IN ('income','expense')
-        AND t.occurred_at >= ($2::date::timestamp AT TIME ZONE $4)
+        WHERE t.workspace_id=$1 AND t.deleted_at IS NULL
         AND t.occurred_at < (($3::date + 1)::timestamp AT TIME ZONE $4)
-        AND ($5::uuid IS NULL OR a.id=$5::uuid) AND ($6::text IS NULL OR a.currency=$6)
-        GROUP BY month, a.currency, t.kind, t.category_id, c.name ORDER BY month, a.currency, t.kind, category`,
+        AND (($5::uuid IS NULL AND a.include_in_total) OR a.id=$5::uuid)
+        AND ($6::text IS NULL OR a.currency=$6)
+        GROUP BY a.currency, 2 ORDER BY a.currency, 2 NULLS FIRST`,
           [
             workspaceId,
             query.from,
@@ -57,97 +189,183 @@ export class StatisticsService {
             query.currency ?? null,
           ],
         );
-        const totals = new Map<
-          string,
-          { currency: string; income: bigint; expense: bigint; count: number }
-        >();
-        const monthly = new Map<
-          string,
-          { month: string; currency: string; income: bigint; expense: bigint }
-        >();
-        const categories = new Map<
-          string,
-          {
-            currency: string;
-            kind: string;
-            id: string | null;
-            name: string;
-            amount: bigint;
-            count: number;
-          }
-        >();
+        const opening = new Map<string, bigint>();
+        const deltas = new Map<string, bigint>();
+        const currencies = new Set<string>();
         for (const row of result.rows) {
-          const amount = BigInt(row.amount);
-          const total = totals.get(row.currency) ?? {
-            currency: row.currency,
-            income: 0n,
-            expense: 0n,
-            count: 0,
-          };
-          total[row.kind] += amount;
-          total.count += Number(row.count);
-          totals.set(row.currency, total);
-          const monthKey = `${row.month}:${row.currency}`;
-          const month = monthly.get(monthKey) ?? {
-            month: row.month,
-            currency: row.currency,
-            income: 0n,
-            expense: 0n,
-          };
-          month[row.kind] += amount;
-          monthly.set(monthKey, month);
-          const categoryKey = `${row.currency}:${row.kind}:${row.category_id}`;
-          const category = categories.get(categoryKey) ?? {
-            currency: row.currency,
-            kind: row.kind,
-            id: row.category_id,
-            name: row.category,
-            amount: 0n,
-            count: 0,
-          };
-          category.amount += amount;
-          category.count += Number(row.count);
-          categories.set(categoryKey, category);
+          currencies.add(row.currency);
+          if (row.period === null)
+            opening.set(row.currency, BigInt(row.amount));
+          else deltas.set(`${row.period}|${row.currency}`, BigInt(row.amount));
         }
-        // Include quiet months so a gap is shown as zero, not hidden by the chart.
-        for (const currency of totals.keys()) {
-          const date = new Date(`${query.from.slice(0, 7)}-01T00:00:00Z`);
-          const last = query.to.slice(0, 7);
-          while (date.toISOString().slice(0, 7) <= last) {
-            const month = date.toISOString().slice(0, 7);
-            const key = `${month}:${currency}`;
-            if (!monthly.has(key))
-              monthly.set(key, { month, currency, income: 0n, expense: 0n });
-            date.setUTCMonth(date.getUTCMonth() + 1);
-          }
-        }
-        const serialize = <T extends { income: bigint; expense: bigint }>(
-          value: T,
-        ) => ({
-          ...value,
-          income: value.income.toString(),
-          expense: value.expense.toString(),
-          net: (value.income - value.expense).toString(),
-        });
         return {
           timezone,
           from: query.from,
           to: query.to,
-          totals: [...totals.values()].map(serialize),
-          monthly: [...monthly.values()]
-            .sort(
-              (a, b) =>
-                a.month.localeCompare(b.month) ||
-                a.currency.localeCompare(b.currency),
-            )
-            .map(serialize),
-          categories: [...categories.values()].map((value) => ({
-            ...value,
-            amount: value.amount.toString(),
-          })),
+          granularity,
+          series: [...currencies].sort().map((currency) => {
+            const start = opening.get(currency) ?? 0n;
+            let running = start;
+            return {
+              currency,
+              start: start.toString(),
+              points: starts.map((period) => {
+                running += deltas.get(`${period}|${currency}`) ?? 0n;
+                const end = periodEnd(period, granularity);
+                return {
+                  period,
+                  // The last period is cut at `to`: its balance is the one on that day.
+                  end: end > query.to ? query.to : end,
+                  balance: running.toString(),
+                };
+              }),
+            };
+          }),
         };
       },
       true,
+    );
+  }
+
+  private async timezone(
+    client: PoolClient,
+    userId: string,
+    workspaceId: string,
+  ): Promise<string> {
+    const workspace = await client.query(
+      'SELECT id FROM public.workspaces WHERE id=$1',
+      [workspaceId],
+    );
+    if (!workspace.rowCount) throw new NotFoundException();
+    const profile = await client.query<{ timezone: string }>(
+      'SELECT timezone FROM public.profiles WHERE id=$1',
+      [userId],
+    );
+    return profile.rows[0]?.timezone ?? DEFAULT_TIMEZONE;
+  }
+
+  /** Totals per currency and the per-category breakdown of a date range. */
+  private async aggregate(
+    client: PoolClient,
+    workspaceId: string,
+    timezone: string,
+    from: string,
+    to: string,
+    filters: Filters,
+  ) {
+    const result = await client.query<{
+      currency: string;
+      kind: 'income' | 'expense';
+      category_id: string | null;
+      category: string;
+      amount: string;
+      count: string;
+    }>(
+      `SELECT a.currency, t.kind, t.category_id, coalesce(c.name, 'Sin categoría') AS category,
+        sum(abs(e.amount_minor::numeric))::text AS amount, count(*)::text AS count
+        FROM public.financial_transactions t
+        JOIN public.transaction_entries e ON e.transaction_id=t.id
+        JOIN public.accounts a ON a.id=e.account_id
+        LEFT JOIN public.categories c ON c.id=t.category_id
+        WHERE t.workspace_id=$1 AND t.deleted_at IS NULL AND t.kind IN ('income','expense')
+        AND t.occurred_at >= ($2::date::timestamp AT TIME ZONE $4)
+        AND t.occurred_at < (($3::date + 1)::timestamp AT TIME ZONE $4)
+        AND ($5::uuid IS NULL OR a.id=$5::uuid) AND ($6::text IS NULL OR a.currency=$6)
+        GROUP BY a.currency, t.kind, t.category_id, c.name ORDER BY a.currency, t.kind, category`,
+      [
+        workspaceId,
+        from,
+        to,
+        timezone,
+        filters.accountId ?? null,
+        filters.currency ?? null,
+      ],
+    );
+    const totals = new Map<
+      string,
+      { currency: string; income: bigint; expense: bigint; count: number }
+    >();
+    const categories: {
+      currency: string;
+      kind: string;
+      id: string | null;
+      name: string;
+      amount: string;
+      count: number;
+    }[] = [];
+    for (const row of result.rows) {
+      const amount = BigInt(row.amount);
+      const total = totals.get(row.currency) ?? {
+        currency: row.currency,
+        income: 0n,
+        expense: 0n,
+        count: 0,
+      };
+      total[row.kind] += amount;
+      total.count += Number(row.count);
+      totals.set(row.currency, total);
+      categories.push({
+        currency: row.currency,
+        kind: row.kind,
+        id: row.category_id,
+        name: row.category,
+        amount: amount.toString(),
+        count: Number(row.count),
+      });
+    }
+    return { totals: [...totals.values()].map(flows), categories };
+  }
+
+  /** Income and expense per local period, currency and kind. */
+  private async buckets(
+    client: PoolClient,
+    workspaceId: string,
+    timezone: string,
+    from: string,
+    to: string,
+    filters: Filters,
+    granularity: Granularity,
+  ): Promise<BucketRow[]> {
+    const result = await client.query<BucketRow>(
+      `SELECT ${PERIOD_SQL[granularity]} AS period, a.currency, t.kind,
+        sum(abs(e.amount_minor::numeric))::text AS amount
+        FROM public.financial_transactions t
+        JOIN public.transaction_entries e ON e.transaction_id=t.id
+        JOIN public.accounts a ON a.id=e.account_id
+        WHERE t.workspace_id=$1 AND t.deleted_at IS NULL AND t.kind IN ('income','expense')
+        AND t.occurred_at >= ($2::date::timestamp AT TIME ZONE $4)
+        AND t.occurred_at < (($3::date + 1)::timestamp AT TIME ZONE $4)
+        AND ($5::uuid IS NULL OR a.id=$5::uuid) AND ($6::text IS NULL OR a.currency=$6)
+        GROUP BY 1, 2, 3`,
+      [
+        workspaceId,
+        from,
+        to,
+        timezone,
+        filters.accountId ?? null,
+        filters.currency ?? null,
+      ],
+    );
+    return result.rows;
+  }
+
+  /** One entry per period and currency; quiet periods appear as zero, not as a gap. */
+  private fill(rows: BucketRow[], currencies: string[], starts: string[]) {
+    const sums = new Map<string, { income: bigint; expense: bigint }>();
+    for (const row of rows) {
+      const key = `${row.period}|${row.currency}`;
+      const sum = sums.get(key) ?? { income: 0n, expense: 0n };
+      sum[row.kind] += BigInt(row.amount);
+      sums.set(key, sum);
+    }
+    return starts.flatMap((period) =>
+      currencies.map((currency) => ({
+        period,
+        currency,
+        ...flows(
+          sums.get(`${period}|${currency}`) ?? { income: 0n, expense: 0n },
+        ),
+      })),
     );
   }
 }

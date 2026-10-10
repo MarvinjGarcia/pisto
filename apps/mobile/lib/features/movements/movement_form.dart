@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/format.dart';
 import '../../core/money.dart';
 import '../../core/operation_id.dart';
 import '../categories/category.dart';
@@ -183,6 +184,7 @@ class _MovementFormState extends State<MovementForm> {
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              spacing: 14,
               children: [
                 if (widget.movement == null)
                   _select(
@@ -248,11 +250,14 @@ class _MovementFormState extends State<MovementForm> {
                   controller: _note,
                   enabled: !_locked,
                   maxLength: 1000,
-                  decoration: const InputDecoration(labelText: 'Nota'),
+                  decoration: const InputDecoration(
+                    labelText: 'Nota',
+                    counterText: '',
+                  ),
                 ),
                 ListTile(
                   title: const Text('Fecha y hora local'),
-                  subtitle: Text(_date.toString().substring(0, 16)),
+                  subtitle: Text(formatDateTime(_date)),
                   trailing: const Icon(Icons.calendar_month),
                   onTap: _locked
                       ? null

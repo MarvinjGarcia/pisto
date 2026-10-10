@@ -1,19 +1,9 @@
 import { Transform } from 'class-transformer';
 import { IsIn, IsString, IsUUID, Length, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+import { categoryIcons } from './icon-catalog.js';
 
-export const categoryIcons = [
-  'tag',
-  'shopping-cart',
-  'utensils',
-  'car',
-  'house',
-  'heart',
-  'briefcase-business',
-  'banknote',
-  'gift',
-  'wallet',
-];
+export { categoryIcons };
 
 export class UpdateCategoryDto {
   @ApiProperty({ example: 'Alimentación' })
@@ -29,7 +19,7 @@ export class UpdateCategoryDto {
   @Matches(/^#[0-9a-fA-F]{6}$/)
   color: string;
 
-  @ApiProperty({ enum: categoryIcons })
+  @ApiProperty({ enum: [...categoryIcons] })
   @IsIn(categoryIcons)
   icon: string;
 }

@@ -68,6 +68,26 @@ try {
       await client.query('ROLLBACK TO SAVEPOINT category_probe');
     }
   }
+  if (pending.includes('20261010000100_category_icon_catalog.sql')) {
+    const owner = (await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
+    if (owner) {
+      await client.query('SAVEPOINT icon_probe');
+      await client.query('SET LOCAL ROLE authenticated');
+      await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[owner.user_id]);
+      const id=randomUUID();
+      await client.query('SELECT private.create_category($1,$2,$3,$4,$5,$6)',[owner.workspace_id,id,'Migration icon probe','expense','#18864b','coffee']);
+      await client.query('SELECT private.update_category($1,$2,$3,$4,$5)',[owner.workspace_id,id,'Migration icon probe','#18864b','gamepad-2']);
+      if ((await client.query('SELECT icon FROM public.categories WHERE id=$1',[id])).rows[0]?.icon !== 'gamepad-2') throw new Error('ICON_PROBE_FAILED');
+      // Markup and URLs must still be refused.
+      await client.query('SAVEPOINT icon_probe_bad');
+      let refused = false;
+      try { await client.query('SELECT private.create_category($1,$2,$3,$4,$5,$6)',[owner.workspace_id,randomUUID(),'Migration icon probe','expense','#18864b','<svg>']); }
+      catch (error) { refused = error.code === '22023'; }
+      await client.query('ROLLBACK TO SAVEPOINT icon_probe_bad');
+      if (!refused) throw new Error('ICON_PROBE_ACCEPTED_MARKUP');
+      await client.query('ROLLBACK TO SAVEPOINT icon_probe');
+    }
+  }
   if (pending.includes('20261009000400_transaction_operations.sql')) {
     const owner=(await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
     if(owner){

@@ -46,7 +46,7 @@ de usuarios quedan para etapas posteriores. No ampliar el MVP sin acuerdo del us
 | 8. Flutter funcional | Autenticación, espacios, resumen y CRUD de cuentas/categorías implementados | Completar movimientos, estadísticas/configuración y verificar en Android contra la misma API. |
 | 9. Despliegue y recuperación | Pendiente | HTTPS, configuración de producción, revisión de seguridad/costos y estrategia probada de exportación/restauración. |
 | 10. Identidad y rediseño, móvil primero | Planificado (acordado 2026-10-09) | Fases 10.0–10.8 de `docs/ux/redesign-plan.md`: nombre/logo y tokens compartidos; navegación; alta rápida de movimientos en ≤ 4 interacciones; Inicio y Estadísticas con gráficas; eliminación de cuenta; movimiento y pulido; después la web. Cada fase con su puerta de salida y capturas antes/después. |
-| 11. Publicación en Google Play | Planificado; depende de los hitos 9 y 10 | Compilación de *release* reproducible y firmada, política de privacidad, eliminación de cuenta, ficha y prueba cerrada (≥ 12 testers durante 14 días, a verificar). Detalle en la sección 6 de `docs/ux/redesign-plan.md`. |
+| 11. Publicación en Google Play | **Pospuesto** (uso personal por ahora); depende de los hitos 9 y 10 | Compilación de *release* reproducible y firmada, política de privacidad, eliminación de cuenta, ficha y prueba cerrada (≥ 12 testers durante 14 días, a verificar). Detalle en la sección 6 de `docs/ux/redesign-plan.md`. |
 
 “Implementado” significa que el código y sus comprobaciones automáticas están listos;
 no reemplaza la validación manual del usuario. No se presume aceptado un hito sin su prueba.

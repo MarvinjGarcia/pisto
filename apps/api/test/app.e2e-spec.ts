@@ -13,7 +13,7 @@ import { TransactionsService } from '../src/transactions/transactions.service.js
 import { ImportsService } from '../src/imports/imports.service.js';
 import { StatisticsService } from '../src/statistics/statistics.service.js';
 import { SettingsService } from '../src/settings/settings.service.js';
-const statistics = { report: vi.fn() };
+const statistics = { report: vi.fn(), balanceSeries: vi.fn() };
 const settings = { updateProfile: vi.fn(), updateWorkspace: vi.fn() };
 const imports = { preview: vi.fn(), confirm: vi.fn() };
 
@@ -65,6 +65,60 @@ const accountData = {
 
 describe('AppController (e2e)', () => {
   let app: NestFastifyApplication;
+  it('validates granularity, comparison and the balance series route', async () => {
+    const headers = { authorization: 'Bearer valid-test-token' };
+    const base = `/api/v1/workspaces/${workspaceId}`;
+    const range = 'from=2026-10-01&to=2026-10-31';
+    const get = (path: string, withAuth = true) =>
+      app.inject({
+        method: 'GET',
+        url: base + path,
+        headers: withAuth ? headers : {},
+      });
+    expect((await get(`/balance-series?${range}`, false)).statusCode).toBe(401);
+    for (const bad of [
+      `/statistics?${range}&granularity=year`,
+      `/statistics?${range}&compare=next`,
+      `/statistics?${range}&compare=`,
+      `/statistics?${range}&unknown=1`,
+      `/balance-series`,
+      `/balance-series?from=2026-10-01`,
+      `/balance-series?${range}&granularity=hour`,
+      `/balance-series?${range}&accountId=nope`,
+      `/balance-series?${range}&currency=usd`,
+      `/balance-series?${range}&compare=previous`,
+    ]) {
+      expect((await get(bad)).statusCode, bad).toBe(400);
+    }
+    statistics.report.mockResolvedValue({ totals: [] });
+    statistics.balanceSeries.mockResolvedValue({ series: [] });
+    expect(
+      (await get(`/statistics?${range}&granularity=week&compare=previous`))
+        .statusCode,
+    ).toBe(200);
+    expect(statistics.report).toHaveBeenLastCalledWith(
+      expect.any(String),
+      workspaceId,
+      expect.objectContaining({ granularity: 'week', compare: 'previous' }),
+    );
+    expect(
+      (
+        await get(
+          `/balance-series?${range}&granularity=month&accountId=${accountId}&currency=HNL`,
+        )
+      ).statusCode,
+    ).toBe(200);
+    expect(statistics.balanceSeries).toHaveBeenLastCalledWith(
+      expect.any(String),
+      workspaceId,
+      expect.objectContaining({
+        granularity: 'month',
+        accountId,
+        currency: 'HNL',
+      }),
+    );
+  });
+
   it('authenticates and validates statistics and settings routes', async () => {
     const url = `/api/v1/workspaces/${workspaceId}/statistics`;
     const headers = { authorization: 'Bearer valid-test-token' };

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/catalogs/currencies.dart';
+import '../../core/catalogs/timezones.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/picker_field.dart';
+import '../../core/widgets/searchable_picker.dart';
 import '../workspaces/finance_repository.dart';
 import 'settings_repository.dart';
 
@@ -64,6 +68,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _pickTimezone() async {
+    final current = _timezone.text.trim();
+    final known = timezoneCatalog.any((zone) => zone.id == current);
+    final id = await showSearchablePicker<String>(
+      context,
+      title: 'Zona horaria',
+      searchLabel: 'Buscar ciudad o país',
+      selected: current,
+      items: [
+        // Una zona válida que no está en la lista no se pierde.
+        if (current.isNotEmpty && !known)
+          PickerItem(value: current, title: current, subtitle: 'Zona actual'),
+        for (final zone in timezoneCatalog)
+          PickerItem(
+            value: zone.id,
+            title: zone.city,
+            subtitle: zone.place,
+            search: zone.id,
+          ),
+      ],
+    );
+    if (id != null && mounted) setState(() => _timezone.text = id);
+  }
+
+  Future<void> _pickCurrency() async {
+    final current = _currency.text.trim().toUpperCase();
+    final known = currencyCatalog.any((currency) => currency.code == current);
+    final code = await showSearchablePicker<String>(
+      context,
+      title: 'Moneda base',
+      searchLabel: 'Buscar moneda',
+      selected: current,
+      items: [
+        if (current.isNotEmpty && !known)
+          PickerItem(value: current, title: current, subtitle: 'Moneda actual'),
+        for (final currency in currencyCatalog)
+          PickerItem(
+            value: currency.code,
+            title: '${currency.code} · ${currency.name}',
+          ),
+      ],
+    );
+    if (code != null && mounted) setState(() => _currency.text = code);
   }
 
   String _safeError(Object error) => error is ApiException
@@ -139,45 +188,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'Mi perfil',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _displayName,
                   enabled: !disabled,
                   maxLength: 100,
                   decoration: const InputDecoration(
                     labelText: 'Nombre visible',
+                    counterText: '',
                   ),
                   validator: _required,
                 ),
-                TextFormField(
-                  controller: _timezone,
-                  enabled: !disabled,
-                  maxLength: 100,
-                  decoration: const InputDecoration(
-                    labelText: 'Zona horaria IANA',
-                  ),
-                  validator: _required,
+                const SizedBox(height: 16),
+                PickerField(
+                  label: 'Zona horaria',
+                  value: _timezone.text.isEmpty
+                      ? 'Elegir…'
+                      : '${_timezone.text.split('/').last.replaceAll('_', ' ')} · ${timezonePlace(_timezone.text)}',
+                  helper:
+                      'Las estadísticas cuentan los días con esta zona; los movimientos conservan su hora original.',
+                  onTap: disabled ? null : _pickTimezone,
                 ),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final zone in [
-                      'America/Tegucigalpa',
-                      'America/Mexico_City',
-                      'America/Bogota',
-                      'Europe/Madrid',
-                      'UTC',
-                    ])
-                      ActionChip(
-                        label: Text(zone),
-                        onPressed: disabled
-                            ? null
-                            : () => setState(() => _timezone.text = zone),
-                      ),
-                  ],
-                ),
-                const Text(
-                  'La API valida la zona IANA. Las estadísticas usan esta zona; los movimientos conservan su instante original.',
-                ),
+                const SizedBox(height: 12),
                 FilledButton(
                   onPressed: disabled ? null : () => _save(true),
                   child: const Text('Guardar perfil'),
@@ -199,30 +231,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const Text(
                   'Solo el propietario y los administradores pueden modificar este espacio.',
                 ),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _name,
                 enabled: !disabled && _canManage,
                 maxLength: 100,
                 decoration: const InputDecoration(
                   labelText: 'Nombre del espacio',
+                  counterText: '',
                 ),
                 validator: _required,
               ),
-              TextFormField(
-                controller: _currency,
-                enabled: !disabled && _canManage,
-                maxLength: 3,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(labelText: 'Moneda base'),
-                validator: (value) =>
-                    RegExp(r'^[A-Z]{3}$')
-                        .hasMatch(value?.trim().toUpperCase() ?? '')
-                    ? null
-                    : 'Usa un código de tres letras, por ejemplo HNL.',
+              const SizedBox(height: 16),
+              PickerField(
+                label: 'Moneda base',
+                value:
+                    '${_currency.text.toUpperCase()} · ${currencyName(_currency.text.toUpperCase())}',
+                helper:
+                    'Cambiarla no convierte saldos ni cambia la moneda de cuentas o movimientos existentes.',
+                onTap: disabled || !_canManage ? null : _pickCurrency,
               ),
-              const Text(
-                'Cambiar la moneda base no convierte saldos ni cambia la moneda de cuentas o movimientos existentes.',
-              ),
+              const SizedBox(height: 12),
               if (_canManage)
                 FilledButton(
                   onPressed: disabled ? null : () => _save(false),
@@ -233,9 +262,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 24),
         Text('Apariencia', style: Theme.of(context).textTheme.titleLarge),
-        const Text(
-          'Preferencia local de este dispositivo. El estilo índigo se conserva en ambos temas.',
-        ),
+        const Text('Preferencia local de este dispositivo.'),
+        const SizedBox(height: 12),
         DropdownButtonFormField<ThemeMode>(
           initialValue: widget.theme.mode,
           decoration: const InputDecoration(labelText: 'Tema'),

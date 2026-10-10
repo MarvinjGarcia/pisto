@@ -20,6 +20,7 @@
     "format:check": "prettier --check --experimental-cli src/"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.0",
     "@lucide/vue": "^1.54.0",
     "@supabase/supabase-js": "^2.117.3",
     "pinia": "^4.0.3",

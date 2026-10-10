@@ -156,6 +156,12 @@ class CatalogFake extends FakeFinance {
   }
 }
 
+/// Abre el menú de acciones de una fila (cuenta o categoría) por su nombre.
+Future<void> openMenu(WidgetTester tester, String name) async {
+  await tester.tap(find.byTooltip('Acciones de $name'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> showForm(WidgetTester tester, Widget form) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -329,20 +335,27 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // El saldo se lee con símbolo y la cuenta ofrece Editar y Archivar.
+      expect(find.text('L 25.00'), findsOneWidget);
+      await openMenu(tester, 'Cash');
+      expect(find.text('Editar'), findsOneWidget);
       await tester.tap(find.text('Archivar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(repository.archives, 0);
+      await openMenu(tester, 'Cash');
       await tester.tap(find.text('Archivar'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Archivar'));
       await tester.pumpAndSettle();
       expect(repository.archives, 1);
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      // Archivada: desaparece de la lista activa y se ve con el filtro.
+      expect(find.text('Cash'), findsNothing);
+      await tester.tap(find.widgetWithText(FilterChip, 'Archivadas'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Archivadas').last);
-      await tester.pumpAndSettle();
+      expect(find.text('Cash'), findsOneWidget);
+      await openMenu(tester, 'Cash');
       expect(find.text('Editar'), findsNothing);
       await tester.tap(find.text('Restaurar'));
       await tester.pumpAndSettle();
@@ -384,25 +397,32 @@ void main() {
     );
   });
   testWidgets(
-    'category color validation, edit immutability and stable retries',
+    'category form proposes icon and colour from the name and retries with identical data',
     (tester) async {
       final repository = CatalogFake()..uncertain = true;
       await showForm(
         tester,
         CategoryForm(workspace: workspace, repository: repository),
       );
-      await tester.enterText(find.byType(TextFormField).first, 'Food');
-      await tester.ensureVisible(find.byType(TextFormField).last);
-      await tester.enterText(find.byType(TextFormField).last, 'bad');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(repository.writes, isEmpty);
-      await tester.enterText(find.byType(TextFormField).last, '#18864b');
+      expect(
+        find.text('Escribe un nombre de 1 a 100 caracteres.'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextFormField).first, 'Gasolina');
+      await tester.pump();
+      expect(find.text('Combustible'), findsOneWidget);
+      expect(find.text('Color · Azul'), findsOneWidget);
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Reintentar guardado'));
       await tester.pumpAndSettle();
       expect(repository.writes[0].body, repository.writes[1].body);
+      expect(repository.writes[0].body['icon'], 'fuel');
+      expect(repository.writes[0].body['color'], '#2f6fb3');
+      expect(repository.writes[0].body['kind'], 'expense');
       expect(repository.categoryRows.length, 1);
       final category = repository.categoryRows.single;
       await showForm(
@@ -453,20 +473,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Gastos').last);
+    expect(find.text('Salary'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
     await tester.pumpAndSettle();
     expect(find.text('Salary'), findsNothing);
     expect(find.text('Food'), findsOneWidget);
+    await openMenu(tester, 'Food');
     await tester.tap(find.text('Archivar'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Archivar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    expect(find.text('Food'), findsNothing);
+    await tester.tap(find.widgetWithText(FilterChip, 'Archivadas'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Archivadas').last);
-    await tester.pumpAndSettle();
+    expect(find.text('Food'), findsOneWidget);
+    await openMenu(tester, 'Food');
     expect(find.text('Editar'), findsNothing);
     await tester.tap(find.text('Restaurar'));
     await tester.pumpAndSettle();

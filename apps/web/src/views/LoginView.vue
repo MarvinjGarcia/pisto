@@ -54,11 +54,15 @@ async function submit() {
     busy.value = false
   }
 }
+import PistoLogo from '../components/PistoLogo.vue'
 </script>
 
 <template>
   <section class="panel compact-panel">
-    <p class="eyebrow">Money Manager</p>
+    <div class="login-brand">
+      <PistoLogo />
+      <p>Mi dinero, Gestionado y Organizado</p>
+    </div>
     <h1>{{ register ? 'Crear cuenta' : 'Iniciar sesión' }}</h1>
     <p>
       {{

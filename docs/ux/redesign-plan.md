@@ -1,6 +1,6 @@
 # Plan de rediseño: identidad, móvil primero y publicación
 
-Fecha: 2026-10-09 · Estado: redactado, pendiente de iniciar la fase 10.0 ·
+Fecha: 2026-10-09 · Estado: **en curso, orientado a uso personal** (ver actualización abajo) ·
 Decisión de origen: [ADR 0003](../decisions/0003-redesign-direction.md) ·
 Diagnóstico: [web](web-audit.md) y [móvil](mobile-audit.md) (los IDs como MN1 o D1 salen de ahí).
 
@@ -8,11 +8,18 @@ Este documento detalla los hitos **10** (identidad y rediseño) y **11** (public
 Play) de `docs/plan.md`. Los tamaños (S, M, L) son orientativos y se revisan al terminar
 cada fase: S ≈ un día de trabajo, M ≈ de dos a cuatro días, L ≈ una o dos semanas.
 
+> **Actualización 2026-10-09 (uso personal).** El nombre es **Pisto** y deja de ser una puerta: las
+> comprobaciones de tiendas y marca se hacen **solo si algún día se publica**. Por ahora la app es
+> de uso personal, así que el **hito 11 (Google Play) queda pospuesto** junto con sus requisitos
+> (eliminar cuenta, política de privacidad, firma de *release*, prueba cerrada). El `applicationId`
+> actual se mantiene. Prioridad: lo que más duele a diario, empezando por la app móvil:
+> 10.2 → 10.3 → 10.4 → 10.5 → 10.6 (sin eliminar cuenta) → 10.7 → 10.8.
+
 ## 1. Objetivo
 
 Que registrar un gasto tome 4 toques o menos, que Inicio y Estadísticas respondan «¿cómo voy?»
-con gráficas reales, que la app tenga identidad propia y movimiento cuidado, y que pueda
-publicarse en Google Play sin retrabajo. La web adopta después los mismos tokens y patrones.
+con gráficas reales y que la app tenga identidad propia y movimiento cuidado. La web adopta
+después los mismos tokens y patrones. La publicación en Google Play queda para más adelante.
 
 ## 2. Datos reales que condicionan el diseño
 
@@ -50,20 +57,20 @@ solo con una cuenta creada para ello, nunca la personal.
 | Fase | Contenido | Tamaño | Depende de | Hallazgos |
 | --- | --- | --- | --- | --- |
 | 10.0 | Línea base y verificación con sesión real | S | — | — |
-| 10.1 | Identidad y fundación visual (**puerta: nombre**) | M | 10.0 | MV1, V1, V2, V5, V6 |
+| 10.1 | Identidad y fundación visual (nombre: Pisto) | M | 10.0 | MV1, V1, V2, V5, V6 |
 | 10.2 | Arreglos rápidos y localización | S | 10.0 | ML1, ML2, MM3, MN3, MN4, MS1, MV3 |
 | 10.3 | Navegación y estructura | M | 10.1 (tokens), 10.2 | MN1, MN2, MN5, MN6 |
 | 10.4 | Alta rápida y lista de movimientos | L | 10.3 | MM1, MM2, MM4, MM5 |
 | 10.5 | Inicio y Estadísticas con gráficas (+ API) | L | 10.4 | MD1, ME1, ME2 |
-| 10.6 | Cuentas, categorías, ajustes, vacíos y eliminación de cuenta (+ API) | M | 10.4 | MC1, MC2, MS1, MV4 |
-| 10.7 | Movimiento y pulido | M | 10.5, 10.6 | MV2 |
+| 10.6 | Cuentas, categorías, ajustes y vacíos (+ API; eliminar cuenta, diferido al hito 11) | M | 10.4 | MC1, MC2, MS1, MV4 |
+| 10.7 | Movimiento y pulido ✅ | M | 10.5, 10.6 | MV2 |
 | 10.8 | Web (a–e) | L | 10.1 en adelante | L*, A*, N*, D*, M*, C*, E*, I*, S*, V* |
-| 11 | Publicación en Google Play | M + 14 días | hito 9, 10.4, 10.6, ADR 0004 | tabla de tiendas |
+| 11 | Publicación en Google Play (**pospuesto**) | M + 14 días | hito 9, 10.4, 10.6, ADR 0004 | tabla de tiendas |
 
-**Ruta crítica**: 10.0 → 10.1 (nombre) → 10.3 → 10.4 → *hito 9 (API en HTTPS)* → prueba cerrada
-de 14 días. El resto (10.5–10.8) puede avanzar **durante** esos 14 días, subiendo nuevas
-versiones a la prueba. Por eso conviene reclutar a los testers pronto y no esperar a terminar
-el rediseño.
+**Ruta de uso personal**: 10.2 → 10.3 → 10.4 → 10.5 → 10.6 → 10.7 → 10.8, con la fundación visual
+de 10.1 aplicada por partes (tema y tipografía) según haga falta. **Si algún día se publica**
+(hito 11): la prueba cerrada de 14 días y el hito 9 (API en HTTPS) pasan a ser la ruta crítica;
+conviene reclutar testers con tiempo.
 
 ## 5. Hito 10: identidad y rediseño
 
@@ -83,18 +90,78 @@ el rediseño.
 - [ ] Lista manual en emulador completada, con las incidencias numeradas.
 - [ ] El perfil escala real genera capturas web y móvil sin errores.
 
-### 10.1 Identidad y fundación visual — M (puerta: nombre)
+### 10.1 Identidad y fundación visual — M (nombre: Pisto; sin puerta)
 
-- **Nombre**: lista corta de 3–5 con criterios (corto, pronunciable en español e inglés, sin
-  choque con apps existentes, dominio y usuario disponibles, búsqueda de marca básica).
+**Estado: hecha en lo que se ve y se usa, el 2026-10-10 (sin commit); quedan la familia de iconos y
+el `applicationId`.** Falta la comprobación manual del usuario en el teléfono.
+
+**Hecho**
+- ✅ **Logo integrado.** El kit `pisto-brand-kit v1` (palabra «pisto» con la muesca en la «o», isotipo =
+  la «o») se copió a `design/brand/v1` con su procedencia. En la app móvil se dibuja como vector
+  (`PistoLogo`, sin dependencias) en la barra superior, el acceso y la pantalla de contraseña nueva; en
+  la web, `PistoLogo.vue` con `currentColor` (tinta sobre claro, «claro» sobre oscuro). `npm run brand`
+  regenera los trazos desde los másteres y `brand:check` los vigila.
+- ✅ **Icono de Android.** Capas adaptables (fondo, primer plano y **monocromática** para iconos
+  temáticos), PNG heredados por densidad y fondo de arranque en papel/oscuro con el isotipo. **Compilado
+  con la cadena real de Android** (APK debug; `aapt2` confirma que la app se llama «Pisto» y que el
+  icono adaptable se resuelve) y visto en el lanzador de un emulador con Android reciente: sale como
+  icono temático con la «o» y su muesca. Web: `favicon.svg`/`.ico`, `apple-touch-icon`, título «Pisto»
+  y `theme-color` claro/oscuro.
+- ✅ **Tokens** en `design/tokens.json` (fuente única) → `tokens.generated.css` (web) y `tokens.g.dart`
+  (móvil) con `npm run tokens`; `npm run tokens:check` comprueba que estén al día y **valida 54 pares de
+  contraste** (texto 4,5:1; controles 3:1; series de gráficas) en ambos temas, y forma parte de
+  `npm run check`.
+- ✅ **Paleta y temas.** Papel y tinta cálidos, amarillo caléndula **solo** como color de acción, ingreso en
+  verde, gasto en tinta, rojo para saldos negativos. Móvil: `ColorScheme` explícito (sin `fromSeed`) y temas
+  de componentes (botones, campos, chips, hojas, diálogos, avisos…). Web: `theme.css` sobre los mismos
+  tokens, sin renombrar ninguna variable. Foco y progreso en tinta (el amarillo no se ve sobre papel);
+  los textos de acción usan `actionText`.
+- ✅ **Tipografía.** **Figtree** (SIL OFL, cálida y legible, con cifras tabulares y todos los símbolos que
+  usa la app), incluida como *asset*: TTF de 5 pesos en el móvil (≈ 200 KB) y fuente variable
+  (`@fontsource-variable/figtree`) en la web. Sin descargas en ejecución.
+- ✅ Sin restos del índigo anterior en el código ni en los textos; las flechas «▲▼» pasaron a «↑↓»
+  (Figtree no trae las primeras y obligaban a descargar una fuente de respaldo).
+- ✅ 200 pruebas móviles (16 nuevas del tema y el logo), web 45, API 41 + 20 e2e; capturas `after-10-1`
+  (web y móvil, claro y oscuro) revisadas.
+
+**Hallazgos durante la integración**
+- Los chips seleccionados (píldora de tinta) perdían el texto: Flutter lee el color por `style.color`, no
+  por un `WidgetStateTextStyle`. Corregido y cubierto por una prueba que mira el color realmente pintado.
+- Las barras inactivas del gasto diario tenían ≈ 1,6:1 en oscuro; pasan a un tono que cumple 3:1.
+- Un APK debug instalado por `adb` no arranca en el emulador de páginas de 16 KB («Could not prepare
+  isolate»), pero `flutter run` sí: es del emulador, no de la app.
+
+**Queda de 10.1**
+- **Familia de iconos única.** No se hizo el mini-estudio (Lucide frente a Phosphor): el móvil sigue con
+  iconos de Material y la web con Lucide. **Decidido en 10.7: se mantiene así** (los identificadores de
+  categoría son nombres de lucide con un glifo Material equivalente).
+- **`applicationId`** (permanente al publicar; hoy `com.marvinjgarcia.money_manager`): aplazado con el
+  hito 11.
+- Comprobaciones del nombre en tiendas, marca y dominio (aplazadas) y de **marca registrada** (el kit
+  avisa de que no se hizo ninguna).
+- Tokens de movimiento: usados desde 10.7 (móvil); la web los adopta en 10.8. Ficha social (`og:image`), manifiesto PWA y
+  gráfico de ficha de Play se retoman en 10.8 y 11.
+
+**Desviaciones respecto al plan original**
+- El logo no es «p con moneda» ni lleva «mg»: se eligió el kit v1 (ver [ADR 0004](../decisions/0004-name-pisto.md)).
+- La web adopta ya color, tipografía y logo (como pedía la aceptación), pero **no** se tocó su estructura.
+- En la web, las cifras tabulares aún no se aplican; en el móvil ya se usan en listas y totales.
+
+- **Nombre: Pisto** (elegido por el usuario el 2026-10-09; detalle en [naming.md](naming.md) y
+  [pisto-board.html](pisto-board.html)). Lema: «Mi dinero, Gestionado y Organizado» (lleva las iniciales
+  M y G); título de tienda «Pisto: control de gastos». Falta que el usuario busque el nombre exacto en
+  Google Play y App Store y haga una búsqueda de marca; si algo choca, se reabre la lista.
   «Money Manager» queda descartado como marca (es el nombre de la app que reemplazas).
-  Decisión en el **ADR 0004**: nombre, etiqueta visible y `applicationId` (**permanente** tras
-  publicar; hoy `com.marvinjgarcia.money_manager`).
-- **Logo**: marca vectorial (SVG) en color, monocromo y sobre oscuro; icono adaptable de
-  Android (capas y versión monocromática), favicon y 512 px de ficha. Legible a 16 px.
-- **Paleta** clara/oscura: neutros cálidos, un acento de marca que **no** sea índigo ni violeta,
-  ingreso, gasto, aviso e información como colores semánticos, y al menos seis series de
-  gráficos distinguibles.
+  Decisión en el [ADR 0004](../decisions/0004-name-pisto.md): nombre, etiqueta visible y
+  `applicationId` (**permanente** tras publicar; hoy `com.marvinjgarcia.money_manager`).
+- **Logo**: marca vectorial (SVG) en tinta, monocromo y sobre oscuro; icono adaptable de
+  Android (capas y versión monocromática), favicon y 512 px de ficha. Legible a 16 px. Propuesta
+  actual: icono = «p» con moneda (A); logotipo = «Pisto» con la «o» como moneda (C); versión grande
+  (inicio y ficha) = moneda con **marca de ceca «mg»**, que lleva las iniciales de forma discreta.
+- **Paleta** clara/oscura, partiendo de la [vista previa aprobada](style-preview.html): neutros
+  cálidos; **color de acción** amarillo caléndula (aprobado); **color de marca** para logo e
+  icono: **Tinta** (monocromo cálido, aprobado; ni índigo ni violeta); ingreso, gasto, aviso e
+  información como colores semánticos; y al menos seis series de gráficos distinguibles.
 - **Tipografía**: una familia variable de licencia libre, incluida como *asset* en web y móvil
   (sin descarga en ejecución), con cifras tabulares.
 - **Iconos**: una sola familia para web y móvil (mini-estudio: Phosphor frente a mantener
@@ -107,45 +174,109 @@ el rediseño.
   tema web sobre los mismos tokens. Sin cambios de estructura todavía.
 
 **Aceptación**
-- [ ] ADR 0004 con nombre, `applicationId`, etiqueta y comprobaciones de disponibilidad.
-- [ ] El script de contraste pasa en ambos temas (texto 4,5:1; componentes y series 3:1).
-- [ ] Web y móvil compilan con los tokens generados; no queda ningún literal del índigo anterior.
-- [ ] Capturas `after-10.1`: cambian color y tipografía, no la estructura.
-- [ ] Las secciones de tema de `web-architecture.md` y `mobile-architecture.md` actualizadas.
+- [~] ADR 0004 con nombre, etiqueta y logo (hecho); `applicationId` y comprobaciones de disponibilidad pendientes.
+- [x] El script de contraste pasa en ambos temas (54 pares: texto 4,5:1; componentes y series 3:1).
+- [x] Web y móvil compilan con los tokens generados; no queda el índigo anterior como color de la app.
+- [x] Capturas `after-10-1`: cambian color, tipografía y logo, no la estructura.
+- [x] Las secciones de tema de `web-architecture.md` y `mobile-architecture.md` actualizadas.
 
 *Si el nombre se retrasa*: 10.2 y 10.3 no dependen de él y pueden avanzar; solo el logo, los
 iconos de la app y el `applicationId` esperan.
 
 ### 10.2 Arreglos rápidos y localización (móvil) — S
 
-- Localización a español: `flutter_localizations`, `locale` y `supportedLocales` (ML1).
-- Formato con `intl`: fechas legibles («9 oct 2026», «Hoy», «Ayer»), moneda con símbolo y signo
-  correcto, sin ISO en pantalla (ML2). Centralizar en un módulo con pruebas.
-- Filtros y títulos de sección con separación correcta (MM3, MS1); sin contadores de caracteres.
-- Título por pantalla, sin refrescar global y sin selector de espacio si hay uno solo (MN3, MN4).
-- Errores legibles en lugar de `error.toString()` y pantalla de arranque sin «F5 / VS Code» en
+**Estado: hecha el 2026-10-09** (rama `rediseno-movil`, sin commit). Pendiente de la comprobación
+manual en el emulador por el usuario.
+
+- ✅ Localización a español: `flutter_localizations`, `locale` y `supportedLocales` (ML1).
+- ✅ Fechas legibles con `intl` en `lib/core/format.dart` («9 oct 2026, 5:00 p. m.»), sin ISO en
+  pantalla y con pruebas (ML2, parte de fechas).
+- ✅ Filtros, formulario de movimiento y títulos de Ajustes con separación correcta; sin contadores
+  de caracteres; botones de fecha con icono (MM3, MS1).
+- ✅ Selector de espacio oculto si hay uno solo; nombre de la app «Pisto» (MN4, parte de MN3).
+- ✅ Errores legibles en lugar de `error.toString()` y pantalla de arranque sin «F5 / VS Code» en
   *release* (MV3).
+- ⏭️ **Pasa a otras fases**: moneda con símbolo y signo (10.4, con la lista de movimientos); título
+  por pantalla y quitar el botón de refrescar (10.3, que reemplaza la barra superior).
 
 **Aceptación**
-- [ ] Prueba de widget con `locale: es`: el selector de fecha y los tooltips salen en español.
-- [ ] Capturas `after-10.2` sin etiquetas recortadas; `flutter analyze` y `flutter test` verdes.
+- [x] Prueba de widget con `locale: es`: el selector de fecha y los tooltips salen en español.
+- [x] Capturas `after-10-2` sin etiquetas recortadas; `flutter analyze` y `flutter test` verdes
+  (48 pruebas: las 41 anteriores y 7 nuevas).
 
 ### 10.3 Navegación y estructura (móvil) — M
 
-- `go_router` con `StatefulShellRoute.indexedStack` en lugar del entero `_module`.
-- `NavigationBar`: **Inicio · Movimientos · Estadísticas · Más**, con botón flotante «+»
-  (el destino «Más» agrupa Cuentas, Categorías y Ajustes).
-- Hoja de perfil desde el avatar: nombre, correo, espacio (si hay más de uno), tema, versión y
-  cerrar sesión.
-- Se conservan las invariantes existentes: el cambio de espacio o de usuario desmonta la vista
-  anterior y sus diálogos privados.
+**Estado: hecha el 2026-10-09** (rama `rediseno-movil`, sin commit). Pendiente de la comprobación
+manual en el emulador por el usuario.
+
+- ✅ Barra inferior propia (`lib/core/widgets/pisto_nav_bar.dart`): **Inicio · Movimientos ·
+  Estadísticas · Más**, con el botón flotante «+» acoplado al centro (MN1, MN2). «Más» agrupa
+  Cuentas, Categorías y Configuración, que se abren a pantalla completa con su flecha de regreso.
+- ✅ El menú lateral y el entero `_module` desaparecen (MN5). Orden de módulos corregido.
+- ✅ Atrás vuelve a Inicio desde cualquier pestaña y solo sale desde Inicio; desde un módulo de
+  «Más» vuelve a «Más».
+- ✅ Hoja de cuenta desde el avatar (`profile_sheet.dart`): nombre, correo, espacio (solo si hay más
+  de uno), tema y cerrar sesión (MN6). El avatar usa la inicial del nombre del perfil.
+- ✅ Barra superior con el nombre de la app y sin botón de refrescar: tocar de nuevo la pestaña
+  activa la refresca (MN3). Las pantallas conservan su propio título, sin duplicarlo.
+- ✅ Se conservan las invariantes: el cambio de espacio o de usuario desmonta la vista anterior y sus
+  diálogos privados.
+- ✅ Extra: la interfaz `AuthGateway` expone `email`; el cargador de saldos ya no muestra el texto
+  crudo de las excepciones.
+
+**Desviaciones respecto al plan original**
+- **No se usó `go_router`**: para barra inferior, botón «+» y Atrás basta el `Navigator` de Flutter
+  con `PopScope`; ahorra una dependencia. Se añadiría solo si hacen falta enlaces profundos.
+- **Las pestañas no conservan su estado** (filtros, posición): se reconstruyen al abrirse para no
+  mostrar saldos o listas desactualizados tras escribir en otra pestaña. Se revisará en 10.4 con la
+  carga continua de la lista, con una señal de refresco en lugar de reconstruir.
+- **Versión de la app en la hoja de cuenta**: pendiente (necesita `package_info_plus`).
+- El botón «+» abría todavía el formulario en diálogo; en 10.4 pasó a ser la hoja de alta rápida.
 
 **Aceptación**
-- [ ] El botón Atrás vuelve a Inicio desde cualquier pestaña y solo sale desde Inicio (emulador).
-- [ ] Cada pestaña conserva su estado al cambiar; ningún módulo principal requiere más de un toque.
-- [ ] Pruebas de widget de rutas y de limpieza al cerrar sesión; capturas `after-10.3`.
+- [x] Atrás vuelve a Inicio y solo sale desde Inicio (prueba de widget; falta confirmarlo en el
+  emulador).
+- [x] Ningún módulo principal requiere más de un toque; «Más» agrupa el resto.
+- [x] Pruebas de navegación, de limpieza al cerrar sesión y de la hoja de cuenta; capturas
+  `after-10-3`; `flutter analyze` y `flutter test` verdes (56 pruebas).
 
 ### 10.4 Alta rápida y lista de movimientos — L
+
+**Estado: hecha en su parte móvil el 2026-10-10** (rama `rediseno-movil`, sin commit). Pendiente de la
+comprobación manual en el emulador por el usuario. **10.4b (API/BD) queda aparte**: búsqueda por
+texto, restaurar una anulación y deslizar para anular con «Deshacer», porque necesitan una migración
+que debe aplicar el usuario con sus credenciales.
+
+**Hecho**
+- ✅ Hoja de alta rápida (`quick_add_sheet.dart`, la abre «+»): control Gasto/Ingreso/Transferencia,
+  **importe grande con teclado numérico propio** (BigInt, máx. 9 dígitos y 2 decimales), categorías
+  con círculo de color/inicial ordenadas por uso reciente (las 8 más usadas, «Ver todas (N)» y
+  buscador), cuenta recordada por espacio (`usage_store.dart`, preferencia local no financiera),
+  «Hoy · Ayer · Otra fecha», nota plegada y **«Guardar y añadir otro»**.
+- ✅ Se conservan las reglas de dinero: UUID por intento, *payload* congelado al reintentar una
+  respuesta incierta (5xx/red), desbloqueo solo ante un 4xx definitivo (no 409) y mensaje sin
+  afirmar un rollback. Las transferencias solo ofrecen cuentas activas de la misma moneda.
+- ✅ Lista de movimientos reescrita (`movements_screen.dart`, `movement_row.dart`,
+  `movement_groups.dart`): agrupada por día con neto diario por moneda (solo ingresos y gastos
+  activos), fila compacta con `CategoryDot`, importe con signo y color (ingreso en verde, gasto en
+  tinta, anulado tachado), carga continua con pie «N movimientos en total», esqueletos, estado vacío
+  con «Limpiar filtros», chips Todos/Gastos/Ingresos/Transferencias y hoja de **Filtros** con
+  contador. Tocar una fila abre el detalle en hoja (Corregir · Anular · Cambios).
+- ✅ Moneda con símbolo y signo (`money_format.dart`: «L 1,250.00», «−L 677.00»), pendiente desde 10.2.
+- ✅ Capturas `after-10-4` revisadas (lista, detalle, filtros, alta vacía y rellena); `flutter analyze`
+  limpio y 74 pruebas verdes (18 nuevas).
+
+**Desviaciones respecto al plan original**
+- **Frecuentes sin endpoint nuevo**: el orden por uso sale de los últimos 100 movimientos de la
+  lista ya existente, no de `GET .../categories/usage?days=90`. Basta para uso personal; el
+  endpoint sigue en 10.4b si el perfil de datos lo exige.
+- **Búsqueda de movimientos** (`q`) no está: solo se buscan categorías (en el cliente) y se filtra
+  por tipo, cuenta, categoría, fechas y anulados.
+- **Deshacer** no existe todavía: «Anular» se mantiene con confirmación. Depende de `restore` (10.4b).
+- **«Corregir» y «Cambios» conservan** el diálogo de formulario y el historial anteriores; unificarlos
+  en una sola hoja sigue diferido (ver 10.7).
+- **Pestañas**: *(resuelto en 10.7)* ahora se conservan y se actualizan en segundo plano sin perder
+  la posición ni los filtros.
 
 **Alta (hoja inferior)**
 - Control segmentado Gasto/Ingreso/Transferencia; **importe grande** con teclado numérico.
@@ -166,16 +297,67 @@ iconos de la app y el `applicationId` esperan.
 `transaction_revisions`); `GET .../categories/usage?days=90`. Migración nueva con pruebas SQL/RLS.
 
 **Aceptación**
-- [ ] Del Inicio a un gasto guardado en **≤ 4 interacciones** con cuenta y tipo predeterminados
-  (prueba de integración con repositorios simulados).
-- [ ] Reintento tras respuesta incierta no duplica (prueba existente adaptada).
-- [ ] Deshacer restaura saldos exactos (API e2e + SQL); viewer no puede escribir.
-- [ ] Con el perfil escala real, la lista carga por páginas y el selector de categorías es usable.
-- [ ] Fuente al 200 % sin desbordes; TalkBack lee hoja y filas; capturas `after-10.4`.
+- [x] Del Inicio a un gasto guardado en **≤ 4 interacciones** con cuenta y tipo predeterminados:
+  «+», categoría, importe (un dígito) y «Guardar» (`quick_add_test.dart`); cada dígito extra suma un toque.
+- [x] Reintento tras respuesta incierta no duplica (misma operación y mismo *payload*; un 4xx desbloquea).
+- [ ] Deshacer restaura saldos exactos (API e2e + SQL); viewer no puede escribir. → **10.4b**.
+- [~] Con el perfil de escala real (1 324 movimientos, 47 categorías) la lista carga por páginas y el
+  selector es usable (prueba con datos simulados y capturas; falta confirmarlo en el emulador).
+- [ ] Fuente al 200 % sin desbordes y TalkBack leyendo hoja y filas: **pendiente de comprobar en el
+  dispositivo** (las capturas `after-10-4` están hechas y las etiquetas semánticas verificadas en la
+  versión web).
 
 ### 10.5 Inicio y Estadísticas con gráficas (móvil + API) — L
 
-**API**: `GET .../statistics` con `granularity=day|week|month` (límite de puntos documentado),
+**Estado: hecha el 2026-10-10** (sin commit). **Sin migración de base de datos**: los cambios de
+la API son solo de consulta, así que basta con desplegar la API. **Hay que desplegarla antes
+de usar el móvil nuevo**: la API anterior rechaza los parámetros `granularity` y `compare`
+(400, `forbidNonWhitelisted`), y entonces Estadísticas muestra el error y Inicio conserva los
+saldos pero sin gráficas. Pendiente de la comprobación manual en el emulador por el usuario.
+
+**Hecho**
+- ✅ API (`apps/api/src/statistics`): `granularity=day|week|month` con `series` (huecos en cero,
+  semanas ISO, máximo 400 tramos), `compare=previous` y `GET .../balance-series`. `monthly` se
+  conserva para la web. Cálculo de periodos en `periods.ts` (con pruebas propias).
+- ✅ Inicio (`features/home`): saldo con selector de moneda y tendencia de 30 días, «Este mes»
+  con variación, gasto diario (el día actual resaltado), reparto de las cinco mayores más
+  «Otras», cuentas, últimos movimientos y «ocultar saldos» (persistente). Si una gráfica falla,
+  el resto sigue y se ofrece reintentar; solo las cuentas son imprescindibles.
+- ✅ Estadísticas (`features/statistics`): periodos rápidos y rango propio, barras de ingresos y
+  gastos, comparación con el periodo anterior, tabla equivalente, reparto por categoría (dona y
+  lista completa con variación) y paso a Movimientos filtrado (`MovementsPreset`).
+- ✅ Accesibilidad: resumen textual de cada gráfica, lista/tabla equivalente, selección que se
+  lee en una región viva y filas de categoría accesibles como botón (se detectó y corrigió un
+  rol `progressbar` heredado de la barra decorativa). Con texto al 200 % no hay desbordes (prueba).
+- ✅ Paleta de las donas validada con el script de la guía de visualización (la del preview
+  aprobado no pasaba la separación para daltónicos y se sustituyó).
+- ✅ `docs/statistics-settings.md` actualizado; capturas `after-10-5` revisadas en claro y oscuro;
+  `flutter analyze` limpio y 113 pruebas móviles verdes (39 nuevas); API 37 + 19 e2e, web 45.
+
+**Desviaciones respecto al plan original**
+- **Sin línea de neto sobre las barras**: el preview aprobado no la tenía y una línea en tinta
+  sobre barras en tinta no se distinguiría. El neto va en la lectura del tramo, en los tres
+  totales y en la tabla.
+- **Dona por posición, no por categoría**: los colores salen del orden (la mayor es naranja…), no
+  de la categoría, porque las 47 importadas no tienen color. Cuando 10.6 les asigne uno se podrá
+  pintar cada categoría siempre igual. La lista que acompaña a la dona lleva nombre e importe.
+- **Comparación «mismo periodo anterior»**, no «mismo tramo del mes pasado»: en «Este mes» se
+  compara con los días inmediatamente anteriores y la pantalla muestra las fechas.
+- **Variación de gastos sin rojo**: el verde marca lo favorable y lo desfavorable va en tinta
+  (el rojo queda para saldos negativos, como se acordó).
+- **Moneda a la vez**: con varias monedas se elige una (la del espacio por defecto); nunca se
+  suman ni se mezclan.
+- Cifras de rendimiento medidas en PGlite local; falta repetirlas contra Supabase.
+
+**Aceptación**
+- [x] Pruebas SQL/API de rango, zona horaria, monedas, exclusión de transferencias, apertura y
+  anulados en estadísticas, e inclusión de todo en el saldo (se contrasta con `account_balances`).
+- [x] Las cifras de las gráficas coinciden con las de la tabla (la suma de la serie es el total,
+  probado en la API); nada mezcla monedas.
+- [~] Tiempos de respuesta con 1.300 movimientos documentados (PGlite; pendiente contra Supabase).
+- [x] `docs/statistics-settings.md` actualizado (sustituye las barras HTML/CSS); capturas.
+
+**API (plan original)**: `GET .../statistics` con `granularity=day|week|month` (límite de puntos documentado),
 `compare=previous` (mismo periodo anterior de igual duración) y
 `GET .../balance-series` (saldo por periodo y moneda, que incluye todas las entradas, a
 diferencia de estadísticas). Se mantienen las reglas: zona horaria del perfil, lecturas con
@@ -198,6 +380,69 @@ RLS, monedas separadas, sin conversión.
 
 ### 10.6 Cuentas, categorías, ajustes, vacíos y eliminación de cuenta — M
 
+**Estado: hecha el 2026-10-10, salvo eliminar cuenta (diferido al hito 11)** (sin commit). Pendiente
+de la comprobación manual en el emulador y de **cuatro pasos tuyos** que el código no puede dar por
+hechos (ver «Antes de usarla»).
+
+**Hecho**
+- ✅ **Catálogo de 69 iconos** (identificadores de lucide, para que la web pueda dibujar los mismos)
+  agrupados en 9 grupos, con buscador por sinónimos y sin tildes. La única lista permitida es
+  `apps/api/src/categories/icon-catalog.ts`; la base de datos solo valida el formato del
+  identificador (migración `20261010000100_category_icon_catalog.sql`). Un test móvil compara su
+  lista con la de la API, así que no pueden divergir.
+- ✅ **Paleta de 16 colores con nombre** (sin amarillo ni rojo). Una prueba comprueba que el icono se
+  lee con contraste ≥ 3:1 sobre su círculo en claro y oscuro, y que la marca de selección blanca
+  también se ve.
+- ✅ **Asistente «Organizar categorías»** (`category_organizer.dart`): propone icono y color según el
+  nombre (70 reglas con unas 300 palabras en español, por tipo ingreso/gasto), muestra «Con propuesta» y «Sin
+  propuesta», deja corregir cada una, guarda solo al pulsar «Aplicar» y tolera fallos parciales.
+  Las que no reconoce no se tocan hasta que eliges icono y color tú.
+- ✅ **Asistente «Clasificar cuentas»** (`account_classifier.dart`): efectivo, banco, tarjeta u otra
+  por el nombre; solo cambia el tipo (nombre e inclusión en el total viajan igual, el saldo no se toca).
+- ✅ Listas de **cuentas y categorías rediseñadas**: filas compactas con círculo de color/icono, saldo
+  con símbolo (negativo en rojo de marca), menú por fila, filtros con chips y búsqueda cuando hay más de 8.
+  Los formularios proponen icono, color y tipo mientras escribes y paran de hacerlo al elegir tú.
+- ✅ **Ajustes**: zona horaria (93 zonas, por ciudad o país) y moneda (61, por nombre) en listas con
+  buscador. La API acepta todas las zonas del catálogo (prueba contra Node y PostgreSQL).
+- ✅ **Estados vacíos y primer uso** con ilustración y el siguiente paso: Inicio, Cuentas, Categorías,
+  Movimientos y Estadísticas.
+- ✅ **Acceso**: «¿Olvidaste tu contraseña?» con respuesta igual exista o no el correo, pantalla de
+  contraseña nueva al abrir el enlace del correo, y fuera todo texto que mencionaba la web.
+- ✅ 71 pruebas móviles nuevas (184 en total), incluida la de texto al 200 % de cada pantalla
+  (que descubrió y corrigió tres desbordes); API 41 + 20 e2e; base de datos 3; web 45.
+
+**Antes de usarla (en este orden)**
+1. **Aplicar la migración** con tus credenciales: `node tools/migrate-database.mjs` (muestra lo
+   pendiente) y luego `node tools/migrate-database.mjs --apply`. Incluye una comprobación de humo
+   que se deshace. **Antes** de desplegar la API: sin ella la base rechaza los iconos nuevos.
+2. **Desplegar la API** (también trae lo de 10.5).
+3. **Supabase → Authentication → URL Configuration → Redirect URLs**: añadir `pisto://auth-callback`
+   (en local ya está en `supabase/config.toml`). Sin esto el correo de restablecimiento no vuelve a la app.
+4. **Reinstalar la app** (no basta con recarga en caliente): el manifiesto de Android cambió para
+   recibir ese enlace. El redireccionamiento se puede cambiar con `--dart-define=AUTH_REDIRECT_URL=…`.
+
+**Desviaciones respecto al plan original**
+- **Eliminar cuenta** sigue diferido (solo lo exige publicar en tiendas): sin `DELETE /me` ni sus
+  pruebas SQL/RLS. Las dos primeras casillas de aceptación de abajo dependen de él.
+- **Sin colores libres**: el formulario ya no pide un hexadecimal; hay 16 con nombre. Un color
+  importado fuera de la paleta se conserva y se ofrece como «Actual».
+- **Los tipos de cuenta siguen siendo cuatro** (efectivo, banco, tarjeta, otra): ampliarlos exige
+  tocar una restricción de la base de datos y no hacía falta.
+- **El catálogo de iconos de la web** no se amplió: la web ya dibuja el genérico para lo que no
+  conoce y su formulario se rediseña en 10.8.
+- Las sugerencias son **reglas por palabras**, no un modelo: acertar tus 47 nombres depende de
+  cómo se llamen; lo que no reconoce queda para elegir a mano (por diseño).
+
+**Aceptación**
+- [ ] Pruebas SQL/RLS del borrado de cuenta → **diferido con `DELETE /me`**.
+- [ ] Flujo completo con una cuenta de prueba en el emulador → pendiente (borrado diferido; el
+  restablecimiento de contraseña necesita correo y la configuración de arriba).
+- [~] Ninguna de tus 47 categorías conserva «General» salvo que lo decidas: **hay que ejecutar
+  «Organizar» sobre tus datos reales** (la app lo ofrece en cuanto ve categorías genéricas); las
+  que el asistente no reconozca se eligen a mano.
+
+**Plan original**
+
 - **Cuentas**: icono y color por tipo; **clasificación guiada de las 7 importadas** (hoy «Otra»).
 - **Categorías**: catálogo de ~60–100 iconos, paleta de color y **asignación guiada para las 47
   importadas** (sugerencia por nombre; hoy todas «General»).
@@ -205,12 +450,14 @@ RLS, monedas separadas, sin conversión.
 - **Vacíos y primera ejecución**: estados con ilustración y guía «crea tu primera cuenta».
 - **Acceso**: «¿Olvidaste tu contraseña?» (restablecimiento de Supabase) y texto sin referencias
   a la web.
-- **Eliminar cuenta** en Ajustes, con confirmación explícita.
+- **Eliminar cuenta** en Ajustes, con confirmación explícita. *Diferido al hito 11: solo lo exige la
+  publicación en tiendas.*
 
 **API y base de datos**
 - Catálogo de iconos: el DTO sigue siendo la lista permitida; la comprobación SQL actual
   (`IN (...)` de diez valores) pasa a validar solo el formato de identificador (sin URLs ni
   SVG). Los clientes usan un icono seguro por defecto si no conocen el identificador.
+  **Hecho** (69 iconos; ver arriba).
 - `DELETE /me` mediante una función `SECURITY DEFINER` acotada, **sin `service_role`** en la
   API. Si eres el único propietario de un espacio sin otros miembros, el espacio se elimina;
   si tiene otros miembros, la operación se bloquea con un mensaje hasta transferirlo.
@@ -224,16 +471,57 @@ RLS, monedas separadas, sin conversión.
 
 ### 10.7 Movimiento y pulido — M
 
-- Transiciones entre pestañas y detalles con `animations`; entrada escalonada de listas; cifras
-  que cuentan en Inicio; háptica al guardar y anular; celebración breve en hitos (primer
-  movimiento); esqueletos; atajo de icono «Registrar gasto» (`quick_actions`).
-- Revisión de modo oscuro, fuente al 200 %, tono de los textos y rendimiento en modo *profile*.
+**Estado: hecha el 2026-10-10** (sin commit; junto con 10.5, 10.6 y 10.1). Falta lo que solo se puede
+comprobar en un teléfono: la sensación del movimiento y las mediciones de rendimiento (ver
+«Aceptación»).
+
+**Hecho**
+- ✅ **Regla de movimiento** (`lib/core/motion`): toda animación propia respeta «reducir
+  animaciones» (`motionDuration` / `reduceMotion`). Se revisaron las existentes (gráficas, barra de
+  navegación, Estadísticas) y una prueba estática (`motion_rule_test.dart`) falla si un archivo nuevo
+  anima sin usar esas ayudas. Duraciones y curva salen de `design/tokens.json` (nuevo `motionEase`).
+- ✅ **Pestañas vivas**: se construyen al abrirse, se conservan (posición, filtros, periodo) y se
+  actualizan en segundo plano —sin vaciar la pantalla ni perder lo que muestran si la actualización
+  falla— al tocar la activa, tras guardar o cambiar algo, o pasados 5 minutos. Cambia de espacio y
+  se descartan. Fundido corto al cambiar de pestaña (`TabFade`).
+- ✅ **Transiciones**: eje compartido horizontal (`animations`) al abrir Cuentas, Categorías y
+  Configuración.
+- ✅ **Esqueletos** con la forma real de Inicio, Estadísticas y Movimientos, con un solo anuncio
+  accesible; en lugar de ruedas de carga.
+- ✅ **Entrada escalonada** de la primera carga de Inicio (7 bloques) y de las primeras filas de
+  Movimientos; no se repite al actualizar ni al desplazar.
+- ✅ **La cifra de Inicio cuenta** al aparecer y al cambiar de moneda (`BigInt` exacto, termina en el
+  valor exacto, el lector de pantalla oye el final; no cuenta con saldos ocultos).
+- ✅ **Háptica**: media al guardar, fuerte al anular; nunca falla ni bloquea.
+- ✅ **Celebración** del primer movimiento del espacio (las aperturas de saldo no cuentan; si no se
+  pudo leer el historial no se asume que esté vacío); dura 2,2 s, no bloquea toques.
+- ✅ **Atajo del icono «Registrar gasto»** (`quick_actions`), solo para quien puede registrar; si la
+  app se abre desde él, la hoja de alta se abre al cargar el espacio. APK de depuración compilado.
+- ✅ **Oscuro y contraste**: `tokens:check` sigue en 54 pares sin incumplir; los esqueletos son
+  decorativos y la tarjeta de celebración usa los colores del tema.
+- ✅ 58 pruebas móviles nuevas (258 en total): primitivas de movimiento con y sin «reducir
+  animaciones», pestañas vivas (estado conservado, actualización silenciosa, caducidad, cambio de
+  espacio), atajo, primer movimiento, háptica, esqueletos y actualización en Inicio y Estadísticas.
+
+**Desviaciones respecto al plan original**
+- **Familia de iconos**: se decide **mantener Material en el móvil y Lucide en la web**; los
+  identificadores de categoría siguen siendo nombres de Lucide con un glifo Material equivalente
+  (ver `mobile-architecture.md`).
+- **Una sola hoja para «Corregir» y el detalle del movimiento**: sigue **diferida** (alto esfuerzo;
+  hoy el detalle abre el formulario clásico). Queda anotada para 10.8 o una pasada posterior.
+- **Transición de detalle de movimiento con elemento compartido** (`Hero`/`OpenContainer`): no se
+  hizo; el detalle es una hoja inferior y ya entra con la animación estándar del sistema.
+- **Medición de rendimiento**: no se pudo hacer aquí (sin teléfono físico). Procedimiento en
+  `mobile-architecture.md` → «Movimiento».
 
 **Aceptación**
-- [ ] Ninguna animación ignora «reducir animaciones».
-- [ ] Sin picos sostenidos de más de 16 ms al desplazar la lista y abrir la hoja (registro de
-  DevTools; en teléfono físico si hay uno).
-- [ ] Contraste del modo oscuro validado; capturas `after-10.7`.
+- [x] Ninguna animación ignora «reducir animaciones» (prueba estática + una prueba por pieza).
+- [ ] Sin picos sostenidos de más de 16 ms al desplazar la lista y abrir la hoja (DevTools, modo
+  *profile*) → **pendiente de medir en un teléfono físico**.
+- [x] Contraste del modo oscuro validado (`npm run tokens:check`); capturas `after-10-7`
+  (`output/ux-audit/mobile/after-10-7`, regenerables).
+- [ ] Probar a mano en el emulador o teléfono: el atajo del icono (mantener pulsado), la vibración y
+  la celebración (solo se ven con un espacio sin movimientos).
 
 ### 10.8 Web — L
 
@@ -252,7 +540,10 @@ Adopta los tokens y patrones ya probados en móvil. Subfases independientes:
 - [ ] Recorrido completo con teclado y `prefers-reduced-motion` respetado.
 - [ ] Capturas `after-10.8*`; `npm run check` verde; `web-architecture.md` actualizado.
 
-## 6. Hito 11: publicación en Google Play
+## 6. Hito 11: publicación en Google Play (pospuesto)
+
+*Pospuesto el 2026-10-09: la app es de uso personal por ahora. Se conserva el plan para cuando se decida
+publicar.*
 
 | Paso | Contenido | Aceptación |
 | --- | --- | --- |
@@ -270,15 +561,16 @@ fijado antes de 11.1; iOS queda fuera.
 
 | Cambio | Fase | Detalle |
 | --- | --- | --- |
-| Búsqueda de movimientos | 10.4 | `q` sobre nota, categoría y cuenta. |
-| Restaurar movimiento anulado | 10.4 | `POST .../transactions/:id/restore`; revisión «restore»; saldos recalculados. |
-| Uso de categorías | 10.4 | `GET .../categories/usage?days=90` (frecuentes). |
-| Granularidad y comparación | 10.5 | `granularity`, `compare=previous` en estadísticas. |
-| Serie de saldo | 10.5 | `GET .../balance-series`. |
+| Búsqueda de movimientos | 10.4b | `q` sobre nota, categoría y cuenta. |
+| Restaurar movimiento anulado | 10.4b | `POST .../transactions/:id/restore`; revisión «restore»; saldos recalculados. |
+| Uso de categorías | 10.4b (opcional) | `GET .../categories/usage?days=90` (frecuentes). |
+| Granularidad y comparación | 10.5 (hecho, sin migración) | `granularity`, `compare=previous` en estadísticas. |
+| Serie de saldo | 10.5 (hecho, sin migración) | `GET .../balance-series`. |
 | Catálogo de iconos | 10.6 | Lista permitida en el DTO; SQL valida solo el formato. |
 | Eliminar cuenta | 10.6 | `DELETE /me` con función `SECURITY DEFINER` acotada. |
 
-Cada cambio incluye migración nueva (versión mayor que `20261009000700`), pruebas SQL/RLS,
+Cada cambio incluye migración nueva (versión mayor que `20261009000700`; la de 10.6 es
+`20261010000100_category_icon_catalog.sql`), pruebas SQL/RLS,
 pruebas e2e de la API y actualización del contrato en `docs/`.
 
 ## 8. Riesgos
@@ -301,8 +593,11 @@ gestión de miembros. Se evalúan después del primer lanzamiento.
 
 ## 10. Decisiones pendientes
 
-1. **Nombre y logo** (puerta de 10.1; ADR 0004).
-2. **Color de marca** concreto (dos propuestas en 10.1).
+1. **Nombre: Pisto**, pendiente de que el usuario confirme las búsquedas en tiendas y de marca
+   (puerta de 10.1; ADR 0004).
+2. **Forma del logo** (los colores ya están aprobados: Tinta para la marca y amarillo para la
+   acción): A, B o C de [pisto-board.html](pisto-board.html); propuesta: A para el icono y C para
+   el logotipo.
 3. **Familia de iconos** (resultado del mini-estudio de 10.1).
 4. **Tipo de cuenta de desarrollador de Play** (11.0).
 5. **Reporte de fallos** y qué declarar (11.5).

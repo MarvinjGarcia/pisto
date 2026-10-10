@@ -1,0 +1,70 @@
+import 'package:flutter/material.dart';
+
+import 'category.dart';
+import 'category_palette.dart';
+
+/// Los colores de la paleta como círculos tocables. Si el color actual no está
+/// en la paleta (una categoría importada, por ejemplo) se ofrece primero como
+/// «Actual» para no perderlo sin querer.
+class CategorySwatches extends StatelessWidget {
+  const CategorySwatches({
+    super.key,
+    required this.selected,
+    required this.onSelected,
+    this.enabled = true,
+  });
+  final String selected;
+  final ValueChanged<String> onSelected;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final value = selected.toLowerCase();
+    final colors = [
+      if (!categoryPalette.any((c) => c.hex == value))
+        PaletteColor(value, 'Actual'),
+      ...categoryPalette,
+    ];
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final color in colors)
+          Semantics(
+            button: true,
+            selected: color.hex == value,
+            label: 'Color ${color.name}',
+            child: InkResponse(
+              radius: 24,
+              onTap: enabled ? () => onSelected(color.hex) : null,
+              child: SizedBox.square(
+                dimension: 44,
+                child: Center(
+                  child: ExcludeSemantics(
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: categoryColor(color.hex),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: color.hex == value
+                              ? theme.colorScheme.onSurface
+                              : Colors.transparent,
+                          width: 2.5,
+                        ),
+                      ),
+                      child: color.hex == value
+                          ? const Icon(Icons.check, size: 18, color: Colors.white)
+                          : null,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

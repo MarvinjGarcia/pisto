@@ -1,0 +1,17 @@
+{
+  "filesChecked": 57,
+  "hashes": true,
+  "dimensions": true,
+  "transparentMasters": true,
+  "opaqueStoreIcon": true,
+  "androidSafeRadiusDp": 28.341525620667273,
+  "androidLimitDp": 33,
+  "maskableSafeRadiusFraction": 0.262421533524697,
+  "maskableLimitFraction": 0.4,
+  "approvedSilhouetteIoU": 0.987316473210854,
+  "limitations": [
+    "Android XML syntax must also be checked externally; no Android integration/launcher validation yet.",
+    "At 16 px the notch loses detail; inspect in browser after integration.",
+    "Store availability/trademark not audited."
+  ]
+}

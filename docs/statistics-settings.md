@@ -2,19 +2,70 @@
 
 ## Estadísticas
 
-- Ruta web `/dashboard/statistics`; API `GET /api/v1/workspaces/:id/statistics`.
+- Ruta web `/dashboard/statistics`; API `GET /api/v1/workspaces/:id/statistics`; en la app móvil,
+  las pestañas Inicio y Estadísticas.
 - Parámetros `from` y `to` en formato YYYY-MM-DD, ambos incluidos, con intervalo
   máximo de 3,660 días. Opcionales: `accountId` y `currency` (tres letras mayúsculas).
-- Totales exactos en unidades menores, neto, cantidad de movimientos, evolución
-  mensual y distribución por categorías de ingreso y gasto, separados por moneda.
+- **`granularity`** (`day`, `week` o `month`; por defecto `month`) elige el tramo de `series`.
+  Las semanas son ISO (empiezan en lunes); el primer y el último tramo pueden ser parciales
+  (solo cuentan los días dentro del rango) y se rotulan con su primer día. Cada respuesta lleva
+  como máximo **400 tramos por moneda**: más allá devuelve 400 («Too many points…»). En la
+  práctica, diario hasta 400 días, semanal hasta unos 7,6 años y mensual en todo el rango.
+- **`compare=previous`** añade `previous`: el rango de **igual duración que termina el día
+  anterior a `from`**, con los mismos filtros (`from`, `to`, `totals` y `categories`). Si en ese
+  periodo una moneda no tuvo actividad, no aparece en `previous.totals` (el cliente la trata como
+  cero). No hay comparación «mismo tramo del mes pasado»: quien la quiera pide dos rangos.
+- Totales exactos en unidades menores, neto, cantidad de movimientos, distribución por
+  categorías de ingreso y gasto y la serie por tramos, separados por moneda.
+- `series` trae un elemento por tramo y moneda con actividad en el rango
+  (`period` = primer día del tramo, `income`, `expense`, `net`); los tramos sin actividad
+  aparecen con cero. `monthly` conserva la forma anterior (siempre mensual, con `month`
+  `YYYY-MM`) para la web, que no ha migrado a `series`.
 - Incluye historial de cuentas/categorías archivadas. Excluye transferencias,
   saldos iniciales y movimientos anulados; no es un informe de saldo patrimonial.
-- Las fechas y los meses usan la zona horaria del perfil. Los meses sin actividad
-  dentro del intervalo aparecen con cero para monedas que tengan actividad.
+- Las fechas y los tramos usan la zona horaria del perfil.
 - Lecturas con RLS y snapshot coherente. Viewer puede consultar su espacio;
-  no se cargan todos los movimientos ni se convierten divisas en el navegador.
-- Gráficos de barras nativos HTML/CSS, importes visibles y etiquetas para no
-  depender del color, sin servicio externo de analítica.
+  no se cargan todos los movimientos ni se convierten divisas en el cliente.
+
+### Serie de saldo
+
+`GET /api/v1/workspaces/:id/balance-series?from=&to=&granularity=&accountId=&currency=`
+(`granularity` por defecto `day`; mismos límites de rango y de 400 tramos).
+
+- A diferencia de estadísticas, **incluye todas las entradas** de movimientos no anulados
+  (ingresos, gastos, transferencias y saldos iniciales) de las cuentas que cuentan para el
+  total (`include_in_total`), archivadas incluidas, igual que `account_balances`. Con
+  `accountId` se usa solo esa cuenta, aunque no cuente para el total.
+- Por moneda devuelve `start` (saldo al cierre del día anterior a `from`) y `points`
+  (`period`, `end` y `balance` al cierre de cada tramo; el último se corta en `to`). Una moneda
+  solo aparece si tiene entradas hasta `to`.
+- Es un acumulado exacto con enteros (`BigInt`): el último punto coincide con la suma de
+  `account_balances` de esas cuentas (lo comprueba una prueba).
+
+### Rendimiento (referencia)
+
+Con 1,324 movimientos y 47 categorías repartidos en un año, medido en PGlite (PostgreSQL en
+proceso, sin red) con las mismas consultas: estadísticas diaria con comparación **138 ms** y
+serie de saldo diaria **40 ms**. No es una medición contra Supabase: el coste de red se suma y
+conviene repetirla con la base real. Las consultas filtran por `workspace_id` y `occurred_at`
+(índice `financial_transactions_date_idx`). Un test de volumen en
+`statistics.integration.spec.ts` falla si ambas juntas pasan de 3 s.
+
+### Gráficas en la app móvil
+
+- Biblioteca `fl_chart`; los importes siguen en `BigInt` y solo las coordenadas de dibujo pasan
+  a `double`. Cada gráfica tiene resumen textual para lectores de pantalla y su equivalente en
+  texto (lista de categorías, tabla de tramos); tocar una barra o una porción muestra el
+  detalle bajo la gráfica, nunca solo en un globo.
+- Colores de las donas validados con la guía de visualización (separación para daltónicos
+  ≥ 16 en claro y oscuro): naranja, azul, aguamarina, violeta y magenta, más gris para «Otras».
+  Ingreso en verde y gasto en tinta; el amarillo (acción) y el rojo (saldos negativos) no se usan
+  para series.
+- Inicio: saldo total con tendencia de 30 días, mes en curso con variación, gasto diario,
+  reparto por categoría, cuentas y últimos movimientos; el ojo oculta todos los importes de la
+  pantalla (preferencia local). Estadísticas: periodos rápidos (7, 30 y 90 días, este mes, mes
+  anterior, este año y rango propio), barras de ingresos y gastos, comparación con el periodo
+  anterior y reparto por categoría que lleva a Movimientos ya filtrado.
 
 ## Configuración
 

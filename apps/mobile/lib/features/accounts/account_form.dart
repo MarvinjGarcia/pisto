@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/catalogs/currencies.dart';
 import '../../core/money.dart';
+import '../../core/money_format.dart';
 import '../../core/operation_id.dart';
+import '../../core/widgets/picker_field.dart';
+import '../../core/widgets/searchable_picker.dart';
 import '../workspaces/finance_repository.dart';
-
-const accountKinds = {
-  'cash': 'Efectivo',
-  'bank': 'Cuenta bancaria',
-  'credit': 'Tarjeta de crédito',
-  'other': 'Otra',
-};
+import 'account_style.dart';
 
 class AccountForm extends StatefulWidget {
   const AccountForm({
@@ -40,6 +38,9 @@ class _AccountFormState extends State<AccountForm> {
           ? widget.workspace.currency
           : 'HNL');
   late bool _included = widget.account?.included ?? true;
+
+  /// Mientras el usuario no elija el tipo, el nombre lo propone solo.
+  bool _kindChosen = false;
   bool _busy = false;
   String? _error;
   Map<String, Object?>? _attempt;
@@ -92,6 +93,30 @@ class _AccountFormState extends State<AccountForm> {
     }
   }
 
+  void _suggestKind() {
+    if (_kindChosen || widget.account != null) return;
+    final kind = suggestAccountKind(_name.text);
+    if (kind != null && kind != _kind) setState(() => _kind = kind);
+  }
+
+  Future<void> _pickCurrency() async {
+    final code = await showSearchablePicker<String>(
+      context,
+      title: 'Moneda de la cuenta',
+      searchLabel: 'Buscar moneda',
+      selected: _currency,
+      items: [
+        for (final currency in currencyCatalog)
+          PickerItem(
+            value: currency.code,
+            title: '${currency.code} · ${currency.name}',
+            search: currencySymbol(currency.code),
+          ),
+      ],
+    );
+    if (code != null && mounted) setState(() => _currency = code);
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -116,7 +141,11 @@ class _AccountFormState extends State<AccountForm> {
                 controller: _name,
                 enabled: !_locked,
                 maxLength: 100,
-                decoration: const InputDecoration(labelText: 'Nombre'),
+                decoration: const InputDecoration(
+                  labelText: 'Nombre',
+                  counterText: '',
+                ),
+                onChanged: (_) => _suggestKind(),
                 validator: (value) =>
                     value == null ||
                         value.trim().isEmpty ||
@@ -124,36 +153,45 @@ class _AccountFormState extends State<AccountForm> {
                     ? 'Escribe un nombre de 1 a 100 caracteres.'
                     : null,
               ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _kind,
-                decoration: const InputDecoration(labelText: 'Tipo de cuenta'),
-                items: accountKinds.entries
-                    .map(
-                      (entry) => DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Tipo de cuenta',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final entry in accountKindStyles.entries)
+                    ChoiceChip(
+                      avatar: Icon(
+                        entry.value.icon,
+                        size: 18,
+                        color: _kind == entry.key
+                            ? Theme.of(context).colorScheme.surface
+                            : Theme.of(context).colorScheme.onSurface,
                       ),
-                    )
-                    .toList(),
-                onChanged: _locked
-                    ? null
-                    : (value) => setState(() => _kind = value!),
+                      label: Text(entry.value.label),
+                      selected: _kind == entry.key,
+                      onSelected: _locked
+                          ? null
+                          : (_) => setState(() {
+                              _kind = entry.key;
+                              _kindChosen = true;
+                            }),
+                    ),
+                ],
               ),
               const SizedBox(height: 16),
               if (widget.account == null) ...[
-                DropdownButtonFormField<String>(
-                  initialValue: _currency,
-                  decoration: const InputDecoration(labelText: 'Moneda'),
-                  items: ['HNL', 'USD', 'EUR']
-                      .map(
-                        (code) =>
-                            DropdownMenuItem(value: code, child: Text(code)),
-                      )
-                      .toList(),
-                  onChanged: _locked
-                      ? null
-                      : (value) => setState(() => _currency = value!),
+                PickerField(
+                  label: 'Moneda',
+                  value: '$_currency · ${currencyName(_currency)}',
+                  onTap: _locked ? null : _pickCurrency,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -178,7 +216,7 @@ class _AccountFormState extends State<AccountForm> {
                 ),
               ] else ...[
                 Text(
-                  'Moneda: $_currency · Saldo actual: ${formatMoney(widget.account!.balance, _currency)}',
+                  'Moneda: $_currency · Saldo actual: ${formatAmount(widget.account!.balance, _currency)}',
                 ),
                 const Text(
                   'La moneda y el saldo inicial no se modifican al editar. Los saldos cambian mediante movimientos.',

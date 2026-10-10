@@ -18,6 +18,8 @@ describe('App', () => {
       global: { plugins: [createPinia(), router] },
     })
 
-    expect(wrapper.text()).toContain('Money Manager')
+    // El nombre se ve como el logotipo, accesible como «Pisto».
+    expect(wrapper.find('header svg[role="img"]').attributes('aria-label')).toBe('Pisto')
+    expect(wrapper.text()).not.toContain('Money Manager')
   })
 })

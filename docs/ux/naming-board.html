@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nombre y logo: segunda ronda</title>
+<style>
+html[data-theme=light]{--page:#F6F2EA;--surface:#FFFDF8;--surface2:#ECE5D8;--line:#DDD4C4;--ink:#1C1914;--ink2:#5B5446;--paper:#F6F2EA;--ok:#1D7A50;--warn:#9A5B00;--bad:#B8352A;color-scheme:light}
+html[data-theme=dark]{--page:#14110D;--surface:#1D1A15;--surface2:#2A261F;--line:#3A352C;--ink:#F3EEE4;--ink2:#B5AC9B;--paper:#14110D;--ok:#55C48C;--warn:#E8B04A;--bad:#FF8F80;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:"Segoe UI Variable Display","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-size:15px;line-height:1.45;transition:background .24s,color .24s}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{max-width:1080px;margin:0 auto;padding:22px clamp(16px,4vw,40px) 56px}
+.top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start}
+h1{font-size:24px;margin:0;font-weight:650;letter-spacing:-.015em}
+.lead{color:var(--ink2);font-size:14px;max-width:68ch;margin:6px 0 0}
+.seg{display:inline-flex;background:var(--surface2);padding:3px;border-radius:12px;gap:2px}
+.seg button{border:0;background:transparent;padding:7px 13px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+h2{font-size:17px;margin:0 0 4px;font-weight:650}
+section{border-top:1px solid var(--line);margin-top:30px;padding-top:24px}
+.note{color:var(--ink2);font-size:13.5px;margin:0 0 16px;max-width:72ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:34px 40px}
+.cand h3{font-size:36px;margin:0;font-weight:700;letter-spacing:-.03em;line-height:1.05}
+.cand header{display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px}
+.tag{font-size:12px;font-weight:650;padding:3px 9px;border-radius:999px;background:var(--surface2);color:var(--ink2);white-space:nowrap}
+.tag.top1{background:var(--ink);color:var(--paper)}
+.kind{font-size:12px;color:var(--ink2);margin:0 0 6px}
+.mean{margin:0 0 12px;font-size:14.5px}
+.store{display:flex;gap:12px;align-items:center;margin:0 0 12px}
+.tile{width:56px;height:56px;border-radius:18px;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-weight:700;font-size:30px;flex:none}
+.tile svg{width:34px;height:34px}
+.store b{display:block;font-size:14.5px}.store small{color:var(--ink2);font-size:12.5px}
+dl{margin:0;font-size:13px;display:grid;grid-template-columns:auto 1fr;gap:5px 12px}
+dt{color:var(--ink2)}dd{margin:0}
+.ok{color:var(--ok);font-weight:650}.warn{color:var(--warn);font-weight:650}.bad{color:var(--bad);font-weight:650}
+.pc{font-size:13px;margin:10px 0 0;color:var(--ink2)}.pc b{color:var(--ink)}
+.idea{font-size:13px;margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--line)}
+.idea b{color:var(--ink)}
+.out{border-top:1px solid var(--line);padding:9px 0;font-size:13.5px;display:grid;grid-template-columns:110px 1fr;gap:10px}
+.out b{font-size:15px}
+details{border-top:1px solid var(--line);margin-top:26px;padding-top:14px}
+summary{cursor:pointer;font-weight:650;font-size:15px}
+.marks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:34px 28px;margin-top:18px}
+.mk figure{margin:0}
+.big{height:110px;display:flex;align-items:center}
+.big svg.g{width:90px;height:90px;color:var(--ink)}
+.row{display:flex;gap:12px;align-items:center;margin:10px 0}
+.ico{width:64px;height:64px;border-radius:21px;background:var(--ink);color:var(--paper);display:grid;place-items:center}
+.ico svg{width:38px;height:38px}
+.ico.mono{background:color-mix(in srgb,var(--ink) 16%,var(--surface2));color:var(--ink)}
+.fav{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ink2)}
+.fav svg{width:16px;height:16px;color:var(--ink)}
+.lock{display:flex;align-items:center;gap:10px;font-size:30px;font-weight:700;letter-spacing:-.03em}
+.lock svg{width:36px;height:36px}
+.mk h3{margin:12px 0 2px;font-size:15px}.mk p{margin:0;color:var(--ink2);font-size:13px}
+.easter{font-size:34px;font-weight:650;letter-spacing:-.02em;display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline}
+.easter span{color:var(--ink2)}.easter mark{background:none;color:var(--ink);box-shadow:inset 0 -.38em 0 #F2A81D}
+.foot{color:var(--ink2);font-size:12.5px;max-width:80ch}
+.acro{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:21px;font-weight:600;letter-spacing:-.01em;margin:4px 0 12px}
+.acro mark{background:none;color:var(--ink);font-weight:750;box-shadow:inset 0 -.4em 0 #F2A81D}
+.tag.no{background:var(--bad);color:var(--paper)}
+.ev{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--ink2)}.ev li{margin:2px 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="mB" viewBox="0 0 48 48"><path d="M9 36V22a7.500 7.500 0 0 1 15 0v14M24 22a7.500 7.500 0 0 1 15 0v14" fill="none" stroke="currentColor" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="mE" viewBox="0 0 48 48"><path d="M9 32V19a7.500 7.500 0 0 1 15 0v13M24 19a7.500 7.500 0 0 1 15 0v13" fill="none" stroke="currentColor" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 42H40" fill="none" stroke="currentColor" stroke-width="3.600" stroke-linecap="round"/></symbol>
+<symbol id="mD" viewBox="0 0 66 48"><path d="M6 34V22a6.500 6.500 0 0 1 13 0v12M19 22a6.500 6.500 0 0 1 13 0v12" fill="none" stroke="currentColor" stroke-width="5.200" stroke-linecap="round" stroke-linejoin="round"/><circle cx="45" cy="24" r="7.300" fill="none" stroke="currentColor" stroke-width="5.200"/><path d="M52.300 17v18c0 4.500-3.300 7.500-8 7.500-2.400 0-4.400-.8-6-2.200" fill="none" stroke="currentColor" stroke-width="5.200" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs>
+</svg>
+
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Nombre y logo</h1>
+      <p class="lead"><b>Histórico:</b> el nombre elegido es <b>Pisto</b> (ver el otro tablero, <code>pisto-board.html</code>). Aquí quedan las rondas anteriores. Primero tu idea del acrónimo; debajo, la segunda ronda de nombres con personalidad (la primera, de palabras comunes, no te convenció). Color de marca: <b>Tinta</b>.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Tema"><button data-t="light" aria-pressed="true">Claro</button><button data-t="dark" aria-pressed="false">Oscuro</button></div>
+  </div>
+
+  <section style="border-top:0;margin-top:22px;padding-top:0">
+    <h2>Tu idea: un acrónimo («Mi dinero Gestionado y Organizado»)</h2>
+    <p class="note">Me gusta: el nombre cuenta lo que hace y lleva tus iniciales sin que se note. Con tus palabras sale <b>MIGO</b>, que suena a «amigo», pero ya está ocupado. Con las mismas palabras y un poco más, salen dos que sí están libres.</p>
+    <div class="grid">
+      <article class="cand">
+        <header><h3>Migo</h3><span class="tag no">No viable</span></header>
+        <div class="acro"><span><mark>Mi</mark> dinero</span><span><mark>G</mark>estionado</span><span>y <mark>O</mark>rganizado</span></div>
+        <ul class="ev">
+          <li>Ya existe una app <b>«Migo»</b> en Google Play (Migo Labs): gastos, ingresos, metas de ahorro y reportes, con mascota. Es casi lo mismo que tú harías.</li>
+          <li><b>Migo</b> también es una fintech de crédito que opera en Nigeria y Brasil.</li>
+          <li>Dominios exactos registrados; solo estarían libres variantes como usemigo.app.</li>
+        </ul>
+        <p class="pc"><b>Veredicto:</b> riesgo alto de confusión y de problemas de marca en la misma categoría. Lo descartaría.</p>
+      </article>
+      <article class="cand">
+        <header><h3>Margo</h3><span class="tag top1">Mi recomendación</span></header>
+        <div class="acro"><span><mark>M</mark>i dinero</span><span><mark>A</mark>dministrado,</span><span><mark>R</mark>egistrado,</span><span><mark>G</mark>estionado y</span><span><mark>O</mark>rganizado</span></div>
+        <p class="mean">Tus palabras («Gestionado y Organizado») más «Administrado» y «Registrado»: sale <b>MARGO</b>, con tu <b>M</b> y tu <b>G</b>. Además es un nombre propio amable, sin choques hallados.</p>
+        <p class="pc"><b>Cómo se usaría:</b> el acrónimo va en la pantalla de inicio o en «Acerca de», no en el nombre de la tienda.</p>
+      </article>
+      <article class="cand">
+        <header><h3>Mago</h3><span class="tag">Alternativa</span></header>
+        <div class="acro"><span><mark>M</mark>i</span><span><mark>A</mark>sistente de</span><span><mark>G</mark>astos</span><span><mark>O</mark>rganizados</span></div>
+        <p class="mean">«Mago» es una palabra corta con mascota natural (un mago amable que hace cuadrar las cuentas). También lleva tu <b>M</b> y tu <b>G</b>.</p>
+        <p class="pc"><b>A favor:</b> divertido y memorable, sin choques hallados. <b>En contra:</b> «hacer magia con el dinero» puede sonar a promesa fácil, y es una palabra común.</p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <h2>Cinco nombres, tres estilos</h2>
+    <p class="note">De 17 nombres que probé, estos son los que no chocan con apps de gastos existentes (Faro, Hormiga, Numo, Ábaco, Centavo, Lana, Pesito, Cofre y Suma ya existen). «Choques» es lo que encontré en búsquedas web: no sustituye buscar el nombre exacto en las tiendas ni una búsqueda de marca.</p>
+    <div class="grid">
+      <article class="cand">
+        <header><h3>Margo</h3><span class="tag top1">Mi recomendación</span></header>
+        <p class="kind">Estilo: nombre propio, como un asistente</p>
+        <p class="mean">Corto, amable y fácil de decir en cualquier idioma. «Anótalo en Margo». Personaliza la app sin ser tú.</p>
+        <div class="store"><div class="tile"><svg><use href="#mB"/></svg></div><div><b>Margo: control de gastos</b><small>Finanzas · Gratis</small></div></div>
+        <dl><dt>Tus iniciales</dt><dd class="ok">Sí: <b>MAR</b>vin + <b>G</b>arcía</dd>
+        <dt>Dominio exacto</dt><dd class="warn">.com y .app registrados</dd>
+        <dt>Choques</dt><dd class="ok">Ninguno hallado</dd></dl>
+        <p class="pc"><b>A favor:</b> funciona en todo el mundo y tiene voz propia. <b>En contra:</b> es un nombre común; habrá marcas «Margo» en otros rubros.</p>
+        <p class="idea"><b>Logo:</b> la «m» de arcos, o el monograma «mg» (Margo lleva las dos letras).</p>
+      </article>
+      <article class="cand">
+        <header><h3>Pepita</h3><span class="tag">Segunda</span></header>
+        <p class="kind">Estilo: cálido y juguetón</p>
+        <p class="mean">Pepita de oro y también semilla: ahorrar es sembrar de a poco. Tiene carácter de mascota, como el búho de Duolingo.</p>
+        <div class="store"><div class="tile">P</div><div><b>Pepita: control de gastos</b><small>Finanzas · Gratis</small></div></div>
+        <dl><dt>Tus iniciales</dt><dd>No</dd>
+        <dt>Dominio exacto</dt><dd class="warn">.com y .app registrados</dd>
+        <dt>Choques</dt><dd class="ok">Ninguno hallado</dd></dl>
+        <p class="pc"><b>A favor:</b> memorable y con un símbolo fácil (una pepita). <b>En contra:</b> puede sonar infantil, y en inglés no se entiende.</p>
+        <p class="idea"><b>Logo:</b> una pepita o semilla de un solo trazo.</p>
+      </article>
+      <article class="cand">
+        <header><h3>Pisto</h3><span class="tag">Tercera</span></header>
+        <p class="kind">Estilo: jerga con orgullo local</p>
+        <p class="mean">«Pisto» es dinero en el habla de Honduras, Guatemala, El Salvador y Nicaragua. Directo, divertido y muy tuyo.</p>
+        <div class="store"><div class="tile">P</div><div><b>Pisto: control de gastos</b><small>Finanzas · Gratis</small></div></div>
+        <dl><dt>Tus iniciales</dt><dd>No</dd>
+        <dt>Dominio exacto</dt><dd class="warn">.com y .app registrados</dd>
+        <dt>Choques</dt><dd class="ok">Ninguno hallado</dd></dl>
+        <p class="pc"><b>A favor:</b> identidad fuerte y nadie más lo usa para esto. <b>En contra:</b> en España «pisto» es un guiso de verduras; fuera de Centroamérica no se capta.</p>
+        <p class="idea"><b>Logo:</b> una «p» con un punto, o una moneda estilizada.</p>
+      </article>
+      <article class="cand">
+        <header><h3>Lempi</h3><span class="tag">Cuarta</span></header>
+        <p class="kind">Estilo: apodo de la moneda</p>
+        <p class="mean">Apodo cariñoso del lempira, la moneda de Honduras. Cercano y fácil de recordar.</p>
+        <div class="store"><div class="tile">L</div><div><b>Lempi: control de gastos</b><small>Finanzas · Gratis</small></div></div>
+        <dl><dt>Tus iniciales</dt><dd>No</dd>
+        <dt>Dominio exacto</dt><dd class="warn">.com y .app registrados</dd>
+        <dt>Choques</dt><dd class="warn">Sin resultados útiles en la búsqueda</dd></dl>
+        <p class="pc"><b>A favor:</b> orgullo local y muy memorable. <b>En contra:</b> solo tiene sentido en Honduras, y limita la app si algún día sale al mundo.</p>
+        <p class="idea"><b>Logo:</b> una «l» con una moneda.</p>
+      </article>
+      <article class="cand">
+        <header><h3>Sencillo</h3><span class="tag">Quinta</span></header>
+        <p class="kind">Estilo: descriptivo con doble sentido</p>
+        <p class="mean">Simple, que es lo que prometes, y en México también el cambio en monedas sueltas.</p>
+        <div class="store"><div class="tile">S</div><div><b>Sencillo: control de gastos</b><small>Finanzas · Gratis</small></div></div>
+        <dl><dt>Tus iniciales</dt><dd>No</dd>
+        <dt>Dominio exacto</dt><dd class="warn">.com y .app registrados</dd>
+        <dt>Choques</dt><dd class="ok">Ninguno hallado</dd></dl>
+        <p class="pc"><b>A favor:</b> dice lo que la app es. <b>En contra:</b> vuelve a ser una palabra común (como la primera lista) y es la más larga.</p>
+        <p class="idea"><b>Logo:</b> una «s» de un trazo o una moneda pequeña.</p>
+      </article>
+    </div>
+    <div style="margin-top:26px">
+      <p class="note" style="margin-bottom:8px"><b style="color:var(--ink)">Descartados en esta ronda (ya existen como apps de gastos o finanzas)</b></p>
+      <div class="out"><b>Faro</b><span>«Faro - Personal Finance» está en la App Store.</span></div>
+      <div class="out"><b>Hormiga</b><span>Varias apps «Gastos Hormiga»: el término ya es una categoría.</span></div>
+      <div class="out"><b>Numo, Ábaco, Centavo, Suma</b><span>Cada uno tiene ya una app de gastos con ese nombre.</span></div>
+      <div class="out"><b>Lana, Pesito, Cofre</b><span>Apps de crédito o de gastos con ese nombre o muy parecido.</span></div>
+      <div class="out"><b>Cacao</b><span>Dos fintech con ese nombre (Brasil).</span></div>
+    </div>
+    <details>
+      <summary>Primera ronda (no te gustó): Margen, Monto, Pauta, Cuadra, Libreta</summary>
+      <p class="note" style="margin-top:10px">Eran palabras comunes del diccionario con buen sentido, pero poca personalidad. Se conservan en <code>naming.md</code> como referencia.</p>
+    </details>
+  </section>
+
+  <section>
+    <h2>El toque personal con Margo</h2>
+    <p class="note">Poner «MG» o tu nombre en la marca la haría sonar a despacho. Con Margo las iniciales viajan escondidas: el nombre es una palabra normal y la «m» del logo es tuya.</p>
+    <div class="easter"><div><mark>Mar</mark>vin <mark>G</mark>arcía</div><span>→</span><div><mark>Mar</mark><mark>g</mark>o</div></div>
+  </section>
+
+  <section>
+    <h2>Si eliges Margo: ideas de logo en tinta</h2>
+    <p class="note">Ya no tenemos «hoja con margen» (se parecía al logo de una consola). Estas tres se ven grandes, como icono, como icono monocromático de Android y en 16 px. Con otro nombre, el logo se redibuja.</p>
+    <div class="marks">
+      <div class="mk"><figure>
+        <div class="big"><svg class="g" aria-hidden="true"><use href="#mB"/></svg></div>
+        <div class="row"><div class="ico" aria-hidden="true"><svg><use href="#mB"/></svg></div><div class="ico mono" aria-hidden="true"><svg><use href="#mB"/></svg></div></div>
+        <div class="fav"><svg aria-hidden="true"><use href="#mB"/></svg>16 px</div>
+        <h3>A · La «m» de arcos</h3><p>Dos arcos que leen como monedas o barras. Sencilla y fuerte en pequeño. Mi preferida para el icono.</p>
+      </figure></div>
+      <div class="mk"><figure>
+        <div class="big"><svg class="g" aria-hidden="true"><use href="#mE"/></svg></div>
+        <div class="row"><div class="ico" aria-hidden="true"><svg><use href="#mE"/></svg></div><div class="ico mono" aria-hidden="true"><svg><use href="#mE"/></svg></div></div>
+        <div class="fav"><svg aria-hidden="true"><use href="#mE"/></svg>16 px</div>
+        <h3>B · La «m» subrayada</h3><p>La raya que cierra una suma en un libro contable. Más sentido financiero; a 16 px se acerca a la «m».</p>
+      </figure></div>
+      <div class="mk"><figure>
+        <div class="big"><svg class="g" style="width:auto;height:64px;aspect-ratio:66/48" aria-hidden="true"><use href="#mD"/></svg></div>
+        <div class="row"><div class="ico" aria-hidden="true"><svg style="width:46px;height:34px"><use href="#mD"/></svg></div><div class="ico mono" aria-hidden="true"><svg style="width:46px;height:34px"><use href="#mD"/></svg></div></div>
+        <div class="fav"><svg style="width:22px;height:16px" aria-hidden="true"><use href="#mD"/></svg>16 px</div>
+        <h3>C · Monograma «mg»</h3><p>Las dos iniciales, y Margo las lleva. Mejor como logotipo horizontal que como icono cuadrado.</p>
+      </figure></div>
+    </div>
+    <div class="row" style="gap:26px;flex-wrap:wrap;margin-top:18px">
+      <div class="lock"><svg aria-hidden="true"><use href="#mB"/></svg>Margo</div>
+      <div class="lock" style="background:#14110D;color:#F3EEE4;padding:12px 18px;border-radius:16px"><svg aria-hidden="true"><use href="#mB"/></svg>Margo</div>
+    </div>
+  </section>
+
+  <p class="foot" style="margin-top:30px">Comprobaciones del 2026-10-09: dominios por consulta pública de registro (RDAP; todos los exactos .com y .app están registrados) y búsquedas web en las tiendas. Antes de decidir, busca el nombre exacto en Play Console y App Store y haz una búsqueda de marca (oficina de propiedad intelectual de Honduras y base mundial de la OMPI).</p>
+</div>
+<script>
+document.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
+if(matchMedia('(prefers-color-scheme: dark)').matches)document.querySelector('[data-t=dark]').click();
+</script>
+</body>
+</html>

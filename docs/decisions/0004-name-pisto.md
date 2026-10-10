@@ -1,0 +1,66 @@
+# ADR 0004: Nombre de la aplicación (Pisto)
+
+- Estado: aceptada, **sujeta a comprobaciones de disponibilidad** (ver Condiciones)
+- Fecha: 2026-10-09
+
+## Contexto
+
+La app necesita un nombre propio: «Money Manager» es el nombre genérico de la app que reemplaza, y la
+primera ronda de candidatos (Margen, Monto, Pauta, Cuadra, Libreta) no convenció por ser palabras
+comunes. Una segunda ronda y una idea de acrónimo («Migo», inviable por existir una app con ese nombre
+y una fintech homónima) condujeron a **Pisto**. Detalle y comprobaciones en
+[naming.md](../ux/naming.md) y [pisto-board.html](../ux/pisto-board.html).
+
+## Decisión
+
+1. **Nombre**: **Pisto**. «Pisto» significa *dinero* en El Salvador, Guatemala, Honduras y Nicaragua
+   (acepción registrada por la RAE).
+2. **Título en las tiendas**: «Pisto: control de gastos». **Lema**: «Mi dinero, Gestionado y Organizado»,
+   usado como subtítulo, en la pantalla de inicio y en «Acerca de».
+3. **Iniciales del autor (M y G)**: no van en el nombre. Se llevan en el lema (primeras letras de «Mi» y
+   «Gestionado») y en una **marca de ceca «mg»** discreta dentro del logo grande.
+4. **Marca visual**: color Tinta (monocromo cálido). *Superada el 2026-10-10 por el kit de identidad v1
+   (ver «Actualización» abajo):* la «p» con moneda y la marca «mg» se descartaron.
+   Propuesta original: icono «p» con moneda, logotipo con la «o» como moneda.
+5. **`applicationId`**: **pendiente**; se fija al final de la fase 10.1 y es **permanente** tras publicar.
+   Propuesta de partida: `com.marvinjgarcia.pisto`, que reutiliza el espacio de nombres actual y no
+   depende de un dominio ajeno (`pisto.com` y `pisto.app` ya están registrados por terceros).
+
+## Actualización 2026-10-10: logotipo elegido
+
+Se eligió y vectorizó el kit **pisto-brand-kit v1** (copiado a `design/brand/v1`, con su procedencia en
+`design/brand/v1/README.md`): la palabra **pisto** en minúsculas, redondeada, con una **muesca
+semicircular en la «o»**; el **isotipo** es esa misma «o». Tinta `#1C1914`, papel `#F6F2EA`, claro sobre
+oscuro `#F3EEE4`. El lema va como texto real, no dentro del arte. Consecuencias:
+
+- Las iniciales M y G ya no se llevan en una marca «mg» sino solo en el lema.
+- El amarillo caléndula sigue siendo color de acción de la interfaz, nunca del logo.
+- El kit advierte que el vector es una **aproximación trazada** del boceto aprobado (no el archivo de
+  una tipografía) y que **no se ha hecho ninguna comprobación jurídica de marca**.
+
+## Condiciones
+
+*Actualización 2026-10-09: la app es de uso personal por ahora y la publicación en tiendas está
+pospuesta, así que estas comprobaciones **no bloquean** el trabajo; se exigen antes de publicar. El
+`applicationId` actual se mantiene mientras tanto.*
+
+Antes de generar la ficha de una tienda, el autor comprueba que:
+
+- no existe otra app llamada «Pisto» en Google Play ni en App Store (con y sin «gastos» o «finanzas»);
+- una búsqueda de marca básica (oficina de propiedad intelectual de Honduras y base mundial de la OMPI)
+  no revela una marca registrada en finanzas;
+- el nombre no está reservado en Play Console.
+
+Si algo falla, se reabre la lista de [naming.md](../ux/naming.md) y este ADR se sustituye.
+
+## Consecuencias
+
+- **Riesgo de comprensión fuera de Centroamérica**: en México «pisto» es una bebida alcohólica y en
+  España un guiso. El título «Pisto: control de gastos» y el subtítulo reducen el riesgo; si la app se
+  publica en otras regiones, valorar una ficha localizada.
+- Los dominios exactos no están disponibles. Sin registro en la consulta del 2026-10-09: `usepisto.app`,
+  `getpisto.app`, `usepisto.com`, `pisto.money` y `pisto.finance` (confirmar en un registrador). Para
+  empezar basta un subdominio; el dominio propio se necesita para la política de privacidad y la página
+  de eliminación de cuenta (hito 11).
+- Todas las referencias al nombre en código, documentación, etiqueta de Android (`android:label`) y
+  textos «Money Manager» se actualizan en la fase 10.1.

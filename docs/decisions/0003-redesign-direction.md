@@ -14,9 +14,14 @@ alcance posterior al MVP; este documento lo registra.
 ## Decisión
 
 1. **Dirección visual**: utilitaria y densa con calidez. Interfaz compacta, numerales
-   protagonistas y listas claras (patrones de Phantom y Airbnb), neutros cálidos, un color
-   de marca propio, color semántico de ingreso y gasto separado de la marca, y momentos
-   puntuales de deleite (patrón Duolingo) sin aplicarlos a toda la interfaz.
+   protagonistas y listas claras (patrones de Phantom y Airbnb), neutros cálidos, color
+   semántico de ingreso y gasto separado de la marca, y momentos puntuales de deleite
+   (patrón Duolingo) sin aplicarlos a toda la interfaz. La [vista previa](../ux/style-preview.html)
+   fue revisada y aprobada el 2026-10-09 (estilo, densidad y tono).
+   - **Color de acción**: amarillo caléndula (botón principal, pestaña activa, enlaces).
+     Aprobado.
+   - **Color de marca** (logo e icono): **Tinta** (monocromo cálido), elegido el 2026-10-09;
+     distinto del amarillo. Se evaluaron también Petróleo, Terracota y Pizarra.
 2. **Móvil primero**. Web y Flutter comparten una única fuente de tokens de diseño.
 3. **Ampliación de alcance aprobada**: nuevo hito 10 (identidad y rediseño) y hito 11
    (publicación en Google Play). Se permite ampliar API y base de datos para ello.

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El icono del acceso directo se pide por nombre desde Dart (quick_actions);
+     sin esto el reductor de recursos de la versión de producción lo eliminaría. -->
+<resources
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_shortcut_add" />

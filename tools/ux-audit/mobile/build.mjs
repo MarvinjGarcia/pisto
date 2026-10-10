@@ -12,10 +12,11 @@ const work = path('../../../output/ux-audit/mobile/.build/');
 
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
-for (const entry of ['lib', 'pubspec.yaml', 'pubspec.lock', 'analysis_options.yaml'])
+// `assets/` lleva la tipografía (Figtree), que pubspec.yaml declara.
+for (const entry of ['lib', 'assets', 'pubspec.yaml', 'pubspec.lock', 'analysis_options.yaml'])
   cpSync(`${source}${entry}`, `${work}${entry}`, { recursive: true });
 writeFileSync(`${work}dart-defines.local.json`, '{}'); // declared as an asset in pubspec.yaml
-cpSync(path('./audit_main.dart'), `${work}lib/audit_main.dart`);
+cpSync(path('../../../apps/mobile/tool/ux_audit/audit_main.dart'), `${work}lib/audit_main.dart`);
 
 // `flutter` is a .bat on Windows, so it needs a shell; the arguments are constants.
 const flutter = (...args) => {
