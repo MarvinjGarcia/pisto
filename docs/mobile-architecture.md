@@ -15,7 +15,8 @@
   negativo, texto de acción). El amarillo es solo color de acción: los controles que Material pinta
   con `primary` (foco, progreso) van en tinta y los textos de acción usan `actionText`.
 - `lib/core/brand`: el logotipo y el isotipo como vector (`PistoLogo`), a partir de
-  `design/brand/v1/masters` mediante `npm run brand`. La tipografía es Figtree (OFL), incluida en
+  `design/brand/v2/masters` mediante `npm run brand` (que también copia los iconos de Android y los
+  favicons de la web del mismo kit). La tipografía es Figtree (OFL), incluida en
   `assets/fonts`; nunca se descarga en ejecución.
 - `lib/core/format.dart`: formatos de fecha en español (`intl`); ninguna pantalla muestra fechas ISO.
   La app fija la localización en español (`es`) y usa los delegados de Material, de modo que

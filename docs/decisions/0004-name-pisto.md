@@ -21,7 +21,8 @@ y una fintech homónima) condujeron a **Pisto**. Detalle y comprobaciones en
    «Gestionado») y en una **marca de ceca «mg»** discreta dentro del logo grande.
 4. **Marca visual**: color Tinta (monocromo cálido). *Superada el 2026-10-10 por el kit de identidad v1
    (ver «Actualización» abajo):* la «p» con moneda y la marca «mg» se descartaron.
-   Propuesta original: icono «p» con moneda, logotipo con la «o» como moneda.
+   Propuesta original: icono «p» con moneda, logotipo con la «o» como moneda. *(Los iconos acabaron
+   siendo una «p» simple, sin moneda: ver la actualización del kit v2.)*
 5. **`applicationId`**: **pendiente**; se fija al final de la fase 10.1 y es **permanente** tras publicar.
    Propuesta de partida: `com.marvinjgarcia.pisto`, que reutiliza el espacio de nombres actual y no
    depende de un dominio ajeno (`pisto.com` y `pisto.app` ya están registrados por terceros).
@@ -37,6 +38,16 @@ oscuro `#F3EEE4`. El lema va como texto real, no dentro del arte. Consecuencias:
 - El amarillo caléndula sigue siendo color de acción de la interfaz, nunca del logo.
 - El kit advierte que el vector es una **aproximación trazada** del boceto aprobado (no el archivo de
   una tipografía) y que **no se ha hecho ninguna comprobación jurídica de marca**.
+
+## Actualización 2026-10-10 (tarde): kit v2, el isotipo pasa a ser la «p»
+
+Se adoptó el kit **v2** (`design/brand/v2`; v1 queda como historial). **El logotipo no cambió** (los cuatro
+másteres del logotipo son idénticos a los de v1: «pisto» con la muesca en la «o»). Cambia el **isotipo**: de
+la «o» a la **«p» simple** del logotipo, sin muesca, bolsillo ni símbolos añadidos. Se usa en el icono de la
+app (capas adaptativas y monocromática de Android), la pantalla de arranque, los favicons de la web, la
+tarjeta de celebración del primer movimiento y toda superficie pequeña; el logotipo completo sigue en
+cabeceras y acceso. Se adoptó con `npm run brand`, que además copia los iconos de Android y los favicons
+de la web y vigila que no se desvíen del kit.
 
 ## Condiciones
 

@@ -1,14 +1,22 @@
-// Extrae los trazos del logotipo y del isotipo (design/brand/v1/masters) y genera, para
-// la app móvil y para la web, constantes con el trazo y su recuadro exacto.
+// Lleva el kit de marca vigente (design/brand/<versión>) a la app móvil y a la web:
+//   - extrae los trazos del logotipo y del isotipo y genera constantes con el trazo y su
+//     recuadro exacto (Dart y TypeScript);
+//   - copia, byte a byte, los iconos de Android (capas adaptativas, iconos heredados) y los
+//     favicons de la web que el kit ya trae listos;
+//   - deriva del isotipo monocromo las dos marcas de la pantalla de arranque (claro y oscuro).
+// Para adoptar un kit nuevo: copiarlo a design/brand/vN y cambiar KIT aquí.
 //   node tools/brand/build.mjs           escribe los archivos
 //   node tools/brand/build.mjs --check   falla si no están al día
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const KIT = 'design/brand/v2';
 const root = new URL('../../', import.meta.url);
 const check = process.argv.includes('--check');
 
 function pathData(file) {
-  const svg = readFileSync(new URL(`design/brand/v1/masters/${file}`, root), 'utf8');
+  const svg = readFileSync(new URL(`${KIT}/masters/${file}`, root), 'utf8');
   const d = /\sd="([^"]+)"/.exec(svg)?.[1];
   if (!d) throw new Error(`${file}: no se encontró el trazo.`);
   // Solo los comandos absolutos que usa el kit; cualquier otro exige ampliar los lectores.
@@ -65,7 +73,7 @@ const marks = {
   isotype: pathData('isotype-ink.svg'),
 };
 
-const dart = `// GENERADO por tools/brand/build.mjs desde design/brand/v1/masters. No editar a mano.
+const dart = `// GENERADO por tools/brand/build.mjs desde ${KIT}/masters. No editar a mano.
 // Trazos (M, Q, L, Z absolutos, relleno par-impar) sin margen: el widget calcula el recuadro.
 
 const wordmarkPathData = '${marks.wordmark}';
@@ -73,7 +81,7 @@ const wordmarkPathData = '${marks.wordmark}';
 const isotypePathData = '${marks.isotype}';
 `;
 
-const ts = `// GENERADO por tools/brand/build.mjs desde design/brand/v1/masters. No editar a mano.
+const ts = `// GENERADO por tools/brand/build.mjs desde ${KIT}/masters. No editar a mano.
 // Trazos con relleno par-impar y su recuadro exacto, para dibujar el logo con \`currentColor\`.
 
 export interface BrandMark {
@@ -100,16 +108,53 @@ const outputs = [
   ['apps/mobile/lib/core/brand/brand_paths.g.dart', dart],
   ['apps/web/src/assets/brand.generated.ts', ts],
 ];
+
+// ---------------------------------------------------------------- archivos del kit
+const res = 'apps/mobile/android/app/src/main/res';
+const copies = [
+  ['android/pisto_foreground.xml', `${res}/drawable/pisto_foreground.xml`],
+  ['android/pisto_monochrome.xml', `${res}/drawable/pisto_monochrome.xml`],
+  ['android/pisto_background.xml', `${res}/drawable/pisto_background.xml`],
+  ['android/pisto_adaptive_api26.xml', `${res}/mipmap-anydpi-v26/ic_launcher.xml`],
+  ['android/pisto_adaptive_api33.xml', `${res}/mipmap-anydpi-v33/ic_launcher.xml`],
+  ...['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'].map((d) => [
+    `android/legacy/${d}/ic_launcher.png`,
+    `${res}/mipmap-${d}/ic_launcher.png`,
+  ]),
+  ['web/favicon.ico', 'apps/web/public/favicon.ico'],
+  ['web/favicon.svg', 'apps/web/public/favicon.svg'],
+  ['web/icon-180.png', 'apps/web/public/apple-touch-icon.png'],
+];
+const kitFile = (name) => readFileSync(new URL(`${KIT}/${name}`, root));
+const files = copies.map(([from, to]) => [to, kitFile(from)]);
+
+// Marca de la pantalla de arranque: la capa monocromática (blanca) con el color de la marca.
+const tokens = JSON.parse(readFileSync(new URL('design/tokens.json', root), 'utf8'));
+const monochrome = kitFile('android/pisto_monochrome.xml').toString('utf8');
+if (!monochrome.includes('android:fillColor="#FFFFFF"')) {
+  throw new Error('pisto_monochrome.xml ya no es blanco: revisa cómo se deriva la marca de arranque.');
+}
+const splash = (hex) => Buffer.from(monochrome.replaceAll('android:fillColor="#FFFFFF"', `android:fillColor="${hex.toUpperCase()}"`));
+files.push([`${res}/drawable/pisto_splash_mark.xml`, splash(tokens.brand.ink)]);
+files.push([`${res}/drawable-night/pisto_splash_mark.xml`, splash(tokens.brand.light)]);
+
+for (const [path, content] of outputs) files.push([path, Buffer.from(content)]);
+
+// Los textos se comparan sin tener en cuenta el fin de línea (Windows/Linux); lo binario, exacto.
+const isText = (path) => /\.(xml|svg|dart|ts)$/.test(path);
+const normal = (buffer, path) => (isText(path) ? Buffer.from(buffer.toString('utf8').replace(/\r\n/g, '\n')) : buffer);
+
 let stale = 0;
-for (const [path, content] of outputs) {
+for (const [path, content] of files) {
   const url = new URL(path, root);
-  const current = existsSync(url) ? readFileSync(url, 'utf8').replace(/\r\n/g, '\n') : null;
+  const current = existsSync(url) ? readFileSync(url) : null;
+  const same = current !== null && normal(current, path).equals(normal(content, path));
+  if (same) continue;
   if (check) {
-    if (current !== content) {
-      console.error(`Desactualizado: ${path}. Ejecuta \`npm run brand\`.`);
-      stale++;
-    }
-  } else if (current !== content) {
+    console.error(`Desactualizado: ${path}. Ejecuta \`npm run brand\`.`);
+    stale++;
+  } else {
+    mkdirSync(dirname(fileURLToPath(url)), { recursive: true });
     writeFileSync(url, content);
     console.log(`Escrito ${path}`);
   }

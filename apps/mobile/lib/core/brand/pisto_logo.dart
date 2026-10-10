@@ -38,7 +38,7 @@ final _wordmark = parseBrandPath(wordmarkPathData);
 final _isotype = parseBrandPath(isotypePathData);
 
 /// La marca de Pisto dibujada como vector: el logotipo («pisto» con la muesca
-/// en la o) o solo el isotipo (la o). Se pinta en [color]; por omisión, el color
+/// en la o) o solo el isotipo (la p simple, sin muesca). Se pinta en [color]; por omisión, el color
 /// de texto del tema (tinta sobre claro, «claro» sobre oscuro, como pide el kit).
 class PistoLogo extends StatelessWidget {
   const PistoLogo({
@@ -51,7 +51,7 @@ class PistoLogo extends StatelessWidget {
   /// Alto del dibujo; el ancho sale de la proporción de la marca.
   final double height;
 
-  /// Solo la o, para superficies pequeñas. No meter la palabra en un cuadrado diminuto.
+  /// Solo la p, para superficies pequeñas. No meter la palabra en un cuadrado diminuto.
   final bool isotype;
   final Color? color;
 

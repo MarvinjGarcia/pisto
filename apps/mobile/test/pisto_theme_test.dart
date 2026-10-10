@@ -144,7 +144,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('the isotype is the round mark, not the word', (tester) async {
+    testWidgets('the isotype is the simple p, not the word', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -153,7 +153,9 @@ void main() {
         ),
       );
       final size = tester.getSize(find.byType(PistoLogo));
-      expect(size.width / size.height, closeTo(184.67 / 180, .05));
+      // 192,67 × 242,67 en el kit v2: la p es más alta que ancha.
+      expect(size.width / size.height, closeTo(192.67 / 242.67, .05));
+      expect(size.height, 40);
     });
   });
 }

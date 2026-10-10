@@ -6,11 +6,15 @@
     `apps/mobile/lib/core/theme/tokens.g.dart`.
   - `npm run tokens:check` comprueba que estén al día y valida los contrastes (WCAG) de los pares
     definidos en `contrast`. Forma parte de `npm run check`.
-- `brand/v1/` es el kit de identidad (logotipo, isotipo, iconos de Android y de la web) y su procedencia.
-  No se modifica: si cambia la marca, se crea `v2`. `npm run brand` extrae los trazos de
-  `brand/v1/masters` para la app móvil y la web, y `npm run brand:check` los vigila.
+- `brand/vN/` son los kits de identidad (logotipo, isotipo, iconos de Android y de la web) y su
+  procedencia. **El vigente es `v2`** (el isotipo es la «p» simple); `v1` (isotipo = la «o») se conserva
+  como historial. Un kit no se modifica: si cambia la marca, se crea el siguiente. Para adoptarlo:
+  copiarlo a `design/brand/vN`, cambiar `KIT` en `tools/brand/build.mjs` y ejecutar `npm run brand`, que
+  genera los trazos del móvil y la web, copia los iconos de Android y los favicons de la web y deriva las
+  marcas de la pantalla de arranque. `npm run brand:check` (parte de `npm run check`) vigila que la app
+  coincida con el kit.
 - Reglas de uso del logo y límites (el vector es una aproximación trazada; sin comprobación jurídica
-  de marca): `brand/v1/README.md` y [ADR 0004](../docs/decisions/0004-name-pisto.md).
+  de marca): `brand/v2/README.md` y [ADR 0004](../docs/decisions/0004-name-pisto.md).
 
 ## Para cambiar un color
 

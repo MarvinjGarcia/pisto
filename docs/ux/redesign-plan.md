@@ -101,11 +101,15 @@ el `applicationId`.** Falta la comprobación manual del usuario en el teléfono.
   (`PistoLogo`, sin dependencias) en la barra superior, el acceso y la pantalla de contraseña nueva; en
   la web, `PistoLogo.vue` con `currentColor` (tinta sobre claro, «claro» sobre oscuro). `npm run brand`
   regenera los trazos desde los másteres y `brand:check` los vigila.
+  **Actualizado a v2 el 2026-10-10**: el logotipo no cambió, pero el isotipo pasó de la «o» a la «p»
+  simple (ver ADR 0004). Se adoptó con `npm run brand`, que ahora también copia desde el kit los iconos
+  de Android y los favicons de la web y deriva las marcas de arranque, y `brand:check` vigila que no
+  se desvíen.
 - ✅ **Icono de Android.** Capas adaptables (fondo, primer plano y **monocromática** para iconos
   temáticos), PNG heredados por densidad y fondo de arranque en papel/oscuro con el isotipo. **Compilado
   con la cadena real de Android** (APK debug; `aapt2` confirma que la app se llama «Pisto» y que el
   icono adaptable se resuelve) y visto en el lanzador de un emulador con Android reciente: sale como
-  icono temático con la «o» y su muesca. Web: `favicon.svg`/`.ico`, `apple-touch-icon`, título «Pisto»
+  icono temático con la «o» y su muesca (con v2, la «p»). Web: `favicon.svg`/`.ico`, `apple-touch-icon`, título «Pisto»
   y `theme-color` claro/oscuro.
 - ✅ **Tokens** en `design/tokens.json` (fuente única) → `tokens.generated.css` (web) y `tokens.g.dart`
   (móvil) con `npm run tokens`; `npm run tokens:check` comprueba que estén al día y **valida 54 pares de

@@ -1,0 +1,18 @@
+{
+  "filesChecked": 58,
+  "hashes": true,
+  "dimensions": true,
+  "transparentMasters": true,
+  "opaqueStoreIcon": true,
+  "unchangedWordmark": true,
+  "androidSafeRadiusDp": 31.49425276870463,
+  "androidLimitDp": 33,
+  "maskableSafeRadiusFraction": 0.36339522425428417,
+  "maskableLimitFraction": 0.4,
+  "approvedSilhouetteIoU": 0.987316473210854,
+  "limitations": [
+    "No Android integration/compiler/launcher validation yet.",
+    "Inspect favicon at 16 px in browser after integration.",
+    "Store availability/trademark not audited."
+  ]
+}
