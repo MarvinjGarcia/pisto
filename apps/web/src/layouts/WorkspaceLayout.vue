@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, ref, type Component } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch, type Component } from 'vue'
 import { Monitor, Moon, Plus, Search, Sun, LogOut } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getIdentity, type Identity } from '../lib/api'
@@ -26,6 +26,8 @@ theme.initialize()
 const identity = ref<Identity | null>(null)
 const selected = ref('')
 const loading = ref(true)
+const slowConnection = ref(false)
+let connectionNotice: ReturnType<typeof setTimeout> | undefined
 const error = ref('')
 const signingOut = ref(false)
 const abort = new AbortController()
@@ -60,6 +62,9 @@ function select(id: string) {
 }
 
 async function load() {
+  if (connectionNotice) clearTimeout(connectionNotice)
+  slowConnection.value = false
+  connectionNotice = setTimeout(() => (slowConnection.value = true), 5000)
   loading.value = true
   error.value = ''
   try {
@@ -74,9 +79,21 @@ async function load() {
     if (!abort.signal.aborted)
       error.value = cause instanceof Error ? cause.message : 'No pudimos cargar tus espacios.'
   } finally {
+    clearTimeout(connectionNotice)
     loading.value = false
   }
 }
+
+/** Vuelve a leer el perfil sin pantalla de carga (p. ej. tras cambiar el nombre visible). */
+async function refreshProfile() {
+  try {
+    const fresh = await getIdentity(abort.signal)
+    if (identity.value) identity.value = { ...identity.value, profile: fresh.profile }
+  } catch {
+    /* Se conserva lo que ya se ve. */
+  }
+}
+watch(() => ui.profileVersion, refreshProfile)
 
 async function signOut() {
   if (signingOut.value) return
@@ -155,13 +172,20 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
 })
 onUnmounted(() => {
+  clearTimeout(connectionNotice)
   abort.abort()
   window.removeEventListener('keydown', onKey)
 })
 </script>
 
 <template>
-  <p v-if="loading" class="boot" role="status">Cargando tus espacios…</p>
+  <p v-if="loading" class="boot" role="status">
+    {{
+      slowConnection
+        ? 'Estamos conectando con el servidor. Puede tardar hasta un minuto y medio.'
+        : 'Cargando tus espacios…'
+    }}
+  </p>
   <div v-else-if="error" class="boot boot-error" role="alert">
     <p>{{ error }}</p>
     <button class="btn btn-primary" @click="load">Reintentar</button>

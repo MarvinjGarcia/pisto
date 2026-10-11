@@ -41,11 +41,34 @@ export const useAuthStore = defineStore('auth', () => {
     return !!data.session
   }
 
+  /** Envía el enlace de recuperación; abre `/restablecer` con una sesión temporal de Supabase. */
+  async function sendPasswordReset(email: string) {
+    const { error } = await requireSupabase().auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/restablecer`,
+    })
+    if (error) throw error
+  }
+
+  async function updatePassword(password: string) {
+    const { error } = await requireSupabase().auth.updateUser({ password })
+    if (error) throw error
+  }
+
   async function signOut() {
     const { error } = await requireSupabase().auth.signOut({ scope: 'local' })
     if (error) throw error
     session.value = null
   }
 
-  return { session, ready, signedIn, initialize, signIn, signUp, signOut }
+  return {
+    session,
+    ready,
+    signedIn,
+    initialize,
+    signIn,
+    signUp,
+    sendPasswordReset,
+    updatePassword,
+    signOut,
+  }
 })

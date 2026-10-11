@@ -10,7 +10,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.9rem clamp(1rem, 4vw, 3rem);
+  /* Alineada con el contenido (`.public-main`: 1120 px), también en pantallas anchas. */
+  padding: 0.9rem max(1rem, calc((100% - 1120px) / 2));
 }
 .public-nav {
   display: flex;

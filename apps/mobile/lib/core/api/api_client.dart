@@ -19,17 +19,19 @@ class ApiClient {
   final String baseUrl;
   final AuthGateway auth;
   final http.Client _transport;
-  Future<Object?> get(String path) => request('GET', path);
-  Future<Object?> request(
+  Future<http.Response> _send(
     String method,
-    String path, {
+    String path,
+    String token,
     Map<String, Object?>? body,
-  }) async {
-    try {
-      final token = await auth.accessToken();
-      final request = http.Request(
+  ) async {
+    final read = method.toUpperCase() == 'GET';
+    for (var attempt = 0; ; attempt++) {
+      final abort = Completer<void>();
+      final request = http.AbortableRequest(
         method,
         Uri.parse('${baseUrl.replaceFirst(RegExp(r'/$'), '')}$path'),
+        abortTrigger: abort.future,
       );
       request.headers.addAll({
         'Authorization': 'Bearer $token',
@@ -39,9 +41,34 @@ class ApiClient {
         request.headers['Content-Type'] = 'application/json';
         request.body = jsonEncode(body);
       }
-      final response = await (() async => http.Response.fromStream(
-        await _transport.send(request),
-      ))().timeout(const Duration(seconds: 20));
+      try {
+        final response = await (() async => http.Response.fromStream(
+          await _transport.send(request),
+        ))().timeout(Duration(seconds: read ? 45 : 20));
+        if (read &&
+            attempt == 0 &&
+            [502, 503, 504].contains(response.statusCode)) {
+          continue;
+        }
+        return response;
+      } on TimeoutException {
+        if (!abort.isCompleted) abort.complete();
+        if (!read || attempt != 0) rethrow;
+      } on http.ClientException {
+        if (!read || attempt != 0) rethrow;
+      }
+    }
+  }
+
+  Future<Object?> get(String path) => request('GET', path);
+  Future<Object?> request(
+    String method,
+    String path, {
+    Map<String, Object?>? body,
+  }) async {
+    try {
+      final token = await auth.accessToken();
+      final response = await _send(method, path, token, body);
       if (response.statusCode == 401) {
         throw const ApiException(
           'Tu sesión no es válida. Cierra sesión y vuelve a ingresar.',
@@ -82,10 +109,16 @@ class ApiClient {
     } on ApiException {
       rethrow;
     } on TimeoutException {
-      throw const ApiException('La API tardó demasiado en responder.');
+      throw ApiException(
+        method.toUpperCase() == 'GET'
+            ? 'No pudimos conectar con el servidor. Revisa tu conexión e inténtalo nuevamente.'
+            : 'No pudimos confirmar la operación. Revisa la lista antes de intentar guardar nuevamente.',
+      );
     } catch (_) {
-      throw const ApiException(
-        'No pudimos conectar. Revisa tu conexión y que el backend esté encendido.',
+      throw ApiException(
+        method.toUpperCase() == 'GET'
+            ? 'No pudimos conectar con el servidor. Revisa tu conexión e inténtalo nuevamente.'
+            : 'No pudimos confirmar la operación. Revisa la lista antes de intentar guardar nuevamente.',
       );
     }
   }

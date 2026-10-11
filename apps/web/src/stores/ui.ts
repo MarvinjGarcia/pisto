@@ -24,6 +24,7 @@ export const useUiStore = defineStore('ui', () => {
   const sheetOpen = ref(false)
   const sheetMovement = ref<Movement | null>(null)
   const dataVersion = ref(0)
+  const profileVersion = ref(0)
 
   function toggleSidebar() {
     sidebarCollapsed.value = !sidebarCollapsed.value
@@ -48,6 +49,11 @@ export const useUiStore = defineStore('ui', () => {
     dataVersion.value++
   }
 
+  /** Cambió el perfil (nombre visible): el menú de cuenta y el saludo lo vuelven a leer. */
+  function notifyProfileChanged() {
+    profileVersion.value++
+  }
+
   return {
     sidebarCollapsed,
     paletteOpen,
@@ -55,9 +61,11 @@ export const useUiStore = defineStore('ui', () => {
     sheetOpen,
     sheetMovement,
     dataVersion,
+    profileVersion,
     toggleSidebar,
     openMovementSheet,
     closeMovementSheet,
     notifyChanged,
+    notifyProfileChanged,
   }
 })

@@ -7,7 +7,13 @@
         <template v-if="auth.signedIn">
           <RouterLink class="btn btn-primary btn-small" to="/dashboard">Abrir Pisto</RouterLink>
         </template>
-        <RouterLink v-else class="btn btn-outline btn-small" to="/login">Ingresar</RouterLink>
+        <RouterLink
+          v-else-if="route.name !== 'login'"
+          class="btn btn-outline btn-small"
+          to="/login"
+        >
+          Ingresar
+        </RouterLink>
       </nav>
     </header>
 

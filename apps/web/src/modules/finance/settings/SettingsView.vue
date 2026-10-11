@@ -1,19 +1,28 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { apiRequest, getIdentity } from '../../../lib/api'
+import { currencyOptions, timezoneOptions } from '../../../lib/pickerOptions'
+import { useToastStore } from '../../../stores/toasts'
+import { useUiStore } from '../../../stores/ui'
+import SearchSelect from '../../../components/ui/SearchSelect.vue'
 import { useWorkspace } from '../workspace'
-import ThemeControl from '../../../components/ThemeControl.vue'
+
 const workspace = useWorkspace()
+const toasts = useToastStore()
+const ui = useUiStore()
 const displayName = ref('')
 const timezone = ref('America/Tegucigalpa')
 const name = ref(workspace.value?.name ?? '')
 const baseCurrency = ref(workspace.value?.base_currency ?? 'HNL')
 const ready = ref(false)
-const busy = ref(false)
+const busy = ref<'' | 'profile' | 'workspace'>('')
 const error = ref('')
-const message = ref('')
 const abort = new AbortController()
 const canManage = computed(() => ['owner', 'admin'].includes(workspace.value?.role ?? ''))
+// Las listas se arman una vez; la zona o la moneda que ya tiene la persona se añade si falta.
+const zones = computed(() => (ready.value ? timezoneOptions(timezone.value) : []))
+const currencies = computed(() => currencyOptions(baseCurrency.value))
+
 async function load() {
   error.value = ''
   try {
@@ -26,11 +35,11 @@ async function load() {
       error.value = cause instanceof Error ? cause.message : 'No pudimos cargar tu perfil.'
   }
 }
+
 async function save(target: 'profile' | 'workspace') {
   if (!workspace.value || busy.value) return
-  busy.value = true
+  busy.value = target
   error.value = ''
-  message.value = ''
   try {
     if (target === 'profile') {
       await apiRequest('/me/settings', {
@@ -38,6 +47,7 @@ async function save(target: 'profile' | 'workspace') {
         body: JSON.stringify({ displayName: displayName.value, timezone: timezone.value }),
         signal: abort.signal,
       })
+      ui.notifyProfileChanged()
     } else {
       const updated = await apiRequest<{ name: string; base_currency: string }>(
         `/workspaces/${workspace.value.id}/settings`,
@@ -49,77 +59,96 @@ async function save(target: 'profile' | 'workspace') {
       )
       Object.assign(workspace.value, updated)
     }
-    message.value = 'Cambios guardados.'
+    toasts.info('Cambios guardados.')
+    // La zona horaria y la moneda base cambian cómo se agrupan y se muestran los datos.
+    ui.notifyChanged()
   } catch (cause) {
     if (!abort.signal.aborted)
       error.value = cause instanceof Error ? cause.message : 'No pudimos guardar los cambios.'
   } finally {
-    busy.value = false
+    busy.value = ''
   }
 }
 onMounted(load)
 onUnmounted(() => abort.abort())
 </script>
+
 <template>
-  <section class="panel module-panel">
-    <p class="eyebrow">Preferencias</p>
-    <h1>Configuración</h1>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="!ready && !error" role="status">Cargando perfil…</p>
-    <button v-if="!ready && error" @click="load">Reintentar</button>
-    <form v-if="ready" class="settings-section" @submit.prevent="save('profile')">
+  <section class="page">
+    <header class="page-head">
+      <div>
+        <h1>Configuración</h1>
+        <p class="muted">Tu perfil y este espacio. El tema se cambia desde el menú de tu cuenta.</p>
+      </div>
+    </header>
+
+    <div v-if="error" class="notice-error" role="alert">
+      <p>{{ error }}</p>
+      <button v-if="!ready" type="button" class="btn btn-outline btn-small" @click="load">
+        Reintentar
+      </button>
+    </div>
+    <p v-if="!ready && !error" class="muted" role="status">Cargando tu perfil…</p>
+
+    <form v-if="ready" class="settings-card" @submit.prevent="save('profile')">
       <h2>Mi perfil</h2>
-      <label
-        >Nombre visible<input v-model="displayName" required maxlength="100" :disabled="busy"
-      /></label>
-      <label
-        >Zona horaria<input
-          v-model="timezone"
+      <label class="field">
+        <span>Nombre visible</span>
+        <input
+          v-model="displayName"
           required
           maxlength="100"
-          list="timezones"
-          :disabled="busy"
-      /></label>
-      <datalist id="timezones">
-        <option value="America/Tegucigalpa" />
-        <option value="America/Mexico_City" />
-        <option value="America/Bogota" />
-        <option value="Europe/Madrid" />
-        <option value="UTC" />
-      </datalist>
-      <p>
-        Usa una zona IANA válida. Las estadísticas agrupan las fechas según esta zona; los
-        movimientos conservan su instante original.
-      </p>
-      <button :disabled="busy">Guardar perfil</button>
+          autocomplete="name"
+          :disabled="!!busy"
+        />
+      </label>
+      <SearchSelect
+        v-model="timezone"
+        label="Zona horaria"
+        placeholder="Busca una ciudad o una zona"
+        hint="Las estadísticas agrupan las fechas según esta zona; los movimientos conservan su instante original."
+        :options="zones"
+        :disabled="!!busy"
+      />
+      <div class="form-actions">
+        <button
+          type="submit"
+          class="btn btn-primary"
+          :disabled="!!busy"
+          :aria-busy="busy === 'profile'"
+        >
+          {{ busy === 'profile' ? 'Guardando…' : 'Guardar perfil' }}
+        </button>
+      </div>
     </form>
-    <form class="settings-section" @submit.prevent="save('workspace')">
-      <h2>Espacio financiero</h2>
-      <p v-if="!canManage">
+
+    <form class="settings-card" @submit.prevent="save('workspace')">
+      <h2>Este espacio</h2>
+      <p v-if="!canManage" class="muted">
         Solo el propietario y los administradores pueden modificar este espacio.
       </p>
-      <label
-        >Nombre<input v-model="name" required maxlength="100" :disabled="busy || !canManage"
-      /></label>
-      <label
-        >Moneda base<input
-          v-model="baseCurrency"
-          required
-          pattern="[A-Z]{3}"
-          maxlength="3"
-          :disabled="busy || !canManage"
-      /></label>
-      <p>
-        Código de tres letras, por ejemplo HNL, USD o EUR. Cambiarlo no convierte saldos ni modifica
-        la moneda de cuentas o movimientos existentes.
-      </p>
-      <button v-if="canManage" :disabled="busy">Guardar espacio</button>
+      <label class="field">
+        <span>Nombre</span>
+        <input v-model="name" required maxlength="100" :disabled="!!busy || !canManage" />
+      </label>
+      <SearchSelect
+        v-model="baseCurrency"
+        label="Moneda base"
+        placeholder="Busca por código o nombre"
+        hint="Cambiarla no convierte saldos ni modifica la moneda de las cuentas y los movimientos que ya existen."
+        :options="currencies"
+        :disabled="!!busy || !canManage"
+      />
+      <div v-if="canManage" class="form-actions">
+        <button
+          type="submit"
+          class="btn btn-primary"
+          :disabled="!!busy"
+          :aria-busy="busy === 'workspace'"
+        >
+          {{ busy === 'workspace' ? 'Guardando…' : 'Guardar espacio' }}
+        </button>
+      </div>
     </form>
-    <section class="settings-section">
-      <h2>Apariencia</h2>
-      <ThemeControl />
-      <p>La preferencia se guarda en este navegador.</p>
-    </section>
   </section>
 </template>

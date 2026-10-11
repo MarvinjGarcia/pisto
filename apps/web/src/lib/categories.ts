@@ -1,19 +1,6 @@
 import { apiRequest } from './api'
 
 export type CategoryKind = 'income' | 'expense'
-export const categoryIcons = {
-  tag: 'General',
-  'shopping-cart': 'Compras',
-  utensils: 'Comida',
-  car: 'Transporte',
-  house: 'Hogar',
-  heart: 'Salud',
-  'briefcase-business': 'Trabajo',
-  banknote: 'Dinero',
-  gift: 'Regalos',
-  wallet: 'Cartera',
-} as const
-export type CategoryIconName = keyof typeof categoryIcons
 export interface Category {
   id: string
   workspace_id: string
@@ -26,7 +13,7 @@ export interface Category {
 export interface CategoryChanges {
   name: string
   color: string
-  icon: CategoryIconName
+  icon: string
 }
 export interface NewCategory extends CategoryChanges {
   operationId: string

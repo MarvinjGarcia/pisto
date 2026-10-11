@@ -28,10 +28,40 @@ export async function apiRequest<T>(
   if (options.body !== undefined && !headers.has('Content-Type'))
     headers.set('Content-Type', 'application/json')
   headers.set('Authorization', `Bearer ${data.session.access_token}`)
-  const response = await fetch(`${base.replace(/\/$/, '')}${path}`, {
-    ...options,
-    headers,
-  })
+  const read = (options.method ?? 'GET').toUpperCase() === 'GET'
+  let response!: Response
+  // Two bounded attempts for reads only: at most 90 seconds, no keepalive polling.
+  for (let attempt = 0; attempt < (read ? 2 : 1); attempt++) {
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    options.signal?.addEventListener('abort', cancel, { once: true })
+    if (options.signal?.aborted) controller.abort()
+    const timeout = setTimeout(cancel, read ? 45_000 : 20_000)
+    try {
+      response = await fetch(`${base.replace(/\/$/, '')}${path}`, {
+        ...options,
+        headers,
+        signal: controller.signal,
+      })
+      if (read && attempt === 0 && [502, 503, 504].includes(response.status)) {
+        await response.body?.cancel()
+        continue
+      }
+      break
+    } catch (cause) {
+      if (options.signal?.aborted) throw cause
+      if (read && attempt === 0) continue
+      throw new ApiError(
+        read
+          ? 'No pudimos conectar con el servidor. Revisa tu conexión e inténtalo nuevamente.'
+          : 'No pudimos confirmar la operación. Revisa la lista antes de intentar guardar nuevamente.',
+        0,
+      )
+    } finally {
+      clearTimeout(timeout)
+      options.signal?.removeEventListener('abort', cancel)
+    }
+  }
   if (showValidationMessage && [400, 409, 413, 503].includes(response.status)) {
     const body = (await response.json().catch(() => null)) as { message?: unknown } | null
     throw new ApiError(

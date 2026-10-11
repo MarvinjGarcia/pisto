@@ -64,7 +64,7 @@ solo con una cuenta creada para ello, nunca la personal.
 | 10.5 | Inicio y Estadísticas con gráficas (+ API) | L | 10.4 | MD1, ME1, ME2 |
 | 10.6 | Cuentas, categorías, ajustes y vacíos (+ API; eliminar cuenta, diferido al hito 11) | M | 10.4 | MC1, MC2, MS1, MV4 |
 | 10.7 | Movimiento y pulido ✅ | M | 10.5, 10.6 | MV2 |
-| 10.8 | Web (a–e) | L | 10.1 en adelante | L*, A*, N*, D*, M*, C*, E*, I*, S*, V* |
+| 10.8 | Web (a–e) ✅ | L | 10.1 en adelante | L*, A*, N*, D*, M*, C*, E*, I*, S*, V* |
 | 11 | Publicación en Google Play (**pospuesto**) | M + 14 días | hito 9, 10.4, 10.6, ADR 0004 | tabla de tiendas |
 
 **Ruta de uso personal**: 10.2 → 10.3 → 10.4 → 10.5 → 10.6 → 10.7 → 10.8, con la fundación visual
@@ -575,16 +575,59 @@ Adopta los tokens y patrones ya probados en móvil. Subfases independientes:
 
 | Subfase | Contenido | Hallazgos |
 | --- | --- | --- |
-| a. Estructura | Lateral colapsable agrupado, menú de usuario, selector de espacio condicional, `Ctrl/Cmd + K`, componentes accesibles (Reka UI). | N1–N6 |
-| b. Movimientos | Lista agrupada, panel lateral de alta, filtros, diálogos propios en lugar de `window.confirm`, avisos con «Deshacer». | M1–M7 |
-| c. Resumen y Estadísticas | Gráficas ECharts importadas por módulos, mismos contratos de API. | D1–D3, E1–E4 |
-| d. Landing y acceso | Landing corta (hero con maqueta animada, tres beneficios, CTA), login con recuperación de contraseña, **páginas públicas `/privacidad` y `/eliminar-cuenta`** (las exige el hito 11). | L1–L3, A1–A3 |
-| e. Resto | Cuentas, categorías, importar (selector y arrastrar), configuración, estados vacíos. | C1–C4, I1, S1–S2, V* |
+| a. Estructura ✅ | Lateral colapsable agrupado, menú de usuario, selector de espacio condicional, `Ctrl/Cmd + K`, componentes accesibles (Reka UI). | N1–N6 |
+| b. Movimientos ✅ | Lista agrupada, panel lateral de alta, filtros, diálogos propios en lugar de `window.confirm`, avisos con «Deshacer». | M1–M7 |
+| c. Resumen y Estadísticas ✅ | Gráficas propias (SVG/CSS), mismos contratos de API. | D1–D3, E1–E4 |
+| d. Landing y acceso ✅ | Landing corta (hero con maqueta animada, tres beneficios, CTA), login con recuperación de contraseña y pantalla de contraseña nueva. **Las páginas públicas `/privacidad` y `/eliminar-cuenta` quedan pospuestas con el hito 11.** | L1–L3, A1–A3 |
+| e. Resto ✅ | Cuentas, categorías, importar (selector y arrastrar), configuración, estados vacíos. | C1–C4, I1, S1–S2, V* |
+
+**Estado: hecha el 2026-10-10** (sin commit; el trabajo se hizo directamente sobre `main`). Detalle de
+la arquitectura resultante en [`web-architecture.md`](../web-architecture.md).
+
+**Hecho**
+- ✅ **Estructura (a)**: lateral plegable en *Diario* y *Gestionar*, menú de cuenta con tema y espacio
+  (el selector de espacio solo aparece con más de uno), paleta `Ctrl/Cmd + K`, barra inferior en
+  móvil con «+» central y panel de registro global. La cabecera pública solo se ve fuera del espacio.
+- ✅ **Movimientos (b)**: lista agrupada por día con neto, búsqueda (`q`, sin tildes), filtros en
+  panel, detalle, anular con diálogo propio y «Deshacer», restaurar, corregir, «Cargar más».
+- ✅ **Inicio y Estadísticas (c)**: saldo que cuenta, tendencia, gasto diario, mes con variación,
+  categorías, cuentas; períodos, comparación, barras por tramo, vista de tabla; ocultar saldos.
+- ✅ **Landing y acceso (d)**: «Sabe a dónde se va tu pisto.», maqueta con la interfaz real y datos de
+  ejemplo, tres beneficios y cierre; acceso con errores junto a cada campo, estado «procesando» con
+  indicador, **«¿Olvidaste tu contraseña?»** (`resetPasswordForEmail`, misma respuesta exista o no el
+  correo) y `/restablecer` con la contraseña nueva (o «Este enlace ya no sirve»).
+- ✅ **Cuentas (e)**: total por moneda (solo activas incluidas, igual que Inicio), tipo con icono y
+  color, menú «⋯», hoja de alta/edición, archivar con confirmación y «Deshacer».
+- ✅ **Categorías (e)**: Gastos/Ingresos, **69 iconos** agrupados con buscador y **16 colores con
+  nombre** (los de la app móvil; una prueba vigila que coincidan), vista previa.
+- ✅ **Importar (e)**: arrastrar y soltar, validación inmediata, revisión en tarjetas (sin tablas ni
+  texto técnico) y confirmación con diálogo propio.
+- ✅ **Configuración (e)**: perfil y espacio; zona horaria y moneda con selector de búsqueda; ya no
+  repite el selector de tema; el nombre visible se actualiza en el menú sin recargar.
+- ✅ **Accesibilidad y movimiento**: foco en tinta, errores enlazados al campo, `prefers-reduced-motion`
+  respetado (regla global y retardos de la maqueta), objetivos de 44 px, botón primario no disponible
+  legible (no amarillo a medias).
+- ✅ Pruebas: la web pasa de 25 a más de 190 (ver `web-architecture.md` → Pruebas).
+
+**Desviaciones respecto al plan original**
+- **Gráficas**: se hicieron con SVG/CSS propios en lugar de ECharts (cinco formas; menos peso y el
+  mismo comportamiento: lectura con puntero o flechas, vista de tabla, no solo color).
+- **`/privacidad` y `/eliminar-cuenta`**: pospuestas con el hito 11 (uso personal).
+- **«Corregir»**: en la web reutiliza la hoja de alta en modo edición (el detalle es una hoja aparte,
+  de lectura); en el móvil ya ocurría igual desde 10.4b.
+- **Flujos de «Clasificar cuentas» y «Organizar categorías»** (10.6, móvil): no se trasladaron; el
+  tipo y el icono se editan una a una en la hoja de cada cuenta o categoría.
 
 **Aceptación común**
-- [ ] Presupuesto de peso fijado tras medir con el visualizador y respetado.
-- [ ] Recorrido completo con teclado y `prefers-reduced-motion` respetado.
-- [ ] Capturas `after-10.8*`; `npm run check` verde; `web-architecture.md` actualizado.
+- [x] Presupuesto de peso medido y vigilado: `npm run bundle:check` (inicial ≤ 170 KB gzip, total ≤ 300 KB;
+  hoy ≈ 136 / 225 KB).
+- [x] Recorrido completo con teclado y `prefers-reduced-motion` respetado (pruebas de teclado en
+  menús, selectores, paleta y diálogos).
+- [x] Capturas `wip-10-8*` revisadas en escritorio, móvil, claro y oscuro (regenerables con
+  `node tools/ux-audit/web/capture.mjs <etiqueta>`; no se versionan).
+- [x] `npm run check` verde; `web-architecture.md` actualizado.
+- [ ] **Solo tú**: añadir `<origen de la web>/restablecer` a las *Redirect URLs* de Supabase Auth
+  para que el enlace de recuperación funcione; y probar a mano la recuperación con un correo real.
 
 ## 6. Hito 11: publicación en Google Play (pospuesto)
 

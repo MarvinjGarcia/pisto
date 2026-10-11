@@ -160,6 +160,19 @@ button:disabled {
   background: var(--color-primary-hover);
   border-color: var(--color-primary-hover);
 }
+.btn-primary:disabled {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border);
+  color: var(--color-muted);
+  opacity: 1;
+}
+/* «Procesando»: sigue amarillo (con su indicador), no gris como un botón no disponible. */
+.btn-primary[aria-busy='true']:disabled {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+  opacity: 0.8;
+}
 .btn-outline {
   background: transparent;
   border-color: var(--color-input-border);

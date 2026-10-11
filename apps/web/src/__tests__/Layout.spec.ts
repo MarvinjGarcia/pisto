@@ -305,4 +305,27 @@ describe('menú de la cuenta', () => {
     await flushPromises()
     expect(body().querySelector('[role="menu"]')!.textContent).not.toContain('Espacio')
   })
+  it('re-reads the profile quietly when the name changes, keeping the space', async () => {
+    localStorage.setItem('pisto.workspace', 'two')
+    await mountLayout()
+    expect(wrapper!.get('.avatar-button').text()).toBe('M')
+    mocks.getIdentity.mockResolvedValue({
+      ...identity(),
+      profile: { id: 'u1', display_name: 'Ana', timezone: 'UTC' },
+    })
+    useUiStore().notifyProfileChanged()
+    await flushPromises()
+    expect(wrapper!.get('.avatar-button').text()).toBe('A')
+    expect(wrapper!.get('[data-testid="page"]').text()).toBe('Respaldo')
+    expect(wrapper!.find('.boot').exists()).toBe(false)
+  })
+
+  it('keeps what it shows if the quiet profile refresh fails', async () => {
+    await mountLayout()
+    mocks.getIdentity.mockRejectedValue(new Error('Sin conexión'))
+    useUiStore().notifyProfileChanged()
+    await flushPromises()
+    expect(wrapper!.get('.avatar-button').text()).toBe('M')
+    expect(wrapper!.find('[role="alert"]').exists()).toBe(false)
+  })
 })

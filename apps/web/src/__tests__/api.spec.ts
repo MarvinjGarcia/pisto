@@ -8,7 +8,56 @@ vi.mock('../lib/supabase', () => ({
   }),
 }))
 describe('API requests', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  it('retries a transient read but never repeats a write', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await apiRequest('/me')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    fetchMock.mockClear().mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(apiRequest('/transactions', { method: 'POST', body: '{}' })).rejects.toThrow(
+      'No pudimos confirmar',
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+  it('does not retry authentication failures or cancelled reads', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 401 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(apiRequest('/me')).rejects.toThrow('Tu sesión')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    fetchMock.mockClear().mockRejectedValue(new DOMException('Cancelled', 'AbortError'))
+    const controller = new AbortController()
+    controller.abort()
+    await expect(apiRequest('/me', { signal: controller.signal })).rejects.toThrow('Cancelled')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+  it('bounds read retries to 90 seconds', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Timeout', 'AbortError')),
+            { once: true },
+          )
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const result = apiRequest('/me').catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(await result).toEqual(
+      expect.objectContaining({ message: expect.stringContaining('No pudimos conectar') }),
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(0)
+  })
   it('does not send an empty JSON body on cancellation', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)

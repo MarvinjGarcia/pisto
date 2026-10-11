@@ -1,0 +1,620 @@
+/* Páginas públicas: la landing, el acceso y la recuperación de contraseña. Solo tokens: el
+   amarillo es para actuar (botones), la tinta para el resto. Toda animación respeta
+   «reducir movimiento»: la regla global apaga las duraciones y aquí se quitan los retardos. */
+
+/* ------------------------------------------------------------------ landing */
+/* El rótulo «a mano» (Caveat, subconjunto latino, licencia OFL en `fonts/`) se usa solo para notas
+   al margen: un detalle humano entre tanta interfaz. */
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/caveat-600-subset.woff2') format('woff2');
+}
+.scribble {
+  color: var(--color-text);
+  font-family: 'Caveat', 'Bradley Hand', 'Segoe Print', cursive;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.05;
+}
+.landing {
+  display: grid;
+  gap: clamp(3.5rem, 8vw, 6rem);
+}
+
+/* Portada */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 4rem);
+  padding-top: clamp(0.5rem, 3vw, 2rem);
+}
+.hero h1 {
+  font-size: clamp(2.5rem, 1.4rem + 4.6vw, 4.5rem);
+  line-height: 1.03;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.hero-lead {
+  max-width: 34rem;
+  margin-top: 1.25rem;
+  color: var(--color-muted);
+  font-size: 1.15rem;
+  line-height: 1.6;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+.hero-note {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+.hero-art {
+  position: relative;
+  min-height: 610px;
+}
+.hero-art .mock {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  z-index: 1;
+  width: min(100%, 360px);
+  margin: 0;
+}
+.hero-coin {
+  position: absolute;
+  top: -78px;
+  right: -52px;
+  z-index: 0;
+  width: 236px;
+  transform: rotate(12deg);
+  animation: mock-pop 700ms var(--ease-standard) 200ms both;
+}
+.hero-art .phone {
+  position: absolute;
+  bottom: 0;
+  left: 6px;
+  z-index: 3;
+  transform: rotate(-4deg);
+  animation: phone-in 760ms var(--ease-standard) 500ms both;
+}
+.hero-scribble {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  z-index: 3;
+  width: 150px;
+  font-size: 1.6rem;
+  transform: rotate(-5deg);
+  animation: mock-row 520ms var(--ease-standard) 1400ms both;
+}
+.hero-scribble svg {
+  display: block;
+  margin: 0.2rem 0 0 1.6rem;
+  fill: none;
+  stroke: var(--color-text);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* La maqueta del navegador: la propia interfaz con datos de ejemplo. */
+.mock {
+  position: relative;
+  width: min(100%, 410px);
+  margin: 0 auto;
+}
+.mock-card {
+  position: relative;
+  padding: 1.25rem 1.25rem 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+  animation: mock-in 640ms var(--ease-standard) both;
+}
+.mock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+}
+.mock-icon {
+  display: grid;
+  color: var(--color-muted);
+}
+.mock .balance-units {
+  font-size: clamp(2.4rem, 9vw, 3.25rem);
+}
+.mock-delta {
+  margin: 0.45rem 0 1.1rem;
+  font-size: 0.95rem;
+}
+.mock .bars-wrap {
+  margin-bottom: 0.75rem;
+}
+.mock-list {
+  padding: 0;
+  list-style: none;
+}
+.mock-list > li {
+  animation: mock-row 520ms var(--ease-standard) both;
+  animation-delay: calc(900ms + var(--n, 0) * 140ms);
+}
+
+/* El teléfono: la hoja «Nuevo movimiento» a su tamaño natural (360 px), reducida. */
+.phone {
+  --scale: 0.55;
+  width: 214px;
+  height: 440px;
+  margin: 0;
+}
+.phone-body {
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  border-radius: 36px;
+  background: var(--color-text);
+  box-shadow: 0 26px 54px rgb(0 0 0 / 30%);
+}
+.phone-screen {
+  position: relative;
+  width: 198px;
+  height: 424px;
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--color-bg);
+}
+.phone-scale {
+  width: 360px;
+  height: 771px;
+  transform: scale(var(--scale));
+  transform-origin: top left;
+}
+.phone-status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 1.4rem;
+  background: color-mix(in srgb, var(--color-bg) 50%, #14110d);
+  color: #f3eee4;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.phone-camera {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #000;
+  transform: translateX(-50%);
+}
+.phone-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  height: calc(771px - 42px);
+  padding: 1.25rem;
+  border-radius: 22px 22px 0 0;
+  background: var(--color-surface);
+}
+.phone-sheet > * {
+  flex-shrink: 0;
+}
+.phone-sheet .sheet-actions {
+  margin-top: auto;
+}
+
+/* Tira de categorías */
+.strip {
+  display: grid;
+  gap: 1.25rem;
+  padding-top: 2.5rem;
+  border-top: 1px solid var(--color-border);
+}
+.strip-title {
+  display: grid;
+  gap: 0.3rem;
+  font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+  letter-spacing: -0.02em;
+}
+.strip-title .muted {
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.strip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.strip-list .chip {
+  min-height: 46px;
+  padding-left: 0.5rem;
+  cursor: default;
+}
+
+/* Una función por fila, con su pantalla al lado */
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 5rem);
+}
+.feature.is-flip {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+}
+.feature.is-flip .feature-copy {
+  order: 2;
+}
+.kicker {
+  margin-bottom: 0.3rem;
+  color: var(--color-muted);
+  font-size: 1.65rem;
+}
+.feature-copy h2 {
+  font-size: clamp(1.8rem, 1.2rem + 2.2vw, 2.7rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.feature-copy > p:not(.kicker) {
+  max-width: 34rem;
+  margin-top: 1rem;
+  color: var(--color-muted);
+  font-size: 1.05rem;
+  line-height: 1.65;
+}
+.ticks {
+  display: grid;
+  gap: 0.6rem;
+  margin: 1.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ticks li {
+  position: relative;
+  padding-left: 1.9rem;
+}
+.ticks li::before {
+  content: '';
+  position: absolute;
+  top: 0.35em;
+  left: 0.15rem;
+  width: 0.85rem;
+  height: 0.45rem;
+  border-bottom: 3px solid var(--color-text);
+  border-left: 3px solid var(--color-text);
+  transform: rotate(-48deg);
+}
+.feature-art {
+  position: relative;
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+}
+.feature-art::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-muted);
+  transform: rotate(-1.6deg);
+}
+.feature.is-flip .feature-art::before {
+  transform: rotate(1.6deg);
+}
+.shot {
+  position: relative;
+  display: grid;
+  gap: 0.5rem;
+  max-width: 470px;
+  margin: 0 auto;
+  padding: 1rem 1.1rem 1.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+}
+.shot-placeholder {
+  color: var(--color-muted);
+  padding: 0.65rem 0;
+}
+.shot-chips {
+  margin: 0.25rem 0;
+}
+.shot-title {
+  margin-top: 0.6rem;
+  font-size: 0.95rem;
+}
+.shot-toast {
+  position: absolute;
+  right: 1rem;
+  bottom: -1.2rem;
+  left: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--color-toast-bg);
+  color: var(--color-toast-text);
+  font-size: 0.9rem;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 22%);
+}
+.shot-toast strong {
+  color: var(--color-toast-action);
+}
+
+/* Y además… */
+.extras {
+  display: grid;
+  gap: 0.75rem;
+}
+.extras h2 {
+  font-size: 2.1rem;
+}
+.extras dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(2rem, 6vw, 4rem);
+  margin: 0;
+}
+.extras dl > div {
+  padding: 1.1rem 0 1.3rem;
+  border-top: 1px solid var(--color-border);
+}
+.extras dt {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.extras dd {
+  max-width: 28rem;
+  margin: 0.25rem 0 0;
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+
+/* Cierre: una banda de tinta con la moneda mordida asomando */
+.closing {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem 2rem;
+  padding: clamp(2rem, 5vw, 3.5rem);
+  padding-right: clamp(2rem, 22vw, 16rem);
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+.closing h2 {
+  font-size: clamp(1.6rem, 1.1rem + 1.8vw, 2.4rem);
+  letter-spacing: -0.025em;
+}
+.closing .muted {
+  margin-top: 0.4rem;
+  color: color-mix(in srgb, var(--color-bg) 72%, transparent);
+}
+.closing-coin {
+  position: absolute;
+  right: -20px;
+  bottom: -46px;
+  width: 230px;
+  transform: rotate(-8deg);
+}
+
+.landing-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-border);
+}
+.landing-foot .pisto-logo {
+  --logo-height: 24px;
+}
+.landing-foot nav {
+  display: flex;
+  gap: 0.5rem 1.25rem;
+  margin-left: auto;
+}
+.landing-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+@keyframes mock-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes mock-row {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes mock-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-20deg);
+  }
+}
+@keyframes phone-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px) rotate(-4deg);
+  }
+}
+
+@media (max-width: 900px) {
+  .hero,
+  .feature,
+  .feature.is-flip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .feature.is-flip .feature-copy {
+    order: 0;
+  }
+  .hero-art {
+    width: min(100%, 520px);
+    margin-inline: auto;
+  }
+  .extras dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .hero-art {
+    min-height: 0;
+  }
+  .hero-art .mock {
+    position: relative;
+    top: 0;
+    width: 100%;
+  }
+  .hero-coin {
+    top: -46px;
+    right: -14px;
+    width: 120px;
+  }
+  .hero-art .phone,
+  .hero-scribble,
+  .bite-coin.closing-coin {
+    display: none;
+  }
+  .closing {
+    padding-right: clamp(2rem, 5vw, 3.5rem);
+  }
+  .landing-foot nav {
+    margin-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mock-card,
+  .mock-list > li,
+  .hero-coin,
+  .hero-art .phone,
+  .hero-scribble {
+    animation-delay: 0s !important;
+  }
+}
+
+/* La moneda mordida se dibuja con los colores del tema. */
+.bite-coin {
+  display: block;
+  height: auto;
+}
+.bite-coin .coin-face {
+  fill: var(--color-surface);
+}
+.bite-coin .coin-edge {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-linecap: round;
+  stroke-width: 5;
+}
+.bite-coin .coin-dots {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-dasharray: 0.1 11;
+  stroke-linecap: round;
+  stroke-width: 5;
+}
+.bite-coin .coin-mark {
+  color: var(--color-text);
+}
+.bite-coin .coin-crumb {
+  fill: var(--color-surface);
+  stroke: var(--color-text);
+  stroke-width: 4;
+}
+.closing .bite-coin .coin-edge,
+.closing .bite-coin .coin-crumb {
+  stroke: var(--color-surface);
+}
+.closing .bite-coin .coin-face {
+  fill: var(--color-bg);
+}
+
+/* ------------------------------------------------------------------ acceso y recuperación */
+.auth-page {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1.25rem;
+  min-height: calc(100vh - 11rem);
+  padding-block: 1rem 2rem;
+}
+.auth-card {
+  display: grid;
+  gap: 0.5rem;
+  width: min(100%, 440px);
+  padding: clamp(1.5rem, 4vw, 2.25rem);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+}
+.auth-card h1 {
+  font-size: 1.75rem;
+}
+.auth-lead {
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+.auth-form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+.auth-form .btn-block {
+  margin-top: 0.25rem;
+}
+.auth-form > .link-button {
+  justify-self: end;
+  margin-block: -0.5rem;
+}
+.auth-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  color: var(--color-muted);
+}
+.auth-tagline {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+.swap-enter-active,
+.swap-leave-active {
+  transition:
+    opacity var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+.swap-enter-from,
+.swap-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}

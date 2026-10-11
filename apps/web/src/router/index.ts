@@ -15,6 +15,12 @@ const router = createRouter({
       component: () => import('../views/LoginView.vue'),
     },
     {
+      // Destino del enlace del correo de recuperación: trae una sesión temporal.
+      path: '/restablecer',
+      name: 'reset-password',
+      component: () => import('../views/ResetPasswordView.vue'),
+    },
+    {
       path: '/dashboard',
       component: () => import('../layouts/WorkspaceLayout.vue'),
       meta: { requiresAuth: true },
@@ -61,7 +67,7 @@ router.beforeEach(async (to) => {
   try {
     await auth.initialize()
   } catch {
-    return to.path === '/login' ? true : '/login'
+    return to.path === '/login' || to.path === '/restablecer' ? true : '/login'
   }
   if (to.meta.requiresAuth && !auth.signedIn) return '/login'
   if (to.path === '/login' && auth.signedIn) return '/dashboard'

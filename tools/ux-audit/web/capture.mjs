@@ -16,7 +16,7 @@ const profiles = [
   { id: 'mobile-light', viewport: { width: 390, height: 844 }, theme: 'light', mobile: true },
   { id: 'mobile-dark', viewport: { width: 390, height: 844 }, theme: 'dark', mobile: true },
 ];
-const publicRoutes = [['landing', '/'], ['login', '/login']];
+const publicRoutes = [['landing', '/'], ['login', '/login'], ['recover', '/login?modo=recuperar'], ['link-expired', '/restablecer']];
 const privateRoutes = [
   ['dashboard', '/dashboard'], ['accounts', '/dashboard/accounts'], ['categories', '/dashboard/categories'],
   ['transactions', '/dashboard/transactions'], ['imports', '/dashboard/imports'],
@@ -24,8 +24,8 @@ const privateRoutes = [
 ];
 // Full set on desktop-light; key screens elsewhere.
 const only = {
-  'desktop-dark': new Set(['landing', 'login', 'dashboard', 'transactions', 'statistics']),
-  'mobile-light': new Set(['landing', 'login', 'dashboard', 'accounts', 'transactions', 'statistics', 'settings']),
+  'desktop-dark': new Set(['landing', 'login', 'recover', 'dashboard', 'transactions', 'statistics']),
+  'mobile-light': new Set(['landing', 'login', 'recover', 'link-expired', 'dashboard', 'accounts', 'transactions', 'statistics', 'settings']),
   'mobile-dark': new Set(['landing', 'dashboard', 'statistics']),
 };
 const hideDevtools = '[id*="vue-devtools"], [class*="vue-devtools"], #__vue-devtools-container__ { display: none !important; }';
@@ -59,6 +59,13 @@ for (const profile of profiles) {
     colorScheme: profile.theme, locale: 'es-HN', timezoneId: 'America/Tegucigalpa',
   });
   await context.addInitScript((theme) => localStorage.setItem('money-manager.theme', theme), profile.theme);
+  await context.addInitScript((css) => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = css;
+      document.head.appendChild(style);
+    });
+  }, hideDevtools);
   await install(context, log);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && log.consoleErrors.push(`${profile.id}: ${m.text().slice(0, 160)}`));
@@ -68,6 +75,7 @@ for (const profile of profiles) {
     if (!want(name)) return;
     await page.goto(ORIGIN + route, { waitUntil: 'networkidle' });
     await settle();
+    if (name === 'landing') await page.waitForTimeout(3000); // la maqueta termina su secuencia
     await page.screenshot({ path: `${out}${profile.id}-${name}.png`, fullPage: true });
     report[`${profile.id}-${name}`] = await metrics(page);
   };
@@ -100,6 +108,10 @@ for (const profile of profiles) {
     await page.getByRole('button', { name: /Nueva categoría/ }).click();
     await settle();
     await page.screenshot({ path: `${out}${profile.id}-categories-form.png`, fullPage: true });
+    await page.goto(ORIGIN + '/dashboard/settings', { waitUntil: 'networkidle' });
+    await page.getByRole('combobox', { name: 'Zona horaria' }).click();
+    await settle();
+    await page.screenshot({ path: `${out}${profile.id}-settings-picker.png` });
   }
   await context.close();
 }

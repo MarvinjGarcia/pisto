@@ -7,7 +7,8 @@
   display: grid;
   gap: 0.35rem;
 }
-.field > span {
+.field > span,
+.field > label > span {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--color-muted);
@@ -20,8 +21,100 @@
 .form-error {
   color: var(--color-danger);
 }
+.field-error,
+.field-hint {
+  font-size: 0.85rem;
+}
+.field-error {
+  color: var(--color-danger);
+}
+.field-hint {
+  color: var(--color-muted);
+}
+.field input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+.form-note {
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
 .align-start {
   align-self: flex-start;
+}
+.align-end {
+  align-self: flex-end;
+}
+
+/* Campo de contraseña con el botón de mostrar/ocultar dentro. */
+.password-control {
+  position: relative;
+}
+.password-control input {
+  width: 100%;
+  padding-right: 3.25rem;
+}
+.password-toggle {
+  position: absolute;
+  right: 0.15rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-muted);
+}
+.password-toggle:hover:not(:disabled) {
+  background: transparent;
+  color: var(--color-text);
+}
+
+/* Enlace con apariencia de texto: cambiar de modo, «¿Olvidaste tu contraseña?». */
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border: none;
+  background: transparent;
+  color: var(--color-action-text);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.link-button:hover:not(:disabled) {
+  background: transparent;
+  text-decoration-thickness: 2px;
+}
+.btn-block {
+  display: flex;
+  width: 100%;
+}
+.btn-large {
+  min-height: 52px;
+  padding: 0 1.4rem;
+  font-size: 1.05rem;
+}
+/* Indicador de «procesando» en un botón. Con «reducir movimiento» se queda quieto y el texto
+   («Ingresando…») sigue diciendo lo que pasa. */
+.spinner {
+  width: 1.1em;
+  height: 1.1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ------------------------------------------------------------------ chips y segmentado */
@@ -203,16 +296,20 @@
 }
 
 /* ------------------------------------------------------------------ tema (cabecera pública) */
-.theme-control {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--color-muted);
+/* Un botón de icono: pulsarlo cambia entre claro y oscuro (el menú de cuenta también ofrece «Sistema»). */
+.theme-toggle {
+  position: relative;
+  border-color: var(--color-border);
+  overflow: hidden;
 }
-.theme-control select {
-  padding: 0.45rem 0.6rem;
-  max-width: 120px;
-  font-size: 0.875rem;
+.theme-toggle svg {
+  animation: theme-icon-in var(--motion-standard) var(--ease-standard);
+}
+@keyframes theme-icon-in {
+  from {
+    opacity: 0;
+    transform: rotate(-80deg) scale(0.5);
+  }
 }
 
 /* ------------------------------------------------------------------ páginas */

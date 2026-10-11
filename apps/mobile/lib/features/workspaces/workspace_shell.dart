@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
@@ -75,6 +77,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   List<Workspace> _spaces = [];
   String? _selected, _error, _name;
   bool _loading = true, _signingOut = false;
+  bool _slowConnection = false;
+  Timer? _connectionNotice;
   late final UsageStore _usage = widget.usage ?? MemoryUsageStore();
   late final AppShortcuts _shortcuts =
       widget.shortcuts ?? const PlatformShortcuts();
@@ -115,6 +119,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   @override
   void dispose() {
+    _connectionNotice?.cancel();
     for (final signal in _signals.values) {
       signal.dispose();
     }
@@ -157,7 +162,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   }
 
   Future<void> _load() async {
+    _connectionNotice?.cancel();
+    _connectionNotice = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _slowConnection = true);
+    });
     setState(() {
+      _slowConnection = false;
       _loading = true;
       _error = null;
     });
@@ -177,6 +187,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         );
       }
     } finally {
+      _connectionNotice?.cancel();
       if (mounted) {
         setState(() => _loading = false);
         _syncShortcuts();
@@ -545,7 +556,24 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         body: SafeArea(
           bottom: false,
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 20),
+                        Text(
+                          _slowConnection
+                              ? 'Estamos conectando con el servidor. Puede tardar hasta un minuto y medio.'
+                              : 'Cargando tus espacios…',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                )
               : _error != null
               ? Center(
                   child: ErrorPanel(message: _error!, retry: _load),

@@ -9,6 +9,28 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'widget_test.dart' show FakeAuth;
 
 void main() {
+  test('retries transient reads only, never writes', () async {
+    final auth = FakeAuth('user');
+    var calls = 0;
+    final api = ApiClient(
+      baseUrl: 'https://example.test',
+      auth: auth,
+      transport: MockClient((_) async {
+        calls++;
+        return http.Response('{}', calls == 1 ? 503 : 200);
+      }),
+    );
+    await api.get('/me');
+    expect(calls, 2);
+    calls = 0;
+    await expectLater(
+      api.request('POST', '/transactions'),
+      throwsA(isA<ApiException>()),
+    );
+    expect(calls, 1);
+    api.dispose();
+    await auth.events.close();
+  });
   test(
     'catalog endpoints send JSON POST/PATCH and retain backend icon keys',
     () async {
