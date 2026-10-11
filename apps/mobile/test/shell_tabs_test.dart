@@ -138,9 +138,7 @@ void main() {
   }) async {
     await tester.tap(find.byTooltip('Registrar movimiento'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Comida'));
-    await tester.pump();
-    await typeAmount(tester, keys);
+    await fillMovement(tester, amount: keys);
     await tester.tap(find.text('Guardar'));
     if (settle) {
       await tester.pumpAndSettle();

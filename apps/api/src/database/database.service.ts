@@ -1,6 +1,7 @@
 import {
   Injectable,
   HttpException,
+  Logger,
   OnApplicationShutdown,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -11,6 +12,21 @@ import { readFileSync } from 'node:fs';
 @Injectable()
 export class DatabaseService implements OnApplicationShutdown {
   private readonly pool: Pool | undefined;
+  private readonly logger = new Logger(DatabaseService.name);
+
+  private reportConnectionError(error: unknown) {
+    const failure = error as { code?: unknown; message?: unknown } | null;
+    const code =
+      typeof failure?.code === 'string' &&
+      /^[A-Z0-9_]{3,50}$/.test(failure.code)
+        ? failure.code
+        : typeof failure?.message === 'string' &&
+            /timeout/i.test(failure.message)
+          ? 'CONNECTION_TIMEOUT'
+          : 'CONNECTION_FAILED';
+    // Never log raw errors: they can contain credentials, SQL or financial data.
+    this.logger.warn(`PostgreSQL connection failed: ${code}`);
+  }
 
   constructor(config: ConfigService) {
     const connectionString = config.get<string>('DATABASE_URL');
@@ -24,11 +40,18 @@ export class DatabaseService implements OnApplicationShutdown {
           ...(caPath ? { ca: readFileSync(caPath, 'utf8') } : {}),
         },
         max: 5,
-        connectionTimeoutMillis: 5000,
+        // Hosted connections can take longer than five seconds to establish.
+        // Keep a finite limit below the clients' 20-second write timeout.
+        connectionTimeoutMillis: 15000,
+        keepAlive: true,
         idleTimeoutMillis: 30000,
+        // Server-side cancellation, not only a client timeout: a disconnected
+        // HTTP caller must not leave SQL occupying the pool indefinitely.
+        statement_timeout: 10000,
+        idle_in_transaction_session_timeout: 15000,
       });
-      this.pool.on('error', () => {
-        // Do not log connection strings or database error details.
+      this.pool.on('error', (error) => {
+        this.reportConnectionError(error);
       });
     }
   }
@@ -40,7 +63,8 @@ export class DatabaseService implements OnApplicationShutdown {
     try {
       await this.pool.query('SELECT 1');
       return { status: 'ok', database: 'connected' };
-    } catch {
+    } catch (error) {
+      this.reportConnectionError(error);
       throw new ServiceUnavailableException('Database is unavailable');
     }
   }
@@ -56,9 +80,11 @@ export class DatabaseService implements OnApplicationShutdown {
   ): Promise<T> {
     if (!this.pool)
       throw new ServiceUnavailableException('Database is not configured');
-    const client = await this.pool.connect().catch(() => {
+    const client = await this.pool.connect().catch((error: unknown) => {
+      this.reportConnectionError(error);
       throw new ServiceUnavailableException('Database is unavailable');
     });
+    let discardClient = false;
     try {
       await client.query(
         repeatableRead ? 'BEGIN ISOLATION LEVEL REPEATABLE READ' : 'BEGIN',
@@ -74,13 +100,19 @@ export class DatabaseService implements OnApplicationShutdown {
       await client.query('COMMIT');
       return result;
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
+      await client.query('ROLLBACK').catch(() => {
+        discardClient = true;
+      });
+      const code = (error as { code?: string } | null)?.code;
+      if (code === '57014') {
+        this.logger.warn('PostgreSQL operation cancelled: STATEMENT_TIMEOUT');
+      }
       if (error instanceof HttpException) throw error;
       throw new ServiceUnavailableException(
         'Database operation is unavailable',
       );
     } finally {
-      client.release();
+      client.release(discardClient);
     }
   }
 

@@ -6,6 +6,7 @@ import type { DatabaseService } from '../database/database.service.js';
 import { ImportsService } from './imports.service.js';
 import { parseBackup, extractDatabase } from './adapters/money-manager.js';
 import { syntheticBackup } from './fixture.js';
+import { parsePistoBackup } from './adapters/pisto.js';
 describe('Money Manager import boundary', () => {
   it('parses a synthetic backup, reconciles balances and scopes identities by user', () => {
     const buffer = syntheticBackup(),
@@ -62,6 +63,7 @@ describe('Money Manager import boundary', () => {
         '20261009000400_transaction_operations.sql',
         '20261009000500_archive_operations.sql',
         '20261009000600_backup_import.sql',
+        '20261011000100_pisto_backup.sql',
       ])
         await db.exec(
           readFileSync(
@@ -144,9 +146,64 @@ describe('Money Manager import boundary', () => {
           )
         ).rows;
         expect(balances.map((b) => b.balance_minor)).toEqual(['2000', '7500']);
+        await db.query(
+          "UPDATE public.financial_transactions SET deleted_at='2026-10-11T12:00:00.123456Z',deleted_by=$2,occurred_at='2026-10-04T18:00:00.123456Z' WHERE workspace_id=$1 AND kind='expense'",
+          [result.workspaceId, alice],
+        );
+        const exported = await service.exportBackup(alice, result.workspaceId);
+        expect(exported.format).toBe('pisto');
+        expect(
+          exported.movements.some((m) => m.kind === 'opening_balance'),
+        ).toBe(true);
+        expect(exported.accounts.some((a) => a.archivedAt !== null)).toBe(true);
+        await expect(
+          service.exportBackup(bob, result.workspaceId),
+        ).rejects.toMatchObject({ status: 403 });
+        const nativePreview = await service.preview(alice, context, {
+          backupBase64: Buffer.from(JSON.stringify(exported)).toString(
+            'base64',
+          ),
+          dateOffset: '+00:00',
+        });
+        expect(nativePreview.format).toBe('pisto');
+        const restored = await service.confirm(alice, context, {
+          previewId: nativePreview.previewId,
+          name: 'Restored',
+          confirm: true,
+        });
+        expect(restored.workspaceId).not.toBe(result.workspaceId);
+        expect(
+          await service.confirm(alice, context, {
+            previewId: nativePreview.previewId,
+            name: 'Restored',
+            confirm: true,
+          }),
+        ).toEqual(restored);
+        const roundtrip = await service.exportBackup(
+          alice,
+          restored.workspaceId,
+        );
+        expect(
+          roundtrip.movements.find((m) => m.kind === 'expense')?.deletedAt,
+        ).toBe(exported.movements.find((m) => m.kind === 'expense')?.deletedAt);
+        expect(
+          roundtrip.movements.find((m) => m.kind === 'expense')?.occurredAt,
+        ).toContain('.123456');
+        expect(roundtrip.accounts.map((a) => a.expectedMinor).sort()).toEqual(
+          exported.accounts.map((a) => a.expectedMinor).sort(),
+        );
+        expect(roundtrip.movements).toHaveLength(exported.movements.length);
+        expect(roundtrip.categories.map((c) => c.name).sort()).toEqual(
+          exported.categories.map((c) => c.name).sort(),
+        );
         expect(
           (await db.query('SELECT * FROM public.import_references')).rows,
-        ).toHaveLength(5);
+        ).toHaveLength(
+          5 +
+            exported.accounts.length +
+            exported.categories.length +
+            exported.movements.length,
+        );
         await expect(
           service.preview(bob, context, {
             backupBase64: buffer.toString('base64'),
@@ -188,6 +245,69 @@ describe('Money Manager import boundary', () => {
             ])
           ).rows,
         ).toHaveLength(0);
+        const empty = await service.exportBackup(alice, context);
+        const emptyPlan = parsePistoBackup(
+          Buffer.from(JSON.stringify(empty)),
+          alice,
+        );
+        const emptyId = randomUUID();
+        await withUser(alice, (client) =>
+          client.query(
+            'SELECT private.import_pisto_backup($1,$2,$3,$4,$5::jsonb)',
+            [
+              context,
+              emptyId,
+              'Empty restored',
+              emptyPlan.hash,
+              JSON.stringify(emptyPlan.data),
+            ],
+          ),
+        );
+        expect(
+          (await service.exportBackup(alice, emptyId)).accounts,
+        ).toHaveLength(0);
+        const badNative = parsePistoBackup(
+          Buffer.from(JSON.stringify(exported)),
+          'failure-test',
+        );
+        badNative.data.accounts[0]!.expectedMinor = '123';
+        const badNativeId = randomUUID();
+        await expect(
+          withUser(alice, (client) =>
+            client.query(
+              'SELECT private.import_pisto_backup($1,$2,$3,$4,$5::jsonb)',
+              [
+                context,
+                badNativeId,
+                'Bad native',
+                'b'.repeat(64),
+                JSON.stringify(badNative.data),
+              ],
+            ),
+          ),
+        ).rejects.toMatchObject({ code: '22023' });
+        expect(
+          (
+            await db.query('SELECT id FROM public.workspaces WHERE id=$1', [
+              badNativeId,
+            ])
+          ).rows,
+        ).toHaveLength(0);
+        await db.query(
+          "INSERT INTO public.workspace_members(workspace_id,user_id,role) VALUES($1,$2,'viewer')",
+          [result.workspaceId, bob],
+        );
+        expect(
+          (await service.exportBackup(bob, result.workspaceId)).accounts,
+        ).toHaveLength(2);
+        await expect(
+          service.preview(bob, result.workspaceId, {
+            backupBase64: Buffer.from(JSON.stringify(exported)).toString(
+              'base64',
+            ),
+            dateOffset: '+00:00',
+          }),
+        ).rejects.toMatchObject({ status: 403 });
       } finally {
         service.onApplicationShutdown();
       }

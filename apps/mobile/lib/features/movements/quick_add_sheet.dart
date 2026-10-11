@@ -13,6 +13,8 @@ import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../workspaces/finance_repository.dart';
 import 'movement_repository.dart';
+import 'movement_flow.dart';
+import 'movement_category_picker.dart';
 
 /// Abre la hoja de alta rápida. Devuelve `true` si se guardó algo.
 ///
@@ -92,6 +94,7 @@ class QuickAddSheet extends StatefulWidget {
 }
 
 class _QuickAddSheetState extends State<QuickAddSheet> {
+  int _step = 0;
   final _note = TextEditingController(), _search = TextEditingController();
   final _amount = TextEditingController();
   final _amountFocus = FocusNode();
@@ -293,6 +296,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   });
 
   void _setKind(String kind) => setState(() {
+    if (_kind == kind) return;
     _dismissKeyboard();
     _kind = kind;
     _category = null;
@@ -424,9 +428,12 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           _noteOpen = false;
           _search.clear();
           _justSaved = true;
+          _step = 0;
         });
         // El teclado vuelve al importe para seguir anotando sin tocar nada más.
-        _amountFocus.requestFocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _amountFocus.requestFocus();
+        });
       } else {
         Navigator.pop(context, true);
       }
@@ -454,6 +461,238 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_editing) return _buildCreation(context);
+    return _buildEditing(context);
+  }
+
+  bool get _canContinue =>
+      _loaded &&
+      !_locked &&
+      widget.workspace.canWrite &&
+      (_step == 0 ? _source != null && _amountMinor != null : _ready);
+
+  void _goTo(int step) {
+    if (_locked) return;
+    _dismissKeyboard();
+    setState(() {
+      _step = step;
+      _error = null;
+    });
+  }
+
+  Widget _buildCreation(BuildContext context) {
+    final theme = Theme.of(context);
+    final transfer = _kind == 'transfer';
+    final title = switch (_step) {
+      0 => 'Empieza por el importe',
+      1 => transfer ? '¿A qué cuenta va?' : '¿De qué se trata?',
+      _ => 'Todo listo para guardar',
+    };
+    final subtitle = switch (_step) {
+      0 => 'Elige el tipo de movimiento y la cuenta.',
+      1 => '${movementNames[_kind]} · $_currency ${formatTypedAmount(_typed)}',
+      _ => 'Revisa los detalles y ajusta la fecha si hace falta.',
+    };
+    return PopScope(
+      canPop: !_busy && (_step == 0 || _attempt != null),
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && !_locked && _step > 0) _goTo(_step - 1);
+      },
+      child: MovementFlow(
+        step: _step,
+        workspace: widget.workspace.name,
+        title: title,
+        subtitle: subtitle,
+        onClose: _busy ? null : () => Navigator.pop(context),
+        onBack: _locked ? null : () => _goTo(_step - 1),
+        content: switch (_step) {
+          0 => _entryStep(theme),
+          1 => _classificationStep(theme),
+          _ => _reviewStep(theme),
+        },
+        actions: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            if (_attempt != null && !_busy)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'La respuesta no fue concluyente. Reintenta el mismo movimiento; si sales, revisa el historial antes de crear otro.',
+                ),
+              ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+              ),
+              onPressed: _step < 2
+                  ? (_canContinue ? () => _goTo(_step + 1) : null)
+                  : ((_ready || _attempt != null) &&
+                            !_busy &&
+                            widget.workspace.canWrite
+                        ? () => _save()
+                        : null),
+              child: Text(
+                _step < 2
+                    ? 'Continuar'
+                    : _busy
+                    ? 'Guardando…'
+                    : _attempt != null
+                    ? 'Reintentar'
+                    : 'Guardar',
+              ),
+            ),
+            if (_step == 2 && _attempt == null)
+              TextButton(
+                onPressed: _ready && !_busy && widget.workspace.canWrite
+                    ? () => _save(another: true)
+                    : null,
+                child: const Text('Guardar y añadir otro'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _entryStep(ThemeData theme) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final kind in ['expense', 'income', 'transfer'])
+            ChoiceChip(
+              label: Text(movementNames[kind]!),
+              selected: _kind == kind,
+              showCheckmark: false,
+              onSelected: _locked ? null : (_) => _setKind(kind),
+            ),
+        ],
+      ),
+      const SizedBox(height: 24),
+      _amountField(theme),
+      if (_justSaved)
+        Text(
+          'Guardado. Puedes añadir otro.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: PistoColors.of(context).actionText,
+          ),
+        ),
+      const SizedBox(height: 24),
+      if (_loadFailed)
+        _loadError(theme)
+      else if (!_loaded)
+        _skeleton(theme.colorScheme)
+      else if (_accounts.isEmpty)
+        const Text(
+          'Necesitas una cuenta activa. Crea una en Cuentas para registrar tu movimiento.',
+        )
+      else
+        _accountMenu(
+          label: _kind == 'transfer' ? 'Cuenta de origen' : 'Cuenta',
+          selected: _account,
+          options: _accounts,
+          onSelected: _setAccount,
+        ),
+    ],
+  );
+
+  Widget _classificationStep(ThemeData theme) {
+    if (_kind != 'transfer') {
+      if (_ranked.isEmpty) {
+        return const Text(
+          'Todavía no tienes categorías de este tipo. Crea una en Categorías para continuar.',
+        );
+      }
+      return MovementCategoryPicker(
+        key: ValueKey(_kind),
+        categories: _ranked,
+        frequentIds: {
+          for (final movement in _recent)
+            if (!movement.cancelled &&
+                movement.kind == _kind &&
+                movement.data['category_id'] != null)
+              movement.data['category_id'] as String,
+        },
+        selected: _category,
+        onSelected: _locked ? null : (id) => setState(() => _category = id),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Desde ${_source?.name ?? ''}', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 16),
+        if (_destinations.isEmpty)
+          Text(
+            'Necesitas otra cuenta activa en $_currency para hacer esta transferencia.',
+          )
+        else
+          _accountMenu(
+            label: 'Cuenta de destino',
+            selected: _destination,
+            options: _destinations,
+            onSelected: (id) => setState(() => _destination = id),
+          ),
+      ],
+    );
+  }
+
+  Widget _reviewStep(ThemeData theme) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      MovementReview(
+        amount: '$_currency ${formatTypedAmount(_typed)}',
+        kind: movementNames[_kind]!,
+        account: _source?.name ?? 'Elegir cuenta',
+        classification: _kind == 'transfer'
+            ? _destinations
+                      .where((a) => a.id == _destination)
+                      .firstOrNull
+                      ?.name ??
+                  'Elegir destino'
+            : _categories.where((c) => c.id == _category).firstOrNull?.name ??
+                  'Elegir categoría',
+        transfer: _kind == 'transfer',
+        onEditAmount: _locked ? null : () => _goTo(0),
+        onEditClassification: _locked ? null : () => _goTo(1),
+      ),
+      const SizedBox(height: 20),
+      Text('Fecha', style: theme.textTheme.labelLarge),
+      const SizedBox(height: 8),
+      _detailsRow(includeAccount: false),
+      if (_noteOpen)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: TextField(
+            controller: _note,
+            enabled: !_locked,
+            maxLength: 1000,
+            minLines: 1,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Nota',
+              hintText: 'Un detalle para recordarlo',
+              counterText: '',
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Widget _buildEditing(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final transfer = _kind == 'transfer';
@@ -494,6 +733,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                           icon: const Icon(Icons.close),
                         ),
                       ],
+                    ),
+                    Text(
+                      'Espacio: ${widget.workspace.name} · ${widget.workspace.currency}',
+                      style: theme.textTheme.bodySmall,
                     ),
                     if (_editing)
                       // El tipo de un movimiento no se cambia: se anula y se crea otro.
@@ -831,12 +1074,48 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             child: Text('${account.name} · ${account.currency}'),
           ),
       ],
-      child: Chip(
-        avatar: const Icon(Icons.account_balance_wallet_outlined, size: 18),
-        label: Text(name),
-        deleteIcon: const Icon(Icons.expand_more, size: 18),
-        onDeleted: null,
-      ),
+      child: !_editing
+          ? Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.account_balance_wallet_outlined, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          name,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.expand_more, size: 20),
+                ],
+              ),
+            )
+          : Chip(
+              avatar: const Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 18,
+              ),
+              label: Text(name),
+              deleteIcon: const Icon(Icons.expand_more, size: 18),
+              onDeleted: null,
+            ),
     );
   }
 
@@ -862,12 +1141,12 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     ],
   );
 
-  Widget _detailsRow() => Wrap(
+  Widget _detailsRow({bool includeAccount = true}) => Wrap(
     spacing: 8,
     runSpacing: 6,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      if (_kind != 'transfer')
+      if (includeAccount && _kind != 'transfer')
         _accountMenu(
           label: 'Cuenta',
           selected: _account,

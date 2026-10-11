@@ -26,6 +26,20 @@ const router = createRouter({
       meta: { requiresAuth: true },
       children: [
         {
+          path: 'backups',
+          component: () => import('../modules/finance/backups/BackupsView.vue'),
+          children: [
+            { path: '', name: 'backups', component: () => import('../modules/finance/backups/BackupHome.vue') },
+            { path: 'import', name: 'backup-import', component: () => import('../modules/finance/imports/ImportsView.vue') },
+            { path: 'export', name: 'backup-export', component: () => import('../modules/finance/backups/ExportBackupView.vue') },
+          ],
+        },
+        {
+          path: 'spaces',
+          name: 'spaces',
+          component: () => import('../modules/finance/workspaces/WorkspacesView.vue'),
+        },
+        {
           path: 'statistics',
           name: 'statistics',
           component: () => import('../modules/finance/statistics/StatisticsView.vue'),
@@ -38,7 +52,7 @@ const router = createRouter({
         {
           path: 'imports',
           name: 'imports',
-          component: () => import('../modules/finance/imports/ImportsView.vue'),
+          redirect: '/dashboard/backups/import',
         },
         { path: '', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
         {

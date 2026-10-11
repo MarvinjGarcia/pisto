@@ -1,5 +1,14 @@
 import type { Component } from 'vue'
-import { ArrowLeftRight, ChartColumn, FileUp, House, Settings, Tags, Wallet } from '@lucide/vue'
+import {
+  ArrowLeftRight,
+  ChartColumn,
+  FileUp,
+  House,
+  Settings,
+  Tags,
+  Wallet,
+  Layers,
+} from '@lucide/vue'
 
 export interface NavLink {
   to: string
@@ -30,8 +39,20 @@ export const dailyLinks: NavLink[] = [
 
 /** Lo que se configura de vez en cuando. */
 export const manageLinks: NavLink[] = [
+  {
+    to: '/dashboard/spaces',
+    label: 'Espacios',
+    icon: Layers,
+    keywords: 'crear cambiar espacio activo',
+  },
   { to: '/dashboard/accounts', label: 'Cuentas', icon: Wallet, keywords: 'saldos bancos efectivo' },
   { to: '/dashboard/categories', label: 'Categorías', icon: Tags, keywords: 'iconos colores' },
+  {
+    to: '/dashboard/backups',
+    label: 'Respaldos',
+    icon: FileUp,
+    keywords: 'importar exportar archivo mmbackup pisto json',
+  },
 ]
 
 export const settingsLink: NavLink = {
@@ -41,14 +62,6 @@ export const settingsLink: NavLink = {
   keywords: 'perfil zona horaria moneda tema',
 }
 
-/** «Importar respaldo» es una acción puntual: vive junto a Configuración, no en el menú diario. */
-export const importLink: NavLink = {
-  to: '/dashboard/imports',
-  label: 'Importar respaldo',
-  icon: FileUp,
-  keywords: 'archivo mmbackup money manager',
-}
-
-export const allLinks: NavLink[] = [...dailyLinks, ...manageLinks, settingsLink, importLink]
+export const allLinks: NavLink[] = [...dailyLinks, ...manageLinks, settingsLink]
 
 export { foldText as fold } from '../lib/search'

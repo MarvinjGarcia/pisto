@@ -1,4 +1,5 @@
 import { requireSupabase } from './supabase'
+import { pendingWrites } from './pendingWrites'
 
 export interface Identity {
   user: { id: string; email?: string }
@@ -17,6 +18,20 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  showValidationMessage = false,
+): Promise<T> {
+  const write = !['GET', 'HEAD'].includes((options.method ?? 'GET').toUpperCase())
+  if (write) pendingWrites.value++
+  try {
+    return await sendRequest<T>(path, options, showValidationMessage)
+  } finally {
+    if (write) pendingWrites.value--
+  }
+}
+
+async function sendRequest<T>(
   path: string,
   options: RequestInit = {},
   showValidationMessage = false,

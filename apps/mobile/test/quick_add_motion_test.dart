@@ -68,9 +68,7 @@ void main() {
   }
 
   Future<void> fill(WidgetTester tester, {String keys = '5'}) async {
-    await tester.tap(find.text('Comida'));
-    await tester.pump();
-    await typeAmount(tester, keys);
+    await fillMovement(tester, amount: keys);
   }
 
   testWidgets('saving gives one medium tap, and again for "añadir otro"', (

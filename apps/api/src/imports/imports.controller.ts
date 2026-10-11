@@ -4,6 +4,8 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Get,
+  Header,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +19,14 @@ import { ImportsService } from './imports.service.js';
 @Controller('workspaces/:workspaceId/imports')
 export class ImportsController {
   constructor(private readonly imports: ImportsService) {}
+  @Get('export')
+  @Header('Cache-Control', 'no-store')
+  exportBackup(
+    @Req() request: AuthenticatedRequest,
+    @Param('workspaceId', new ParseUUIDPipe()) workspace: string,
+  ) {
+    return this.imports.exportBackup(request.user.id, workspace);
+  }
   @Post('preview') preview(
     @Req() request: AuthenticatedRequest,
     @Param('workspaceId', new ParseUUIDPipe()) workspace: string,

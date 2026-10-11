@@ -8,6 +8,7 @@ import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/home/home_screen.dart';
 import 'package:money_manager/features/movements/movements_preset.dart';
+import 'package:money_manager/features/statistics/statistics_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'movements_test.dart' show record;
@@ -55,6 +56,18 @@ const owner = Workspace(
   currency: 'HNL',
   role: 'owner',
 );
+
+class PartialStatistics extends FakeStatistics {
+  bool failDaily = false, failMonth = false;
+  @override
+  Future<Statistics> statistics(String workspace, Map<String, String> filters) {
+    if ((failDaily && filters['granularity'] == 'day') ||
+        (failMonth && filters['granularity'] == 'month')) {
+      throw Exception('Unavailable');
+    }
+    return super.statistics(workspace, filters);
+  }
+}
 
 void main() {
   late FakeStatistics statistics;
@@ -162,7 +175,10 @@ void main() {
     );
     expect(days['from'], '2026-09-11');
     expect(days.containsKey('compare'), isFalse);
-    expect(find.text('Gasto diario'), findsOneWidget);
+    expect(find.text('Por día'), findsOneWidget);
+    expect(find.text('L 12.50 en gastos'), findsNothing);
+    await tester.tap(find.text('Por día'));
+    await tester.pumpAndSettle();
     expect(find.text('L 12.50 en gastos'), findsOneWidget);
   });
 
@@ -173,12 +189,9 @@ void main() {
       await render(tester);
       final requests = statistics.requests.length;
       expect(find.text('L 2,650.00'), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SegmentedButton<String>),
-          matching: find.text('USD'),
-        ),
-      );
+      await tester.tap(find.byTooltip('Cambiar moneda'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('USD'));
       await tester.pumpAndSettle();
       expect(find.text(r'$1,200.00'), findsWidgets);
       expect(find.text('L 2,650.00'), findsNothing);
@@ -228,6 +241,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
     expect(find.text('↑ L 1,450.00 en 30 días'), findsOneWidget);
+  });
+
+  testWidgets(
+    'daily failure is not presented as an empty period and retries in place',
+    (tester) async {
+      final stats = PartialStatistics()..failDaily = true;
+      await render(tester, stats: stats);
+      await tester.tap(find.text('Por día'));
+      await tester.pumpAndSettle();
+      expect(find.text('No pudimos cargar el gasto diario.'), findsOneWidget);
+      expect(find.text('No hay gastos en los últimos 30 días.'), findsNothing);
+      stats.failDaily = false;
+      await tester.tap(find.text('Reintentar').last);
+      await tester.pumpAndSettle();
+      expect(find.text('L 12.50 en gastos'), findsOneWidget);
+      expect(find.text('No pudimos cargar el gasto diario.'), findsNothing);
+    },
+  );
+
+  testWidgets('monthly failure keeps the daily view available', (tester) async {
+    await render(tester, stats: PartialStatistics()..failMonth = true);
+    expect(find.text('L 12.50 en gastos'), findsOneWidget);
+    await tester.tap(find.text('Por categoría'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No pudimos cargar los gastos por categoría.'),
+      findsOneWidget,
+    );
+    expect(find.text('No hay gastos por categoría este mes.'), findsNothing);
   });
 
   testWidgets(

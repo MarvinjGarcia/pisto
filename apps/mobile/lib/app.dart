@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/auth/session_controller.dart';
+import 'core/auth/biometric_lock.dart';
+import 'core/auth/biometric_gate.dart';
 import 'core/format.dart';
 import 'core/privacy.dart';
 import 'core/shortcuts/app_shortcuts.dart';
@@ -12,9 +14,13 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/new_password_screen.dart';
 import 'features/workspaces/finance_repository.dart';
 import 'features/workspaces/workspace_shell.dart';
+import 'features/workspaces/workspace_repository.dart';
+import 'features/workspaces/workspace_selection.dart';
 import 'features/movements/movement_repository.dart';
 import 'features/statistics/statistics_repository.dart';
 import 'features/settings/settings_repository.dart';
+import 'features/backups/backup_repository.dart';
+import 'features/backups/backup_files.dart';
 
 class MoneyManagerApp extends StatefulWidget {
   const MoneyManagerApp({
@@ -29,6 +35,11 @@ class MoneyManagerApp extends StatefulWidget {
     this.privacy,
     this.shortcuts,
     this.clock,
+    this.biometricLock,
+    this.backups,
+    this.backupFiles,
+    this.workspaces,
+    this.workspaceSelection,
   });
   final SessionController session;
   final FinanceRepository repository;
@@ -46,6 +57,11 @@ class MoneyManagerApp extends StatefulWidget {
   /// las pruebas necesitan darles otro valor.
   final AppShortcuts? shortcuts;
   final DateTime Function()? clock;
+  final BiometricLock? biometricLock;
+  final BackupRepository? backups;
+  final BackupFiles? backupFiles;
+  final WorkspaceRepository? workspaces;
+  final WorkspaceSelection? workspaceSelection;
   @override
   State<MoneyManagerApp> createState() => _MoneyManagerAppState();
 }
@@ -58,10 +74,20 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
   void initState() {
     super.initState();
     _privacy.load();
+    widget.session.addListener(_syncBiometricUser);
+    _syncBiometricUser();
+  }
+
+  void _syncBiometricUser() {
+    final lock = widget.biometricLock;
+    if (lock != null && lock.user != widget.session.userId) {
+      lock.bind(widget.session.userId);
+    }
   }
 
   @override
   void dispose() {
+    widget.session.removeListener(_syncBiometricUser);
     if (widget.privacy == null) _privacy.dispose();
     super.dispose();
   }
@@ -84,8 +110,16 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
       darkTheme: pistoTheme(Brightness.dark),
       themeMode: widget.theme.mode,
       // Por encima del navegador: llega también a las hojas y los diálogos.
-      builder: (context, child) =>
-          PrivacyScope(controller: _privacy, child: child!),
+      builder: (context, child) => PrivacyScope(
+        controller: _privacy,
+        child: widget.biometricLock == null
+            ? child!
+            : BiometricGate(
+                lock: widget.biometricLock!,
+                session: widget.session,
+                child: child!,
+              ),
+      ),
       home: widget.session.userId == null
           ? LoginScreen(auth: widget.session.gateway)
           : widget.session.recovering
@@ -101,6 +135,10 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
               movements: widget.movements,
               statistics: widget.statistics,
               settings: widget.settings,
+              backups: widget.backups,
+              backupFiles: widget.backupFiles,
+              workspaces: widget.workspaces,
+              workspaceSelection: widget.workspaceSelection,
               usage: widget.usage,
               shortcuts: widget.shortcuts,
               clock: widget.clock,

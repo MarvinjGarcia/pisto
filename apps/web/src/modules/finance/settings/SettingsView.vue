@@ -150,5 +150,19 @@ onUnmounted(() => abort.abort())
         </button>
       </div>
     </form>
+    <footer class="settings-credit muted" aria-label="Acerca de Pisto">
+      Hecho por Marvin García
+    </footer>
   </section>
 </template>
+
+<style scoped>
+.settings-credit {
+  margin-top: 24px;
+  padding-block: 8px;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+</style>

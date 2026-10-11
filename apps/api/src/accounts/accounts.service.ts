@@ -8,6 +8,7 @@ import {
 import type { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service.js';
 import type { CreateAccountDto, UpdateAccountDto } from './accounts.dto.js';
+import { accountQuery } from './account-query.js';
 
 export interface Account {
   id: string;
@@ -19,10 +20,6 @@ export interface Account {
   balance_minor: string;
   archived_at: string | null;
 }
-const accountQuery = `SELECT a.id,a.workspace_id,a.name,a.kind,a.currency,a.include_in_total,a.archived_at,
-  b.balance_minor::text FROM public.accounts a JOIN public.account_balances b
-  ON b.account_id=a.id AND b.workspace_id=a.workspace_id
-  WHERE a.workspace_id=$1`;
 
 @Injectable()
 export class AccountsService {

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/motion/content_transition.dart';
+
 import '../../core/api/api_client.dart';
 import '../../core/charts/chart_format.dart';
 import '../../core/motion/motion.dart';
@@ -362,12 +364,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             label: Text(_table ? 'Ocultar tabla' : 'Ver como tabla'),
           ),
         ),
-        if (_table)
-          _FlowTable(
-            points: points,
-            granularity: report.granularity,
-            currency: currency,
-          ),
+        ContentResize(
+          child: _table
+              ? _FlowTable(
+                  points: points,
+                  granularity: report.granularity,
+                  currency: currency,
+                )
+              : const SizedBox(width: double.infinity),
+        ),
         const SizedBox(height: 16),
         Wrap(
           alignment: WrapAlignment.spaceBetween,

@@ -6,6 +6,8 @@ import '../../core/api/api_client.dart';
 import '../../core/format.dart';
 import '../../core/privacy.dart';
 import '../../core/motion/haptics.dart';
+import '../../core/motion/motion.dart';
+import '../../core/motion/content_transition.dart';
 import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../categories/category.dart';
@@ -63,6 +65,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
   final _searchField = TextEditingController();
   Timer? _searchTimer;
   List<Movement> _items = [];
+  final _restored = <String>{};
   List<Map<String, dynamic>> _summary = [];
   List<Account> _accounts = [];
   List<Category> _categories = [];
@@ -338,6 +341,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
     String? failure;
     try {
       await widget.repository.restoreMovement(widget.workspace.id, movement.id);
+      _restored.add(movement.id);
       Haptics.saved();
     } catch (error) {
       failure = error is ApiException && error.status == 400
@@ -468,6 +472,13 @@ class _MovementsScreenState extends State<MovementsScreen> {
 
   void _showDetail(Movement movement, Category? category) {
     showModalBottomSheet<void>(
+      sheetAnimationStyle: AnimationStyle(
+        duration: motionDuration(context, const Duration(milliseconds: 200)),
+        reverseDuration: motionDuration(
+          context,
+          const Duration(milliseconds: 180),
+        ),
+      ),
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -704,10 +715,14 @@ class _MovementsScreenState extends State<MovementsScreen> {
           }
           if (entry is Movement) {
             final category = byId[entry.data['category_id']];
-            final row = MovementRow(
-              movement: entry,
-              category: category,
-              onTap: () => _showDetail(entry, category),
+            final row = ContentTransition(
+              changeKey: (entry.id, entry.cancelled),
+              animateOnMount: _restored.remove(entry.id),
+              child: MovementRow(
+                movement: entry,
+                category: category,
+                onTap: () => _showDetail(entry, category),
+              ),
             );
             return StaggeredEntry(
               key: ValueKey('${entry.id}:$index'),
@@ -716,6 +731,14 @@ class _MovementsScreenState extends State<MovementsScreen> {
               child: _canSwipe(entry)
                   ? Dismissible(
                       key: ValueKey('swipe:${entry.id}'),
+                      movementDuration: motionDuration(
+                        context,
+                        const Duration(milliseconds: 200),
+                      ),
+                      resizeDuration: motionDuration(
+                        context,
+                        const Duration(milliseconds: 180),
+                      ),
                       direction: DismissDirection.endToStart,
                       background: const _SwipeBackground(),
                       onDismissed: (_) => _swipeCancel(entry),

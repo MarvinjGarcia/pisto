@@ -574,4 +574,33 @@ describe('TransactionsService with real PostgreSQL semantics', () => {
       (await service.list(alice, wa, new MovementQueryDto())).total,
     ).toBeGreaterThanOrEqual(3);
   });
+  it('keeps filtered totals exact with imported-sized data before ANALYZE', async () => {
+    const query = Object.assign(new MovementQueryDto(), {
+      kind: 'expense',
+      accountId: cash,
+    });
+    const before = await service.list(alice, wa, query);
+    await db.exec('BEGIN');
+    await db.query(
+      `WITH imported AS (
+      INSERT INTO public.financial_transactions(workspace_id,kind,category_id,occurred_at,created_by,idempotency_key)
+      SELECT $1,'expense',$2,now(),$3,gen_random_uuid() FROM generate_series(1,1324)
+      RETURNING id
+    ) INSERT INTO public.transaction_entries(workspace_id,transaction_id,account_id,currency,amount_minor)
+      SELECT $1,id,$4,'HNL',-1 FROM imported`,
+      [wa, food, alice, cash],
+    );
+    await db.exec('COMMIT');
+    const after = await service.list(alice, wa, query);
+    expect(after.total).toBe(before.total + 1324);
+    expect(
+      BigInt(
+        after.summary.find((row) => row.currency === 'HNL')!.expense_minor,
+      ),
+    ).toBe(
+      BigInt(
+        before.summary.find((row) => row.currency === 'HNL')!.expense_minor,
+      ) + 1324n,
+    );
+  });
 });

@@ -36,7 +36,9 @@ import { useToastStore } from '../stores/toasts'
 import { useUiStore } from '../stores/ui'
 import CategoryDot from './CategoryDot.vue'
 
-const props = defineProps<{ workspace: { id: string; base_currency: string; role: string } }>()
+const props = defineProps<{
+  workspace: { id: string; base_currency: string; role: string; name?: string }
+}>()
 const ui = useUiStore()
 const toasts = useToastStore()
 
@@ -339,6 +341,9 @@ const kinds: MovementKind[] = ['expense', 'income', 'transfer']
             <X :size="20" aria-hidden="true" />
           </DialogClose>
         </div>
+        <p v-if="workspace.name" class="muted small">
+          Espacio: {{ workspace.name }} · {{ workspace.base_currency }}
+        </p>
         <DialogDescription class="visually-hidden">
           Tipo, importe, categoría, cuenta y fecha del movimiento.
         </DialogDescription>

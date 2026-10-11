@@ -1,4 +1,10 @@
 import { apiRequest } from './api'
+export function exportBackup(workspace: string, signal?: AbortSignal) {
+  return apiRequest<Record<string, unknown>>(
+    `/workspaces/${encodeURIComponent(workspace)}/imports/export`,
+    { signal },
+  )
+}
 export interface BackupAccount {
   id: string
   name: string
@@ -16,7 +22,7 @@ export interface BackupCategory {
 }
 export interface BackupMovement {
   id: string
-  kind: 'income' | 'expense' | 'transfer'
+  kind: 'income' | 'expense' | 'transfer' | 'opening_balance'
   accountId: string
   amountMinor: string
   occurredAt: string
@@ -63,8 +69,8 @@ export function confirmBackup(
   )
 }
 export function fileBase64(file: File): Promise<string> {
-  if (file.size > 8 * 1024 * 1024 || !file.name.toLowerCase().endsWith('.mmbackup'))
-    return Promise.reject(new Error('Selecciona un archivo .mmbackup de hasta 8 MB.'))
+  if (file.size > 8 * 1024 * 1024 || !/\.(mmbackup|pisto\.json)$/i.test(file.name))
+    return Promise.reject(new Error('Selecciona un archivo .mmbackup o .pisto.json de hasta 8 MB.'))
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')

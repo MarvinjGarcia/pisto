@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'features/workspaces/workspace_repository.dart';
+import 'features/workspaces/workspace_selection.dart';
 import 'core/config.dart';
 import 'core/auth/session_controller.dart';
 import 'core/auth/secure_session_storage.dart';
+import 'core/auth/biometric_lock.dart';
 import 'core/api/api_client.dart';
 import 'core/brand/pisto_logo.dart';
+import 'core/brand/pisto_loading.dart';
 import 'core/theme/pisto_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/usage_store.dart';
@@ -15,9 +19,20 @@ import 'features/workspaces/finance_repository.dart';
 import 'features/movements/movement_repository.dart';
 import 'features/statistics/statistics_repository.dart';
 import 'features/settings/settings_repository.dart';
+import 'features/backups/backup_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Paint a branded first frame while config, secure session and theme load.
+  // No artificial sleep: the real app replaces this as soon as it is ready.
+  runApp(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: pistoTheme(Brightness.light),
+      darkTheme: pistoTheme(Brightness.dark),
+      home: const Scaffold(body: PistoLoadingView()),
+    ),
+  );
   await AppConfig.load();
   if (!AppConfig.configured) {
     runApp(
@@ -47,13 +62,22 @@ Future<void> main() async {
     final theme = ThemeController();
     await theme.load();
     final api = ApiClient(baseUrl: AppConfig.apiUrl, auth: auth);
+    final biometricLock = BiometricLock(
+      gateway: DeviceBiometrics(),
+      preferences: const SecureBiometricPreferences(),
+    );
+    await biometricLock.bind(auth.userId);
     runApp(
       MoneyManagerApp(
         session: SessionController(auth),
+        biometricLock: biometricLock,
         repository: ApiFinanceRepository(api),
         movements: ApiMovementRepository(api),
         statistics: ApiStatisticsRepository(api),
         settings: ApiSettingsRepository(api),
+        backups: ApiBackupRepository(api),
+        workspaces: ApiWorkspaceRepository(api),
+        workspaceSelection: PrefsWorkspaceSelection(),
         usage: PrefsUsageStore(),
         theme: theme,
       ),

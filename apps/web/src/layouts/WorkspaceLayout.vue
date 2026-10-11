@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, ref, watch, type Component } from 'vue'
 import { Monitor, Moon, Plus, Search, Sun, LogOut } from '@lucide/vue'
+import WorkspacePicker from '../components/layout/WorkspacePicker.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getIdentity, type Identity } from '../lib/api'
+import { pendingWrites } from '../lib/pendingWrites'
 import { profileKey, workspaceKey } from '../modules/finance/workspace'
 import { useAuthStore } from '../stores/auth'
 import { useThemeStore } from '../stores/theme'
@@ -15,6 +17,8 @@ import UserMenu from '../components/layout/UserMenu.vue'
 import MovementSheet from '../components/MovementSheet.vue'
 import PistoLogo from '../components/PistoLogo.vue'
 import { allLinks } from './navigation'
+import { workspaceManagerKey } from '../modules/finance/workspaces/manager'
+import { useConfirm } from '../stores/confirm'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,7 +35,17 @@ let connectionNotice: ReturnType<typeof setTimeout> | undefined
 const error = ref('')
 const signingOut = ref(false)
 const abort = new AbortController()
-const workspaceStorageKey = 'pisto.workspace'
+const workspaceStorageKey = () =>
+  `pisto.workspace.${identity.value?.user.id ?? auth.session?.user.id ?? ''}`
+const confirm = useConfirm()
+const formTouched = ref(false)
+const workspaceBusy = ref(false)
+watch(
+  () => route.path,
+  () => {
+    formTouched.value = false
+  },
+)
 
 const workspace = computed(
   () => identity.value?.workspaces.find((w) => w.id === selected.value) ?? null,
@@ -47,18 +61,79 @@ provide(
 
 function remembered() {
   try {
-    return localStorage.getItem(workspaceStorageKey) ?? ''
+    return localStorage.getItem(workspaceStorageKey()) ?? ''
   } catch {
     return ''
   }
 }
-function select(id: string) {
+async function select(id: string) {
+  if (pendingWrites.value > 0) return
+  if (
+    id === selected.value ||
+    workspaceBusy.value ||
+    !identity.value?.workspaces.some((w) => w.id === id)
+  )
+    return
+  if (
+    (formTouched.value || ui.sheetOpen) &&
+    !(await confirm({
+      title: '¿Cambiar de espacio?',
+      message: 'Los datos del formulario sin guardar se descartarán.',
+      confirmLabel: 'Cambiar espacio',
+    }))
+  )
+    return
+  ui.closeMovementSheet()
+  ui.sheetMovement = null
+  formTouched.value = false
   selected.value = id
   try {
-    localStorage.setItem(workspaceStorageKey, id)
+    localStorage.setItem(workspaceStorageKey(), id)
   } catch {
     /* Es solo una comodidad. */
   }
+  const query: typeof route.query = { ...route.query, workspace: id }
+  delete query.create
+  await router.replace({ query })
+}
+async function refreshSpaces(preferred?: string) {
+  const fresh = await getIdentity(abort.signal)
+  identity.value = fresh
+  selected.value =
+    fresh.workspaces.find((w) => w.id === (preferred ?? selected.value))?.id ??
+    fresh.workspaces[0]?.id ??
+    ''
+  formTouched.value = false
+  try {
+    localStorage.setItem(workspaceStorageKey(), selected.value)
+  } catch {
+    /* Convenience only. */
+  }
+  if (preferred) await router.replace({ query: { workspace: selected.value } })
+}
+provide(workspaceManagerKey, {
+  spaces: computed(() => identity.value?.workspaces ?? []),
+  active: computed(() => selected.value),
+  select,
+  refresh: refreshSpaces,
+  busy: workspaceBusy,
+})
+async function pickSpace(id: string) {
+  if (id === 'create' || id === 'manage') {
+    if (workspaceBusy.value || pendingWrites.value > 0) return
+    if (
+      (formTouched.value || ui.sheetOpen) &&
+      !(await confirm({
+        title: '¿Salir del formulario?',
+        message: 'Los datos sin guardar se descartarán.',
+        confirmLabel: 'Continuar',
+      }))
+    )
+      return
+    ui.closeMovementSheet()
+    formTouched.value = false
+    await router.push({ path: '/dashboard/spaces', query: id === 'create' ? { create: '1' } : {} })
+  } else await select(id)
 }
 
 async function load() {
@@ -75,6 +150,11 @@ async function load() {
       spaces.find((w) => w.id === remembered())?.id ??
       spaces[0]?.id ??
       ''
+    try {
+      localStorage.setItem(workspaceStorageKey(), selected.value)
+    } catch {
+      /* Convenience only. */
+    }
   } catch (cause) {
     if (!abort.signal.aborted)
       error.value = cause instanceof Error ? cause.message : 'No pudimos cargar tus espacios.'
@@ -148,7 +228,7 @@ const paletteItems = computed<PaletteItem[]>(() => {
         label: `Cambiar a ${space.name}`,
         group: 'Espacios',
         keywords: 'espacio cuenta',
-        run: () => select(space.id),
+        run: () => void select(space.id),
       })
   items.push({
     id: 'signout',
@@ -203,10 +283,15 @@ onUnmounted(() => {
         <RouterLink class="brand topbar-brand" to="/dashboard" aria-label="Pisto, inicio">
           <PistoLogo />
         </RouterLink>
-        <p v-if="workspace" class="topbar-space">
-          <span>{{ workspace.name }}</span>
-          <span v-if="workspace.role === 'viewer'" class="pill">Solo lectura</span>
-        </p>
+        <div class="topbar-space">
+          <WorkspacePicker
+            :spaces="identity?.workspaces ?? []"
+            :selected="selected"
+            :disabled="workspaceBusy || pendingWrites > 0"
+            @select="pickSpace"
+          />
+          <span v-if="workspace?.role === 'viewer'" class="pill">Solo lectura</span>
+        </div>
         <span class="spacer" />
         <button
           type="button"
@@ -222,15 +307,19 @@ onUnmounted(() => {
         <UserMenu
           :name="displayName"
           :email="email"
-          :workspaces="identity?.workspaces ?? []"
+          :workspaces="[]"
           :selected="selected"
           :signing-out="signingOut"
           @select="select"
           @sign-out="signOut"
         />
       </header>
-      <main id="contenido" class="content" tabindex="-1">
-        <RouterView v-if="workspace" :key="workspace.id" v-slot="{ Component }">
+      <main id="contenido" class="content" tabindex="-1" @input="formTouched = true">
+        <RouterView
+          v-if="workspace || route.name === 'spaces'"
+          :key="workspace?.id ?? 'spaces'"
+          v-slot="{ Component }"
+        >
           <Transition name="page" mode="out-in">
             <component :is="Component" :key="route.path" />
           </Transition>
@@ -238,6 +327,7 @@ onUnmounted(() => {
         <section v-else class="empty-space">
           <h1>Sin espacios</h1>
           <p class="muted">Todavía no tienes un espacio financiero asignado.</p>
+          <RouterLink class="btn btn-primary" to="/dashboard/spaces">Crear espacio</RouterLink>
         </section>
       </main>
     </div>

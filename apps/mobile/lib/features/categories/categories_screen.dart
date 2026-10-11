@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/catalog_controller.dart';
+import '../../core/motion/content_transition.dart';
 import '../../core/text.dart';
 import '../../core/widgets/archive_confirmation.dart';
 import '../../core/widgets/empty_state.dart';
@@ -46,9 +47,9 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     super.dispose();
   }
 
-  void _toast(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _edit([Category? category]) async {
     if (_busy || !widget.workspace.canWrite || category?.archived == true) {
@@ -141,122 +142,124 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
           .length;
       return RefreshIndicator(
         onRefresh: _catalog.load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
-          children: [
-            Text('Categorías', style: theme.textTheme.headlineMedium),
-            const SizedBox(height: 4),
-            Text(
-              '${widget.workspace.name} · ${canWrite ? 'Ingresos y gastos' : 'Solo lectura'}',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+        child: ContentTransition(
+          changeKey: (_kind, _archived, _query),
+          offset: Offset.zero,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
+            children: [
+              Text('Categorías', style: theme.textTheme.headlineMedium),
+              const SizedBox(height: 4),
+              Text(
+                '${widget.workspace.name} · ${canWrite ? 'Ingresos y gastos' : 'Solo lectura'}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            if (canWrite) ...[
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: _busy || _catalog.error != null
-                    ? null
-                    : () => _edit(),
-                icon: const Icon(Icons.add),
-                label: const Text('Nueva categoría'),
-              ),
-            ],
-            if (canWrite && pending > 0 && !_catalog.loading) ...[
-              const SizedBox(height: 12),
-              HintBanner(
-                title: pending == 1
-                    ? '1 categoría sin icono propio'
-                    : '$pending categorías sin icono propio',
-                message:
-                    'Organízalas: te proponemos icono y color según su nombre.',
-                onTap: _busy ? null : _organize,
-              ),
-            ],
-            if (!_catalog.loading &&
-                _catalog.error == null &&
-                all.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final (value, label) in const [
-                    ('all', 'Todas'),
-                    ('expense', 'Gastos'),
-                    ('income', 'Ingresos'),
-                  ])
-                    ChoiceChip(
-                      label: Text(label),
-                      selected: _kind == value,
-                      onSelected: (_) => setState(() => _kind = value),
+              if (canWrite) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _busy || _catalog.error != null
+                      ? null
+                      : () => _edit(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nueva categoría'),
+                ),
+              ],
+              if (canWrite && pending > 0 && !_catalog.loading) ...[
+                const SizedBox(height: 12),
+                HintBanner(
+                  title: pending == 1
+                      ? '1 categoría sin icono propio'
+                      : '$pending categorías sin icono propio',
+                  message: 'Organízalas: te proponemos icono y color según su nombre.',
+                  onTap: _busy ? null : _organize,
+                ),
+              ],
+              if (!_catalog.loading &&
+                  _catalog.error == null &&
+                  all.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final (value, label) in const [
+                      ('all', 'Todas'),
+                      ('expense', 'Gastos'),
+                      ('income', 'Ingresos'),
+                    ])
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: _kind == value,
+                        onSelected: (_) => setState(() => _kind = value),
+                      ),
+                    FilterChip(
+                      label: const Text('Archivadas'),
+                      selected: _archived,
+                      onSelected: (value) => setState(() => _archived = value),
                     ),
-                  FilterChip(
-                    label: const Text('Archivadas'),
-                    selected: _archived,
-                    onSelected: (value) => setState(() => _archived = value),
+                  ],
+                ),
+                if (all.length > 8) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: const InputDecoration(
+                      labelText: 'Buscar categoría',
+                      prefixIcon: Icon(Icons.search),
+                    ),
                   ),
                 ],
-              ),
-              if (all.length > 8) ...[
-                const SizedBox(height: 8),
-                TextField(
-                  onChanged: (value) => setState(() => _query = value),
-                  decoration: const InputDecoration(
-                    labelText: 'Buscar categoría',
-                    prefixIcon: Icon(Icons.search),
+              ],
+              const SizedBox(height: 8),
+              if (_catalog.loading)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_catalog.error != null)
+                ErrorPanel(message: _catalog.error!, retry: _catalog.load)
+              else if (all.isEmpty)
+                EmptyState(
+                  title: 'Aún no tienes categorías',
+                  message: 'Las categorías te dicen en qué gastas y de dónde viene tu dinero: comida, transporte, salario…',
+                  actionLabel: canWrite ? 'Crear mi primera categoría' : null,
+                  onAction: canWrite ? () => _edit() : null,
+                )
+              else if (shown.isEmpty)
+                EmptyState(
+                  compact: true,
+                  title: _archived
+                      ? 'No hay categorías archivadas'
+                      : 'No hay categorías en este filtro',
+                  message: _archived
+                      ? 'Al archivar una categoría desaparece de las listas pero conserva su historial.'
+                      : 'Prueba con otro tipo o quita la búsqueda.',
+                )
+              else ...[
+                for (final category in shown)
+                  _CategoryRow(
+                    category: category,
+                    canWrite: canWrite,
+                    busy: _busy,
+                    onEdit: () => _edit(category),
+                    onArchive: () => _archive(category),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    '${shown.length} ${shown.length == 1 ? 'categoría' : 'categorías'}',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
             ],
-            const SizedBox(height: 8),
-            if (_catalog.loading)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_catalog.error != null)
-              ErrorPanel(message: _catalog.error!, retry: _catalog.load)
-            else if (all.isEmpty)
-              EmptyState(
-                title: 'Aún no tienes categorías',
-                message:
-                    'Las categorías te dicen en qué gastas y de dónde viene tu dinero: comida, transporte, salario…',
-                actionLabel: canWrite ? 'Crear mi primera categoría' : null,
-                onAction: canWrite ? () => _edit() : null,
-              )
-            else if (shown.isEmpty)
-              EmptyState(
-                compact: true,
-                title: _archived
-                    ? 'No hay categorías archivadas'
-                    : 'No hay categorías en este filtro',
-                message: _archived
-                    ? 'Al archivar una categoría desaparece de las listas pero conserva su historial.'
-                    : 'Prueba con otro tipo o quita la búsqueda.',
-              )
-            else ...[
-              for (final category in shown)
-                _CategoryRow(
-                  category: category,
-                  canWrite: canWrite,
-                  busy: _busy,
-                  onEdit: () => _edit(category),
-                  onArchive: () => _archive(category),
-                ),
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  '${shown.length} ${shown.length == 1 ? 'categoría' : 'categorías'}',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       );
     },

@@ -8,6 +8,7 @@ import '../../core/widgets/picker_field.dart';
 import '../../core/widgets/searchable_picker.dart';
 import '../workspaces/finance_repository.dart';
 import 'privacy_section.dart';
+import 'biometric_section.dart';
 import 'settings_repository.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -276,6 +277,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
         const SizedBox(height: 24),
+        const BiometricSection(),
         const PrivacySection(),
       ],
     );

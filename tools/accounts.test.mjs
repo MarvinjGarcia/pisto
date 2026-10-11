@@ -69,6 +69,31 @@ test('account operations are atomic, idempotent and enforce workspace write role
     await db.exec('COMMIT');
     await assert.rejects(asUser(alice, () => create(wa,collision,'Must roll back','100')), error => error.code==='23505');
     assert.equal((await db.query('SELECT * FROM public.accounts WHERE id=$1',[collision])).rows.length,0);
+    // Imported-sized data, deliberately without ANALYZE: the production failure
+    // appeared immediately after importing into an otherwise empty database.
+    await db.exec('BEGIN');
+    await db.query(`WITH imported AS (
+      INSERT INTO public.financial_transactions(workspace_id,kind,occurred_at,created_by,idempotency_key)
+      SELECT $1,'opening_balance',now(),$2,gen_random_uuid() FROM generate_series(1,1324)
+      RETURNING id
+    ) INSERT INTO public.transaction_entries(workspace_id,transaction_id,account_id,currency,amount_minor)
+      SELECT $1,id,$3,'HNL',1 FROM imported`,[wa,alice,aid]);
+    await db.query('UPDATE public.financial_transactions SET deleted_at=now() WHERE id=$1',[collision]);
+    await db.exec('COMMIT');
+    const querySource = readFileSync(new URL('../apps/api/src/accounts/account-query.ts',import.meta.url),'utf8');
+    const optimized = querySource.match(/`([\s\S]+)`;/)[1];
+    const expected = (await db.query('SELECT account_id,balance_minor::text FROM public.account_balances WHERE workspace_id=$1',[wa])).rows;
+    await asUser(alice,async () => {
+      const actual = (await db.query(optimized,[wa])).rows;
+      assert.equal(actual.length,3);
+      for (const account of actual) assert.equal(account.balance_minor,expected.find(row => row.account_id===account.id).balance_minor);
+      assert.equal(actual.find(row => row.id===zero).balance_minor,'0');
+      assert.equal(actual.find(row => row.id===negative).balance_minor,'-50000');
+      assert.equal((await db.query(optimized,[wb])).rows.length,0);
+    });
+    await asUser(bob,async () => {
+      assert.equal((await db.query(optimized,[wa])).rows.length,3); // viewer read access
+    });
     // Explicit rollback also restores user claims/role on a pooled connection.
     assert.equal((await db.query("SELECT current_setting('request.jwt.claim.sub',true) AS sub")).rows[0].sub,'');
     await db.exec('SET ROLE anon');

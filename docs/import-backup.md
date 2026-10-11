@@ -1,5 +1,8 @@
 # Importación de Money Manager
 
+La app móvil también importa este formato desde **Más → Importar respaldo**.
+Para exportar/restaurar el formato nativo `.pisto.json`, consultar [Respaldos móviles](mobile-backups.md).
+
 ## Uso
 
 1. Abrir Mi espacio → Importar respaldo y seleccionar un `.mmbackup` (máximo 8 MB).

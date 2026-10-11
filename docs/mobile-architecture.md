@@ -33,10 +33,18 @@
   escribir una nota, y funcionan el pegado, la voz y el teclado que la persona ya usa. El filtro
   `core/amount_input.dart` admite `.` y `,` como decimal (se guarda con punto), máximo 9 cifras y 2
   decimales, y **rechaza en lugar de recortar** (un importe nunca cambia en silencio; lo ambiguo
-  pegado, como «12.345», se rechaza). Los botones «Guardar» quedan fijos sobre el teclado y lo
+  pegado, como «12.345», se rechaza). Los botones «Continuar» y «Guardar» quedan fijos sobre el teclado y lo
   rellenable se desplaza; elegir categoría, fecha o cuenta esconde el teclado, y «Guardar y añadir
   otro» lo devuelve al importe. La última cuenta usada por espacio se recuerda con
   `core/usage_store.dart` (`SharedPreferencesAsync`, solo un identificador, nunca importes).
+  **Creación por pasos**: tipo, cuenta e importe → categoría o destino → revisión, fecha y nota.
+  `movement_flow.dart` contiene el marco visual y el resumen; `quick_add_sheet.dart` conserva el
+  borrador, las validaciones y el intento de guardado. Atrás retrocede un paso sin perder datos.
+  `movement_category_picker.dart` muestra tarjetas con iconos de 56 px, hasta seis categorías
+  usadas recientemente y el resto en grupos desplegables del catálogo de iconos. La búsqueda
+  ignora tildes y encuentra categorías en grupos cerrados. Las categorías sin icono pueden usar
+  la sugerencia local existente para presentarse; esto no modifica los datos guardados. La edición
+  mantiene el formulario completo y los reintentos mantienen exactamente el mismo payload.
   **Pestañas vivas**: cada pestaña se construye la primera vez que se abre y después se mantiene
   (`Offstage` + `TickerMode`: oculta no se pinta ni anima), así que conserva posición, filtros y
   periodo al volver. Los datos se actualizan **en segundo plano** (sin vaciar la pantalla y
@@ -87,6 +95,7 @@ de `design/tokens.json` (`PistoMotion`). Piezas en `lib/core/motion`:
 | --- | --- |
 | `StaggeredEntry` | Entrada escalonada (fundido + 14 px) de la primera carga de listas y secciones; el retraso va dentro de la curva, sin temporizadores. No se repite al actualizar ni al desplazar. |
 | `CountUp` | La cifra grande de Inicio «cuenta» al aparecer o al cambiar de moneda. Solo visual: usa `BigInt` exacto (nunca `double`), termina en el valor exacto y el lector de pantalla oye siempre el valor final. No cuenta si los saldos están ocultos. |
+| `ContentTransition` / `ContentResize` | Transiciones de 200 ms entre pasos, filtros y vistas del Home, y expansión de grupos y tabla. Mantienen una sola vista activa, preservan foco/estado y omiten movimiento cuando se solicita reducir animaciones. Al retroceder un paso se invierte el desplazamiento. La selección de categoría usa una escala suave de 180 ms. |
 | `Skeleton` / `SkeletonPage` | Esqueletos con la forma de Inicio, Estadísticas y Movimientos; un solo anuncio accesible en vez de decenas de bloques. |
 | `Haptics` | `saved` (media) al guardar, `cancelled` (fuerte) al anular, `selection`. Nunca falla. |
 | `showCelebration` | Tarjeta breve con el isotipo al guardar el **primer movimiento** del espacio (las aperturas de saldo no cuentan; si no se pudo leer el historial no se asume que esté vacío). No bloquea toques; se va sola. |
@@ -270,6 +279,11 @@ atrasadas o de espacios abandonados. Acceso viewer.
 
 Inicio (`features/home`) reúne en paralelo cuentas, categorías, estadísticas del mes con
 comparación, gasto de 30 días, serie de saldo de 30 días y los últimos cinco movimientos.
+La vista agrupa saldo y tendencia en una superficie, muestra ingresos y gastos en dos columnas
+con el neto como dato secundario (`home_month_summary.dart`) y acerca las cuentas al resumen.
+`home_spending.dart` alterna «Por categoría» (mes actual, barras con icono, importe y porcentaje)
+y «Por día» (últimos 30 días) sin nuevas peticiones. Muestra cinco categorías inicialmente y
+permite desplegar las restantes. Los enlaces por categoría conservan el filtro del mes.
 Solo las cuentas son imprescindibles: si una gráfica falla se muestra el resto con
 «Reintentar». «Ocultar saldos» enmascara todos los importes de la pantalla y se guarda en
 `UsageStore`. Requiere la API con `granularity`, `compare` y `balance-series`; el modelo

@@ -47,6 +47,11 @@ afterEach(() => {
 })
 
 describe('Configuración', () => {
+  it('shows the creator credits', async () => {
+    render()
+    await flushPromises()
+    expect(wrapper!.get('[aria-label="Acerca de Pisto"]').text()).toContain('Hecho por Marvin García')
+  })
   it('saves profile and workspace independently and refreshes shared labels', async () => {
     const { workspace } = render()
     await flushPromises()

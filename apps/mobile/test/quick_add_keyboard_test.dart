@@ -67,8 +67,10 @@ void main() {
       await open(tester);
       await typeAmount(tester, '12,5');
       expect(typedInAmount(tester), '12.5');
+      await nextMovementStep(tester);
       await tester.tap(find.text('Comida'));
       await tester.pump();
+      await nextMovementStep(tester);
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(repository.saves.single['amountMinor'], '1250');
@@ -101,13 +103,16 @@ void main() {
     (tester) async {
       await open(tester);
       expect(focused(tester), isTrue);
+      await typeAmount(tester, '5');
+      await nextMovementStep(tester);
+      expect(tester.testTextInput.isVisible, isFalse);
       await tester.tap(find.text('Comida'));
       await tester.pump();
-      expect(focused(tester), isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
     },
   );
 
-  testWidgets('"Guardar" and the amount stay in view above the keyboard', (
+  testWidgets('the primary action and amount stay in view above the keyboard', (
     tester,
   ) async {
     await open(tester);
@@ -115,16 +120,14 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 330);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
-    final save = tester.getRect(find.widgetWithText(FilledButton, 'Guardar'));
+    final save = tester.getRect(find.byType(FilledButton));
     expect(save.bottom, lessThanOrEqualTo(892 - 330));
     expect(save.top, greaterThan(0));
     final amount = tester.getRect(amountField);
     expect(amount.top, greaterThan(0));
     expect(amount.bottom, lessThan(save.top));
     // Con el teclado abierto se puede seguir rellenando y guardar.
-    await typeAmount(tester, '40');
-    await tester.tap(find.text('Comida'));
-    await tester.pump();
+    await fillMovement(tester, amount: '40');
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     expect(repository.saves.single['amountMinor'], '4000');
@@ -138,19 +141,24 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 330);
       addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
+      await typeAmount(tester, '5');
+      await nextMovementStep(tester);
       await tester.enterText(
         find.widgetWithText(TextField, 'Buscar categoría'),
         'com',
       );
       await tester.pump();
       expect(find.text('Comida'), findsOneWidget);
+      await tester.tap(find.text('Comida'));
+      await tester.pump();
+      await nextMovementStep(tester);
       // Con el teclado abierto la hoja se desplaza: se baja hasta el botón.
       await tester.ensureVisible(find.text('Añadir nota'));
       await tester.tap(find.text('Añadir nota'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(TextField, 'Nota'), findsOneWidget);
       // Los botones siguen sobre el teclado.
-      final save = tester.getRect(find.widgetWithText(FilledButton, 'Guardar'));
+      final save = tester.getRect(find.byType(FilledButton));
       expect(save.bottom, lessThanOrEqualTo(892 - 330));
     },
   );
@@ -159,12 +167,12 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tester.tap(find.text('Comida'));
-    await typeAmount(tester, '8');
+    await fillMovement(tester, amount: '8');
     // Se pasa a otro paso (el día) y el teclado se esconde.
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Hoy'));
     await tester.tap(find.widgetWithText(ChoiceChip, 'Hoy'));
     await tester.pump();
-    expect(focused(tester), isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
     await tester.tap(find.text('Guardar y añadir otro'));
     await tester.pumpAndSettle();
     expect(typedInAmount(tester), '');

@@ -10,6 +10,7 @@ import { TransactionsModule } from './transactions/transactions.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { StatisticsModule } from './statistics/statistics.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { WorkspacesModule } from './workspaces/workspaces.module.js';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { SettingsModule } from './settings/settings.module.js';
     ImportsModule,
     StatisticsModule,
     SettingsModule,
+    WorkspacesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

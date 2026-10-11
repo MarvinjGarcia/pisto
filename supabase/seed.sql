@@ -1,2 +1,5 @@
 -- Synthetic development data will be added after the financial model exists.
 -- Never place real financial data in this file.
+-- Reusable initial categories: supabase/seeds/default-categories.json.
+-- tools/database-maintenance.mjs seeds an explicit workspace idempotently.
+-- Production cleanup is a manual operation, NEVER part of migrations or db reset.

@@ -9,11 +9,11 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { importLink, manageLinks, settingsLink } from '../../layouts/navigation'
+import { manageLinks, settingsLink } from '../../layouts/navigation'
 
 defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
-const links = [...manageLinks, importLink, settingsLink]
+const links = [...manageLinks, settingsLink]
 </script>
 
 <template>
@@ -28,7 +28,7 @@ const links = [...manageLinks, importLink, settingsLink]
           /></DialogClose>
         </div>
         <DialogDescription class="visually-hidden">
-          Cuentas, categorías, importar un respaldo y configuración.
+          Espacios, cuentas, categorías, respaldos y configuración.
         </DialogDescription>
         <nav class="more-list" aria-label="Más opciones">
           <RouterLink

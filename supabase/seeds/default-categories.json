@@ -1,0 +1,16 @@
+[
+  { "name": "Alimentación", "kind": "expense", "color": "#c77733", "icon": "utensils" },
+  { "name": "Transporte", "kind": "expense", "color": "#477aa3", "icon": "car" },
+  { "name": "Vivienda", "kind": "expense", "color": "#8a6d48", "icon": "house" },
+  { "name": "Servicios", "kind": "expense", "color": "#648983", "icon": "house" },
+  { "name": "Salud", "kind": "expense", "color": "#b96068", "icon": "heart" },
+  { "name": "Compras", "kind": "expense", "color": "#a36b8f", "icon": "shopping-cart" },
+  { "name": "Educación", "kind": "expense", "color": "#7871aa", "icon": "briefcase-business" },
+  { "name": "Entretenimiento", "kind": "expense", "color": "#b58a3d", "icon": "gift" },
+  { "name": "Suscripciones", "kind": "expense", "color": "#6583a1", "icon": "tag" },
+  { "name": "Otros gastos", "kind": "expense", "color": "#827a6c", "icon": "wallet" },
+  { "name": "Salario", "kind": "income", "color": "#438568", "icon": "briefcase-business" },
+  { "name": "Negocios", "kind": "income", "color": "#4d847f", "icon": "banknote" },
+  { "name": "Regalos", "kind": "income", "color": "#789450", "icon": "gift" },
+  { "name": "Otros ingresos", "kind": "income", "color": "#65866e", "icon": "wallet" }
+]

@@ -54,6 +54,15 @@ class AboutScreen extends StatelessWidget {
           'Figtree, con licencia SIL Open Font License.',
           style: theme.textTheme.bodyMedium?.copyWith(color: muted),
         ),
+        const SizedBox(height: 32),
+        Text(
+          'Hecho por Marvin García',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: muted,
+            fontWeight: FontWeight.normal,
+          ),
+        ),
       ],
     );
   }

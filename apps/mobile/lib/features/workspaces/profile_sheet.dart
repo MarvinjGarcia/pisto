@@ -44,7 +44,9 @@ class ProfileSheet extends StatelessWidget {
                   children: [
                     CircleAvatar(
                       radius: 24,
-                      child: Text(avatarInitial(name.isNotEmpty ? name : email)),
+                      child: Text(
+                        avatarInitial(name.isNotEmpty ? name : email),
+                      ),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -110,10 +112,7 @@ class ProfileSheet extends StatelessWidget {
                       label: Text('Sistema'),
                     ),
                     ButtonSegment(value: ThemeMode.light, label: Text('Claro')),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text('Oscuro'),
-                    ),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('Oscuro')),
                   ],
                   selected: {theme.mode},
                   onSelectionChanged: (value) => theme.setMode(value.first),

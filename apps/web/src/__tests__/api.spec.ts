@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { apiRequest } from '../lib/api'
+import { pendingWrites } from '../lib/pendingWrites'
 vi.mock('../lib/supabase', () => ({
   requireSupabase: () => ({
     auth: {
@@ -8,6 +9,31 @@ vi.mock('../lib/supabase', () => ({
   }),
 }))
 describe('API requests', () => {
+  it('tracks in-flight writes until completion and clears failures without tracking reads', async () => {
+    let finish!: (response: Response) => void
+    const fetchMock = vi.fn<typeof fetch>().mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const request = apiRequest('/workspaces', { method: 'POST', body: '{}' })
+    expect(pendingWrites.value).toBe(1)
+    await Promise.resolve()
+    finish(new Response('{}', { status: 200 }))
+    await request
+    expect(pendingWrites.value).toBe(0)
+    fetchMock.mockRejectedValue(new TypeError('Disconnected'))
+    await expect(apiRequest('/workspaces', { method: 'POST', body: '{}' })).rejects.toThrow(
+      'No pudimos confirmar',
+    )
+    expect(pendingWrites.value).toBe(0)
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }))
+    const read = apiRequest('/me')
+    expect(pendingWrites.value).toBe(0)
+    await read
+  })
   it('retries a transient read but never repeats a write', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

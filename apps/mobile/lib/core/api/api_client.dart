@@ -65,10 +65,27 @@ class ApiClient {
     String method,
     String path, {
     Map<String, Object?>? body,
+    bool showValidationMessage = false,
   }) async {
     try {
       final token = await auth.accessToken();
       final response = await _send(method, path, token, body);
+      if (showValidationMessage &&
+          [400, 409, 413, 503].contains(response.statusCode)) {
+        Object? data;
+        try {
+          data = jsonDecode(response.body);
+        } catch (_) {
+          /* Do not expose server details. */
+        }
+        final message = data is Map ? data['message'] : null;
+        throw ApiException(
+          message is String && message.length <= 400
+              ? message
+              : 'No pudimos procesar el respaldo. Revisa su formato y tamaño.',
+          status: response.statusCode,
+        );
+      }
       if (response.statusCode == 401) {
         throw const ApiException(
           'Tu sesión no es válida. Cierra sesión y vuelve a ingresar.',

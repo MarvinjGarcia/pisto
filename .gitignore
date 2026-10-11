@@ -54,11 +54,12 @@ supabase/.temp/
 
 # Financial data and private imports
 *.mmbackup
+*.pisto.json
 *.db
 *.db-*
 *.sqlite
 *.sqlite3
-backups/
+/backups/
 # Private root import data, not the API/web source modules named imports.
 /imports/
 private/

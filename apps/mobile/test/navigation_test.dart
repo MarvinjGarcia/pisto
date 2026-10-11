@@ -187,7 +187,7 @@ void main() {
     await tester.tap(find.byTooltip('Registrar movimiento'));
     await tester.pumpAndSettle();
     expect(find.text('Nuevo movimiento'), findsOneWidget);
-    expect(find.text('Guardar y añadir otro'), findsOneWidget);
+    expect(find.text('Continuar'), findsOneWidget);
   });
 
   testWidgets('viewers cannot add movements', (tester) async {

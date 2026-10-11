@@ -5,19 +5,26 @@ import {
   Injectable,
   OnApplicationShutdown,
   ServiceUnavailableException,
+  PayloadTooLargeException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { existsSync } from 'node:fs';
 import { DatabaseService } from '../database/database.service.js';
+import { accountQuery } from '../accounts/account-query.js';
 import type { ImportPlan } from './adapters/money-manager.js';
+import {
+  parsePistoBackup,
+  type PistoPlan,
+  type PistoBackup,
+} from './adapters/pisto.js';
 import type { PreviewImportDto, ConfirmImportDto } from './imports.dto.js';
 interface Preview {
   user: string;
   context: string;
   workspaceId: string;
   expires: number;
-  plan: ImportPlan;
+  plan: ImportPlan | PistoPlan;
   timer: ReturnType<typeof setTimeout>;
 }
 @Injectable()
@@ -57,7 +64,7 @@ export class ImportsService implements OnApplicationShutdown {
       );
     if ([...this.previews.values()].filter((p) => p.user === user).length >= 2)
       throw new BadRequestException(
-        'Tienes dos vistas previas abiertas. Espera 15 minutos o confirma una.',
+        'Tienes dos vistas previas abiertas. Espera a que caduquen (hasta 15 minutos).',
       );
     if (
       !/^[A-Za-z0-9+/]+={0,2}$/.test(data.backupBase64) ||
@@ -67,59 +74,65 @@ export class ImportsService implements OnApplicationShutdown {
     const buffer = Buffer.from(data.backupBase64, 'base64');
     if (buffer.length > 8 * 1024 * 1024)
       throw new BadRequestException('Máximo 8 MB.');
-    const plan = await new Promise<ImportPlan>((resolve, reject) => {
-      const worker = new Worker(
-        `const {parentPort,workerData}=require('node:worker_threads');import(workerData.adapter).then(m=>{try{parentPort.postMessage({plan:m.parseBackup(Buffer.from(workerData.buffer),workerData.offset,workerData.user)});}catch(e){parentPort.postMessage({error:e.message});}}).catch(()=>parentPort.postMessage({error:'No pudimos leer el respaldo.'}));`,
-        {
-          eval: true,
-          execArgv: [],
-          workerData: {
-            buffer,
-            user,
-            offset: data.dateOffset,
-            adapter: new URL(
-              existsSync(
-                new URL('./adapters/money-manager.js', import.meta.url),
-              )
-                ? './adapters/money-manager.js'
-                : './adapters/money-manager.ts',
-              import.meta.url,
-            ).href,
+    const native = /^[\s\uFEFF]*[[{]/.test(
+      buffer.subarray(0, 128).toString('utf8'),
+    );
+    const adapterName = native ? 'pisto' : 'money-manager';
+    const plan = await new Promise<ImportPlan | PistoPlan>(
+      (resolve, reject) => {
+        const worker = new Worker(
+          `const {parentPort,workerData}=require('node:worker_threads');import(workerData.adapter).then(m=>{try{const b=Buffer.from(workerData.buffer);parentPort.postMessage({plan:m.parsePistoBackup?m.parsePistoBackup(b,workerData.user):m.parseBackup(b,workerData.offset,workerData.user)});}catch(e){parentPort.postMessage({error:e.message});}}).catch(()=>parentPort.postMessage({error:'No pudimos leer el respaldo.'}));`,
+          {
+            eval: true,
+            execArgv: [],
+            workerData: {
+              buffer,
+              user,
+              offset: data.dateOffset,
+              adapter: new URL(
+                existsSync(
+                  new URL(`./adapters/${adapterName}.js`, import.meta.url),
+                )
+                  ? `./adapters/${adapterName}.js`
+                  : `./adapters/${adapterName}.ts`,
+                import.meta.url,
+              ).href,
+            },
+            resourceLimits: { maxOldGenerationSizeMb: 128 },
           },
-          resourceLimits: { maxOldGenerationSizeMb: 128 },
-        },
-      );
-      this.workers.add(worker);
-      const timer = setTimeout(() => {
-        reject(
-          new BadRequestException(
-            'La lectura del respaldo superó 15 segundos.',
-          ),
         );
-        void worker.terminate();
-      }, 15000);
-      worker.once(
-        'message',
-        (result: { plan?: ImportPlan; error?: string }) => {
-          clearTimeout(timer);
+        this.workers.add(worker);
+        const timer = setTimeout(() => {
+          reject(
+            new BadRequestException(
+              'La lectura del respaldo superó 15 segundos.',
+            ),
+          );
           void worker.terminate();
-          if (result.plan) resolve(result.plan);
-          else
-            reject(
-              new BadRequestException(result.error ?? 'Respaldo inválido.'),
-            );
-        },
-      );
-      worker.once('error', () => {
-        clearTimeout(timer);
-        reject(new BadRequestException('No pudimos leer el respaldo.'));
-      });
-      worker.once('exit', () => {
-        clearTimeout(timer);
-        this.workers.delete(worker);
-        reject(new BadRequestException('Lectura interrumpida.'));
-      });
-    });
+        }, 15000);
+        worker.once(
+          'message',
+          (result: { plan?: ImportPlan | PistoPlan; error?: string }) => {
+            clearTimeout(timer);
+            void worker.terminate();
+            if (result.plan) resolve(result.plan);
+            else
+              reject(
+                new BadRequestException(result.error ?? 'Respaldo inválido.'),
+              );
+          },
+        );
+        worker.once('error', () => {
+          clearTimeout(timer);
+          reject(new BadRequestException('No pudimos leer el respaldo.'));
+        });
+        worker.once('exit', () => {
+          clearTimeout(timer);
+          this.workers.delete(worker);
+          reject(new BadRequestException('Lectura interrumpida.'));
+        });
+      },
+    );
     const previewId = randomUUID(),
       expires = Date.now() + 15 * 60 * 1000;
     const expiryTimer = setTimeout(
@@ -147,12 +160,35 @@ export class ImportsService implements OnApplicationShutdown {
     );
     return {
       previewId,
+      format: native ? 'pisto' : 'money_manager',
       expiresAt: new Date(expires).toISOString(),
       accounts: plan.accounts,
       categories: plan.categories,
       warnings: plan.warnings,
       movementCount: plan.movements.length,
-      samples: plan.movements.slice(0, 10),
+      samples: plan.movements.slice(0, 10).map((m) =>
+        'entries' in m
+          ? {
+              id: m.id,
+              kind: m.kind,
+              accountId: (
+                m.entries.find((e) => BigInt(e.amountMinor) < 0n) ??
+                m.entries[0]!
+              ).accountId,
+              amountMinor: BigInt(
+                (
+                  m.entries.find((e) => BigInt(e.amountMinor) < 0n) ??
+                  m.entries[0]!
+                ).amountMinor,
+              )
+                .toString()
+                .replace('-', ''),
+              occurredAt: m.occurredAt,
+              note: m.note,
+              cancelled: m.deletedAt !== null,
+            }
+          : m,
+      ),
       existingWorkspaceId: existing?.workspace_id ?? null,
     };
   }
@@ -172,19 +208,31 @@ export class ImportsService implements OnApplicationShutdown {
     const { plan } = preview;
     return this.database.withUser(user, async (client) => {
       try {
-        const result = await client.query<{ workspace_id: string }>(
-          'SELECT private.import_money_manager($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb) AS workspace_id',
-          [
-            context,
-            preview.workspaceId,
-            data.name,
-            plan.hash,
-            plan.offset,
-            JSON.stringify(plan.accounts),
-            JSON.stringify(plan.categories),
-            JSON.stringify(plan.movements),
-          ],
-        );
+        const result =
+          'source' in plan
+            ? await client.query<{ workspace_id: string }>(
+                'SELECT private.import_pisto_backup($1,$2,$3,$4,$5::jsonb) AS workspace_id',
+                [
+                  context,
+                  preview.workspaceId,
+                  data.name,
+                  plan.hash,
+                  JSON.stringify(plan.data),
+                ],
+              )
+            : await client.query<{ workspace_id: string }>(
+                'SELECT private.import_money_manager($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb) AS workspace_id',
+                [
+                  context,
+                  preview.workspaceId,
+                  data.name,
+                  plan.hash,
+                  plan.offset,
+                  JSON.stringify(plan.accounts),
+                  JSON.stringify(plan.categories),
+                  JSON.stringify(plan.movements),
+                ],
+              );
         return {
           workspaceId: result.rows[0]!.workspace_id,
           accounts: plan.accounts.length,
@@ -205,5 +253,70 @@ export class ImportsService implements OnApplicationShutdown {
         throw error;
       }
     });
+  }
+
+  async exportBackup(user: string, workspace: string): Promise<PistoBackup> {
+    return this.database.withUser(
+      user,
+      async (client) => {
+        const space = (
+          await client.query<{ name: string; base_currency: string }>(
+            'SELECT name,base_currency FROM public.workspaces WHERE id=$1',
+            [workspace],
+          )
+        ).rows[0];
+        if (!space)
+          throw new ForbiddenException('No tienes acceso a este espacio.');
+        const accounts = await client.query<{
+          data: PistoBackup['accounts'][number];
+        }>(
+          `SELECT json_build_object('id',a.id,'name',a.name,'currency',a.currency,'kind',a.kind,'includeInTotal',a.include_in_total,'archivedAt',a.archived_at,'createdAt',a.created_at,'expectedMinor',a.balance_minor) data
+        FROM (${accountQuery}) a ORDER BY a.id LIMIT 101`,
+          [workspace],
+        );
+        const categories = await client.query<{
+          data: PistoBackup['categories'][number];
+        }>(
+          `SELECT json_build_object('id',id,'name',name,'kind',kind,'color',color,'icon',icon,'archivedAt',archived_at) data FROM public.categories WHERE workspace_id=$1 ORDER BY id LIMIT 1003`,
+          [workspace],
+        );
+        const movements = await client.query<{
+          data: PistoBackup['movements'][number];
+        }>(
+          `SELECT json_build_object('id',t.id,'kind',t.kind,'categoryId',t.category_id,'occurredAt',t.occurred_at,'createdAt',t.created_at,'deletedAt',t.deleted_at,'note',t.note,'entries',coalesce((SELECT json_agg(json_build_object('accountId',e.account_id,'currency',e.currency,'amountMinor',e.amount_minor::text) ORDER BY e.account_id) FROM public.transaction_entries e WHERE e.workspace_id=t.workspace_id AND e.transaction_id=t.id),'[]'::json)) data
+        FROM public.financial_transactions t WHERE t.workspace_id=$1 ORDER BY t.id LIMIT 10001`,
+          [workspace],
+        );
+        const backup: PistoBackup = {
+          format: 'pisto',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          workspace: { name: space.name, baseCurrency: space.base_currency },
+          accounts: accounts.rows.map((r) => r.data),
+          categories: categories.rows.map((r) => r.data),
+          movements: movements.rows.map((r) => r.data),
+        };
+        const bytes = Buffer.from(JSON.stringify(backup));
+        if (
+          bytes.length > 8 * 1024 * 1024 ||
+          backup.accounts.length > 100 ||
+          backup.categories.length > 1002 ||
+          backup.movements.length > 10000
+        )
+          throw new PayloadTooLargeException(
+            'El espacio excede los límites de respaldo (8 MB / 10,000 movimientos). No se exportó parcialmente.',
+          );
+        // Never offer a file that our importer cannot restore.
+        try {
+          parsePistoBackup(bytes, user);
+        } catch {
+          throw new BadRequestException(
+            'Los datos del espacio no cumplen el formato de respaldo. No se exportó parcialmente.',
+          );
+        }
+        return backup;
+      },
+      true,
+    );
   }
 }

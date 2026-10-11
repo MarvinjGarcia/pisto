@@ -112,9 +112,8 @@ void main() {
 
   final searchField = find.widgetWithText(TextField, 'Buscar categoría');
 
-  FilledButton primary(WidgetTester tester) => tester.widget<FilledButton>(
-    find.widgetWithText(FilledButton, 'Guardar').first,
-  );
+  FilledButton primary(WidgetTester tester) =>
+      tester.widget<FilledButton>(find.byType(FilledButton).first);
 
   setUp(() {
     repository = FakeMovements();
@@ -128,11 +127,13 @@ void main() {
     await open(tester);
     expect(find.text('Nuevo movimiento'), findsOneWidget);
     expect(primary(tester).onPressed, isNull);
-    await tester.tap(find.text('Comida'));
-    await tester.pump();
-    expect(primary(tester).onPressed, isNull, reason: 'falta el importe');
     await type(tester, '1250');
     expect(find.text('HNL 1,250'), findsOneWidget);
+    await nextMovementStep(tester);
+    expect(primary(tester).onPressed, isNull, reason: 'falta la categoría');
+    await tester.tap(find.text('Comida'));
+    await tester.pump();
+    await nextMovementStep(tester);
     expect(primary(tester).onPressed, isNotNull);
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
@@ -154,8 +155,7 @@ void main() {
     await usage.saveLastAccount('ws', 'bank');
     await open(tester);
     expect(find.text('bank'), findsOneWidget);
-    await tester.tap(find.text('Comida'));
-    await type(tester, '5');
+    await fillMovement(tester, amount: '5');
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     expect(repository.saves.single['accountId'], 'bank');
@@ -171,35 +171,34 @@ void main() {
     expect(find.text('old'), findsNothing);
   });
 
-  testWidgets(
-    'categories follow recent use and the rest sit behind "Ver todas"',
-    (tester) async {
-      finance = QuickFinance([
-        for (var i = 1; i <= 10; i++)
-          cat('c$i', 'Cat ${i.toString().padLeft(2, '0')}'),
-      ]);
-      Map<String, dynamic> spent(String id) => record()..['category_id'] = id;
-      repository = ScriptedMovements([
-        spent('c10'),
-        spent('c10'),
-        spent('c10'),
-        spent('c9'),
-      ]);
-      await open(tester);
-      final first = tester.getTopLeft(find.text('Cat 10'));
-      final second = tester.getTopLeft(find.text('Cat 09'));
-      final third = tester.getTopLeft(find.text('Cat 01'));
-      expect(first.dy, second.dy);
-      expect(first.dx, lessThan(second.dx));
-      expect(second.dx, lessThan(third.dx));
-      expect(find.text('Cat 07'), findsNothing);
-      expect(find.text('Ver todas (10)'), findsOneWidget);
-      await tester.tap(find.text('Ver todas (10)'));
-      await tester.pumpAndSettle();
-      expect(find.text('Cat 07'), findsOneWidget);
-      expect(find.text('Ver menos'), findsOneWidget);
-    },
-  );
+  testWidgets('categories follow recent use and the rest are grouped', (
+    tester,
+  ) async {
+    finance = QuickFinance([
+      for (var i = 1; i <= 10; i++)
+        cat('c$i', 'Cat ${i.toString().padLeft(2, '0')}'),
+    ]);
+    Map<String, dynamic> spent(String id) => record()..['category_id'] = id;
+    repository = ScriptedMovements([
+      spent('c10'),
+      spent('c10'),
+      spent('c10'),
+      spent('c9'),
+    ]);
+    await open(tester);
+    await type(tester, '5');
+    await nextMovementStep(tester);
+    final first = tester.getTopLeft(find.text('Cat 10'));
+    final second = tester.getTopLeft(find.text('Cat 09'));
+    expect(first.dy, second.dy);
+    expect(first.dx, lessThan(second.dx));
+    expect(find.text('Cat 07'), findsNothing);
+    expect(find.text('Otras categorías'), findsOneWidget);
+    await tester.tap(find.text('Otras categorías'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cat 07'), findsOneWidget);
+    expect(find.text('Cat 10'), findsOneWidget);
+  });
 
   testWidgets('search finds categories that are not among the most used', (
     tester,
@@ -209,6 +208,10 @@ void main() {
         cat('c$i', 'Cat ${i.toString().padLeft(2, '0')}'),
     ]);
     await open(tester);
+    await type(tester, '5');
+    await nextMovementStep(tester);
+    await tester.tap(find.text('Otras categorías'));
+    await tester.pumpAndSettle();
     expect(find.text('Cat 09'), findsNothing);
     await tester.enterText(searchField, 'cat 09');
     await tester.pump();
@@ -224,15 +227,22 @@ void main() {
     (tester) async {
       repository.fail = true;
       await open(tester);
-      await tester.tap(find.text('Comida'));
-      await type(tester, '12.5');
+      await fillMovement(tester, amount: '12.5');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(repository.saves.single['amountMinor'], '1250');
       expect(find.text('Respuesta incierta'), findsOneWidget);
       expect(find.text('Guardar y añadir otro'), findsNothing);
       // Bloqueado: el importe ya no se puede cambiar.
-      expect(tester.widget<TextField>(amountField).enabled, isFalse);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.arrow_back_rounded),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
       expect(find.text('HNL 12.5'), findsOneWidget);
       await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
@@ -246,13 +256,18 @@ void main() {
     (tester) async {
       repository = RejectingMovements();
       await open(tester);
-      await tester.tap(find.text('Comida'));
-      await type(tester, '7');
+      await fillMovement(tester, amount: '7');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(find.text('Datos no válidos'), findsOneWidget);
       expect(find.text('Reintentar'), findsNothing);
+      await tester.tap(find.byTooltip('Atrás'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Atrás'));
+      await tester.pumpAndSettle();
       await type(tester, '5');
+      await nextMovementStep(tester);
+      await nextMovementStep(tester);
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(repository.saves.length, 2);
@@ -269,6 +284,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Buscar categoría'), findsNothing);
       await type(tester, '5');
+      await nextMovementStep(tester);
+      await nextMovementStep(tester);
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       final saved = repository.saves.single;
@@ -283,15 +300,13 @@ void main() {
     '"Guardar y añadir otro" clears the entry and uses a new operation',
     (tester) async {
       await open(tester);
-      await tester.tap(find.text('Comida'));
-      await type(tester, '100');
+      await fillMovement(tester, amount: '100');
       await tester.tap(find.text('Guardar y añadir otro'));
       await tester.pumpAndSettle();
       expect(find.text('Guardado. Puedes añadir otro.'), findsOneWidget);
       expect(find.text('Nuevo movimiento'), findsOneWidget);
       expect(primary(tester).onPressed, isNull);
-      await tester.tap(find.text('Comida'));
-      await type(tester, '20');
+      await fillMovement(tester, amount: '20');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(repository.saves.length, 2);
@@ -328,6 +343,9 @@ void main() {
     finance.failLoad = false;
     await tester.tap(find.text('Reintentar'));
     await tester.pumpAndSettle();
+    expect(find.text('cash'), findsOneWidget);
+    await type(tester, '5');
+    await nextMovementStep(tester);
     expect(find.text('Comida'), findsOneWidget);
   });
 }

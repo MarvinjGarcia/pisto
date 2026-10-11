@@ -18,3 +18,17 @@ Future<void> typeAmount(WidgetTester tester, String keys) async {
 /// Lo que hay escrito ahora en el importe.
 String typedInAmount(WidgetTester tester) =>
     tester.widget<TextField>(amountField).controller!.text;
+
+/// Move forward through the movement wizard using the visible primary action.
+Future<void> nextMovementStep(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Continuar'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> fillMovement(WidgetTester tester, {String amount = '5'}) async {
+  await typeAmount(tester, amount);
+  await nextMovementStep(tester);
+  await tester.tap(find.byKey(const ValueKey('movement-category-food')));
+  await tester.pump();
+  await nextMovementStep(tester);
+}

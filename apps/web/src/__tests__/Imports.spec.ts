@@ -142,11 +142,27 @@ describe('Importar respaldo', () => {
   it('rejects a wrong extension or an oversized file right away', async () => {
     render()
     await pick(backup('foto.png'))
-    expect(body().querySelector('[role="alert"]')!.textContent).toContain('.mmbackup de hasta 8 MB')
+    expect(body().querySelector('[role="alert"]')!.textContent).toContain(
+      '.mmbackup o .pisto.json de hasta 8 MB',
+    )
     expect(body().querySelector('.file-card')).toBeNull()
     await pick(backup('grande.mmbackup', 8 * 1024 * 1024 + 1))
     expect(body().querySelector('[role="alert"]')!.textContent).toContain('hasta 8 MB')
     expect(mocks.previewBackup).not.toHaveBeenCalled()
+  })
+
+  it('accepts Pisto backups without reinterpreting their dates', async () => {
+    render()
+    await pick(backup('synthetic.pisto.json'))
+    expect(text()).toContain('conserva las fechas exactas')
+    await submitFirst()
+    expect(mocks.previewBackup).toHaveBeenCalledWith(
+      'ws',
+      'synthetic-base64',
+      '+00:00',
+      expect.anything(),
+    )
+    expect(mocks.confirmBackup).not.toHaveBeenCalled()
   })
 
   it('reviews the file first and writes nothing until it is confirmed', async () => {

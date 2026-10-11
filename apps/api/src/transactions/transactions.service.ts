@@ -93,11 +93,17 @@ export class TransactionsService {
           income_minor: string;
           expense_minor: string;
         }>(
-          `SELECT e.currency,
+          `WITH filtered_transactions AS MATERIALIZED (
+          SELECT t.id,t.kind FROM public.financial_transactions t
+          WHERE ${filters} AND t.deleted_at IS NULL
+        ), workspace_entries AS MATERIALIZED (
+          SELECT transaction_id,currency,amount_minor FROM public.transaction_entries
+          WHERE workspace_id=$1
+        ) SELECT e.currency,
         coalesce(sum(e.amount_minor) FILTER (WHERE t.kind='income'),0)::text AS income_minor,
         coalesce(-sum(e.amount_minor) FILTER (WHERE t.kind='expense'),0)::text AS expense_minor
-        FROM public.financial_transactions t JOIN public.transaction_entries e ON e.transaction_id=t.id AND e.workspace_id=t.workspace_id
-        WHERE ${filters} AND t.deleted_at IS NULL GROUP BY e.currency ORDER BY e.currency`,
+        FROM filtered_transactions t JOIN workspace_entries e ON e.transaction_id=t.id
+        GROUP BY e.currency ORDER BY e.currency`,
           args,
         );
         return {

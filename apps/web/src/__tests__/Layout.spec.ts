@@ -4,8 +4,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Identity } from '../lib/api'
 import WorkspaceLayout from '../layouts/WorkspaceLayout.vue'
+import WorkspacePicker from '../components/layout/WorkspacePicker.vue'
 import { useThemeStore } from '../stores/theme'
 import { useUiStore } from '../stores/ui'
+import { useConfirmStore } from '../stores/confirm'
+import { pendingWrites } from '../lib/pendingWrites'
 import { useWorkspace } from '../modules/finance/workspace'
 
 const mocks = vi.hoisted(() => ({ getIdentity: vi.fn<() => Promise<Identity>>() }))
@@ -52,6 +55,8 @@ async function mountLayout(path = '/dashboard', data = identity()) {
           { path: 'categories', component: Page },
           { path: 'settings', component: Page },
           { path: 'imports', component: Page },
+          { path: 'backups', component: Page },
+          { path: 'spaces', name: 'spaces', component: Page },
         ],
       },
       { path: '/login', component: { template: '<div />' } },
@@ -81,8 +86,43 @@ afterEach(() => {
 })
 
 describe('estructura del espacio de trabajo', () => {
-  it('shows only the active module, for the remembered space', async () => {
+  it('does not change workspaces while a write is pending', async () => {
+    await mountLayout()
+    pendingWrites.value = 1
+    try {
+      wrapper!.getComponent(WorkspacePicker).vm.$emit('select', 'two')
+      await flushPromises()
+      expect(wrapper!.get('[data-testid="page"]').text()).toBe('Personal')
+      expect(wrapper!.get('[aria-label="Espacio activo"]').attributes('disabled')).toBeDefined()
+    } finally {
+      pendingWrites.value = 0
+    }
+  })
+  it('does not reuse the selection of another user or the legacy global preference', async () => {
+    localStorage.setItem('pisto.workspace.u1', 'two')
     localStorage.setItem('pisto.workspace', 'two')
+    await mountLayout('/dashboard', { ...identity(), user: { id: 'u2' } })
+    expect(wrapper!.get('[data-testid="page"]').text()).toBe('Personal')
+    expect(localStorage.getItem('pisto.workspace.u2')).toBe('one')
+  })
+  it('asks before changing after editing and cancels without altering the active space', async () => {
+    await mountLayout()
+    await wrapper!.get('main').trigger('input')
+    wrapper!.getComponent(WorkspacePicker).vm.$emit('select', 'two')
+    await flushPromises()
+    expect(useConfirmStore().state?.title).toBe('¿Cambiar de espacio?')
+    useConfirmStore().answer(false)
+    await flushPromises()
+    expect(wrapper!.get('[data-testid="page"]').text()).toBe('Personal')
+    wrapper!.getComponent(WorkspacePicker).vm.$emit('select', 'two')
+    await flushPromises()
+    useConfirmStore().answer(true)
+    await flushPromises()
+    expect(wrapper!.get('[data-testid="page"]').text()).toBe('Respaldo')
+    expect(router.currentRoute.value.query.workspace).toBe('two')
+  })
+  it('shows only the active module, for the remembered space', async () => {
+    localStorage.setItem('pisto.workspace.u1', 'two')
     await mountLayout()
     expect(wrapper!.get('[data-testid="page"]').text()).toBe('Respaldo')
     expect(wrapper!.findAll('[data-testid="page"]')).toHaveLength(1)
@@ -96,11 +136,14 @@ describe('estructura del espacio de trabajo', () => {
       'Inicio',
       'Movimientos',
       'Estadísticas',
+      'Espacios',
       'Cuentas',
       'Categorías',
+      'Respaldos',
     ])
     expect(nav.findAll('a.is-active').map((a) => a.text())).toEqual(['Movimientos'])
     expect(wrapper!.get('.sidebar-foot').text()).toContain('Configuración')
+    expect(wrapper!.find('.topbar-space > a').exists()).toBe(false)
   })
 
   it('Inicio is only active on its own page', async () => {
@@ -128,7 +171,7 @@ describe('estructura del espacio de trabajo', () => {
     expect(ui.sheetOpen).toBe(true)
     expect(wrapper!.find('[data-testid="sheet"]').exists()).toBe(true)
     wrapper!.unmount()
-    localStorage.setItem('pisto.workspace', 'two')
+    localStorage.setItem('pisto.workspace.u1', 'two')
     await mountLayout()
     expect(wrapper!.find('.sidebar-new').exists()).toBe(false)
     expect(wrapper!.find('.bottom-add').exists()).toBe(false)
@@ -150,9 +193,10 @@ describe('estructura del espacio de trabajo', () => {
     await flushPromises()
     const sheet = body().querySelector('.sheet-bottom')!
     expect([...sheet.querySelectorAll('a')].map((a) => a.textContent?.trim())).toEqual([
+      'Espacios',
       'Cuentas',
       'Categorías',
-      'Importar respaldo',
+      'Respaldos',
       'Configuración',
     ])
   })
@@ -259,7 +303,11 @@ describe('paleta de comandos', () => {
     input.value = 'cambiar'
     input.dispatchEvent(new Event('input'))
     await flushPromises()
-    expect(body().querySelector('[role="option"]')?.textContent).toContain('Cambiar a Respaldo')
+    expect(
+      [...body().querySelectorAll('[role="option"]')].some((o) =>
+        o.textContent?.includes('Cambiar a Respaldo'),
+      ),
+    ).toBe(true)
     wrapper!.unmount()
     body().innerHTML = ''
     useUiStore().paletteOpen = false
@@ -270,12 +318,16 @@ describe('paleta de comandos', () => {
     single.value = 'cambiar'
     single.dispatchEvent(new Event('input'))
     await flushPromises()
-    expect(body().querySelector('[role="option"]')).toBeNull()
+    expect(
+      [...body().querySelectorAll('[role="option"]')].some((o) =>
+        o.textContent?.includes('Cambiar a '),
+      ),
+    ).toBe(false)
   })
 })
 
 describe('menú de la cuenta', () => {
-  it('shows who you are, the spaces and the theme, and switches space', async () => {
+  it('separates the account menu from the persistent workspace selector', async () => {
     await mountLayout()
     const trigger = wrapper!.get('.avatar-button')
     expect(trigger.text()).toBe('M')
@@ -284,29 +336,29 @@ describe('menú de la cuenta', () => {
     const menu = body().querySelector('[role="menu"]')!
     expect(menu.textContent).toContain('Marvin García')
     expect(menu.textContent).toContain('marvin@example.invalid')
-    expect(menu.textContent).toContain('Respaldo · USD')
+    expect(menu.textContent).not.toContain('Respaldo · USD')
     const radios = [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
-    expect(radios.map((r) => r.textContent?.trim())).toEqual([
-      'Personal · HNL',
-      'Respaldo · USD',
-      'Sistema',
-      'Claro',
-      'Oscuro',
-    ])
-    radios[1]!.click()
+    expect(radios.map((r) => r.textContent?.trim())).toEqual(['Sistema', 'Claro', 'Oscuro'])
+    wrapper!.getComponent(WorkspacePicker).vm.$emit('select', 'two')
     await flushPromises()
     expect(wrapper!.get('[data-testid="page"]').text()).toBe('Respaldo')
-    expect(localStorage.getItem('pisto.workspace')).toBe('two')
+    expect(localStorage.getItem('pisto.workspace.u1')).toBe('two')
   })
 
-  it('hides the space selector when there is only one', async () => {
+  it('keeps the header selector and creation available with just one workspace', async () => {
     await mountLayout('/dashboard', identity([owner]))
     await wrapper!.get('.avatar-button').trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(body().querySelector('[role="menu"]')!.textContent).not.toContain('Espacio')
+    expect(wrapper!.getComponent(WorkspacePicker).props('spaces')).toHaveLength(1)
+    expect(wrapper!.get('[aria-label="Espacio activo"]').text()).toContain('Personal')
+    await wrapper!.get('.avatar-button').trigger('keydown', { key: 'Escape' })
+    await wrapper!.get('[aria-label="Espacio activo"]').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(body().querySelector('.workspace-menu')?.textContent).toContain('Crear espacio')
   })
   it('re-reads the profile quietly when the name changes, keeping the space', async () => {
-    localStorage.setItem('pisto.workspace', 'two')
+    localStorage.setItem('pisto.workspace.u1', 'two')
     await mountLayout()
     expect(wrapper!.get('.avatar-button').text()).toBe('M')
     mocks.getIdentity.mockResolvedValue({

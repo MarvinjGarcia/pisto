@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/catalog_controller.dart';
+import '../../core/motion/content_transition.dart';
 import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/archive_confirmation.dart';
@@ -126,93 +127,97 @@ class _AccountsScreenState extends State<AccountsScreen> {
           .length;
       return RefreshIndicator(
         onRefresh: _catalog.load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
-          children: [
-            Text('Cuentas', style: theme.textTheme.headlineMedium),
-            const SizedBox(height: 4),
-            Text(
-              '${widget.workspace.name} · ${canWrite ? 'Cuentas y saldos' : 'Solo lectura'}',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (canWrite) ...[
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: _busy || _catalog.error != null
-                    ? null
-                    : () => _edit(),
-                icon: const Icon(Icons.add),
-                label: const Text('Nueva cuenta'),
-              ),
-            ],
-            if (canWrite && unclassified > 0 && !_catalog.loading) ...[
-              const SizedBox(height: 12),
-              HintBanner(
-                icon: Icons.category_outlined,
-                title: unclassified == 1
-                    ? '1 cuenta sin tipo'
-                    : '$unclassified cuentas sin tipo',
-                message: 'Clasifícalas como efectivo, banco o tarjeta para reconocerlas de un vistazo.',
-                onTap: _busy ? null : _classify,
-              ),
-            ],
-            if (!_catalog.loading &&
-                _catalog.error == null &&
-                all.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                children: [
-                  FilterChip(
-                    label: const Text('Archivadas'),
-                    selected: _archived,
-                    onSelected: (value) => setState(() => _archived = value),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 8),
-            if (_catalog.loading)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_catalog.error != null)
-              ErrorPanel(message: _catalog.error!, retry: _catalog.load)
-            else if (all.isEmpty)
-              EmptyState(
-                title: 'Crea tu primera cuenta',
-                message: 'Una cuenta es donde está tu dinero: efectivo, una cuenta de banco o una tarjeta. Con ella ya puedes registrar movimientos.',
-                actionLabel: canWrite ? 'Crear mi primera cuenta' : null,
-                onAction: canWrite ? () => _edit() : null,
-              )
-            else if (shown.isEmpty)
-              EmptyState(
-                compact: true,
-                title: 'No hay cuentas archivadas',
-                message: 'Archivar conserva el historial y los saldos; la cuenta deja de ofrecerse en nuevos movimientos.',
-              )
-            else ...[
-              for (final account in shown)
-                _AccountRow(
-                  account: account,
-                  canWrite: canWrite,
-                  busy: _busy,
-                  onEdit: () => _edit(account),
-                  onArchive: () => _archive(account),
-                ),
-              const SizedBox(height: 12),
+        child: ContentTransition(
+          changeKey: _archived,
+          offset: Offset.zero,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
+            children: [
+              Text('Cuentas', style: theme.textTheme.headlineMedium),
+              const SizedBox(height: 4),
               Text(
-                'Archivar conserva el historial y los saldos. Las cuentas archivadas no se ofrecen para nuevos movimientos.',
-                style: theme.textTheme.bodySmall?.copyWith(
+                '${widget.workspace.name} · ${canWrite ? 'Cuentas y saldos' : 'Solo lectura'}',
+                style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (canWrite) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _busy || _catalog.error != null
+                      ? null
+                      : () => _edit(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nueva cuenta'),
+                ),
+              ],
+              if (canWrite && unclassified > 0 && !_catalog.loading) ...[
+                const SizedBox(height: 12),
+                HintBanner(
+                  icon: Icons.category_outlined,
+                  title: unclassified == 1
+                      ? '1 cuenta sin tipo'
+                      : '$unclassified cuentas sin tipo',
+                  message: 'Clasifícalas como efectivo, banco o tarjeta para reconocerlas de un vistazo.',
+                  onTap: _busy ? null : _classify,
+                ),
+              ],
+              if (!_catalog.loading &&
+                  _catalog.error == null &&
+                  all.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    FilterChip(
+                      label: const Text('Archivadas'),
+                      selected: _archived,
+                      onSelected: (value) => setState(() => _archived = value),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 8),
+              if (_catalog.loading)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_catalog.error != null)
+                ErrorPanel(message: _catalog.error!, retry: _catalog.load)
+              else if (all.isEmpty)
+                EmptyState(
+                  title: 'Crea tu primera cuenta',
+                  message: 'Una cuenta es donde está tu dinero: efectivo, una cuenta de banco o una tarjeta. Con ella ya puedes registrar movimientos.',
+                  actionLabel: canWrite ? 'Crear mi primera cuenta' : null,
+                  onAction: canWrite ? () => _edit() : null,
+                )
+              else if (shown.isEmpty)
+                EmptyState(
+                  compact: true,
+                  title: 'No hay cuentas archivadas',
+                  message: 'Archivar conserva el historial y los saldos; la cuenta deja de ofrecerse en nuevos movimientos.',
+                )
+              else ...[
+                for (final account in shown)
+                  _AccountRow(
+                    account: account,
+                    canWrite: canWrite,
+                    busy: _busy,
+                    onEdit: () => _edit(account),
+                    onArchive: () => _archive(account),
+                  ),
+                const SizedBox(height: 12),
+                Text(
+                  'Archivar conserva el historial y los saldos. Las cuentas archivadas no se ofrecen para nuevos movimientos.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       );
     },

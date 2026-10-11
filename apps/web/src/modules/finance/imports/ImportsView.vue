@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, inject } from 'vue'
+import { workspaceManagerKey } from '../workspaces/manager'
+import { useRouter } from 'vue-router'
+import { useToastStore } from '../../../stores/toasts'
 import { CheckCheck, FileText, TriangleAlert, Upload, X } from '@lucide/vue'
 import {
   previewBackup,
@@ -14,6 +17,9 @@ import SegmentedControl from '../../../components/ui/SegmentedControl.vue'
 import { useWorkspace } from '../workspace'
 
 const workspace = useWorkspace()
+const spaces = inject(workspaceManagerKey, null)
+const router = useRouter(),
+  toasts = useToastStore()
 const confirm = useConfirm()
 const abort = new AbortController()
 
@@ -44,7 +50,12 @@ const sizeLabel = computed(() => {
     : `${Math.max(1, Math.round(bytes / 1024))} KB`
 })
 const accountOf = (id: string) => preview.value?.accounts.find((a) => a.id === id)
-const kindLabel = { expense: 'Gasto', income: 'Ingreso', transfer: 'Transferencia' } as const
+const kindLabel = {
+  expense: 'Gasto',
+  income: 'Ingreso',
+  transfer: 'Transferencia',
+  opening_balance: 'Saldo inicial',
+} as const
 
 function invalidate() {
   preview.value = null
@@ -54,9 +65,9 @@ function invalidate() {
 }
 function take(next: File | null) {
   invalidate()
-  if (next && (!next.name.toLowerCase().endsWith('.mmbackup') || next.size > maxBytes)) {
+  if (next && (!/\.(mmbackup|pisto\.json)$/i.test(next.name) || next.size > maxBytes)) {
     file.value = null
-    error.value = 'Selecciona un archivo .mmbackup de hasta 8 MB.'
+    error.value = 'Selecciona un archivo .mmbackup o .pisto.json de hasta 8 MB.'
     return
   }
   file.value = next
@@ -82,7 +93,7 @@ async function inspect() {
     preview.value = await previewBackup(
       workspace.value.id,
       await fileBase64(file.value),
-      offset.value,
+      file.value.name.toLowerCase().endsWith('.pisto.json') ? '+00:00' : offset.value,
       abort.signal,
     )
   } catch (cause) {
@@ -111,6 +122,12 @@ async function importNow() {
       abort.signal,
     )
     file.value = null
+    if (spaces) {
+      const restoredId = result.value.workspaceId
+      await spaces.refresh(restoredId)
+      await router.push({ path: '/dashboard', query: { workspace: restoredId } })
+      toasts.info('Respaldo importado. Ya puedes usar su espacio.')
+    }
   } catch (cause) {
     if (!abort.signal.aborted)
       error.value =
@@ -130,8 +147,8 @@ onUnmounted(() => abort.abort())
       <div>
         <h1>Importar respaldo</h1>
         <p class="muted">
-          Trae los datos de tu app anterior (un archivo .mmbackup) a un espacio nuevo. Tus cuentas
-          actuales no se mezclan ni se modifican.
+          Restaura un .pisto.json de Pisto o un .mmbackup de tu app anterior en un espacio nuevo.
+          Tus cuentas actuales no se mezclan ni se modifican.
         </p>
       </div>
     </header>
@@ -152,13 +169,13 @@ onUnmounted(() => abort.abort())
         <template v-if="!file">
           <Upload :size="28" aria-hidden="true" />
           <p><strong>Arrastra aquí tu archivo</strong></p>
-          <p class="muted small">o elígelo desde tu equipo · .mmbackup, hasta 8 MB</p>
+          <p class="muted small">o elígelo desde tu equipo · .mmbackup o .pisto.json, hasta 8 MB</p>
           <label class="btn btn-outline" :class="{ 'is-disabled': busy }">
             Elegir archivo
             <input
               ref="picker"
               type="file"
-              accept=".mmbackup"
+              accept=".mmbackup,.pisto.json,.json"
               class="visually-hidden"
               :disabled="busy"
               @change="onPick"
@@ -183,7 +200,7 @@ onUnmounted(() => abort.abort())
         </div>
       </div>
 
-      <div class="field">
+      <div v-if="!file?.name.toLowerCase().endsWith('.pisto.json')" class="field">
         <span class="group-label">Zona de las fechas originales</span>
         <SegmentedControl
           v-model="offset"
@@ -194,6 +211,9 @@ onUnmounted(() => abort.abort())
           @update:model-value="invalidate"
         />
       </div>
+      <p v-else class="muted small">
+        Pisto conserva las fechas exactas; no necesita ajuste de zona horaria.
+      </p>
       <p class="muted small">
         Primero se revisa el archivo: no se importa nada hasta que lo confirmes. El archivo se usa
         solo para esta revisión y no se guarda.
