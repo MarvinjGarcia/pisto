@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/money_format.dart';
+import '../../core/privacy.dart';
 import '../../core/widgets/apply_bar.dart';
 import '../../core/widgets/error_panel.dart';
 import '../workspaces/finance_repository.dart';
@@ -192,7 +192,7 @@ class _AccountClassifierScreenState extends State<AccountClassifierScreen> {
                                     Text(
                                       row.failed
                                           ? 'No se pudo guardar. Intenta de nuevo.'
-                                          : '${row.account.currency} · ${formatAmount(row.account.balance, row.account.currency)}',
+                                          : '${row.account.currency} · ${PrivacyScope.of(context).total(row.account.balance, row.account.currency)}',
                                       style: theme.textTheme.bodySmall
                                           ?.copyWith(
                                             color: row.failed

@@ -193,6 +193,8 @@ ThemeData pistoTheme(Brightness brightness) {
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: p.action,
       foregroundColor: p.onAction,
+      // El botón «+» de la barra es la acción principal: 64 en lugar de 56.
+      sizeConstraints: const BoxConstraints.tightFor(width: 64, height: 64),
       elevation: 3,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(PistoTokens.radiusXl),

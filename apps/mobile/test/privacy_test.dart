@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/app.dart';
+import 'package:money_manager/core/auth/session_controller.dart';
+import 'package:money_manager/core/privacy.dart';
+import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/core/usage_store.dart';
+
+import 'movements_test.dart' show FakeMovements;
+import 'statistics_test.dart' show FakeStatistics;
+import 'widget_test.dart' show FakeAuth, FakeFinance;
+
+/// Qué se oculta con «Ocultar saldos y totales» y con «Ocultar importes de
+/// movimientos»: se prueba con la app entera, porque el ámbito de privacidad
+/// cuelga de ella y llega a todas las pantallas.
+void main() {
+  group('the controller', () {
+    test('remembers both choices in the store and restores them', () async {
+      final store = MemoryUsageStore();
+      final privacy = PrivacyController(store);
+      expect([privacy.hideTotals, privacy.hideAmounts], [false, false]);
+      privacy.setHideTotals(true);
+      privacy.setHideAmounts(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(await store.hideBalances(), isTrue);
+      expect(await store.hideAmounts(), isTrue);
+
+      final reopened = PrivacyController(store);
+      await reopened.load();
+      expect([reopened.hideTotals, reopened.hideAmounts], [true, true]);
+    });
+
+    test('masks totals and amounts independently', () {
+      final privacy = PrivacyController();
+      final value = BigInt.from(125000);
+      expect(privacy.total(value, 'HNL'), 'L 1,250.00');
+      expect(privacy.amount(value, 'HNL', signed: true), '+L 1,250.00');
+      privacy.setHideTotals(true);
+      expect(privacy.total(value, 'HNL'), maskedAmount);
+      expect(privacy.amount(value, 'HNL'), 'L 1,250.00');
+      expect(
+        privacy.summary(value, 'HNL'),
+        maskedAmount,
+        reason: 'un total de búsqueda se oculta con cualquiera de las dos',
+      );
+      privacy.setHideTotals(false);
+      privacy.setHideAmounts(true);
+      expect(privacy.total(value, 'HNL'), 'L 1,250.00');
+      expect(privacy.amount(value, 'HNL'), maskedAmount);
+      expect(privacy.summary(value, 'HNL'), maskedAmount);
+    });
+
+    test('only notifies when something actually changes', () {
+      final privacy = PrivacyController();
+      var calls = 0;
+      privacy.addListener(() => calls++);
+      privacy.setHideTotals(false);
+      expect(calls, 0);
+      privacy.setHideTotals(true);
+      privacy.setHideTotals(true);
+      expect(calls, 1);
+    });
+  });
+
+  group('in the app', () {
+    late FakeAuth auth;
+    late SessionController session;
+    late ThemeController theme;
+    late MemoryUsageStore usage;
+    late PrivacyController privacy;
+
+    Future<void> render(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      auth = FakeAuth('user');
+      session = SessionController(auth);
+      theme = ThemeController(persist: false);
+      usage = MemoryUsageStore();
+      privacy = PrivacyController(usage);
+      await tester.pumpWidget(
+        MoneyManagerApp(
+          session: session,
+          repository: FakeFinance(),
+          theme: theme,
+          movements: FakeMovements(),
+          statistics: FakeStatistics(),
+          usage: usage,
+          privacy: privacy,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    tearDown(() async {
+      session.dispose();
+      theme.dispose();
+      await auth.events.close();
+    });
+
+    Future<void> go(WidgetTester tester, String tab) async {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+    }
+
+    final money = find.textContaining(RegExp(r'[L$]\s?\d'));
+
+    testWidgets('by default nothing is hidden', (tester) async {
+      await render(tester);
+      expect(find.text('L 25.00'), findsWidgets);
+      expect(find.text('••••'), findsNothing);
+      await go(tester, 'Movimientos');
+      expect(find.text('−L 12.50'), findsWidgets);
+      expect(find.textContaining('Gastos L 12.50'), findsOneWidget);
+    });
+
+    testWidgets(
+      'hiding totals masks Inicio, Estadísticas and Cuentas, not the list',
+      (tester) async {
+        await render(tester);
+        privacy.setHideTotals(true);
+        await tester.pumpAndSettle();
+        // Inicio: saldo, ingresos y gastos del mes y cuentas.
+        expect(find.text('L 25.00'), findsNothing);
+        expect(find.text('••••'), findsWidgets);
+        expect(find.byTooltip('Mostrar saldos'), findsOneWidget);
+
+        await go(tester, 'Estadísticas');
+        expect(money, findsNothing, reason: 'ninguna cifra en Estadísticas');
+        expect(find.text('••••'), findsWidgets);
+
+        await go(tester, 'Movimientos');
+        // Los importes de cada movimiento se siguen viendo; el total de la búsqueda no.
+        expect(find.text('−L 12.50'), findsWidgets);
+        expect(find.textContaining('Gastos L 12.50'), findsNothing);
+        expect(find.textContaining('Gastos ••••'), findsOneWidget);
+
+        await go(tester, 'Más');
+        await tester.tap(find.text('Cuentas'));
+        await tester.pumpAndSettle();
+        expect(find.text('L 25.00'), findsNothing);
+        expect(find.text('••••'), findsWidgets);
+      },
+    );
+
+    testWidgets('hiding amounts masks every movement but keeps the balances', (
+      tester,
+    ) async {
+      await render(tester);
+      privacy.setHideAmounts(true);
+      await tester.pumpAndSettle();
+      expect(find.text('L 25.00'), findsWidgets, reason: 'el saldo se ve');
+
+      await go(tester, 'Movimientos');
+      expect(find.text('−L 12.50'), findsNothing);
+      expect(find.text('••••'), findsWidgets);
+      expect(find.textContaining('Gastos ••••'), findsOneWidget);
+
+      // El detalle tampoco enseña el importe.
+      await tester.tap(find.text('Almuerzo').hitTestable().first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('L 12.50'), findsNothing);
+    });
+
+    testWidgets(
+      'the Inicio eye and the Configuración switch are the same setting',
+      (tester) async {
+        await render(tester);
+        await tester.tap(find.byTooltip('Ocultar saldos'));
+        await tester.pumpAndSettle();
+        expect(privacy.hideTotals, isTrue);
+        expect(await usage.hideBalances(), isTrue);
+
+        await go(tester, 'Más');
+        await tester.tap(find.text('Apariencia'));
+        await tester.pumpAndSettle();
+        expect(find.text('Privacidad'), findsOneWidget);
+        final totals = find.widgetWithText(
+          SwitchListTile,
+          'Ocultar saldos y totales',
+        );
+        expect(tester.widget<SwitchListTile>(totals).value, isTrue);
+        await tester.tap(totals);
+        await tester.pumpAndSettle();
+        expect(privacy.hideTotals, isFalse);
+        expect(await usage.hideBalances(), isFalse);
+
+        final amounts = find.widgetWithText(
+          SwitchListTile,
+          'Ocultar importes de movimientos',
+        );
+        expect(tester.widget<SwitchListTile>(amounts).value, isFalse);
+        await tester.tap(amounts);
+        await tester.pumpAndSettle();
+        expect(privacy.hideAmounts, isTrue);
+        expect(await usage.hideAmounts(), isTrue);
+      },
+    );
+
+    testWidgets('a new app picks up what was saved', (tester) async {
+      final saved = MemoryUsageStore();
+      await saved.saveHideBalances(true);
+      await saved.saveHideAmounts(true);
+      auth = FakeAuth('user');
+      session = SessionController(auth);
+      theme = ThemeController(persist: false);
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MoneyManagerApp(
+          session: session,
+          repository: FakeFinance(),
+          theme: theme,
+          movements: FakeMovements(),
+          statistics: FakeStatistics(),
+          usage: saved,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('L 25.00'), findsNothing);
+      expect(find.byTooltip('Mostrar saldos'), findsOneWidget);
+      privacy = PrivacyController(saved);
+    });
+  });
+}

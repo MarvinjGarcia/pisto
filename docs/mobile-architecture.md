@@ -104,6 +104,29 @@ identificadores de categoría son nombres de Lucide (así los entienden ambas) c
 equivalente en la app. Pasar el móvil a Lucide añadiría una dependencia y un riesgo de desfase sin
 mejorar nada que la persona perciba.
 
+## Privacidad y botón «+»
+
+**Ocultar importes.** `core/privacy.dart`: `PrivacyController` (dos preferencias de este dispositivo,
+guardadas en `UsageStore`: `pisto.hideBalances` y `pisto.hideAmounts`) y `PrivacyScope`, un
+`InheritedNotifier` que `MoneyManagerApp` coloca **por encima del navegador**, así que llega también
+a las hojas y los diálogos. Una pantalla suelta sin ámbito (pruebas) no oculta nada y no ofrece
+interruptores. Los importes se dibujan siempre con `privacy.total(...)`, `privacy.amount(...)` o
+`privacy.summary(...)`, nunca con `formatAmount` directo, para que la preferencia no se salte.
+
+| Preferencia | Qué oculta |
+| --- | --- |
+| **Ocultar saldos y totales** (el ojo de Inicio es el mismo interruptor) | Inicio entero (saldo, variación, ingresos/gastos/neto del mes, categorías, cuentas y los importes de los últimos movimientos), saldo de cada cuenta en Cuentas (y «Saldo actual» al editar), cifras de Estadísticas (total, trío, lectura de la barra, tabla, desglose y el eje de la gráfica) y los totales de la búsqueda de Movimientos. |
+| **Ocultar importes de movimientos** | El importe de cada movimiento (listas, detalle y revisiones), el neto de cada día y también los totales de la búsqueda (delatan lo mismo). |
+
+La forma de las gráficas no se oculta (no dice cuánto es); sí su eje y sus textos. Configuración →
+**Privacidad** (`features/settings/privacy_section.dart`) ofrece los dos interruptores; también
+aparece en «Apariencia» cuando no hay repositorio de ajustes.
+
+**Botón «+».** `LoweredCenterDocked` (`core/widgets/pisto_nav_bar.dart`) lo coloca centrado y acoplado
+a la barra pero 12 px más abajo que el acoplado estándar (sobresale ≈ 20 px en lugar de 28); mide
+64 × 64 (`floatingActionButtonTheme.sizeConstraints`, antes 56) y deja un hueco de 92 px en la barra.
+Una prueba comprueba tamaño, saliente y que ningún botón de la barra lo pise, también en 320 px.
+
 ## CRUD de cuentas y categorías
 
 La app utiliza los endpoints existentes POST/PATCH de la API y solicita las listas

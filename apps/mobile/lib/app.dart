@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/auth/session_controller.dart';
 import 'core/format.dart';
+import 'core/privacy.dart';
 import 'core/shortcuts/app_shortcuts.dart';
 import 'core/usage_store.dart';
 import 'core/theme/pisto_theme.dart';
@@ -15,7 +16,7 @@ import 'features/movements/movement_repository.dart';
 import 'features/statistics/statistics_repository.dart';
 import 'features/settings/settings_repository.dart';
 
-class MoneyManagerApp extends StatelessWidget {
+class MoneyManagerApp extends StatefulWidget {
   const MoneyManagerApp({
     super.key,
     required this.session,
@@ -25,6 +26,7 @@ class MoneyManagerApp extends StatelessWidget {
     this.statistics,
     this.settings,
     this.usage,
+    this.privacy,
     this.shortcuts,
     this.clock,
   });
@@ -36,15 +38,39 @@ class MoneyManagerApp extends StatelessWidget {
   final SettingsRepository? settings;
   final UsageStore? usage;
 
+  /// Qué importes se ocultan (preferencias de este dispositivo). Por omisión se
+  /// crea uno que guarda en [usage].
+  final PrivacyController? privacy;
+
   /// Accesos directos del icono y reloj de la caducidad de las pestañas; solo
   /// las pruebas necesitan darles otro valor.
   final AppShortcuts? shortcuts;
   final DateTime Function()? clock;
   @override
+  State<MoneyManagerApp> createState() => _MoneyManagerAppState();
+}
+
+class _MoneyManagerAppState extends State<MoneyManagerApp> {
+  late final PrivacyController _privacy =
+      widget.privacy ?? PrivacyController(widget.usage);
+
+  @override
+  void initState() {
+    super.initState();
+    _privacy.load();
+  }
+
+  @override
+  void dispose() {
+    if (widget.privacy == null) _privacy.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([session, theme]),
+    listenable: Listenable.merge([widget.session, widget.theme]),
     builder: (context, _) => MaterialApp(
-      key: ValueKey('session:${session.userId}'),
+      key: ValueKey('session:${widget.session.userId}'),
       debugShowCheckedModeBanner: false,
       title: 'Pisto',
       locale: const Locale(appLocale),
@@ -56,25 +82,28 @@ class MoneyManagerApp extends StatelessWidget {
       ],
       theme: pistoTheme(Brightness.light),
       darkTheme: pistoTheme(Brightness.dark),
-      themeMode: theme.mode,
-      home: session.userId == null
-          ? LoginScreen(auth: session.gateway)
-          : session.recovering
+      themeMode: widget.theme.mode,
+      // Por encima del navegador: llega también a las hojas y los diálogos.
+      builder: (context, child) =>
+          PrivacyScope(controller: _privacy, child: child!),
+      home: widget.session.userId == null
+          ? LoginScreen(auth: widget.session.gateway)
+          : widget.session.recovering
           ? NewPasswordScreen(
-              auth: session.gateway,
-              onDone: session.finishRecovery,
+              auth: widget.session.gateway,
+              onDone: widget.session.finishRecovery,
             )
           : WorkspaceShell(
-              key: ValueKey(session.userId),
-              repository: repository,
-              auth: session.gateway,
-              theme: theme,
-              movements: movements,
-              statistics: statistics,
-              settings: settings,
-              usage: usage,
-              shortcuts: shortcuts,
-              clock: clock,
+              key: ValueKey(widget.session.userId),
+              repository: widget.repository,
+              auth: widget.session.gateway,
+              theme: widget.theme,
+              movements: widget.movements,
+              statistics: widget.statistics,
+              settings: widget.settings,
+              usage: widget.usage,
+              shortcuts: widget.shortcuts,
+              clock: widget.clock,
             ),
     ),
   );

@@ -5,11 +5,11 @@ import '../../core/charts/daily_bars.dart';
 import '../../core/charts/sparkline.dart';
 import '../../core/format.dart';
 import '../../core/money_format.dart';
+import '../../core/privacy.dart';
 import '../../core/motion/count_up.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/semantic_colors.dart';
-import '../../core/usage_store.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_panel.dart';
 import '../categories/category.dart';
@@ -34,7 +34,6 @@ class HomeScreen extends StatefulWidget {
     required this.finance,
     this.statistics,
     this.movements,
-    this.usage,
     this.greeting,
     this.onOpenMovements,
     this.onOpenAccounts,
@@ -46,7 +45,6 @@ class HomeScreen extends StatefulWidget {
   final FinanceRepository finance;
   final StatisticsRepository? statistics;
   final MovementRepository? movements;
-  final UsageStore? usage;
 
   /// Nombre con que se saluda; sin él se muestra el del espacio.
   final String? greeting;
@@ -68,19 +66,27 @@ class _HomeScreenState extends State<HomeScreen> {
   BalanceSeries? _balance;
   MovementPage? _recent;
   String? _currency, _error;
-  bool _loading = true, _hidden = false, _partial = false;
+  bool _loading = true, _partial = false;
+  late PrivacyController _privacy;
   int _generation = 0;
 
   DateTime get _now => widget.clock?.call() ?? DateTime.now();
 
+  /// Saldos y totales ocultos (el ojo de esta pantalla y Configuración › Privacidad).
+  bool get _hidden => _privacy.hideTotals;
+
   @override
   void initState() {
     super.initState();
-    widget.usage?.hideBalances().then((hidden) {
-      if (mounted) setState(() => _hidden = hidden);
-    });
     widget.refresh?.addListener(_onRefresh);
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Se vuelve a pintar cuando cambia lo que se oculta.
+    _privacy = PrivacyScope.of(context);
   }
 
   @override
@@ -205,13 +211,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _toggleHidden() {
-    setState(() => _hidden = !_hidden);
-    widget.usage?.saveHideBalances(_hidden);
-  }
-
   String _money(BigInt value, String currency, {bool signed = false}) =>
-      _hidden ? '••••' : formatAmount(value, currency, signed: signed);
+      _privacy.total(value, currency, signed: signed);
 
   @override
   Widget build(BuildContext context) {
@@ -270,15 +271,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.only(right: 4),
                   child: Text('Solo lectura', style: muted),
                 ),
-              IconButton(
-                tooltip: _hidden ? 'Mostrar saldos' : 'Ocultar saldos',
-                onPressed: _toggleHidden,
-                icon: Icon(
-                  _hidden
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+              if (_privacy.enabled)
+                IconButton(
+                  tooltip: _hidden ? 'Mostrar saldos' : 'Ocultar saldos',
+                  onPressed: _privacy.toggleTotals,
+                  icon: Icon(
+                    _hidden
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
                 ),
-              ),
             ],
           ),
           if (currency == null)
@@ -509,7 +511,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   for (final movement in _recent!.items)
                     MovementRow(
                       movement: movement,
-                      hideAmount: _hidden,
+                      // En Inicio, ocultar saldos y totales oculta también estos importes.
+                      hideAmount: _hidden || _privacy.hideAmounts,
                       category: _categories
                           .where((c) => c.id == movement.data['category_id'])
                           .firstOrNull,

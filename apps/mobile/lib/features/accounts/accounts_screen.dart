@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/catalog_controller.dart';
-import '../../core/money_format.dart';
+import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/archive_confirmation.dart';
 import '../../core/widgets/empty_state.dart';
@@ -233,11 +233,13 @@ class _AccountRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final negative = account.balance.isNegative;
+    // Con los saldos ocultos tampoco se delata si la cuenta está en negativo.
+    final negative =
+        account.balance.isNegative && !PrivacyScope.of(context).hideTotals;
     // Con fuente grande el saldo baja bajo el nombre para no quitarle sitio.
     final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     final balance = Text(
-      formatAmount(account.balance, account.currency),
+      PrivacyScope.of(context).total(account.balance, account.currency),
       style: theme.textTheme.titleSmall?.copyWith(
         fontWeight: FontWeight.w700,
         color: negative ? PistoColors.of(context).negative : null,

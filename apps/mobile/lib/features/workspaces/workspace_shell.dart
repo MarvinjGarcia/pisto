@@ -401,7 +401,6 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         finance: widget.repository,
         statistics: widget.statistics,
         movements: widget.movements,
-        usage: _usage,
         greeting: _name?.trim().split(RegExp(r'\s+')).first,
         onOpenMovements: widget.movements == null
             ? null
@@ -592,17 +591,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 onSelected: (index) => _select(tabs[index]),
               )
             : null,
-        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+        floatingActionButtonLocation: const LoweredCenterDocked(),
         floatingActionButton: showFab
             ? FloatingActionButton(
                 tooltip: 'Registrar movimiento',
                 backgroundColor: Theme.of(context).colorScheme.primary,
                 foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 onPressed: () => _newMovement(workspace),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Icon(Icons.add, size: 28),
+                child: const Icon(Icons.add, size: 34),
               )
             : null,
       ),

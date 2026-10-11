@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'movements_test.dart' show FakeMovements;
@@ -207,5 +208,43 @@ void main() {
     await tester.tap(find.text('Cerrar sesión'));
     await tester.pumpAndSettle();
     expect(find.text('Iniciar sesión'), findsOneWidget);
+  });
+
+  group('the + button', () {
+    for (final (name, size) in [
+      ('on a large phone', const Size(412, 892)),
+      ('on a small phone', const Size(320, 640)),
+    ]) {
+      testWidgets('is large and sits low in the bar $name', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await render(tester);
+        final fab = tester.getRect(find.byType(FloatingActionButton));
+        final bar = tester.getRect(find.byType(PistoNavBar));
+        expect(
+          fab.size,
+          const Size(newMovementButtonSize, newMovementButtonSize),
+        );
+        // Sobresale un poco de la barra, no la mitad: queda al alcance del pulgar.
+        final above = bar.top - fab.top;
+        expect(above, inInclusiveRange(8, 24));
+        expect(fab.bottom, lessThan(bar.bottom));
+        expect(fab.center.dx, closeTo(bar.center.dx, 0.5));
+        // Ningún botón de la barra queda debajo del suyo.
+        final buttons = find.descendant(
+          of: find.byType(PistoNavBar),
+          matching: find.byType(InkWell),
+        );
+        expect(buttons, findsNWidgets(4));
+        for (final element in buttons.evaluate()) {
+          final rect = tester.getRect(find.byWidget(element.widget));
+          expect(rect.overlaps(fab), isFalse, reason: '$rect pisa $fab');
+        }
+        await tester.tap(find.byType(FloatingActionButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Nuevo movimiento'), findsOneWidget);
+      });
+    }
   });
 }

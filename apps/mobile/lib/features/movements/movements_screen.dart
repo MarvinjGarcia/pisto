@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
-import '../../core/money_format.dart';
+import '../../core/privacy.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/semantic_colors.dart';
@@ -391,7 +391,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
                         _ => 'Corrección',
                       }),
                       subtitle: Text(
-                        '${formatDateTime(DateTime.parse(revision['created_at'] as String).toLocal())}\nFecha anterior: ${formatDateTime(DateTime.parse(data['occurred_at'] as String).toLocal())}\n${data['note'] ?? ''}\n${(data['entries'] as List).map((entry) => formatAmount(BigInt.parse(entry['amount_minor'].toString()), entry['currency'] as String)).join(' · ')}',
+                        '${formatDateTime(DateTime.parse(revision['created_at'] as String).toLocal())}\nFecha anterior: ${formatDateTime(DateTime.parse(data['occurred_at'] as String).toLocal())}\n${data['note'] ?? ''}\n${(data['entries'] as List).map((entry) => PrivacyScope.of(context).amount(BigInt.parse(entry['amount_minor'].toString()), entry['currency'] as String)).join(' · ')}',
                       ),
                     );
                   }).toList(),
@@ -506,6 +506,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
     final theme = Theme.of(context);
     final busy = _loading || _writing;
     final colors = PistoColors.of(context);
+    final privacy = PrivacyScope.of(context);
     Widget chip(String? value, String label) => Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
@@ -601,14 +602,14 @@ class _MovementsScreenState extends State<MovementsScreen> {
                 spacing: 14,
                 children: [
                   Text(
-                    'Ingresos ${formatAmount(BigInt.parse(total['income_minor'].toString()), total['currency'] as String)}',
+                    'Ingresos ${privacy.summary(BigInt.parse(total['income_minor'].toString()), total['currency'] as String)}',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.income,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   Text(
-                    'Gastos ${formatAmount(BigInt.parse(total['expense_minor'].toString()), total['currency'] as String)}',
+                    'Gastos ${privacy.summary(BigInt.parse(total['expense_minor'].toString()), total['currency'] as String)}',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
@@ -1001,7 +1002,9 @@ class _MovementDetail extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        movementAmount(movement),
+                        PrivacyScope.of(context).hideAmounts
+                            ? maskedAmount
+                            : movementAmount(movement),
                         style: theme.textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                           fontFeatures: const [FontFeature.tabularFigures()],

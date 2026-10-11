@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/theme_controller.dart';
+import 'privacy_section.dart';
 
 class AppearanceScreen extends StatelessWidget {
   const AppearanceScreen({super.key, required this.theme});
@@ -11,9 +12,7 @@ class AppearanceScreen extends StatelessWidget {
     children: [
       Text('Apariencia', style: Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height: 16),
-      const Text(
-        'La preferencia se guarda en este dispositivo.',
-      ),
+      const Text('La preferencia se guarda en este dispositivo.'),
       const SizedBox(height: 20),
       DropdownButtonFormField<ThemeMode>(
         initialValue: theme.mode,
@@ -27,6 +26,8 @@ class AppearanceScreen extends StatelessWidget {
           if (value != null) theme.setMode(value);
         },
       ),
+      const SizedBox(height: 28),
+      const PrivacySection(),
     ],
   );
 }

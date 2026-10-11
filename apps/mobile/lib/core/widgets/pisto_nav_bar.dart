@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../motion/motion.dart';
@@ -10,6 +12,40 @@ class NavItem {
   });
   final String label;
   final IconData icon, selectedIcon;
+}
+
+/// Tamaño del botón «+» (más grande que el estándar de 56) y hueco que se le deja
+/// en el centro de la barra: el botón más un margen a cada lado.
+const double newMovementButtonSize = 64;
+const double _fabGap = newMovementButtonSize + 28;
+
+/// Ubicación del botón «+»: centrado y acoplado a la barra, pero **más hundido**
+/// que el acoplado estándar (que lo deja con la mitad por encima del borde). Así
+/// sobresale menos y queda al alcance del pulgar.
+class LoweredCenterDocked extends FloatingActionButtonLocation {
+  const LoweredCenterDocked({this.drop = 12});
+
+  /// Cuánto baja respecto de la ubicación acoplada estándar.
+  final double drop;
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry geometry) {
+    final docked = FloatingActionButtonLocation.centerDocked.getOffset(
+      geometry,
+    );
+    final safe = math.max(
+      geometry.minViewPadding.bottom,
+      geometry.minInsets.bottom,
+    );
+    final lowest =
+        geometry.scaffoldSize.height -
+        geometry.floatingActionButtonSize.height -
+        safe;
+    return Offset(docked.dx, math.min(docked.dy + drop, lowest));
+  }
+
+  @override
+  String toString() => 'LoweredCenterDocked($drop)';
 }
 
 /// Barra inferior de la app. Con [gap] deja un hueco central para el botón
@@ -52,7 +88,7 @@ class PistoNavBar extends StatelessWidget {
             child: Row(
               children: [
                 for (var i = 0; i < items.length; i++) ...[
-                  if (gap && i == half) const SizedBox(width: 76),
+                  if (gap && i == half) const SizedBox(width: _fabGap),
                   slot(i),
                 ],
               ],
@@ -89,7 +125,10 @@ class _NavButton extends StatelessWidget {
           alignment: Alignment.topCenter,
           children: [
             AnimatedContainer(
-              duration: motionDuration(context, const Duration(milliseconds: 160)),
+              duration: motionDuration(
+                context,
+                const Duration(milliseconds: 160),
+              ),
               width: selected ? 26 : 0,
               height: 3,
               decoration: BoxDecoration(

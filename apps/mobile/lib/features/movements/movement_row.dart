@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/money_format.dart';
 import '../../core/motion/skeleton.dart';
+import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
@@ -70,8 +71,12 @@ class DayHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final hide = PrivacyScope.of(context).hideAmounts;
     final net = group.net.entries
-        .map((e) => formatAmount(e.value, e.key, signed: true))
+        .map(
+          (e) =>
+              hide ? maskedAmount : formatAmount(e.value, e.key, signed: true),
+        )
         .join(' · ');
     return Padding(
       padding: const EdgeInsets.only(top: 18, bottom: 4),
@@ -111,7 +116,8 @@ class MovementRow extends StatelessWidget {
   final Category? category;
   final VoidCallback onTap;
 
-  /// Oculta el importe («••••»), para el modo de privacidad de Inicio.
+  /// Oculta el importe («••••») aunque la preferencia general no lo oculte: lo usa
+  /// Inicio cuando están ocultos los saldos y totales.
   final bool hideAmount;
 
   @override
@@ -181,7 +187,9 @@ class MovementRow extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              hideAmount ? '••••' : movementAmount(movement),
+              hideAmount || PrivacyScope.of(context).hideAmounts
+                  ? maskedAmount
+                  : movementAmount(movement),
               style: amountStyle,
             ),
           ],

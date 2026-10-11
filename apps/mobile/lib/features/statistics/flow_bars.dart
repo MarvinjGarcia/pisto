@@ -21,6 +21,7 @@ class FlowBars extends StatelessWidget {
     required this.onSelected,
     required this.semanticLabel,
     this.height = 200,
+    this.hidden = false,
   });
   final List<SeriesPoint> points;
   final String granularity, semanticLabel;
@@ -29,6 +30,9 @@ class FlowBars extends StatelessWidget {
   final int? selected;
   final ValueChanged<int> onSelected;
   final double height;
+
+  /// Oculta las cifras del eje (la forma de las barras se queda).
+  final bool hidden;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +63,10 @@ class FlowBars extends StatelessWidget {
               // Un rótulo cada `skip` tramos para que nunca se solapen.
               final skip = math.max(1, (46 / slot).ceil());
               return BarChart(
-                duration: motionDuration(context, const Duration(milliseconds: 220)),
+                duration: motionDuration(
+                  context,
+                  const Duration(milliseconds: 220),
+                ),
                 BarChartData(
                   alignment: BarChartAlignment.spaceAround,
                   minY: 0,
@@ -79,7 +86,8 @@ class FlowBars extends StatelessWidget {
                         showTitles: true,
                         reservedSize: 44,
                         interval: axis.interval,
-                        getTitlesWidget: (value, meta) => value >= meta.max
+                        getTitlesWidget: (value, meta) =>
+                            value >= meta.max || hidden
                             ? const SizedBox.shrink()
                             : SideTitleWidget(
                                 meta: meta,

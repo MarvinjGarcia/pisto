@@ -7,6 +7,7 @@ import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/picker_field.dart';
 import '../../core/widgets/searchable_picker.dart';
 import '../workspaces/finance_repository.dart';
+import 'privacy_section.dart';
 import 'settings_repository.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -205,8 +206,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: _timezone.text.isEmpty
                       ? 'Elegir…'
                       : '${_timezone.text.split('/').last.replaceAll('_', ' ')} · ${timezonePlace(_timezone.text)}',
-                  helper:
-                      'Las estadísticas cuentan los días con esta zona; los movimientos conservan su hora original.',
+                  helper: 'Las estadísticas cuentan los días con esta zona; los movimientos conservan su hora original.',
                   onTap: disabled ? null : _pickTimezone,
                 ),
                 const SizedBox(height: 12),
@@ -247,8 +247,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: 'Moneda base',
                 value:
                     '${_currency.text.toUpperCase()} · ${currencyName(_currency.text.toUpperCase())}',
-                helper:
-                    'Cambiarla no convierte saldos ni cambia la moneda de cuentas o movimientos existentes.',
+                helper: 'Cambiarla no convierte saldos ni cambia la moneda de cuentas o movimientos existentes.',
                 onTap: disabled || !_canManage ? null : _pickCurrency,
               ),
               const SizedBox(height: 12),
@@ -276,6 +275,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             if (value != null) widget.theme.setMode(value);
           },
         ),
+        const SizedBox(height: 24),
+        const PrivacySection(),
       ],
     );
   }

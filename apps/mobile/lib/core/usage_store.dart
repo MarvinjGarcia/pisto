@@ -1,22 +1,32 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Preferencias de uso locales (no son datos financieros): recuerdan la última
-/// cuenta usada por espacio para proponerla al registrar un movimiento y si
-/// el usuario prefiere ocultar los importes de Inicio.
+/// cuenta usada por espacio para proponerla al registrar un movimiento y qué
+/// importes prefiere ocultar la persona (ver `core/privacy.dart`).
 abstract interface class UsageStore {
   Future<String?> lastAccount(String workspaceId);
   Future<void> saveLastAccount(String workspaceId, String accountId);
+
+  /// Ocultar saldos y totales.
   Future<bool> hideBalances();
   Future<void> saveHideBalances(bool hidden);
+
+  /// Ocultar los importes de cada movimiento.
+  Future<bool> hideAmounts();
+  Future<void> saveHideAmounts(bool hidden);
 }
 
 class MemoryUsageStore implements UsageStore {
   final _accounts = <String, String>{};
-  bool _hidden = false;
+  bool _hidden = false, _hiddenAmounts = false;
   @override
   Future<bool> hideBalances() async => _hidden;
   @override
   Future<void> saveHideBalances(bool hidden) async => _hidden = hidden;
+  @override
+  Future<bool> hideAmounts() async => _hiddenAmounts;
+  @override
+  Future<void> saveHideAmounts(bool hidden) async => _hiddenAmounts = hidden;
   @override
   Future<String?> lastAccount(String workspaceId) async =>
       _accounts[workspaceId];
@@ -61,6 +71,25 @@ class PrefsUsageStore implements UsageStore {
   Future<void> saveHideBalances(bool hidden) async {
     try {
       await _preferences.setBool(_hiddenKey, hidden);
+    } catch (_) {
+      /* Es una comodidad: nunca bloquea nada. */
+    }
+  }
+
+  static const _amountsKey = 'pisto.hideAmounts';
+  @override
+  Future<bool> hideAmounts() async {
+    try {
+      return await _preferences.getBool(_amountsKey) ?? false;
+    } catch (_) {
+      return false; // Sin preferencia, los importes se muestran.
+    }
+  }
+
+  @override
+  Future<void> saveHideAmounts(bool hidden) async {
+    try {
+      await _preferences.setBool(_amountsKey, hidden);
     } catch (_) {
       /* Es una comodidad: nunca bloquea nada. */
     }

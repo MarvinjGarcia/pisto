@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/catalogs/currencies.dart';
 import '../../core/money.dart';
 import '../../core/money_format.dart';
+import '../../core/privacy.dart';
 import '../../core/operation_id.dart';
 import '../../core/widgets/picker_field.dart';
 import '../../core/widgets/searchable_picker.dart';
@@ -216,7 +217,7 @@ class _AccountFormState extends State<AccountForm> {
                 ),
               ] else ...[
                 Text(
-                  'Moneda: $_currency · Saldo actual: ${formatAmount(widget.account!.balance, _currency)}',
+                  'Moneda: $_currency · Saldo actual: ${PrivacyScope.of(context).total(widget.account!.balance, _currency)}',
                 ),
                 const Text(
                   'La moneda y el saldo inicial no se modifican al editar. Los saldos cambian mediante movimientos.',

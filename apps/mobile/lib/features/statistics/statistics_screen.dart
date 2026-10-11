@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/charts/chart_format.dart';
-import '../../core/money_format.dart';
 import '../../core/motion/motion.dart';
 import '../../core/motion/skeleton.dart';
+import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_panel.dart';
@@ -248,6 +248,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   Widget _content(BuildContext context, Statistics report) {
     final theme = Theme.of(context);
+    final privacy = PrivacyScope.of(context);
+    final hidden = privacy.hideTotals;
     final currency = _currency;
     final total = currency == null ? null : report.totalsFor(currency);
     if (currency == null || total == null) {
@@ -280,7 +282,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         Semantics(
           header: true,
           child: Text(
-            formatAmount(total.expense, currency),
+            privacy.total(total.expense, currency),
             style: theme.textTheme.headlineMedium?.copyWith(
               fontWeight: FontWeight.w700,
               letterSpacing: -.5,
@@ -310,6 +312,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           net: total.net,
           previous: previous,
           currency: currency,
+          hidden: hidden,
         ),
         const SizedBox(height: 20),
         // Con fuente grande la leyenda baja a otra línea en vez de desbordar.
@@ -335,6 +338,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           granularity: report.granularity,
           selected: selected,
           onSelected: (index) => setState(() => _selected = index),
+          hidden: hidden,
           semanticLabel:
               'Ingresos y gastos por ${_unit(report.granularity)}, ${points.length} tramos entre ${formatRange(range.from, range.to)}. Toca un tramo para ver su detalle.',
         ),
@@ -403,6 +407,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               rows: rows,
               currency: currency,
               kind: _kind,
+              hidden: hidden,
               previous: previousCategories,
               onSelect: widget.onOpenMovements == null
                   ? null
@@ -576,6 +581,7 @@ class _Readout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final privacy = PrivacyScope.of(context);
     final point = this.point;
     return Semantics(
       liveRegion: true,
@@ -605,7 +611,7 @@ class _Readout extends StatelessWidget {
                     ),
                     TextSpan(
                       text:
-                          ' · Ingresos ${formatAmount(point.income, currency)} · Gastos ${formatAmount(point.expense, currency)} · Neto ${formatAmount(point.net, currency, signed: true)}',
+                          ' · Ingresos ${privacy.total(point.income, currency)} · Gastos ${privacy.total(point.expense, currency)} · Neto ${privacy.total(point.net, currency, signed: true)}',
                     ),
                   ],
                 ),
@@ -628,6 +634,7 @@ class _FlowTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final privacy = PrivacyScope.of(context);
     final head = theme.textTheme.labelMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
@@ -664,9 +671,9 @@ class _FlowTable extends StatelessWidget {
             children: [
               for (final (index, text) in [
                 axisLabel(point.period, granularity),
-                formatAmount(point.income, currency),
-                formatAmount(point.expense, currency),
-                formatAmount(point.net, currency, signed: true),
+                privacy.total(point.income, currency),
+                privacy.total(point.expense, currency),
+                privacy.total(point.net, currency, signed: true),
               ].indexed)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),

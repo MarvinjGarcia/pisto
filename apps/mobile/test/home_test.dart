@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 // `fail` de flutter_test taparía el campo heredado de FakeFinance.
 import 'package:flutter_test/flutter_test.dart' hide fail;
 import 'package:money_manager/core/motion/skeleton.dart';
+import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/home/home_screen.dart';
 import 'package:money_manager/features/movements/movements_preset.dart';
@@ -58,6 +59,7 @@ const owner = Workspace(
 void main() {
   late FakeStatistics statistics;
   late MemoryUsageStore usage;
+  late PrivacyController privacy;
   final presets = <MovementsPreset>[];
   var seeAll = 0, openAccounts = 0;
 
@@ -75,6 +77,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        builder: (context, child) =>
+            PrivacyScope(controller: privacy, child: child!),
         home: Scaffold(
           body: HomeScreen(
             key: key == null ? null : ValueKey(key),
@@ -84,7 +88,6 @@ void main() {
             movements: withMovements
                 ? ScriptedMovements([record(), record(kind: 'income')])
                 : null,
-            usage: usage,
             greeting: 'Marvin',
             onOpenMovements: () => seeAll++,
             onOpenAccounts: () => openAccounts++,
@@ -100,6 +103,7 @@ void main() {
   setUp(() {
     statistics = FakeStatistics();
     usage = MemoryUsageStore();
+    privacy = PrivacyController(usage);
     presets.clear();
     seeAll = 0;
     openAccounts = 0;
@@ -197,7 +201,9 @@ void main() {
       expect(find.text('••••'), findsWidgets);
       expect(find.text('−L 12.50'), findsNothing);
       expect(await usage.hideBalances(), isTrue);
-      // Una pantalla nueva arranca oculta.
+      // Al volver a abrir la app (otro controlador, el mismo almacén) sigue oculto.
+      privacy = PrivacyController(usage);
+      await privacy.load();
       await render(tester, key: 'again');
       expect(find.byTooltip('Mostrar saldos'), findsOneWidget);
       expect(find.text('L 2,650.00'), findsNothing);
@@ -287,10 +293,13 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: const TextScaler.linear(2)),
-          child: child!,
+        builder: (context, child) => PrivacyScope(
+          controller: privacy,
+          child: MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
         ),
         home: Scaffold(
           body: HomeScreen(
@@ -298,7 +307,6 @@ void main() {
             finance: HomeFinance(),
             statistics: statistics,
             movements: ScriptedMovements([record()]),
-            usage: usage,
             greeting: 'Marvin',
             clock: () => DateTime(2026, 10, 10, 15),
           ),
@@ -335,16 +343,18 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: still),
-            child: child!,
+          builder: (context, child) => PrivacyScope(
+            controller: privacy,
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: still),
+              child: child!,
+            ),
           ),
           home: Scaffold(
             body: HomeScreen(
               workspace: owner,
               finance: finance ?? HomeFinance(),
               statistics: statistics,
-              usage: usage,
               greeting: 'Marvin',
               clock: () => DateTime(2026, 10, 10, 15),
             ),
@@ -402,7 +412,7 @@ void main() {
     });
 
     testWidgets('a hidden balance has nothing to count', (tester) async {
-      await usage.saveHideBalances(true);
+      privacy.setHideTotals(true);
       await open(tester);
       await tester.pump();
       await tester.pump();
@@ -420,12 +430,13 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
+          builder: (context, child) =>
+              PrivacyScope(controller: privacy, child: child!),
           home: Scaffold(
             body: HomeScreen(
               workspace: owner,
               finance: finance,
               statistics: statistics,
-              usage: usage,
               clock: () => DateTime(2026, 10, 10, 15),
               refresh: refresh,
             ),
@@ -457,12 +468,13 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
+          builder: (context, child) =>
+              PrivacyScope(controller: privacy, child: child!),
           home: Scaffold(
             body: HomeScreen(
               workspace: owner,
               finance: finance,
               statistics: statistics,
-              usage: usage,
               clock: () => DateTime(2026, 10, 10, 15),
               refresh: refresh,
             ),
