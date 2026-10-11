@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/brand/pisto_logo.dart';
-
-/// Lema de la app; el mismo del acceso.
-const pistoTagline = 'Mi dinero, Gestionado y Organizado';
+import '../../core/brand/tagline.dart';
 
 /// «Acerca de Pisto»: el logotipo, el lema y la versión instalada (útil para saber
 /// qué compilación hay en el teléfono). No muestra ni guarda datos financieros.

@@ -16,7 +16,8 @@ y una fintech homónima) condujeron a **Pisto**. Detalle y comprobaciones en
 1. **Nombre**: **Pisto**. «Pisto» significa *dinero* en El Salvador, Guatemala, Honduras y Nicaragua
    (acepción registrada por la RAE).
 2. **Título en las tiendas**: «Pisto: control de gastos». **Lema**: «Mi dinero, Gestionado y Organizado»,
-   usado como subtítulo, en la pantalla de inicio y en «Acerca de».
+   usado como subtítulo, en la pantalla de inicio y en «Acerca de». *(Cambiado el 2026-10-11 a «Tu pisto,
+   en orden»: ver la última actualización.)*
 3. **Iniciales del autor (M y G)**: no van en el nombre. Se llevan en el lema (primeras letras de «Mi» y
    «Gestionado») y en una **marca de ceca «mg»** discreta dentro del logo grande.
 4. **Marca visual**: color Tinta (monocromo cálido). *Superada el 2026-10-10 por el kit de identidad v1
@@ -48,6 +49,23 @@ app (capas adaptativas y monocromática de Android), la pantalla de arranque, lo
 tarjeta de celebración del primer movimiento y toda superficie pequeña; el logotipo completo sigue en
 cabeceras y acceso. Se adoptó con `npm run brand`, que además copia los iconos de Android y los favicons
 de la web y vigila que no se desvíen del kit.
+
+## Actualización 2026-10-11: nuevo lema
+
+El lema «Mi dinero, Gestionado y Organizado» existía para llevar las iniciales del autor (**M** y **G**), de
+cuando la idea era llamarla «Migo» (inviable, ver Contexto). Con el nombre **Pisto** ese juego ya no se
+nota, el lema suena a eslogan genérico y no usa la palabra que le da carácter al producto. Pasa a ser
+**«Tu pisto, en orden»**:
+
+- usa el propio nombre y la palabra local para dinero, así que se entiende y se recuerda a la vez;
+- dice lo que hace la app (ordenar) en cuatro palabras, sin adjetivos;
+- es corto: cabe como subtítulo de ficha de tienda, bajo el logotipo del acceso y en el pie de la web;
+- acompaña al titular de la landing («Sabe a dónde se va tu pisto.») sin repetirlo.
+
+Va como texto real: constante `pistoTagline` en la app (`core/brand/tagline.dart`) y `tagline` en la web
+(`lib/brand.ts`); cambiarlo es tocar un solo sitio por plataforma. Las iniciales M y G dejan de llevarse
+en ninguna parte; los documentos de nombres ([naming.md](../ux/naming.md) y los tableros HTML) conservan
+la idea original como historial.
 
 ## Condiciones
 

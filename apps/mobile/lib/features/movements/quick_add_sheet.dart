@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/amount_input.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
@@ -46,6 +47,10 @@ Future<bool?> showQuickAdd(
   ),
 );
 
+/// Clave del campo del importe (para las pruebas).
+@visibleForTesting
+const amountFieldKey = ValueKey<String>('amount-field');
+
 enum _When { today, yesterday, other }
 
 /// [minor] (centavos) como se teclea en la hoja: «1250.5» → «12.50».
@@ -56,11 +61,14 @@ String typedAmount(BigInt minor) {
   return cents == 0 ? '$units' : '$units.${cents.toString().padLeft(2, '0')}';
 }
 
-/// Registro de un movimiento en pocos toques: tipo, importe con teclado
-/// numérico, categoría (las más usadas primero, con buscador), cuenta
-/// recordada y fecha. Mantiene las garantías del formulario clásico: un
-/// identificador de operación por intento y los mismos datos al reintentar tras
-/// una respuesta incierta.
+/// Registro de un movimiento en pocos toques: tipo, importe, categoría (las más
+/// usadas primero, con buscador), cuenta recordada y fecha. El importe es un
+/// campo de texto de verdad que usa el **teclado numérico del dispositivo** (el
+/// mismo que el resto de campos), así no hay dos teclados peleándose por la
+/// pantalla y funcionan el pegado, el autocompletado y la voz. «Guardar» queda
+/// siempre a la vista, encima del teclado. Mantiene las garantías del formulario
+/// clásico: un identificador de operación por intento y los mismos datos al
+/// reintentar tras una respuesta incierta.
 class QuickAddSheet extends StatefulWidget {
   const QuickAddSheet({
     super.key,
@@ -85,6 +93,8 @@ class QuickAddSheet extends StatefulWidget {
 
 class _QuickAddSheetState extends State<QuickAddSheet> {
   final _note = TextEditingController(), _search = TextEditingController();
+  final _amount = TextEditingController();
+  final _amountFocus = FocusNode();
   List<Account> _accounts = [];
   List<Category> _categories = [];
   List<Movement> _recent = [];
@@ -93,7 +103,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   /// El espacio aún no tiene ningún movimiento «real»: se celebra el primero.
   bool _noHistory = false;
-  String _kind = 'expense', _typed = '';
+  String _kind = 'expense';
   String? _account, _destination, _category, _error;
   _When _when = _When.today;
   DateTime? _picked;
@@ -112,8 +122,17 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   void dispose() {
     _note.dispose();
     _search.dispose();
+    _amount.dispose();
+    _amountFocus.dispose();
     super.dispose();
   }
+
+  /// Lo que hay escrito en el campo del importe («1250.5»).
+  String get _typed => _amount.text;
+
+  /// Esconde el teclado al pasar al siguiente paso (elegir categoría, fecha…),
+  /// para ver la hoja completa y el botón «Guardar».
+  void _dismissKeyboard() => FocusScope.of(context).unfocus();
 
   /// `null` si no se pudo consultar (no se asume que el historial esté vacío).
   Future<List<Movement>?> _recents() async {
@@ -194,7 +213,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       final category = movement.data['category_id'] as String?;
       _category = _categories.any((c) => c.id == category) ? category : null;
     }
-    _typed = typedAmount(BigInt.parse(to['amount_minor'].toString()).abs());
+    _amount.text = typedAmount(
+      BigInt.parse(to['amount_minor'].toString()).abs(),
+    );
     _note.text = movement.note;
     _noteOpen = movement.note.isNotEmpty;
     final now = DateTime.now();
@@ -266,25 +287,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     return _showAll ? ranked : ranked.take(8).toList();
   }
 
-  void _key(String key) {
-    if (_locked) return;
-    setState(() {
-      _justSaved = false;
-      _error = null;
-      if (key == 'back') {
-        if (_typed.isNotEmpty) _typed = _typed.substring(0, _typed.length - 1);
-      } else if (key == '.') {
-        if (!_typed.contains('.')) _typed = _typed.isEmpty ? '0.' : '$_typed.';
-      } else {
-        final decimals = _typed.contains('.') ? _typed.split('.')[1].length : 0;
-        final digits = _typed.replaceAll('.', '').length;
-        if (digits >= 9 || decimals >= 2) return;
-        _typed = _typed == '0' ? key : '$_typed$key';
-      }
-    });
-  }
+  void _onAmountChanged() => setState(() {
+    _justSaved = false;
+    _error = null;
+  });
 
   void _setKind(String kind) => setState(() {
+    _dismissKeyboard();
     _kind = kind;
     _category = null;
     _destination = kind == 'transfer' ? _destinations.firstOrNull?.id : null;
@@ -409,13 +418,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         setState(() {
           _attempt = null;
           _operation = operationId();
-          _typed = '';
+          _amount.clear();
           _category = null;
           _note.clear();
           _noteOpen = false;
           _search.clear();
           _justSaved = true;
         });
+        // El teclado vuelve al importe para seguir anotando sin tocar nada más.
+        _amountFocus.requestFocus();
       } else {
         Navigator.pop(context, true);
       }
@@ -454,163 +465,257 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Lo que se rellena se desplaza; los botones de abajo no se mueven.
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _editing
+                                ? 'Corregir movimiento'
+                                : 'Nuevo movimiento',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Cerrar',
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.pop(context),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    if (_editing)
+                      // El tipo de un movimiento no se cambia: se anula y se crea otro.
+                      Center(
+                        child: Chip(
+                          label: Text(movementNames[_kind] ?? _kind),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      )
+                    else
+                      SegmentedButton<String>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: 'expense', label: Text('Gasto')),
+                          ButtonSegment(
+                            value: 'income',
+                            label: Text('Ingreso'),
+                          ),
+                          ButtonSegment(
+                            value: 'transfer',
+                            label: Text('Transferencia'),
+                          ),
+                        ],
+                        selected: {_kind},
+                        onSelectionChanged: _locked
+                            ? null
+                            : (v) => _setKind(v.first),
+                      ),
+                    const SizedBox(height: 14),
+                    _amountField(theme),
+                    if (_justSaved)
+                      Text(
+                        'Guardado. Puedes añadir otro.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: PistoColors.of(context).actionText,
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    if (_loadFailed)
+                      _loadError(theme)
+                    else if (!_loaded)
+                      _skeleton(scheme)
+                    else if (transfer)
+                      _transferAccounts()
+                    else
+                      _categoryPicker(theme),
+                    const SizedBox(height: 10),
+                    if (_loaded) _detailsRow(),
+                    if (missingAccount)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'La cuenta de este movimiento ya no está activa. Elige otra o restáurala desde Cuentas.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.error,
+                          ),
+                        ),
+                      ),
+                    if (_noteOpen)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: TextField(
+                          controller: _note,
+                          enabled: !_locked,
+                          // Al abrir la nota se escribe en ella enseguida.
+                          autofocus: true,
+                          maxLength: 1000,
+                          minLines: 1,
+                          maxLines: 3,
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: TextInputAction.done,
+                          textCapitalization: TextCapitalization.sentences,
+                          onSubmitted: (_) => _dismissKeyboard(),
+                          decoration: const InputDecoration(
+                            labelText: 'Nota',
+                            counterText: '',
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            // Siempre a la vista, también con el teclado abierto.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: scheme.error),
+                      ),
+                    ),
+                  if (_attempt != null && !_busy)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'La respuesta no fue concluyente. Reintenta el mismo movimiento; si sales, revisa el historial antes de crear otro.',
+                      ),
+                    ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    onPressed: canSave ? () => _save() : null,
                     child: Text(
-                      _editing ? 'Corregir movimiento' : 'Nuevo movimiento',
-                      style: theme.textTheme.titleMedium,
+                      _busy
+                          ? 'Guardando…'
+                          : _attempt != null
+                          ? 'Reintentar'
+                          : _editing
+                          ? 'Guardar cambios'
+                          : 'Guardar',
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Cerrar',
-                    onPressed: _busy ? null : () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
+                  if (_attempt == null && !_editing)
+                    TextButton(
+                      onPressed: _ready && !_busy
+                          ? () => _save(another: true)
+                          : null,
+                      child: const Text('Guardar y añadir otro'),
+                    ),
                 ],
               ),
-              if (_editing)
-                // El tipo de un movimiento no se cambia: se anula y se crea otro.
-                Center(
-                  child: Chip(
-                    label: Text(movementNames[_kind] ?? _kind),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                )
-              else
-                SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 'expense', label: Text('Gasto')),
-                    ButtonSegment(value: 'income', label: Text('Ingreso')),
-                    ButtonSegment(
-                      value: 'transfer',
-                      label: Text('Transferencia'),
-                    ),
-                  ],
-                  selected: {_kind},
-                  onSelectionChanged: _locked ? null : (v) => _setKind(v.first),
-                ),
-              const SizedBox(height: 14),
-              _amountDisplay(theme),
-              if (_justSaved)
-                Text(
-                  'Guardado. Puedes añadir otro.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: PistoColors.of(context).actionText,
-                  ),
-                ),
-              const SizedBox(height: 10),
-              if (_loadFailed)
-                _loadError(theme)
-              else if (!_loaded)
-                _skeleton(scheme)
-              else if (transfer)
-                _transferAccounts()
-              else
-                _categoryPicker(theme),
-              const SizedBox(height: 10),
-              if (_loaded) _detailsRow(),
-              if (missingAccount)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'La cuenta de este movimiento ya no está activa. Elige otra o restáurala desde Cuentas.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.error,
-                    ),
-                  ),
-                ),
-              if (_noteOpen)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: TextField(
-                    controller: _note,
-                    enabled: !_locked,
-                    maxLength: 1000,
-                    decoration: const InputDecoration(
-                      labelText: 'Nota',
-                      counterText: '',
-                    ),
-                  ),
-                ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, style: TextStyle(color: scheme.error)),
-                ),
-              if (_attempt != null && !_busy)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                    'La respuesta no fue concluyente. Reintenta el mismo movimiento; si sales, revisa el historial antes de crear otro.',
-                  ),
-                ),
-              const SizedBox(height: 10),
-              _keypad(),
-              const SizedBox(height: 10),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                ),
-                onPressed: canSave ? () => _save() : null,
-                child: Text(
-                  _busy
-                      ? 'Guardando…'
-                      : _attempt != null
-                      ? 'Reintentar'
-                      : _editing
-                      ? 'Guardar cambios'
-                      : 'Guardar',
-                ),
-              ),
-              if (_attempt == null && !_editing)
-                TextButton(
-                  onPressed: _ready && !_busy
-                      ? () => _save(another: true)
-                      : null,
-                  child: const Text('Guardar y añadir otro'),
-                ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _amountDisplay(ThemeData theme) {
+  /// El importe: un campo de texto con el teclado numérico del dispositivo, en
+  /// grande. Debajo, el mismo importe con separador de miles y moneda.
+  Widget _amountField(ThemeData theme) {
     final symbol = currencySymbol(_currency);
-    final empty = _typed.isEmpty;
+    final scheme = theme.colorScheme;
     final style = theme.textTheme.displaySmall?.copyWith(
       fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
-      color: empty ? theme.colorScheme.outline : theme.colorScheme.onSurface,
     );
+    UnderlineInputBorder line(Color color, [double width = 1.5]) =>
+        UnderlineInputBorder(
+          borderSide: BorderSide(color: color, width: width),
+        );
     return Semantics(
-      liveRegion: true,
-      label: 'Importe ${formatTypedAmount(_typed)} $_currency',
-      child: ExcludeSemantics(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(
-              symbol,
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+      label: 'Importe en $_currency',
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              ExcludeSemantics(
+                child: Text(
+                  symbol,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                // El campo mide lo que mide el importe, pegado al símbolo.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 72,
+                    maxWidth: 260,
+                  ),
+                  child: IntrinsicWidth(
+                    child: TextField(
+                      key: amountFieldKey,
+                      controller: _amount,
+                      focusNode: _amountFocus,
+                      enabled: !_locked,
+                      // Crear: el teclado se abre solo, listo para teclear. Corregir:
+                      // se deja ver el movimiento y se abre al tocar el importe.
+                      autofocus: !_editing,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      textInputAction: TextInputAction.done,
+                      textAlign: TextAlign.center,
+                      style: style,
+                      inputFormatters: const [AmountInputFormatter()],
+                      onChanged: (_) => _onAmountChanged(),
+                      onSubmitted: (_) => _dismissKeyboard(),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: false,
+                        hintText: '0',
+                        hintStyle: style?.copyWith(color: scheme.outline),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                        border: line(scheme.outlineVariant),
+                        enabledBorder: line(scheme.outlineVariant),
+                        focusedBorder: line(scheme.onSurface, 2),
+                        disabledBorder: line(scheme.outlineVariant, 1),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          // Siempre ocupa su línea para que la hoja no salte al empezar a teclear.
+          ExcludeSemantics(
+            child: Text(
+              _typed.isEmpty ? ' ' : '$_currency ${formatTypedAmount(_typed)}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(width: 6),
-            Text(formatTypedAmount(_typed), style: style),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -651,7 +756,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         TextField(
           controller: _search,
           enabled: !_locked,
+          textInputAction: TextInputAction.search,
+          autocorrect: false,
           onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _dismissKeyboard(),
           decoration: const InputDecoration(
             isDense: true,
             hintText: 'Buscar categoría',
@@ -685,7 +793,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   selected: _category == category.id,
                   onSelected: _locked
                       ? null
-                      : (_) => setState(() => _category = category.id),
+                      : (_) {
+                          _dismissKeyboard();
+                          setState(() => _category = category.id);
+                        },
                 ),
             ],
           ),
@@ -709,7 +820,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     return PopupMenuButton<String>(
       enabled: !_locked && options.isNotEmpty,
       tooltip: label,
-      onSelected: onSelected,
+      onSelected: (id) {
+        _dismissKeyboard();
+        onSelected(id);
+      },
       itemBuilder: (_) => [
         for (final account in options)
           PopupMenuItem(
@@ -763,20 +877,33 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       ChoiceChip(
         label: const Text('Hoy'),
         selected: _when == _When.today,
-        onSelected: _locked ? null : (_) => setState(() => _when = _When.today),
+        onSelected: _locked
+            ? null
+            : (_) {
+                _dismissKeyboard();
+                setState(() => _when = _When.today);
+              },
       ),
       ChoiceChip(
         label: const Text('Ayer'),
         selected: _when == _When.yesterday,
         onSelected: _locked
             ? null
-            : (_) => setState(() => _when = _When.yesterday),
+            : (_) {
+                _dismissKeyboard();
+                setState(() => _when = _When.yesterday);
+              },
       ),
       ChoiceChip(
         avatar: const Icon(Icons.calendar_today_outlined, size: 16),
         label: Text(_picked == null ? 'Otra fecha' : formatDay(_picked!)),
         selected: _when == _When.other,
-        onSelected: _locked ? null : (_) => _pickDate(),
+        onSelected: _locked
+            ? null
+            : (_) {
+                _dismissKeyboard();
+                _pickDate();
+              },
       ),
       if (!_noteOpen)
         ActionChip(
@@ -786,77 +913,4 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         ),
     ],
   );
-
-  Widget _keypad() {
-    const rows = [
-      ['1', '2', '3'],
-      ['4', '5', '6'],
-      ['7', '8', '9'],
-      ['.', '0', 'back'],
-    ];
-    return Column(
-      children: [
-        for (final row in rows)
-          Row(
-            children: [
-              for (final key in row)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(3),
-                    child: _KeyButton(
-                      label: key,
-                      onTap: _locked ? null : () => _key(key),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-class _KeyButton extends StatelessWidget {
-  const _KeyButton({required this.label, required this.onTap});
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final back = label == 'back';
-    return Semantics(
-      button: true,
-      enabled: onTap != null,
-      label: back
-          ? 'Borrar'
-          : label == '.'
-          ? 'Punto decimal'
-          : label,
-      excludeSemantics: true,
-      child: Material(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: SizedBox(
-            height: 50,
-            child: Center(
-              child: back
-                  ? Icon(Icons.backspace_outlined, color: scheme.onSurface)
-                  : Text(
-                      label,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: onTap == null
-                            ? scheme.onSurface.withValues(alpha: .38)
-                            : scheme.onSurface,
-                      ),
-                    ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

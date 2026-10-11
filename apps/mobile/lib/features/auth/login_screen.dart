@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/auth/session_controller.dart';
 import '../../core/brand/pisto_logo.dart';
+import '../../core/brand/tagline.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.auth});
@@ -93,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const Center(child: PistoLogo(height: 56)),
                     const SizedBox(height: 8),
                     Text(
-                      'Mi dinero, Gestionado y Organizado',
+                      pistoTagline,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,

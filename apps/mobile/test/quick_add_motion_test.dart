@@ -5,6 +5,8 @@ import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 
+import 'amount_helpers.dart';
+
 import 'movements_test.dart' show FakeMovements, record, space;
 import 'quick_add_test.dart'
     show QuickFinance, RejectingMovements, ScriptedMovements;
@@ -68,10 +70,7 @@ void main() {
   Future<void> fill(WidgetTester tester, {String keys = '5'}) async {
     await tester.tap(find.text('Comida'));
     await tester.pump();
-    for (final key in keys.split('')) {
-      await tester.tap(find.widgetWithText(InkWell, key));
-      await tester.pump();
-    }
+    await typeAmount(tester, keys);
   }
 
   testWidgets('saving gives one medium tap, and again for "añadir otro"', (

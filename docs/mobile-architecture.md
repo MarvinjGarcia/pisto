@@ -27,7 +27,15 @@
   flotante «+» para registrar un movimiento. «Más» abre Cuentas, Categorías y Configuración a
   pantalla completa. La hoja de cuenta (avatar) ofrece espacio (si hay varios), tema y cerrar
   sesión. Atrás vuelve a Inicio desde cualquier pestaña. «+» abre la hoja de alta rápida
-  (`features/movements/quick_add_sheet.dart`); la última cuenta usada por espacio se recuerda con
+  (`features/movements/quick_add_sheet.dart`). **El importe es un campo de texto que usa el teclado
+  numérico del dispositivo** (`TextInputType.numberWithOptions(decimal: true)`, `autofocus` al
+  crear), no un teclado dibujado por la app: así no se apilan dos teclados al buscar una categoría o
+  escribir una nota, y funcionan el pegado, la voz y el teclado que la persona ya usa. El filtro
+  `core/amount_input.dart` admite `.` y `,` como decimal (se guarda con punto), máximo 9 cifras y 2
+  decimales, y **rechaza en lugar de recortar** (un importe nunca cambia en silencio; lo ambiguo
+  pegado, como «12.345», se rechaza). Los botones «Guardar» quedan fijos sobre el teclado y lo
+  rellenable se desplaza; elegir categoría, fecha o cuenta esconde el teclado, y «Guardar y añadir
+  otro» lo devuelve al importe. La última cuenta usada por espacio se recuerda con
   `core/usage_store.dart` (`SharedPreferencesAsync`, solo un identificador, nunca importes).
   **Pestañas vivas**: cada pestaña se construye la primera vez que se abre y después se mantiene
   (`Offstage` + `TickerMode`: oculta no se pinta ni anima), así que conserva posición, filtros y

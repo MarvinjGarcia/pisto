@@ -163,7 +163,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Acerca de Pisto'));
     await tester.pumpAndSettle();
-    expect(find.text('Mi dinero, Gestionado y Organizado'), findsOneWidget);
+    expect(find.text('Tu pisto, en orden'), findsOneWidget);
     expect(find.text('Tus datos'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

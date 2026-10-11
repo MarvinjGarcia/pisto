@@ -41,23 +41,29 @@ void main() {
     expect(groups.last.day, DateTime(2026, 10, 8));
   });
 
-  test('the daily net counts only active income and expenses, per currency', () {
-    final day = DateTime(2026, 10, 9, 10);
-    final group = groupByDay([
-      movement('1', day, amount: '-38600'),
-      movement('2', day, kind: 'income', amount: '10000'),
-      movement('3', day, amount: '-500', currency: 'USD'),
-      movement('4', day, kind: 'transfer', amount: '-99999'),
-      movement('5', day, kind: 'opening_balance', amount: '77777'),
-      movement('6', day, amount: '-12345', cancelled: true),
-    ]).single;
-    expect(group.net, {'HNL': BigInt.from(-28600), 'USD': BigInt.from(-500)});
-  });
+  test(
+    'the daily net counts only active income and expenses, per currency',
+    () {
+      final day = DateTime(2026, 10, 9, 10);
+      final group = groupByDay([
+        movement('1', day, amount: '-38600'),
+        movement('2', day, kind: 'income', amount: '10000'),
+        movement('3', day, amount: '-500', currency: 'USD'),
+        movement('4', day, kind: 'transfer', amount: '-99999'),
+        movement('5', day, kind: 'opening_balance', amount: '77777'),
+        movement('6', day, amount: '-12345', cancelled: true),
+      ]).single;
+      expect(group.net, {'HNL': BigInt.from(-28600), 'USD': BigInt.from(-500)});
+    },
+  );
 
-  test('day labels say today and yesterday and add the year only when needed', () {
-    expect(dayLabel(DateTime(2026, 10, 9), now: now), 'Hoy · vie 9 oct');
-    expect(dayLabel(DateTime(2026, 10, 8), now: now), 'Ayer · jue 8 oct');
-    expect(dayLabel(DateTime(2026, 10, 7), now: now), 'mié 7 oct');
-    expect(dayLabel(DateTime(2025, 10, 6), now: now), 'lun 6 oct 2025');
-  });
+  test(
+    'day labels say today and yesterday and add the year only when needed',
+    () {
+      expect(dayLabel(DateTime(2026, 10, 9), now: now), 'Hoy · vie 9 oct');
+      expect(dayLabel(DateTime(2026, 10, 8), now: now), 'Ayer · jue 8 oct');
+      expect(dayLabel(DateTime(2026, 10, 7), now: now), 'mié 7 oct');
+      expect(dayLabel(DateTime(2025, 10, 6), now: now), 'lun 6 oct 2025');
+    },
+  );
 }

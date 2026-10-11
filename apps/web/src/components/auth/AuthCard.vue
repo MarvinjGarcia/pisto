@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // El marco común del acceso y de la recuperación: una tarjeta centrada y la frase de marca debajo.
+import { tagline } from '../../lib/brand'
+
 defineProps<{ title: string; lead: string }>()
 </script>
 
@@ -10,6 +12,6 @@ defineProps<{ title: string; lead: string }>()
       <p class="auth-lead">{{ lead }}</p>
       <slot />
     </div>
-    <p class="auth-tagline">Mi dinero, gestionado y organizado.</p>
+    <p class="auth-tagline">{{ tagline }}</p>
   </section>
 </template>

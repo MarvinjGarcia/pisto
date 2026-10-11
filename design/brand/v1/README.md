@@ -36,7 +36,7 @@ recursos generados. `qa.json` contiene comprobaciones automatizadas del kit.
 - Logotipo: ancho mínimo recomendado 100 px; isotipo aislado: 24 px. En favicon
   de 16 px el detalle de muesca pierde resolución: se conserva la silueta y el
   contraste, sin prometer que el detalle se lea igual que a 512 px.
-- El lema «Mi dinero, Gestionado y Organizado» puede componerse **como texto real
+- El lema (hoy «Tu pisto, en orden»; antes «Mi dinero, Gestionado y Organizado») puede componerse **como texto real
   aparte** en la interfaz. No está incrustado en el icono ni en estos másteres.
 - Las variantes blanco/negro son para situaciones que exijan monocromo; elegir
   el fondo con contraste suficiente. No superponer sobre fotos sin fondo uniforme.

@@ -879,9 +879,7 @@ void main() {
       await render(tester);
       await tester.tap(find.text('4 cuentas sin tipo'));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(ChoiceChip, 'Otra').first,
-      );
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Otra').first);
       await tester.pump();
       expect(find.text('Aplicar 2 cambios'), findsOneWidget);
       // La cuenta sin propuesta se clasifica a mano.

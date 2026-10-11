@@ -60,15 +60,11 @@ void main() {
       await tester.tap(find.byTooltip('Mostrar confirmación'));
       await tester.pumpAndSettle();
       expect(
-        tester
-            .widget<TextField>(find.byType(TextField).at(1))
-            .obscureText,
+        tester.widget<TextField>(find.byType(TextField).at(1)).obscureText,
         isFalse,
       );
       expect(
-        tester
-            .widget<TextField>(find.byType(TextField).at(2))
-            .obscureText,
+        tester.widget<TextField>(find.byType(TextField).at(2)).obscureText,
         isFalse,
       );
       await tester.enterText(find.byType(TextFormField).at(1), 'short');

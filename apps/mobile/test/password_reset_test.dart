@@ -23,6 +23,7 @@ void main() {
     ) async {
       await login(tester);
       expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(find.text('Tu pisto, en orden'), findsOneWidget);
       await tester.tap(find.text('¿Olvidaste tu contraseña?'));
       await tester.pump();
       expect(find.text('Restablecer contraseña'), findsOneWidget);

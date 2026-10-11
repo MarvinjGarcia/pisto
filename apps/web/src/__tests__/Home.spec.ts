@@ -89,6 +89,7 @@ describe('Landing', () => {
       '/login',
       '/login?modo=registro',
     ])
+    expect(wrapper!.get('.landing-foot').text()).toContain('Tu pisto, en orden')
   })
 
   it('offers to open the app to someone who already signed in', async () => {

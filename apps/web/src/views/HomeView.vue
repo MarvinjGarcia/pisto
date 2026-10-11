@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 import { ArrowRight } from '@lucide/vue'
+import { tagline } from '../lib/brand'
 import { useAuthStore } from '../stores/auth'
 import PistoLogo from '../components/PistoLogo.vue'
 import AccountsShot from '../components/landing/AccountsShot.vue'
@@ -139,7 +140,7 @@ const extras = [
 
     <footer class="landing-foot">
       <PistoLogo />
-      <p class="muted">Mi dinero, gestionado y organizado.</p>
+      <p class="muted">{{ tagline }}</p>
       <nav aria-label="Pie de página">
         <RouterLink v-if="auth.signedIn" to="/dashboard">Abrir Pisto</RouterLink>
         <template v-else>

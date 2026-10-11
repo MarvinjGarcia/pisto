@@ -204,7 +204,10 @@ void main() {
       tester.widget<TextFormField>(find.byType(TextFormField).at(1)).enabled,
       isFalse,
     );
-    final currency = find.widgetWithText(PickerField, 'HNL · Lempira hondureño');
+    final currency = find.widgetWithText(
+      PickerField,
+      'HNL · Lempira hondureño',
+    );
     expect(tester.widget<PickerField>(currency).onTap, isNull);
   });
   testWidgets('private errors are sanitized and profile save may be retried', (

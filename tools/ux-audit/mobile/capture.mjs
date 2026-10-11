@@ -99,8 +99,10 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await tap(page, /Registrar movimiento/);
   await page.waitForTimeout(800);
   await shot(page, 'quickadd-empty');
+  // El importe es un campo de texto con el teclado del dispositivo: se teclea (ya tiene el foco).
+  await page.keyboard.type('450');
+  await page.waitForTimeout(300);
   await tap(page, /Alimentación/);
-  for (const key of ['4', '5', '0']) await tap(page, new RegExp(`^${key}$`));
   await shot(page, 'quickadd-filled');
   await context.close();
 }

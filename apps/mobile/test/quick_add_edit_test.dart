@@ -4,6 +4,8 @@ import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 
+import 'amount_helpers.dart';
+
 import 'movements_test.dart' show FakeMovements, record, space;
 import 'quick_add_test.dart' show QuickFinance;
 
@@ -81,6 +83,11 @@ void main() {
     expect(find.byType(SegmentedButton<String>), findsNothing);
     expect(find.widgetWithText(Chip, 'Gasto'), findsOneWidget);
     expect(find.text('12.50'), findsOneWidget);
+    // Al corregir no se abre el teclado solo: primero se ve el movimiento.
+    expect(tester.widget<TextField>(amountField).focusNode!.hasFocus, isFalse);
+    await tester.tap(amountField);
+    await tester.pump();
+    expect(tester.widget<TextField>(amountField).focusNode!.hasFocus, isTrue);
     expect(find.text('Almuerzo'), findsOneWidget, reason: 'la nota ya abierta');
     expect(
       tester
@@ -123,14 +130,9 @@ void main() {
     tester,
   ) async {
     await edit(tester, expense());
-    for (var i = 0; i < 5; i++) {
-      await tester.tap(find.byIcon(Icons.backspace_outlined));
-      await tester.pump();
-    }
-    for (final key in ['7', '5']) {
-      await tester.tap(find.widgetWithText(InkWell, key));
-      await tester.pump();
-    }
+    await tester.enterText(amountField, '');
+    await tester.pump();
+    await typeAmount(tester, '75');
     await tester.tap(find.widgetWithText(ChoiceChip, 'Ayer'));
     await tester.pump();
     await tester.enterText(find.byType(TextField).last, 'Cena');

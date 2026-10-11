@@ -11,6 +11,8 @@ import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
+import 'amount_helpers.dart';
+
 import 'movements_test.dart' show FakeMovements, record;
 import 'navigation_test.dart' show ViewerFinance;
 import 'quick_add_test.dart' show QuickFinance, ScriptedMovements;
@@ -138,10 +140,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Comida'));
     await tester.pump();
-    for (final key in keys.split('')) {
-      await tester.tap(find.widgetWithText(InkWell, key));
-      await tester.pump();
-    }
+    await typeAmount(tester, keys);
     await tester.tap(find.text('Guardar'));
     if (settle) {
       await tester.pumpAndSettle();

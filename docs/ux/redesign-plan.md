@@ -152,8 +152,8 @@ el `applicationId`.** Falta la comprobación manual del usuario en el teléfono.
 - En la web, las cifras tabulares aún no se aplican; en el móvil ya se usan en listas y totales.
 
 - **Nombre: Pisto** (elegido por el usuario el 2026-10-09; detalle en [naming.md](naming.md) y
-  [pisto-board.html](pisto-board.html)). Lema: «Mi dinero, Gestionado y Organizado» (lleva las iniciales
-  M y G); título de tienda «Pisto: control de gastos». Falta que el usuario busque el nombre exacto en
+  [pisto-board.html](pisto-board.html)). Lema: «Tu pisto, en orden» (desde el 2026-10-11; el anterior, «Mi dinero,
+  Gestionado y Organizado», llevaba las iniciales M y G de la idea «Migo»); título de tienda «Pisto: control de gastos». Falta que el usuario busque el nombre exacto en
   Google Play y App Store y haga una búsqueda de marca; si algo choca, se reabre la lista.
   «Money Manager» queda descartado como marca (es el nombre de la app que reemplazas).
   Decisión en el [ADR 0004](../decisions/0004-name-pisto.md): nombre, etiqueta visible y
@@ -253,7 +253,7 @@ que debe aplicar el usuario con sus credenciales.
 
 **Hecho**
 - ✅ Hoja de alta rápida (`quick_add_sheet.dart`, la abre «+»): control Gasto/Ingreso/Transferencia,
-  **importe grande con teclado numérico propio** (BigInt, máx. 9 dígitos y 2 decimales), categorías
+  **importe grande** (BigInt, máx. 9 dígitos y 2 decimales; *2026-10-11*: ya no es un teclado dibujado por la app sino un campo con el **teclado numérico del dispositivo**, porque se apilaba con el del teléfono al buscar una categoría o escribir una nota), categorías
   con círculo de color/inicial ordenadas por uso reciente (las 8 más usadas, «Ver todas (N)» y
   buscador), cuenta recordada por espacio (`usage_store.dart`, preferencia local no financiera),
   «Hoy · Ayer · Otra fecha», nota plegada y **«Guardar y añadir otro»**.

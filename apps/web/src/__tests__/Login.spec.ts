@@ -44,6 +44,7 @@ describe('Acceso', () => {
   it('logs in and opens the private dashboard', async () => {
     await mountLogin()
     expect(wrapper!.get('h1').text()).toBe('Inicia sesión')
+    expect(wrapper!.get('.auth-tagline').text()).toBe('Tu pisto, en orden')
     await fill()
     await wrapper!.get('form').trigger('submit')
     await flushPromises()
