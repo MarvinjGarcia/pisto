@@ -245,19 +245,28 @@ export function parseBackup(
       new Set(categories.map((c) => c.externalId)).size !== categories.length
     )
       return fail('Identificadores duplicados.');
+    // Index once: scanning every link for each movement becomes quadratic on
+    // large backups and consumes the small production instance's CPU budget.
+    const linksByEntity = new Map<string, Row[]>();
+    for (const row of links) {
+      if (row.isRemoved !== 0) continue;
+      const key = JSON.stringify([
+        row.entityType,
+        row.entityUid,
+        row.otherType,
+      ]);
+      const matches = linksByEntity.get(key) ?? [];
+      matches.push(row);
+      linksByEntity.set(key, matches);
+    }
     const link = (
       type: string,
       id: string,
       target: string,
       optional = false,
     ) => {
-      const matches = links.filter(
-        (l) =>
-          l.isRemoved === 0 &&
-          l.entityType === type &&
-          l.entityUid === id &&
-          l.otherType === target,
-      );
+      const matches =
+        linksByEntity.get(JSON.stringify([type, id, target])) ?? [];
       if (!matches.length && optional) return null;
       if (matches.length !== 1)
         return fail('Referencia ausente o ambigua en un movimiento.');

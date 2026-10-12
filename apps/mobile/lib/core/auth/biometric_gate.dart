@@ -31,9 +31,10 @@ class _BiometricGateState extends State<BiometricGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Notification shade and the system biometric prompt may only remove focus.
+    // Protect the session when the application actually leaves the foreground.
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        (state == AppLifecycleState.inactive && !widget.lock.busy)) {
+        state == AppLifecycleState.hidden) {
       widget.lock.lock();
     }
   }
@@ -96,7 +97,7 @@ class _BiometricGateState extends State<BiometricGate>
                             const PistoBrandIntro(loading: false),
                             const SizedBox(height: 20),
                             Text(
-                              'Pisto está bloqueado',
+                              'Bienvenido de nuevo',
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
                             const SizedBox(height: 12),

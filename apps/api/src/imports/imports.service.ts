@@ -13,11 +13,7 @@ import { existsSync } from 'node:fs';
 import { DatabaseService } from '../database/database.service.js';
 import { accountQuery } from '../accounts/account-query.js';
 import type { ImportPlan } from './adapters/money-manager.js';
-import {
-  parsePistoBackup,
-  type PistoPlan,
-  type PistoBackup,
-} from './adapters/pisto.js';
+import { type PistoPlan, type PistoBackup } from './adapters/pisto.js';
 import type { PreviewImportDto, ConfirmImportDto } from './imports.dto.js';
 interface Preview {
   user: string;
@@ -78,61 +74,7 @@ export class ImportsService implements OnApplicationShutdown {
       buffer.subarray(0, 128).toString('utf8'),
     );
     const adapterName = native ? 'pisto' : 'money-manager';
-    const plan = await new Promise<ImportPlan | PistoPlan>(
-      (resolve, reject) => {
-        const worker = new Worker(
-          `const {parentPort,workerData}=require('node:worker_threads');import(workerData.adapter).then(m=>{try{const b=Buffer.from(workerData.buffer);parentPort.postMessage({plan:m.parsePistoBackup?m.parsePistoBackup(b,workerData.user):m.parseBackup(b,workerData.offset,workerData.user)});}catch(e){parentPort.postMessage({error:e.message});}}).catch(()=>parentPort.postMessage({error:'No pudimos leer el respaldo.'}));`,
-          {
-            eval: true,
-            execArgv: [],
-            workerData: {
-              buffer,
-              user,
-              offset: data.dateOffset,
-              adapter: new URL(
-                existsSync(
-                  new URL(`./adapters/${adapterName}.js`, import.meta.url),
-                )
-                  ? `./adapters/${adapterName}.js`
-                  : `./adapters/${adapterName}.ts`,
-                import.meta.url,
-              ).href,
-            },
-            resourceLimits: { maxOldGenerationSizeMb: 128 },
-          },
-        );
-        this.workers.add(worker);
-        const timer = setTimeout(() => {
-          reject(
-            new BadRequestException(
-              'La lectura del respaldo superó 15 segundos.',
-            ),
-          );
-          void worker.terminate();
-        }, 15000);
-        worker.once(
-          'message',
-          (result: { plan?: ImportPlan | PistoPlan; error?: string }) => {
-            clearTimeout(timer);
-            void worker.terminate();
-            if (result.plan) resolve(result.plan);
-            else
-              reject(
-                new BadRequestException(result.error ?? 'Respaldo inválido.'),
-              );
-          },
-        );
-        worker.once('error', () => {
-          clearTimeout(timer);
-          reject(new BadRequestException('No pudimos leer el respaldo.'));
-        });
-        worker.once('exit', () => {
-          clearTimeout(timer);
-          this.workers.delete(worker);
-          reject(new BadRequestException('Lectura interrumpida.'));
-        });
-      },
-    );
+    const plan = await this.parse(buffer, user, data.dateOffset, adapterName);
     const previewId = randomUUID(),
       expires = Date.now() + 15 * 60 * 1000;
     const expiryTimer = setTimeout(
@@ -191,6 +133,70 @@ export class ImportsService implements OnApplicationShutdown {
       ),
       existingWorkspaceId: existing?.workspace_id ?? null,
     };
+  }
+  private parse(
+    buffer: Buffer,
+    user: string,
+    offset: string,
+    adapterName: 'pisto' | 'money-manager',
+  ) {
+    if (this.workers.size >= 2)
+      throw new ServiceUnavailableException(
+        'Hay un respaldo en proceso. Intenta nuevamente en unos momentos.',
+      );
+    return new Promise<ImportPlan | PistoPlan>((resolve, reject) => {
+      const worker = new Worker(
+        `const {parentPort,workerData}=require('node:worker_threads');import(workerData.adapter).then(m=>{try{const b=Buffer.from(workerData.buffer);parentPort.postMessage({plan:m.parsePistoBackup?m.parsePistoBackup(b,workerData.user):m.parseBackup(b,workerData.offset,workerData.user)});}catch(e){parentPort.postMessage({error:e.message});}}).catch(()=>parentPort.postMessage({error:'No pudimos leer el respaldo.'}));`,
+        {
+          eval: true,
+          execArgv: [],
+          workerData: {
+            buffer,
+            user,
+            offset,
+            adapter: new URL(
+              existsSync(
+                new URL(`./adapters/${adapterName}.js`, import.meta.url),
+              )
+                ? `./adapters/${adapterName}.js`
+                : `./adapters/${adapterName}.ts`,
+              import.meta.url,
+            ).href,
+          },
+          resourceLimits: { maxOldGenerationSizeMb: 128 },
+        },
+      );
+      this.workers.add(worker);
+      const timer = setTimeout(() => {
+        reject(
+          new BadRequestException(
+            'La lectura del respaldo superó 15 segundos.',
+          ),
+        );
+        void worker.terminate();
+      }, 15000);
+      worker.once(
+        'message',
+        (result: { plan?: ImportPlan | PistoPlan; error?: string }) => {
+          clearTimeout(timer);
+          void worker.terminate();
+          if (result.plan) resolve(result.plan);
+          else
+            reject(
+              new BadRequestException(result.error ?? 'Respaldo inválido.'),
+            );
+        },
+      );
+      worker.once('error', () => {
+        clearTimeout(timer);
+        reject(new BadRequestException('No pudimos leer el respaldo.'));
+      });
+      worker.once('exit', () => {
+        clearTimeout(timer);
+        this.workers.delete(worker);
+        reject(new BadRequestException('Lectura interrumpida.'));
+      });
+    });
   }
   async confirm(user: string, context: string, data: ConfirmImportDto) {
     if (data.confirm !== true)
@@ -256,7 +262,7 @@ export class ImportsService implements OnApplicationShutdown {
   }
 
   async exportBackup(user: string, workspace: string): Promise<PistoBackup> {
-    return this.database.withUser(
+    const backup = await this.database.withUser(
       user,
       async (client) => {
         const space = (
@@ -296,9 +302,9 @@ export class ImportsService implements OnApplicationShutdown {
           categories: categories.rows.map((r) => r.data),
           movements: movements.rows.map((r) => r.data),
         };
-        const bytes = Buffer.from(JSON.stringify(backup));
+        const bytes = Buffer.byteLength(JSON.stringify(backup));
         if (
-          bytes.length > 8 * 1024 * 1024 ||
+          bytes > 8 * 1024 * 1024 ||
           backup.accounts.length > 100 ||
           backup.categories.length > 1002 ||
           backup.movements.length > 10000
@@ -306,17 +312,17 @@ export class ImportsService implements OnApplicationShutdown {
           throw new PayloadTooLargeException(
             'El espacio excede los límites de respaldo (8 MB / 10,000 movimientos). No se exportó parcialmente.',
           );
-        // Never offer a file that our importer cannot restore.
-        try {
-          parsePistoBackup(bytes, user);
-        } catch {
-          throw new BadRequestException(
-            'Los datos del espacio no cumplen el formato de respaldo. No se exportó parcialmente.',
-          );
-        }
         return backup;
       },
       true,
     );
+    // Validate off the HTTP event loop, after releasing the database connection.
+    await this.parse(
+      Buffer.from(JSON.stringify(backup)),
+      user,
+      '+00:00',
+      'pisto',
+    );
+    return backup;
   }
 }

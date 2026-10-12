@@ -5,7 +5,11 @@ Se activa/desactiva después de una verificación biométrica satisfactoria.
 La preferencia se guarda en almacenamiento seguro por cuenta y dispositivo.
 
 Con una sesión guardada y la opción activa, Pisto bloquea el contenido al abrir
-y cuando pierde el primer plano. La pantalla protege también rutas y hojas
+y cuando pasa a segundo plano (`hidden`/`paused`). Bajar la barra de
+notificaciones (`inactive`) no vuelve a bloquear. Un inicio de sesión exitoso
+con contraseña permite entrar directamente, sin una segunda verificación;
+la preferencia biométrica se conserva para el siguiente acceso.
+La pantalla protege también rutas y hojas
 abiertas; no borra formularios ni cierra la sesión al cancelar la biometría.
 El botón Desbloquear invoca el diálogo del sistema; no se relanza sin permiso.
 

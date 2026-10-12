@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -9,6 +10,61 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'widget_test.dart' show FakeAuth;
 
 void main() {
+  test(
+    'home reads queue in pairs, retain retry slots and do not block writes',
+    () async {
+      final auth = FakeAuth('user');
+      final pending = <Completer<http.Response>>[];
+      var active = 0, maximum = 0;
+      final api = ApiClient(
+        baseUrl: 'https://example.test',
+        auth: auth,
+        transport: MockClient((request) async {
+          if (request.method == 'POST') return http.Response('{}', 200);
+          active++;
+          if (active > maximum) maximum = active;
+          final response = Completer<http.Response>();
+          pending.add(response);
+          try {
+            return await response.future;
+          } finally {
+            active--;
+          }
+        }),
+      );
+      final reads = List.generate(6, (i) => api.get('/home/$i'));
+      await Future<void>.delayed(Duration.zero);
+      expect(pending.length, 2);
+      await api.request('POST', '/transactions');
+      pending[0].complete(http.Response('{}', 503));
+      await Future<void>.delayed(Duration.zero);
+      expect(pending.length, 3); // The same read retries, keeping its slot.
+      for (var i = 1; i < 7; i++) {
+        pending[i].complete(http.Response('{}', 200));
+        await Future<void>.delayed(Duration.zero);
+      }
+      await Future.wait(reads);
+      expect(maximum, 2);
+      api.dispose();
+      await auth.events.close();
+    },
+  );
+  test('failed reads release their slots for queued requests', () async {
+    final auth = FakeAuth('user');
+    final api = ApiClient(
+      baseUrl: 'https://example.test',
+      auth: auth,
+      transport: MockClient((_) async => http.Response('{}', 403)),
+    );
+    await Future.wait(
+      List.generate(
+        6,
+        (_) => expectLater(api.get('/home'), throwsA(isA<ApiException>())),
+      ),
+    );
+    api.dispose();
+    await auth.events.close();
+  });
   test('retries transient reads only, never writes', () async {
     final auth = FakeAuth('user');
     var calls = 0;

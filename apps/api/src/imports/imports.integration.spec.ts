@@ -8,6 +8,17 @@ import { parseBackup, extractDatabase } from './adapters/money-manager.js';
 import { syntheticBackup } from './fixture.js';
 import { parsePistoBackup } from './adapters/pisto.js';
 describe('Money Manager import boundary', () => {
+  it('reconciles a large backup without repeatedly scanning its references', () => {
+    const buffer = syntheticBackup((db) => {
+      db.exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<9000)
+        INSERT INTO "transaction" SELECT 'bulk-'||i,'Expense',1,'HNL','2026-10-04','Synthetic',0 FROM n;
+        INSERT INTO sync_link SELECT 'Transaction',uid,'Account','cash',0 FROM "transaction" WHERE uid LIKE 'bulk-%';
+        INSERT INTO sync_link SELECT 'Transaction',uid,'Category','food',0 FROM "transaction" WHERE uid LIKE 'bulk-%';`);
+    });
+    const plan = parseBackup(buffer, '-06:00');
+    expect(plan.movements).toHaveLength(9002);
+    expect(plan.accounts[0]?.openingMinor).toBe('19000');
+  });
   it('parses a synthetic backup, reconciles balances and scopes identities by user', () => {
     const buffer = syntheticBackup(),
       plan = parseBackup(buffer, '-06:00', 'alice');
@@ -30,6 +41,7 @@ describe('Money Manager import boundary', () => {
       'UPDATE "transaction" SET date=\'2026-02-30\'',
       'UPDATE "transaction" SET amountInAccountCurrency=-1',
       "DELETE FROM sync_link WHERE otherType='Account'",
+      "INSERT INTO sync_link SELECT * FROM sync_link WHERE otherType='Account'",
       "UPDATE account SET currencyCode='USD' WHERE uid='bank'",
       "UPDATE transfer SET toAmount=1999,toCurrencyCode='HNL'",
     ]) {

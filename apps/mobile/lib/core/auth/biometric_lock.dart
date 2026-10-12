@@ -53,12 +53,13 @@ class BiometricLock extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> bind(String? id) async {
+  Future<void> bind(String? id, {bool authenticated = false}) async {
     final epoch = ++_epoch;
     user = id;
     ready = id == null;
     enabled = false;
-    unlocked = false;
+    // Only a completed credential login may bypass the restored-session gate.
+    unlocked = authenticated;
     message = null;
     _notify();
     if (id == null) return;
@@ -75,6 +76,12 @@ class BiometricLock extends ChangeNotifier {
   }
 
   void lock() {
+    if (user != null && !ready) {
+      // Do not discard the pending preference read, but revoke fresh-login
+      // access if the app backgrounds before that read completes.
+      unlocked = false;
+      return;
+    }
     if (!enabled && !busy) return;
     _epoch++;
     unlocked = false;

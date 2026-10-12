@@ -16,7 +16,9 @@ services:
         - .github/workflows/**
     buildCommand: npm ci --workspace @money-manager/api --include=dev && npm run build --workspace @money-manager/api
     startCommand: node apps/api/dist/main.js
-    healthCheckPath: /api/v1/health/ready
+    # Liveness must not queue behind user queries in the PostgreSQL pool.
+    # /health/ready remains available for database diagnostics.
+    healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_VERSION
         value: 24.17.0

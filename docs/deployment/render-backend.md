@@ -26,8 +26,15 @@ y selecciona la rama que contiene los cambios aprobados.
 | Build Command | `npm ci --workspace @money-manager/api --include=dev && npm run build --workspace @money-manager/api` |
 | Start Command | `node apps/api/dist/main.js` |
 | Instance Type | **Free** |
-| Health Check Path | `/api/v1/health/ready` |
+| Health Check Path | `/api/v1/health` |
 | Auto-Deploy | **After CI Checks Pass** |
+
+Si el servicio ya existe, cambiar también **Settings → Health Check Path** a
+`/api/v1/health` en Render. Editar el YAML no actualiza un servicio creado
+manualmente. Este chequeo comprueba que el proceso responde sin esperar una
+conexión del pool ocupado por consultas o importaciones. `/health/ready` se
+conserva para diagnosticar PostgreSQL; su espera puede exceder los cinco segundos
+del chequeo de Render. Véase https://render.com/docs/health-checks.
 
 Elegir una región cercana a tu proyecto Supabase cuando sea posible. No crear
 una base de datos en Render. No seleccionar planes de pago ni activar ampliaciones.
@@ -114,6 +121,25 @@ Un commit local no despliega: hay que subirlo a GitHub.
 No se ejecutan migraciones ni se genera la APK automáticamente.
 
 ## Límites y fallos habituales
+
+### Home con un espacio grande
+
+Las lecturas del cliente móvil comparten un límite de dos peticiones simultáneas,
+incluyendo sus reintentos. El home conserva sus seis recursos sin lanzar todos a
+la vez ni bloquear escrituras detrás de ellos. La API mantiene las consultas
+materializadas de cuentas y del resumen de movimientos.
+
+Para medir las consultas actuales por separado: compilar la API y ejecutar
+`node tools/diagnose-home.mjs`. Utiliza la conexión local configurada, transacciones
+de solo lectura con el rol de usuario y un límite de cuatro segundos por SQL.
+Imprime únicamente cantidades, tiempos y códigos de error; no saldos ni nombres.
+El diagnóstico del 11 de octubre de 2026 sobre 1,324 movimientos dio 510–800 ms
+por recurso desde el equipo de desarrollo. Esto no reproduce la concurrencia,
+la red ni los recursos de Render y no demuestra que producción esté corregida.
+
+`/api/v1/health` expone `revision` (`RENDER_GIT_COMMIT`, o null fuera de Render)
+para verificar qué commit está desplegado y evitar confundir una APK nueva con
+una API actualizada. El backend y la APK se publican por separado.
 
 - Free se duerme tras 15 minutos sin tráfico y puede tardar aproximadamente un
   minuto en despertar. No agregar pings periódicos para impedir la suspensión.

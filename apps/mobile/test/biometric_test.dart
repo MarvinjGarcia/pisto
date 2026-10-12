@@ -23,10 +23,12 @@ class FakeBiometrics implements BiometricGateway {
 
 class FakePreferences implements BiometricPreferences {
   final values = <String, bool>{};
+  Completer<bool>? pending;
   bool fail = false;
   @override
   Future<bool> read(String user) async {
     if (fail) throw Exception();
+    if (pending != null) return pending!.future;
     return values[user] ?? false;
   }
 
@@ -53,6 +55,45 @@ void main() {
     lock = BiometricLock(gateway: bio, preferences: prefs);
   });
   tearDown(() => lock.dispose());
+  testWidgets(
+    'password login opens the app; next launch still requires biometrics',
+    (tester) async {
+      final auth = FakeAuth();
+      final session = SessionController(auth);
+      final theme = ThemeController(persist: false);
+      prefs.values['user'] = true;
+      await tester.pumpWidget(
+        MoneyManagerApp(
+          session: session,
+          repository: FakeFinance(),
+          theme: theme,
+          biometricLock: lock,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'test@example.invalid',
+      );
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'synthetic-password',
+      );
+      await tester.tap(find.text('Ingresar'));
+      await tester.pumpAndSettle();
+      expect(auth.signIns, 1);
+      expect(lock.enabled, true);
+      expect(lock.blocked, false);
+      expect(find.text('Bienvenido de nuevo'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await lock.bind('user');
+      expect(lock.blocked, true);
+      session.dispose();
+      theme.dispose();
+      await auth.events.close();
+      await auth.recoveryEvents.close();
+    },
+  );
   testWidgets('failed sign-out never removes the lock or saved preference', (
     tester,
   ) async {
@@ -102,7 +143,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Pisto está bloqueado'), findsOneWidget);
+      expect(find.text('Bienvenido de nuevo'), findsOneWidget);
       await tester.tap(find.text('Volver a iniciar sesión'));
       await tester.pumpAndSettle();
       expect(auth.userId, null);
@@ -112,7 +153,7 @@ void main() {
       await auth.signIn('test@example.invalid', 'synthetic-password');
       await tester.pumpAndSettle();
       expect(lock.user, 'user');
-      expect(find.text('Pisto está bloqueado'), findsOneWidget);
+      expect(find.text('Bienvenido de nuevo'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       session.dispose();
       theme.dispose();
@@ -151,6 +192,18 @@ void main() {
     expect(lock.blocked, true);
     expect(lock.message, isNotNull);
   });
+  test(
+    'backgrounding during fresh-login preferences still protects the session',
+    () async {
+      prefs.pending = Completer<bool>();
+      final binding = lock.bind('a', authenticated: true);
+      lock.lock();
+      prefs.pending!.complete(true);
+      await binding;
+      expect(lock.ready, true);
+      expect(lock.blocked, true);
+    },
+  );
   test('storage errors fail closed', () async {
     prefs.fail = true;
     await lock.bind('a');
@@ -199,10 +252,17 @@ void main() {
     expect(find.text('Financial data'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
-    expect(find.text('Financial data'), findsNothing);
+    expect(find.text('Financial data'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
-    expect(find.text('Pisto está bloqueado'), findsOneWidget);
+    expect(lock.blocked, false);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(lock.blocked, true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('Bienvenido de nuevo'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     session.dispose();
     await auth.events.close();

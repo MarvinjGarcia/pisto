@@ -121,7 +121,16 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
               ),
       ),
       home: widget.session.userId == null
-          ? LoginScreen(auth: widget.session.gateway)
+          ? LoginScreen(
+              auth: widget.session.gateway,
+              onAuthenticated: () => widget.biometricLock?.bind(
+                widget.session.gateway.userId,
+                authenticated:
+                    WidgetsBinding.instance.lifecycleState == null ||
+                    WidgetsBinding.instance.lifecycleState ==
+                        AppLifecycleState.resumed,
+              ),
+            )
           : widget.session.recovering
           ? NewPasswordScreen(
               auth: widget.session.gateway,

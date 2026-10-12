@@ -5,8 +5,9 @@ import '../../core/brand/pisto_logo.dart';
 import '../../core/brand/tagline.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.auth});
+  const LoginScreen({super.key, required this.auth, this.onAuthenticated});
   final AuthGateway auth;
+  final VoidCallback? onAuthenticated;
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -41,6 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
           _email.text.trim(),
           _password.text,
         );
+        if (signedIn) widget.onAuthenticated?.call();
         if (mounted && !signedIn) {
           setState(() {
             _register = false;
@@ -53,6 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       } else {
         await widget.auth.signIn(_email.text.trim(), _password.text);
+        widget.onAuthenticated?.call();
       }
     } catch (_) {
       if (mounted) {

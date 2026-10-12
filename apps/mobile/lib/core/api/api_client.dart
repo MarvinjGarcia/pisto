@@ -19,6 +19,30 @@ class ApiClient {
   final String baseUrl;
   final AuthGateway auth;
   final http.Client _transport;
+  // Home loads six resources. Bound reads across screens (and their retries)
+  // so a small API instance keeps capacity for health checks and writes.
+  int _activeReads = 0;
+  final _waitingReads = <Completer<void>>[];
+  bool _disposed = false;
+
+  Future<void> _acquireRead() async {
+    if (_activeReads < 2) {
+      _activeReads++;
+      return;
+    }
+    final waiting = Completer<void>();
+    _waitingReads.add(waiting);
+    await waiting.future;
+  }
+
+  void _releaseRead() {
+    if (_waitingReads.isNotEmpty) {
+      _waitingReads.removeAt(0).complete();
+    } else {
+      _activeReads--;
+    }
+  }
+
   Future<http.Response> _send(
     String method,
     String path,
@@ -67,7 +91,10 @@ class ApiClient {
     Map<String, Object?>? body,
     bool showValidationMessage = false,
   }) async {
+    final read = method.toUpperCase() == 'GET';
+    if (read) await _acquireRead();
     try {
+      if (_disposed) throw const ApiException('La conexión se cerró.');
       final token = await auth.accessToken();
       final response = await _send(method, path, token, body);
       if (showValidationMessage &&
@@ -137,8 +164,13 @@ class ApiClient {
             ? 'No pudimos conectar con el servidor. Revisa tu conexión e inténtalo nuevamente.'
             : 'No pudimos confirmar la operación. Revisa la lista antes de intentar guardar nuevamente.',
       );
+    } finally {
+      if (read) _releaseRead();
     }
   }
 
-  void dispose() => _transport.close();
+  void dispose() {
+    _disposed = true;
+    _transport.close();
+  }
 }
