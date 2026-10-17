@@ -1,0 +1,219 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/core/theme/pisto_theme.dart';
+import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
+import 'package:money_manager/features/movements/movement_repository.dart';
+import 'package:money_manager/features/movements/movements_screen.dart';
+import 'package:money_manager/features/workspaces/finance_repository.dart';
+
+import 'movements_test.dart' show FakeMovements, record;
+import 'widget_test.dart' show FakeFinance;
+
+/// Vista previa de Movimientos con datos variados. Con
+/// `--dart-define=MOVEMENTS_CAPTURES=<carpeta>` guarda las imágenes para
+/// revisarlas; sin él solo comprueba que se dibuja sin errores.
+Map<String, dynamic> _movement(
+  String id,
+  String note,
+  String category,
+  int minor,
+  String account,
+  int daysAgo, {
+  String kind = 'expense',
+}) {
+  final now = DateTime.now();
+  final at = DateTime(now.year, now.month, now.day - daysAgo, 12).toUtc();
+  return record(kind: kind)
+    ..['id'] = id
+    ..['note'] = note
+    ..['category_id'] = category.toLowerCase()
+    ..['category_name'] = category
+    ..['occurred_at'] = at.toIso8601String()
+    ..['entries'] = [
+      {
+        'account_id': account.toLowerCase(),
+        'account_name': account,
+        'currency': 'HNL',
+        'amount_minor': '${kind == 'income' ? minor : -minor}',
+      },
+    ];
+}
+
+class _PreviewMovements extends FakeMovements {
+  final _items = [
+    _movement('1', 'Streaming', 'Suscripciones', 14200, 'Tarjeta Visa', 1),
+    _movement('2', 'Proyecto web', 'Freelance', 315200, 'Banco Atlántida', 3,
+        kind: 'income'),
+    _movement('3', 'Taxi', 'Transporte', 18200, 'Efectivo', 3),
+    _movement('4', 'Estacionamiento', 'Transporte', 29000, 'Efectivo', 3),
+    _movement('5', 'Energía e internet', 'Hogar', 116800, 'Banco Atlántida', 5),
+    _movement('6', 'Farmacia', 'Salud', 81400, 'Tarjeta Visa', 8),
+    _movement('7', 'Pulpería', 'Alimentación', 31300, 'Tarjeta Visa', 9),
+  ];
+  @override
+  Future<MovementPage> movements(
+    String workspace,
+    Map<String, String> query,
+  ) async {
+    filters.add(Map.of(query));
+    return MovementPage({
+      'items': _items,
+      'total': _items.length,
+      'summary': [
+        {
+          'currency': 'HNL',
+          'income_minor': '17988500',
+          'expense_minor': '9960500',
+        },
+      ],
+    });
+  }
+}
+
+void main() {
+  const canvas = ValueKey('movements-preview');
+  const owner = Workspace(
+    id: 'ws',
+    name: 'Personal',
+    currency: 'HNL',
+    role: 'owner',
+  );
+  setUpAll(() async {
+    final fonts = FontLoader('Figtree')
+      ..addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'));
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+    await fonts.load();
+    await icons.load();
+  });
+
+  Future<void> open(
+    WidgetTester tester,
+    Brightness brightness, {
+    double scale = 1,
+  }) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: canvas,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: pistoTheme(brightness),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(
+            appBar: AppBar(
+              title: const Text('Pisto'),
+              actions: const [
+                Padding(
+                  padding: EdgeInsets.only(right: 20),
+                  child: CircleAvatar(radius: 16, child: Text('M')),
+                ),
+              ],
+            ),
+            body: MovementsScreen(
+              workspace: owner,
+              finance: FakeFinance(),
+              repository: _PreviewMovements(),
+              showCreateButton: false,
+            ),
+            floatingActionButton: FloatingActionButton(
+              onPressed: () {},
+              child: const Icon(Icons.add),
+            ),
+            floatingActionButtonLocation: const LoweredCenterDocked(),
+            bottomNavigationBar: PistoNavBar(
+              items: const [
+                NavItem(
+                  label: 'Inicio',
+                  icon: Icons.home_outlined,
+                  selectedIcon: Icons.home,
+                ),
+                NavItem(
+                  label: 'Movimientos',
+                  icon: Icons.receipt_long_outlined,
+                  selectedIcon: Icons.receipt_long,
+                ),
+                NavItem(
+                  label: 'Estadísticas',
+                  icon: Icons.bar_chart_outlined,
+                  selectedIcon: Icons.bar_chart,
+                ),
+                NavItem(
+                  label: 'Más',
+                  icon: Icons.more_horiz,
+                  selectedIcon: Icons.more_horiz,
+                ),
+              ],
+              index: 1,
+              gap: true,
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> capture(WidgetTester tester, String name) async {
+    const directory = String.fromEnvironment('MOVEMENTS_CAPTURES');
+    if (directory.isEmpty) return;
+    await tester.runAsync(() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(canvas),
+      );
+      final image = await boundary.toImage();
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      await Directory(directory).create(recursive: true);
+      await File(
+        '$directory/$name.png',
+      ).writeAsBytes(bytes!.buffer.asUint8List());
+      image.dispose();
+    });
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('movements list, detail and filters in ${brightness.name}', (
+      tester,
+    ) async {
+      await open(tester, brightness);
+      await capture(tester, '${brightness.name}-list');
+      await tester.tap(find.text('Taxi'));
+      await tester.pumpAndSettle();
+      await capture(tester, '${brightness.name}-detail');
+      await tester.tapAt(const Offset(10, 60));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Filtros'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Este mes'));
+      await tester.pumpAndSettle();
+      await capture(tester, '${brightness.name}-filters');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('large text fits on a narrow phone', (tester) async {
+    await open(tester, Brightness.light, scale: 2);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Taxi'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tapAt(const Offset(10, 60));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filtros'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}

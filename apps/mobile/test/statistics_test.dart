@@ -391,8 +391,11 @@ void main() {
 
     testWidgets('compares expenses with the previous period', (tester) async {
       await render(tester);
-      expect(find.text('↑ 25.0 % más que el período anterior'), findsOneWidget);
-      expect(find.textContaining('Período anterior:'), findsOneWidget);
+      // El cambio y el tramo con el que se compara, en una sola línea.
+      expect(
+        find.textContaining(RegExp(r'↑ 25\.0 % más · vs\. 12 ago – 10 sep\w*')),
+        findsOneWidget,
+      );
     });
 
     testWidgets(
@@ -404,7 +407,7 @@ void main() {
           find.textContaining('más que el período anterior'),
           findsNothing,
         );
-        expect(find.textContaining('Período anterior:'), findsNothing);
+        expect(find.textContaining('· vs.'), findsNothing);
       },
     );
 
@@ -437,13 +440,14 @@ void main() {
       tester,
     ) async {
       await render(tester, finance: MultiFinance());
-      await tester.tap(find.text('Cuenta: Todas'));
+      await tester.tap(find.byTooltip('Filtrar por cuenta'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('bank · HNL'));
       await tester.pumpAndSettle();
       expect(repository.requests.last['accountId'], 'bank');
-      expect(find.text('Cuenta: bank'), findsOneWidget);
-      await tester.tap(find.text('Cuenta: bank'));
+      // La cuenta elegida se nombra bajo las cifras.
+      expect(find.text('Gastos · 30 días · bank'), findsOneWidget);
+      await tester.tap(find.byTooltip('Filtrar por cuenta'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Todas las cuentas'));
       await tester.pumpAndSettle();
@@ -458,12 +462,9 @@ void main() {
         expect(find.text('L 9,007,199,254,740,991.01'), findsOneWidget);
         expect(find.text(r'$25.00'), findsNothing);
         final requests = repository.requests.length;
-        await tester.tap(
-          find.descendant(
-            of: find.byType(SegmentedButton<String>).first,
-            matching: find.text('USD'),
-          ),
-        );
+        await tester.tap(find.byTooltip('Cambiar moneda'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('USD'));
         await tester.pumpAndSettle();
         expect(find.text(r'$25.00'), findsWidgets);
         expect(find.text('L 9,007,199,254,740,991.01'), findsNothing);
@@ -476,13 +477,13 @@ void main() {
     ) async {
       await render(tester);
       expect(find.text('Tramo'), findsNothing);
-      await tester.tap(find.text('Ver como tabla'));
+      await tester.tap(find.byTooltip('Ver como tabla'));
       await tester.pumpAndSettle();
       expect(find.text('Tramo'), findsOneWidget);
       // Trío del periodo + fila de la tabla.
       expect(find.text('L 9,007,199,254,740,991.01'), findsNWidgets(2));
       expect(find.text('−L 12.50'), findsOneWidget);
-      await tester.tap(find.text('Ocultar tabla'));
+      await tester.tap(find.byTooltip('Ocultar tabla'));
       await tester.pumpAndSettle();
       expect(find.text('Tramo'), findsNothing);
     });
@@ -491,7 +492,7 @@ void main() {
       'categories list shares, counts and opens Movimientos with the filters',
       (tester) async {
         await render(tester);
-        expect(find.text('100.0 %'), findsWidgets);
+        expect(find.textContaining('100.0 %'), findsWidgets);
         await tester.tap(find.textContaining('1 movimiento'));
         await tester.pumpAndSettle();
         final preset = opened.single;
@@ -506,12 +507,8 @@ void main() {
     testWidgets('income can be broken down too', (tester) async {
       await render(tester);
       expect(find.text('Salario'), findsNothing);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SegmentedButton<String>),
-          matching: find.text('Ingresos'),
-        ),
-      );
+      // El reparto sigue a la cifra elegida arriba.
+      await tester.tap(find.text('Ingresos'));
       await tester.pumpAndSettle();
       expect(find.text('Salario'), findsWidgets);
       expect(find.text('Comida'), findsNothing);
@@ -552,7 +549,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ver como tabla'));
+      await tester.tap(find.byTooltip('Ver como tabla'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Tramo'), findsOneWidget);

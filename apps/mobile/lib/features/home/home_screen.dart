@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
-import '../../core/charts/sparkline.dart';
-import '../../core/format.dart';
-import '../../core/money_format.dart';
 import '../../core/privacy.dart';
-import '../../core/motion/count_up.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/semantic_colors.dart';
@@ -19,9 +15,9 @@ import '../movements/movements_preset.dart';
 import '../statistics/statistics_period.dart';
 import '../statistics/statistics_repository.dart';
 import '../workspaces/finance_repository.dart';
+import 'home_balance_card.dart';
 import 'home_month_summary.dart';
 import 'home_spending.dart';
-import 'home_category.dart';
 
 /// Inicio: saldo total y su tendencia, cómo va el mes, el gasto de los últimos
 /// 30 días, en qué se gasta, las cuentas y los últimos movimientos.
@@ -243,6 +239,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final previous = currency == null
         ? null
         : _month?.previous?.totalsFor(currency);
+    final previousPeriod = _month?.previous;
+    final previousRange = previousPeriod == null
+        ? null
+        : formatRange(
+            parseApiDay(previousPeriod.from),
+            parseApiDay(previousPeriod.to),
+          );
     final daily = currency == null
         ? const <SeriesPoint>[]
         : (_days?.seriesFor(currency) ?? const <SeriesPoint>[]);
@@ -253,36 +256,32 @@ class _HomeScreenState extends State<HomeScreen> {
         : (_month?.categoriesFor(currency, 'expense') ??
               const <CategoryTotal>[]);
     final greeting = _greeting(now, widget.greeting ?? widget.workspace.name);
+    final categoriesById = {for (final c in _categories) c.id: c};
     final activeAccounts = accounts.where((account) => !account.archived);
     final featuredAccounts = [
       ...activeAccounts.where((account) => account.currency == currency),
       ...activeAccounts.where((account) => account.currency != currency),
     ].take(3).toList();
+    final showSpending =
+        currency != null &&
+        (expenseRows.isNotEmpty || dailyTotal > BigInt.zero);
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
         children: [
+          // El espacio ya se ve en el selector de arriba: aquí solo el saludo.
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      greeting,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (widget.greeting != null) ...[
-                      const SizedBox(height: 2),
-                      Text(widget.workspace.name, style: muted),
-                    ],
-                  ],
+                child: Text(
+                  greeting,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               if (widget.workspace.role == 'viewer')
@@ -299,7 +298,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           if (currency == null)
             StaggeredEntry(
               key: const ValueKey('home-none'),
@@ -310,112 +309,14 @@ class _HomeScreenState extends State<HomeScreen> {
             StaggeredEntry(
               key: const ValueKey('home-balance'),
               index: 0,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color.alphaBlend(
-                        theme.colorScheme.primary.withValues(alpha: .11),
-                        theme.colorScheme.surfaceContainerLow,
-                      ),
-                      Color.alphaBlend(
-                        theme.colorScheme.tertiary.withValues(alpha: .06),
-                        theme.colorScheme.surfaceContainerLow,
-                      ),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: theme.colorScheme.primary.withValues(alpha: .12),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: Text('Saldo total', style: muted)),
-                        if (codes.length > 1)
-                          PopupMenuButton<String>(
-                            tooltip: 'Cambiar moneda',
-                            initialValue: currency,
-                            onSelected: (code) =>
-                                setState(() => _currency = code),
-                            itemBuilder: (_) => [
-                              for (final code in codes)
-                                PopupMenuItem(value: code, child: Text(code)),
-                            ],
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 12,
-                                horizontal: 4,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    currency,
-                                    style: theme.textTheme.labelMedium,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  const Icon(Icons.expand_more, size: 18),
-                                ],
-                              ),
-                            ),
-                          )
-                        else
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Text(
-                              currency,
-                              style: theme.textTheme.labelMedium,
-                            ),
-                          ),
-                      ],
-                    ),
-                    CountUp(
-                      key: ValueKey('home-count:$currency'),
-                      value: totals[currency]!,
-                      enabled: !_hidden,
-                      builder: (context, shown) => _HeroAmount(
-                        minor: totals[currency]!,
-                        shown: shown,
-                        currency: currency,
-                        hidden: _hidden,
-                      ),
-                    ),
-                    if (balance != null && balance.points.length > 1) ...[
-                      const SizedBox(height: 16),
-                      Sparkline(
-                        height: 40,
-                        values: [
-                          for (final point in balance.points) point.balance,
-                        ],
-                        caption: _balanceCaption(
-                          balance.last - balance.start,
-                          currency,
-                        ),
-                        captionAt: (i) =>
-                            '${formatWeekday(balance.points[i].period)} · ${_money(balance.points[i].balance, currency)}',
-                        semanticLabel:
-                            'Tendencia del saldo en 30 días: de ${_money(balance.start, currency)} a ${_money(balance.last, currency)}',
-                      ),
-                    ] else if (balance != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(
-                          _balanceCaption(
-                            balance.last - balance.start,
-                            currency,
-                          ),
-                          style: muted,
-                        ),
-                      ),
-                  ],
-                ),
+              child: HomeBalanceCard(
+                currency: currency,
+                currencies: codes,
+                onCurrency: (code) => setState(() => _currency = code),
+                total: totals[currency]!,
+                balance: balance,
+                hidden: _hidden,
+                money: _money,
               ),
             ),
             if (_partial)
@@ -455,6 +356,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       HomeMonthSummary(
                         totals: monthTotals,
                         previous: previous,
+                        previousRange: previousRange,
                         hidden: _hidden,
                       ),
                     ],
@@ -462,9 +364,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
           ],
-          if (accounts.any((a) => !a.archived))
+          if (showSpending)
             StaggeredEntry(
-              key: const ValueKey('home-accounts'),
+              key: const ValueKey('home-spending'),
               index: 2,
               child: Padding(
                 padding: const EdgeInsets.only(top: 28),
@@ -472,84 +374,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _SectionTitle(
-                      title: 'Cuentas',
-                      trailing: widget.onOpenAccounts == null
-                          ? null
-                          : TextButton(
-                              onPressed: widget.onOpenAccounts,
-                              child: const Text('Ver todas'),
-                            ),
-                    ),
-                    const SizedBox(height: 8),
-                    _AccountsCard(
-                      accounts: featuredAccounts,
-                      money: _money,
-                      onTap: widget.onOpenAccounts,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (_recent != null && _recent!.items.isNotEmpty)
-            StaggeredEntry(
-              key: const ValueKey('home-recent'),
-              index: 3,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _SectionTitle(
-                      title: 'Últimos movimientos',
-                      trailing: widget.onOpenMovements == null
-                          ? null
-                          : TextButton(
-                              onPressed: widget.onOpenMovements,
-                              child: const Text('Ver todos'),
-                            ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final (index, movement) in _recent!.items.indexed) ...[
-                      if (index > 0) const Divider(indent: 52),
-                      MovementRow(
-                        movement: movement,
-                        hideAmount: _hidden || _privacy.hideAmounts,
-                        category: homeCategory(
-                          category: _categories
-                              .where(
-                                (c) => c.id == movement.data['category_id'],
-                              )
-                              .firstOrNull,
-                          name:
-                              movement.data['category_name'] as String? ??
-                              'Sin categoría',
-                          kind: movement.kind,
-                          id: movement.data['category_id'] as String?,
-                        ),
-                        onTap: widget.onOpenMovements ?? () {},
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          if (currency != null &&
-              (expenseRows.isNotEmpty || dailyTotal > BigInt.zero))
-            StaggeredEntry(
-              key: const ValueKey('home-spending'),
-              index: 4,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _SectionTitle(
                       title: 'Tus gastos',
                       trailing: widget.onOpenStatistics == null
                           ? null
-                          : TextButton(
-                              onPressed: widget.onOpenStatistics,
-                              child: const Text('Ver análisis'),
+                          : _SectionLink(
+                              label: 'Ver análisis',
+                              onPressed: widget.onOpenStatistics!,
                             ),
                     ),
                     HomeSpending(
@@ -577,14 +407,70 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+          if (_recent != null && _recent!.items.isNotEmpty)
+            StaggeredEntry(
+              key: const ValueKey('home-recent'),
+              index: 3,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _SectionTitle(
+                      title: 'Últimos movimientos',
+                      trailing: widget.onOpenMovements == null
+                          ? null
+                          : _SectionLink(
+                              label: 'Ver todos',
+                              onPressed: widget.onOpenMovements!,
+                            ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final (index, movement) in _recent!.items.indexed) ...[
+                      if (index > 0) const Divider(indent: 52),
+                      MovementRow(
+                        movement: movement,
+                        hideAmount: _hidden || _privacy.hideAmounts,
+                        category: movementCategory(movement, categoriesById),
+                        onTap: widget.onOpenMovements ?? () {},
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          if (accounts.any((a) => !a.archived))
+            StaggeredEntry(
+              key: const ValueKey('home-accounts'),
+              index: 4,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _SectionTitle(
+                      title: 'Cuentas',
+                      trailing: widget.onOpenAccounts == null
+                          ? null
+                          : _SectionLink(
+                              label: 'Ver todas',
+                              onPressed: widget.onOpenAccounts!,
+                            ),
+                    ),
+                    const SizedBox(height: 8),
+                    _AccountsStrip(
+                      accounts: featuredAccounts,
+                      currency: currency,
+                      money: _money,
+                      onTap: widget.onOpenAccounts,
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
-  }
-
-  String _balanceCaption(BigInt change, String currency) {
-    if (change == BigInt.zero) return 'Sin cambios en 30 días';
-    return '${change > BigInt.zero ? '↑' : '↓'} ${_hidden ? '••••' : formatAmount(change.abs(), currency)} en 30 días';
   }
 
   String _greeting(DateTime now, String name) {
@@ -605,14 +491,8 @@ class _HomeSkeleton extends StatelessWidget {
     label: 'Cargando tu resumen…',
     children: [
       Skeleton(width: 140, height: 18),
-      SizedBox(height: 22),
-      Skeleton(width: 80, height: 12),
-      SizedBox(height: 10),
-      Skeleton(width: 230, height: 46, radius: 10),
-      SizedBox(height: 12),
-      Skeleton(width: 150, height: 14),
-      SizedBox(height: 16),
-      Skeleton(height: 56, radius: 12),
+      SizedBox(height: 18),
+      Skeleton(height: 168, radius: 24),
       SizedBox(height: 28),
       Skeleton(width: 90, height: 16),
       SizedBox(height: 12),
@@ -653,127 +533,100 @@ class _SectionTitle extends StatelessWidget {
   );
 }
 
-/// El saldo grande: símbolo y decimales en tono suave, cifra en negrita.
-class _HeroAmount extends StatelessWidget {
-  const _HeroAmount({
-    required this.minor,
-    required this.shown,
+/// «Ver todos ›»: un enlace discreto al final de un título de sección, más
+/// ligero que el título para que no compitan.
+class _SectionLink extends StatelessWidget {
+  const _SectionLink({required this.label, required this.onPressed});
+  final String label;
+  final VoidCallback onPressed;
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerRight,
+    child: TextButton.icon(
+      onPressed: onPressed,
+      iconAlignment: IconAlignment.end,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.only(left: 8, right: 2),
+        textStyle: Theme.of(
+          context,
+        ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      icon: const Icon(Icons.chevron_right, size: 18),
+      label: Text(label),
+    ),
+  );
+}
+
+/// Las cuentas principales como tarjetas compactas: con dos o menos se reparten
+/// el ancho; con más se desplazan hacia el lado y la siguiente asoma al borde.
+class _AccountsStrip extends StatelessWidget {
+  const _AccountsStrip({
+    required this.accounts,
     required this.currency,
-    required this.hidden,
+    required this.money,
+    required this.onTap,
   });
 
-  /// Saldo real (lo que oye el lector de pantalla) y el que se dibuja ahora
-  /// (parcial mientras la cifra «cuenta»).
-  final BigInt minor, shown;
-  final String currency;
-  final bool hidden;
+  final List<Account> accounts;
+
+  /// Moneda que se está viendo: su código solo se repite en las cuentas de otra.
+  final String? currency;
+  final String Function(BigInt value, String currency) money;
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final soft = theme.colorScheme.onSurfaceVariant;
-    final symbol = currencySymbol(currency);
-    final text = formatAmount(shown.abs(), currency);
-    final dot = text.lastIndexOf('.');
-    final units = text.substring(0, dot).substring(symbol.length).trim();
-    final cents = text.substring(dot);
-    final negative = minor.isNegative && !hidden;
-    return Semantics(
-      label: hidden
-          ? 'Saldo total oculto'
-          : 'Saldo total ${formatAmount(minor, currency)}',
-      excludeSemantics: true,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: negative ? '−$symbol ' : '$symbol ',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w600,
-                  color: negative ? PistoColors.of(context).negative : soft,
-                ),
-              ),
-              TextSpan(
-                text: hidden ? '••••••' : units,
-                style: TextStyle(
-                  fontSize: 46,
-                  height: 1.1,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -1,
-                  color: negative ? PistoColors.of(context).negative : null,
-                ),
-              ),
-              if (!hidden)
-                TextSpan(
-                  text: cents,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
-                    color: soft,
-                  ),
-                ),
+    Widget tile(Account account) => _AccountTile(
+      account: account,
+      currency: currency,
+      balance: money(account.balance, account.currency),
+      onTap: onTap,
+    );
+    if (accounts.length <= 2) {
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, account) in accounts.indexed) ...[
+              if (index > 0) const SizedBox(width: 10),
+              Expanded(child: tile(account)),
             ],
-          ),
-          maxLines: 1,
+          ],
+        ),
+      );
+    }
+    // Con letra grande la tarjeta se ensancha para que el saldo no se encoja.
+    final width =
+        158 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      // El desplazamiento llega hasta el borde de la pantalla, no del margen.
+      clipBehavior: Clip.none,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, account) in accounts.indexed) ...[
+              if (index > 0) const SizedBox(width: 10),
+              SizedBox(width: width, child: tile(account)),
+            ],
+          ],
         ),
       ),
     );
   }
 }
 
-class _AccountsCard extends StatelessWidget {
-  const _AccountsCard({
-    required this.accounts,
-    required this.money,
-    required this.onTap,
-  });
-
-  final List<Account> accounts;
-  final String Function(BigInt value, String currency) money;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (final (index, account) in accounts.indexed) ...[
-            if (index > 0)
-              Divider(
-                height: 1,
-                indent: 66,
-                color: theme.colorScheme.outlineVariant,
-              ),
-            _AccountRow(
-              account: account,
-              balance: money(account.balance, account.currency),
-              onTap: onTap,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _AccountRow extends StatelessWidget {
-  const _AccountRow({
+class _AccountTile extends StatelessWidget {
+  const _AccountTile({
     required this.account,
+    required this.currency,
     required this.balance,
     required this.onTap,
   });
 
   final Account account;
+  final String? currency;
   final String balance;
   final VoidCallback? onTap;
 
@@ -783,93 +636,73 @@ class _AccountRow extends StatelessWidget {
     final style = accountKindStyle(account.kind);
     final repeatedLabel =
         account.name.trim().toLowerCase() == style.label.toLowerCase();
-    final subtitle = repeatedLabel
-        ? account.currency
-        : '${style.label} · ${account.currency}';
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
-
-    Widget details({required bool showBalance}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          account.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        if (showBalance) ...[
-          const SizedBox(height: 8),
-          _AccountBalance(account: account, balance: balance),
-        ],
-      ],
-    );
-
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          crossAxisAlignment: largeText
-              ? CrossAxisAlignment.start
-              : CrossAxisAlignment.center,
-          children: [
-            AccountDot(
-              kind: account.kind,
-              icon: account.icon,
-              color: account.color,
-              size: 40,
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: details(showBalance: largeText)),
-            if (!largeText) ...[
-              const SizedBox(width: 12),
-              Flexible(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: _AccountBalance(account: account, balance: balance),
+    // El tipo si aporta algo y la moneda solo si no es la que se está viendo.
+    final subtitle = [
+      if (!repeatedLabel) style.label,
+      if (account.currency != currency) account.currency,
+    ].join(' · ');
+    return Material(
+      color: theme.colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AccountDot(
+                kind: account.kind,
+                icon: account.icon,
+                color: account.color,
+                size: 34,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                account.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (subtitle.isNotEmpty)
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              const Spacer(),
+              const SizedBox(height: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  balance,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: account.balance.isNegative
+                        ? PistoColors.of(context).negative
+                        : null,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],
-          ],
+          ),
         ),
       ),
     );
   }
-}
-
-class _AccountBalance extends StatelessWidget {
-  const _AccountBalance({required this.account, required this.balance});
-
-  final Account account;
-  final String balance;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    balance,
-    maxLines: 1,
-    overflow: TextOverflow.fade,
-    softWrap: false,
-    textAlign: TextAlign.end,
-    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-      fontWeight: FontWeight.w700,
-      color: account.balance.isNegative
-          ? PistoColors.of(context).negative
-          : null,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    ),
-  );
 }
 
 class _NoAccounts extends StatelessWidget {

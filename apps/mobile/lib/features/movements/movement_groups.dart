@@ -8,6 +8,15 @@ class DayGroup {
   final DateTime day;
   final List<Movement> items;
 
+  /// Cuántos ingresos y gastos activos tiene el día (los que suman en [net]).
+  int get countedMovements => items
+      .where(
+        (movement) =>
+            !movement.cancelled &&
+            (movement.kind == 'income' || movement.kind == 'expense'),
+      )
+      .length;
+
   /// Neto de ingresos y gastos **activos** del día, por moneda. Excluye
   /// transferencias, saldos iniciales y anulados, igual que los totales de la
   /// pantalla.

@@ -9,7 +9,14 @@ import '../../core/theme/semantic_colors.dart';
 import 'statistics_period.dart';
 import 'statistics_repository.dart';
 
-/// Barras de ingresos (verde) y gastos (tinta) por tramo, en un solo eje.
+/// Qué dibujan las barras: solo gastos, solo ingresos o las dos a la vez.
+enum FlowSeries { expense, income, both }
+
+/// Barras por tramo en un solo eje. Con una sola serie (gastos o ingresos) la
+/// barra más alta, o la que se toca, va a color completo y el resto se atenúa; con
+/// [average] se dibuja una línea discontinua del promedio. Con las dos series
+/// van pareadas, ingresos en verde y gastos en tinta.
+///
 /// Tocar un tramo lo selecciona; el detalle exacto lo muestra el texto de
 /// lectura que pone la pantalla, igual que la tabla equivalente.
 class FlowBars extends StatelessWidget {
@@ -20,13 +27,20 @@ class FlowBars extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     required this.semanticLabel,
+    this.series = FlowSeries.both,
+    this.average,
     this.height = 200,
     this.hidden = false,
   });
   final List<SeriesPoint> points;
   final String granularity, semanticLabel;
+  final FlowSeries series;
 
-  /// Tramo elegido; sin elección todas las barras se ven completas.
+  /// Promedio por tramo, en unidades mayores (solo para dibujar la línea).
+  final double? average;
+
+  /// Tramo elegido; sin elección, con una serie se destaca el más alto y con
+  /// dos todas las barras se ven completas.
   final int? selected;
   final ValueChanged<int> onSelected;
   final double height;
@@ -45,11 +59,25 @@ class FlowBars extends StatelessWidget {
       for (final point in points)
         (drawValue(point.income), drawValue(point.expense)),
     ];
+    double single((double, double) pair) =>
+        series == FlowSeries.income ? pair.$1 : pair.$2;
     final maximum = doubles.fold<double>(
       0,
-      (best, pair) => math.max(best, math.max(pair.$1, pair.$2)),
+      (best, pair) => math.max(
+        best,
+        series == FlowSeries.both
+            ? math.max(pair.$1, pair.$2)
+            : single(pair),
+      ),
     );
     final axis = niceAxis(maximum);
+    // La barra destacada de una sola serie: la elegida o, si no, la más alta.
+    int? focus = selected;
+    if (series != FlowSeries.both && focus == null && maximum > 0) {
+      focus = doubles.indexWhere((pair) => single(pair) == maximum);
+    }
+    final single_ = series != FlowSeries.both;
+    final seriesColor = series == FlowSeries.income ? income : expense;
     return SizedBox(
       height: height,
       child: Semantics(
@@ -59,7 +87,9 @@ class FlowBars extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, box) {
               final slot = (box.maxWidth - 44) / math.max(1, points.length);
-              final rod = ((slot - 4) / 2).clamp(2.0, 16.0);
+              final rod = single_
+                  ? (slot * .62).clamp(2.0, 22.0)
+                  : ((slot - 4) / 2).clamp(2.0, 16.0);
               // Un rótulo cada `skip` tramos para que nunca se solapen.
               final skip = math.max(1, (46 / slot).ceil());
               return BarChart(
@@ -70,7 +100,7 @@ class FlowBars extends StatelessWidget {
                 BarChartData(
                   alignment: BarChartAlignment.spaceAround,
                   minY: 0,
-                  maxY: axis.top,
+                  maxY: math.max(axis.top, (average ?? 0) * 1.05),
                   borderData: FlBorderData(show: false),
                   gridData: FlGridData(
                     drawVerticalLine: false,
@@ -78,6 +108,18 @@ class FlowBars extends StatelessWidget {
                     getDrawingHorizontalLine: (_) =>
                         FlLine(color: scheme.outlineVariant, strokeWidth: 1),
                   ),
+                  extraLinesData: average == null || average! <= 0
+                      ? null
+                      : ExtraLinesData(
+                          horizontalLines: [
+                            HorizontalLine(
+                              y: average!,
+                              color: scheme.onSurfaceVariant,
+                              strokeWidth: 1.2,
+                              dashArray: [5, 4],
+                            ),
+                          ],
+                        ),
                   titlesData: FlTitlesData(
                     topTitles: const AxisTitles(),
                     rightTitles: const AxisTitles(),
@@ -140,22 +182,37 @@ class FlowBars extends StatelessWidget {
                       BarChartGroupData(
                         x: i,
                         barsSpace: 1.5,
-                        barRods: [
-                          for (final (value, color) in [
-                            (doubles[i].$1, income),
-                            (doubles[i].$2, expense),
-                          ])
-                            BarChartRodData(
-                              toY: value,
-                              width: rod,
-                              color: selected == null || i == selected
-                                  ? color
-                                  : color.withValues(alpha: .5),
-                              borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(math.min(4, rod / 2)),
-                              ),
-                            ),
-                        ],
+                        barRods: single_
+                            ? [
+                                BarChartRodData(
+                                  toY: single(doubles[i]),
+                                  width: rod,
+                                  color: i == focus
+                                      ? seriesColor
+                                      : seriesColor.withValues(alpha: .38),
+                                  borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(math.min(4, rod / 2)),
+                                  ),
+                                ),
+                              ]
+                            : [
+                                for (final (value, color) in [
+                                  (doubles[i].$1, income),
+                                  (doubles[i].$2, expense),
+                                ])
+                                  BarChartRodData(
+                                    toY: value,
+                                    width: rod,
+                                    color: selected == null || i == selected
+                                        ? color
+                                        : color.withValues(alpha: .5),
+                                    borderRadius: BorderRadius.vertical(
+                                      top: Radius.circular(
+                                        math.min(4, rod / 2),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                       ),
                   ],
                 ),

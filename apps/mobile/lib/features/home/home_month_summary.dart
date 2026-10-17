@@ -13,11 +13,16 @@ class HomeMonthSummary extends StatelessWidget {
     required this.totals,
     required this.previous,
     required this.hidden,
+    this.previousRange,
   });
 
   final CurrencyTotals totals;
   final CurrencyTotals? previous;
   final bool hidden;
+
+  /// «14 sep – 30 sep»: el tramo con el que se compara, para que «anterior» no
+  /// quede ambiguo.
+  final String? previousRange;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +107,8 @@ class HomeMonthSummary extends StatelessWidget {
                 child: secondary(
                   'Gastos',
                   totals.expense,
-                  PistoColors.of(context).negative,
+                  // El rojo es solo para saldos negativos: el gasto va en tinta.
+                  PistoColors.of(context).expense,
                 ),
               ),
             ],
@@ -167,8 +173,10 @@ class HomeMonthSummary extends StatelessWidget {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 hidden || netDifference == BigInt.zero
-                    ? 'Comparado con el período anterior'
-                    : '${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} que el período anterior',
+                    ? 'Comparado con ${previousRange ?? 'el período anterior'}'
+                    : previousRange == null
+                    ? '${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} que el período anterior'
+                    : '${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} · vs. $previousRange',
                 style: muted,
               ),
             ),

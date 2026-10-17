@@ -6,7 +6,10 @@ import pg from 'pg';
 // This project's database only. Does not depend on or change the Supabase CLI login.
 const env = parseEnv(readFileSync(new URL('../apps/api/.env',import.meta.url),'utf8'));
 const target = new URL(env.DATABASE_URL);
-if (target.hostname !== 'db.loasrjnvhsalzwcinucl.supabase.co' || target.pathname !== '/postgres') {
+const project = 'loasrjnvhsalzwcinucl';
+const direct = target.hostname === `db.${project}.supabase.co` && target.username === 'postgres';
+const pooler = target.hostname.endsWith('.pooler.supabase.com') && target.username === `postgres.${project}`;
+if ((!direct && !pooler) || target.pathname !== '/postgres') {
   throw new Error('Expected the Money Manager personal database');
 }
 if (!env.DATABASE_CA_CERT_PATH) throw new Error('Database CA certificate is required');

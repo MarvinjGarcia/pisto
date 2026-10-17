@@ -4,11 +4,12 @@ class PaletteColor {
   final String hex, name;
 }
 
-/// Colores de categoría. No incluye amarillo (reservado a la acción) ni rojo
-/// (reservado a saldos negativos). Un test comprueba que el icono se lee con
-/// contraste suficiente sobre el tinte de su círculo en claro y oscuro.
+/// Colores de categoría. El rojo oscuro se mantiene visualmente separado del
+/// rojo semántico de errores y saldos negativos. No incluye amarillo, reservado
+/// a la acción. Un test comprueba el contraste en claro y oscuro.
 const categoryPalette = <PaletteColor>[
   PaletteColor('#d9622b', 'Naranja'),
+  PaletteColor('#b34747', 'Rojo oscuro'),
   PaletteColor('#8a5a32', 'Café'),
   PaletteColor('#8a6a1f', 'Ocre'),
   PaletteColor('#6c8e23', 'Lima'),

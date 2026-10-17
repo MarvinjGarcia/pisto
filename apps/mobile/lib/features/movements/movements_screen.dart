@@ -12,6 +12,7 @@ import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
+import '../statistics/statistics_period.dart' show formatRange;
 import '../workspaces/finance_repository.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
@@ -518,10 +519,13 @@ class _MovementsScreenState extends State<MovementsScreen> {
     final busy = _loading || _writing;
     final colors = PistoColors.of(context);
     final privacy = PrivacyScope.of(context);
+    final filtersOn = _activeFilters > 0;
+    // Selección única: la píldora de tinta basta, sin la palomita.
     Widget chip(String? value, String label) => Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
         label: Text(label),
+        showCheckmark: false,
         selected: _kind == value,
         onSelected: busy ? null : (_) => _setKind(value),
       ),
@@ -529,17 +533,16 @@ class _MovementsScreenState extends State<MovementsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Movimientos', style: theme.textTheme.headlineMedium),
+        // Sin título grande: la barra de abajo ya dice dónde estás.
         if (widget.workspace.canWrite && widget.showCreateButton)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(bottom: 12),
             child: FilledButton.icon(
               onPressed: busy ? null : () => _form(),
               icon: const Icon(Icons.add),
               label: const Text('Nuevo movimiento'),
             ),
           ),
-        const SizedBox(height: 12),
         TextField(
           controller: _searchField,
           textInputAction: TextInputAction.search,
@@ -571,10 +574,12 @@ class _MovementsScreenState extends State<MovementsScreen> {
                 child: ActionChip(
                   avatar: const Icon(Icons.tune, size: 18),
                   label: Text(
-                    _activeFilters == 0
-                        ? 'Filtros'
-                        : 'Filtros · $_activeFilters',
+                    filtersOn ? 'Filtros · $_activeFilters' : 'Filtros',
                   ),
+                  // Con filtros puestos se tiñe, para verlo sin abrir la hoja.
+                  backgroundColor: filtersOn
+                      ? theme.colorScheme.primaryContainer
+                      : null,
                   onPressed: busy ? null : _openFilters,
                 ),
               ),
@@ -604,37 +609,37 @@ class _MovementsScreenState extends State<MovementsScreen> {
               ],
             ),
           ),
-        if (_summary.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          for (final total in _summary)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Wrap(
-                spacing: 14,
-                children: [
-                  Text(
-                    'Ingresos ${privacy.summary(BigInt.parse(total['income_minor'].toString()), total['currency'] as String)}',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.income,
-                      fontWeight: FontWeight.w600,
-                    ),
+        if (_summary.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (index, total) in _summary.indexed)
+                  Wrap(
+                    spacing: 14,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Ingresos ${privacy.summary(BigInt.parse(total['income_minor'].toString()), total['currency'] as String)}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.income,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        'Gastos ${privacy.summary(BigInt.parse(total['expense_minor'].toString()), total['currency'] as String)}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      // La aclaración, una sola vez y a un toque.
+                      if (index == 0) const _TotalsNote(),
+                    ],
                   ),
-                  Text(
-                    'Gastos ${privacy.summary(BigInt.parse(total['expense_minor'].toString()), total['currency'] as String)}',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          Text(
-            'Totales de movimientos activos filtrados; excluyen apertura y transferencias.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              ],
             ),
           ),
-        ],
         if (_loading && _items.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 12),
@@ -700,7 +705,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
       child: ListView.builder(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
         itemCount: entries.length,
         itemBuilder: (context, index) {
           final entry = entries[index];
@@ -714,7 +719,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
             );
           }
           if (entry is Movement) {
-            final category = byId[entry.data['category_id']];
+            final category = movementCategory(entry, byId);
             final row = ContentTransition(
               changeKey: (entry.id, entry.cancelled),
               animateOnMount: _restored.remove(entry.id),
@@ -830,21 +835,72 @@ class _FiltersSheet extends StatefulWidget {
   State<_FiltersSheet> createState() => _FiltersSheetState();
 }
 
+/// Qué dejan fuera los totales de arriba: se lee tocando la «i», para que no
+/// ocupe una línea fija de la pantalla.
+class _TotalsNote extends StatelessWidget {
+  const _TotalsNote();
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message:
+        'Totales de movimientos activos filtrados; excluyen apertura y transferencias.',
+    triggerMode: TooltipTriggerMode.tap,
+    showDuration: const Duration(seconds: 5),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Icon(
+        Icons.info_outline,
+        size: 18,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
 class _FiltersSheetState extends State<_FiltersSheet> {
   late String? _account = widget.values.account;
   late String? _category = widget.values.category;
   late DateTime? _from = widget.values.from, _to = widget.values.to;
   late bool _cancelled = widget.values.cancelled;
 
-  Future<void> _pick(bool from) async {
-    final value = await showDatePicker(
+  static DateTime _day(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
+
+  /// Rangos que se piden casi siempre, para no abrir el calendario.
+  List<(String, DateTime, DateTime)> get _quick {
+    final today = _day(DateTime.now());
+    return [
+      ('Hoy', today, today),
+      (
+        'Esta semana',
+        DateTime(today.year, today.month, today.day - (today.weekday - 1)),
+        today,
+      ),
+      ('Este mes', DateTime(today.year, today.month), today),
+      ('30 días', DateTime(today.year, today.month, today.day - 29), today),
+    ];
+  }
+
+  bool _is(DateTime from, DateTime to) =>
+      _from != null &&
+      _to != null &&
+      _day(_from!) == from &&
+      _day(_to!) == to;
+
+  Future<void> _pickRange() async {
+    final today = _day(DateTime.now());
+    var start = _from ?? _to ?? today, end = _to ?? _from ?? today;
+    if (start.isAfter(end)) (start, end) = (end, start);
+    final picked = await showDateRangePicker(
       context: context,
-      initialDate: (from ? _from : _to) ?? DateTime.now(),
       firstDate: DateTime(1900),
       lastDate: DateTime(2100, 12, 31),
+      initialDateRange: DateTimeRange(start: start, end: end),
     );
-    if (value != null && mounted) {
-      setState(() => from ? _from = value : _to = value);
+    if (picked != null && mounted) {
+      setState(() {
+        _from = picked.start;
+        _to = picked.end;
+      });
     }
   }
 
@@ -871,91 +927,126 @@ class _FiltersSheetState extends State<_FiltersSheet> {
   );
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final quick = _quick;
+    final custom =
+        (_from != null || _to != null) && !quick.any((q) => _is(q.$2, q.$3));
+    // El rango propio se nombra solo cuando es el elegido; si no, invita a elegirlo.
+    final customLabel = !custom
+        ? 'Otro rango…'
+        : _from != null && _to != null
+        ? formatRange(_from!, _to!)
+        : _from != null
+        ? 'Desde ${formatDay(_from!)}'
+        : 'Hasta ${formatDay(_to!)}';
+    Widget rangeChip(String label, bool selected, VoidCallback onTap) =>
+        ChoiceChip(
+          label: Text(label),
+          showCheckmark: false,
+          selected: selected,
+          onSelected: (_) => onTap(),
+        );
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Filtros', style: theme.textTheme.titleMedium),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      Navigator.pop(context, const _FilterValues()),
+                  child: const Text('Limpiar filtros'),
+                ),
+              ],
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Text('Fecha', style: theme.textTheme.labelLarge),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    rangeChip(
+                      'Todas',
+                      _from == null && _to == null,
+                      () => setState(() => _from = _to = null),
+                    ),
+                    for (final (label, from, to) in quick)
+                      rangeChip(label, _is(from, to), () {
+                        setState(() {
+                          _from = from;
+                          _to = to;
+                        });
+                      }),
+                    rangeChip(customLabel, custom, _pickRange),
+                  ],
+                ),
+              ],
+            ),
+            _dropdown(
+              'Cuenta',
+              _account,
+              widget.accounts
+                  .map(
+                    (a) => (
+                      a.id,
+                      '${a.name}${a.archived ? ' (archivada)' : ''}',
+                    ),
+                  )
+                  .toList(),
+              (value) => _account = value,
+            ),
+            _dropdown(
+              'Categoría',
+              _category,
+              widget.categories
+                  .map(
+                    (c) => (
+                      c.id,
+                      '${c.name}${c.archived ? ' (archivada)' : ''}',
+                    ),
+                  )
+                  .toList(),
+              (value) => _category = value,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Mostrar anulados'),
+              value: _cancelled,
+              onChanged: (value) => setState(() => _cancelled = value),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(
+                context,
+                _FilterValues(
+                  account: _account,
+                  category: _category,
+                  from: _from,
+                  to: _to,
+                  cancelled: _cancelled,
+                ),
+              ),
+              child: const Text('Aplicar'),
+            ),
+          ],
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
-        children: [
-          Text('Filtros', style: Theme.of(context).textTheme.titleMedium),
-          _dropdown(
-            'Cuenta',
-            _account,
-            widget.accounts
-                .map(
-                  (a) => (a.id, '${a.name}${a.archived ? ' (archivada)' : ''}'),
-                )
-                .toList(),
-            (value) => _account = value,
-          ),
-          _dropdown(
-            'Categoría',
-            _category,
-            widget.categories
-                .map(
-                  (c) => (c.id, '${c.name}${c.archived ? ' (archivada)' : ''}'),
-                )
-                .toList(),
-            (value) => _category = value,
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _pick(true),
-                icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                label: Text(
-                  'Desde: ${_from == null ? 'Todas' : formatDay(_from!)}',
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _pick(false),
-                icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                label: Text(
-                  'Hasta: ${_to == null ? 'Todas' : formatDay(_to!)}',
-                ),
-              ),
-            ],
-          ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Mostrar anulados'),
-            value: _cancelled,
-            onChanged: (value) => setState(() => _cancelled = value ?? false),
-          ),
-          Row(
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, const _FilterValues()),
-                child: const Text('Limpiar filtros'),
-              ),
-              const Spacer(),
-              FilledButton(
-                onPressed: () => Navigator.pop(
-                  context,
-                  _FilterValues(
-                    account: _account,
-                    category: _category,
-                    from: _from,
-                    to: _to,
-                    cancelled: _cancelled,
-                  ),
-                ),
-                child: const Text('Aplicar'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
+    );
+  }
 }
 
 class _MovementDetail extends StatelessWidget {
@@ -978,6 +1069,7 @@ class _MovementDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final colors = PistoColors.of(context);
     final entries = movement.entries;
     String account(bool negative) =>
         (entries.firstWhere(
@@ -989,7 +1081,7 @@ class _MovementDetail extends StatelessWidget {
                 '')
             .toString();
     Widget line(String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1001,6 +1093,28 @@ class _MovementDetail extends StatelessWidget {
         ],
       ),
     );
+    final lines = <Widget>[
+      line('Tipo', movementNames[movement.kind] ?? movement.kind),
+      if (movement.data['category_name'] != null)
+        line('Categoría', movement.data['category_name'] as String),
+      if (movement.kind == 'transfer') ...[
+        line('Origen', account(true)),
+        line('Destino', account(false)),
+      ] else if (entries.isNotEmpty)
+        line('Cuenta', account(true)),
+      line('Fecha', formatDateTime(movement.occurred)),
+      // Si la nota ya es el título de arriba, no se repite aquí.
+      if (movement.note.trim().isNotEmpty &&
+          movement.note.trim() != movementTitle(movement))
+        line('Nota', movement.note),
+      if (movement.cancelled) line('Estado', 'Anulado'),
+    ];
+    // El importe lleva el color de su signo: verde si entra, tinta si sale.
+    final amountColor = movement.cancelled
+        ? muted
+        : movement.kind == 'income'
+        ? colors.income
+        : null;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -1010,68 +1124,102 @@ class _MovementDetail extends StatelessWidget {
             Row(
               children: [
                 if (movement.kind == 'income' || movement.kind == 'expense')
-                  CategoryDot(category: category, size: 44)
+                  CategoryDot(category: category, size: 48)
                 else
-                  Icon(
-                    movement.kind == 'transfer'
-                        ? Icons.swap_horiz
-                        : Icons.flag_outlined,
-                    size: 32,
-                    color: muted,
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(17),
+                    ),
+                    child: Icon(
+                      movement.kind == 'transfer'
+                          ? Icons.swap_horiz
+                          : Icons.flag_outlined,
+                      color: muted,
+                    ),
                   ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        PrivacyScope.of(context).hideAmounts
-                            ? maskedAmount
-                            : movementAmount(movement),
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          PrivacyScope.of(context).hideAmounts
+                              ? maskedAmount
+                              : movementAmount(movement),
+                          maxLines: 1,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: amountColor,
+                            decoration: movement.cancelled
+                                ? TextDecoration.lineThrough
+                                : null,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
-                      Text(movementTitle(movement)),
+                      Text(
+                        movementTitle(movement),
+                        style: theme.textTheme.bodyLarge,
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            line('Tipo', movementNames[movement.kind] ?? movement.kind),
-            if (movement.data['category_name'] != null)
-              line('Categoría', movement.data['category_name'] as String),
-            if (movement.kind == 'transfer') ...[
-              line('Origen', account(true)),
-              line('Destino', account(false)),
-            ] else if (entries.isNotEmpty)
-              line('Cuenta', account(true)),
-            line('Fecha', formatDateTime(movement.occurred)),
-            if (movement.note.trim().isNotEmpty) line('Nota', movement.note),
-            if (movement.cancelled) line('Estado', 'Anulado'),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest.withValues(
+                  alpha: .55,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                children: [
+                  for (final (index, item) in lines.indexed) ...[
+                    if (index > 0) const Divider(height: 1),
+                    item,
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            // Una acción principal; anular y el historial, más discretos.
+            if (canEdit)
+              FilledButton(onPressed: onCorrect, child: const Text('Corregir')),
+            if (canRestore)
+              FilledButton(
+                onPressed: onRestore,
+                child: const Text('Restaurar'),
+              ),
+            const SizedBox(height: 8),
+            Row(
               children: [
                 if (canEdit)
-                  FilledButton.tonal(
-                    onPressed: onCorrect,
-                    child: const Text('Corregir'),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: onCancel,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: theme.colorScheme.error,
+                        side: BorderSide(color: theme.colorScheme.error),
+                      ),
+                      child: const Text('Anular'),
+                    ),
                   ),
-                if (canEdit)
-                  OutlinedButton(
-                    onPressed: onCancel,
-                    child: const Text('Anular'),
+                if (canEdit) const SizedBox(width: 8),
+                Expanded(
+                  child: TextButton(
+                    onPressed: onChanges,
+                    child: const Text('Cambios'),
                   ),
-                if (canRestore)
-                  FilledButton.tonal(
-                    onPressed: onRestore,
-                    child: const Text('Restaurar'),
-                  ),
-                TextButton(onPressed: onChanges, child: const Text('Cambios')),
+                ),
               ],
             ),
           ],

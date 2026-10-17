@@ -16,12 +16,19 @@ class Sparkline extends StatefulWidget {
     required this.caption,
     required this.semanticLabel,
     this.height = 64,
+    this.color,
+    this.ringColor,
+    this.captionColor,
   });
   final List<BigInt> values;
   final String Function(int index) captionAt;
   final String caption;
   final String semanticLabel;
   final double height;
+
+  /// Colores propios para dibujarla sobre una superficie que no es la del tema
+  /// (por ejemplo el saldo en tinta): trazo, aro del punto y texto de debajo.
+  final Color? color, ringColor, captionColor;
   @override
   State<Sparkline> createState() => _SparklineState();
 }
@@ -44,14 +51,14 @@ class _SparklineState extends State<Sparkline> {
         ? widget.caption
         : widget.captionAt(selected);
     final style = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: scheme.onSurfaceVariant);
+        ?.copyWith(color: widget.captionColor ?? scheme.onSurfaceVariant);
     if (values.length < 2) {
       return SizedBox(height: widget.height + 22);
     }
     final doubles = values.map(drawValue).toList();
     final lo = doubles.reduce(math.min), hi = doubles.reduce(math.max);
     final pad = hi == lo ? math.max(1.0, hi.abs() * .05) : (hi - lo) * .14;
-    final color = scheme.onSurface;
+    final color = widget.color ?? scheme.onSurface;
     final last = values.length - 1;
     final focus = selected ?? last;
     return Column(
@@ -81,7 +88,7 @@ class _SparklineState extends State<Sparkline> {
                     getTouchedSpotIndicator: (bar, indexes) => [
                       for (final _ in indexes)
                         TouchedSpotIndicatorData(
-                          FlLine(color: scheme.outline, strokeWidth: 1),
+                          FlLine(color: color.withValues(alpha: .45), strokeWidth: 1),
                           const FlDotData(show: false),
                         ),
                     ],
@@ -108,12 +115,12 @@ class _SparklineState extends State<Sparkline> {
                               radius: 4,
                               color: color,
                               strokeWidth: 2,
-                              strokeColor: scheme.surface,
+                              strokeColor: widget.ringColor ?? scheme.surface,
                             ),
                       ),
                       belowBarData: BarAreaData(
                         show: true,
-                        color: color.withValues(alpha: .07),
+                        color: color.withValues(alpha: .1),
                       ),
                     ),
                   ],

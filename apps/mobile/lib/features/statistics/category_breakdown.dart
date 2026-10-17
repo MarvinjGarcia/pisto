@@ -4,6 +4,9 @@ import '../../core/charts/chart_colors.dart';
 import '../../core/charts/chart_format.dart';
 import '../../core/charts/donut.dart';
 import '../../core/money_format.dart';
+import '../../core/widgets/tinted_dot.dart';
+import '../categories/category.dart';
+import '../categories/category_presentation.dart';
 import 'statistics_repository.dart';
 
 /// Reparto por categoría: dona con las cinco mayores más «Otras» y, debajo, la
@@ -16,6 +19,7 @@ class CategoryBreakdown extends StatefulWidget {
     required this.currency,
     required this.kind,
     this.previous = const [],
+    this.categories = const [],
     this.hidden = false,
     this.compact = false,
     this.onSelect,
@@ -27,6 +31,10 @@ class CategoryBreakdown extends StatefulWidget {
 
   /// Las mismas categorías en el periodo anterior (puede estar vacío).
   final List<CategoryTotal> previous;
+
+  /// Categorías del espacio: cada porción toma el color de la suya, el mismo que
+  /// ve en las listas. Sin ellas (o si dos chocan) se usa la paleta de la gráfica.
+  final List<Category> categories;
   final bool hidden;
 
   /// Solo dona y leyenda, sin la lista completa (para Inicio).
@@ -71,6 +79,42 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
     ];
   }
 
+  /// Un color por cada una de las mayores. Es el de su categoría —el mismo que
+  /// tiene en Inicio y Movimientos— salvo que no se encuentre o se parezca a otro
+  /// ya usado: entonces entra el de la paleta de la gráfica, validada para que
+  /// las porciones se distingan entre sí.
+  List<Color> _sliceColors(Brightness brightness) {
+    final colors = <Color>[];
+    final top = widget.rows.take(ChartColors.slots).toList();
+    for (var i = 0; i < top.length; i++) {
+      final category = widget.categories
+          .where((c) => c.id == top[i].id)
+          .firstOrNull;
+      Color? own;
+      if (category != null) {
+        final presented = presentedCategory(
+          category: category,
+          name: top[i].name,
+          kind: widget.kind,
+          id: top[i].id,
+        );
+        own = TintedDot.accent(categoryColor(presented.color), brightness);
+      }
+      colors.add(
+        own == null || colors.any((used) => _alike(used, own!))
+            ? ChartColors.slice(i, brightness)
+            : own,
+      );
+    }
+    return colors;
+  }
+
+  /// Dos colores que a simple vista son el mismo (distancia en RGB pequeña).
+  static bool _alike(Color a, Color b) {
+    final r = (a.r - b.r) * 255, g = (a.g - b.g) * 255, bl = (a.b - b.b) * 255;
+    return r * r + g * g + bl * bl < 56 * 56;
+  }
+
   BigInt _previousOf(CategoryTotal row) {
     for (final candidate in widget.previous) {
       if (candidate.id == row.id && candidate.name == row.name) {
@@ -87,9 +131,10 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
     final entries = _entries;
     final total = _total;
     if (total <= BigInt.zero) return const SizedBox.shrink();
-    Color colorOf(int? rank) => rank == null
+    final sliceColors = _sliceColors(brightness);
+    Color colorOf(int? rank) => rank == null || rank >= sliceColors.length
         ? ChartColors.other(brightness)
-        : ChartColors.slice(rank, brightness);
+        : sliceColors[rank];
     final selected = _selected != null && _selected! < entries.length
         ? entries[_selected!]
         : null;
@@ -109,7 +154,10 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
           ),
       ],
       selected: _selected,
-      onSelected: (index) => setState(() => _selected = index),
+      size: widget.compact ? 148 : 176,
+      // Tocar de nuevo la porción elegida la suelta.
+      onSelected: (index) =>
+          setState(() => _selected = _selected == index ? null : index),
       centerTitle: _money(selected?.amount ?? total),
       centerCaption: selected?.label ?? 'total',
       semanticLabel: 'Reparto de $noun por categoría: $summary',
@@ -131,7 +179,11 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (large) ...[
+        // La lista de abajo ya da nombre, importe y porcentaje: la leyenda solo
+        // se queda donde no hay lista (la versión compacta).
+        if (!widget.compact)
+          Center(child: donut)
+        else if (large) ...[
           Center(child: donut),
           const SizedBox(height: 8),
           legend,
@@ -156,6 +208,7 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
                 widget.rows.first.amount,
               ),
               amount: _money(row.amount),
+              highlighted: _selected == index && index < ChartColors.slots,
               previous: _previousOf(row),
               kind: widget.kind,
               hidden: widget.hidden,
@@ -245,6 +298,7 @@ class _RankedRow extends StatelessWidget {
     required this.kind,
     required this.hidden,
     required this.onTap,
+    this.highlighted = false,
   });
   final CategoryTotal row;
   final Color color;
@@ -254,6 +308,9 @@ class _RankedRow extends StatelessWidget {
   final String kind;
   final bool hidden;
   final VoidCallback? onTap;
+
+  /// La porción de la dona que está elegida.
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -292,7 +349,9 @@ class _RankedRow extends StatelessWidget {
                         row.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: highlighted ? FontWeight.w700 : null,
+                        ),
                       ),
                     ),
                     Text(
@@ -313,15 +372,21 @@ class _RankedRow extends StatelessWidget {
                 const SizedBox(height: 4),
                 // Decorativa: el porcentaje ya está en el texto. Sin excluirla,
                 // fusionaría su rol de barra de progreso con el de botón de la fila.
+                // La elegida en la dona engrosa su barra, sin mover la lista.
                 ExcludeSemantics(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: ratio,
-                      minHeight: 4,
-                      color: color,
-                      backgroundColor: theme.colorScheme.outlineVariant
-                          .withValues(alpha: .5),
+                  child: SizedBox(
+                    height: 6,
+                    child: Center(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: highlighted ? 6 : 4,
+                          color: color,
+                          backgroundColor: theme.colorScheme.outlineVariant
+                              .withValues(alpha: .5),
+                        ),
+                      ),
                     ),
                   ),
                 ),

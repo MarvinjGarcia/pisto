@@ -130,11 +130,13 @@ void main() {
     (tester) async {
       await render(tester);
       expect(find.text('Buenas tardes, Marvin'), findsOneWidget);
-      expect(find.text('Personal'), findsOneWidget);
+      // El espacio ya se ve en el selector del encabezado: no se repite bajo el saludo.
+      expect(find.text('Personal'), findsNothing);
       expect(find.text('Saldo total'), findsOneWidget);
       // 100.00 + 2,500.00 + 50.00 de una cuenta archivada; la cuenta «aparte» no suma.
       expect(find.text('L 2,650.00'), findsOneWidget);
-      expect(find.text('↑ L 1,450.00 en 30 días'), findsOneWidget);
+      expect(find.text('↑ L 1,450.00'), findsOneWidget);
+      expect(find.text('en 30 días'), findsOneWidget);
       expect(statistics.balanceRequests.single, {
         'from': '2026-09-11',
         'to': '2026-10-10',
@@ -244,7 +246,8 @@ void main() {
     await tester.tap(find.text('Reintentar'));
     await tester.pumpAndSettle();
     expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
-    expect(find.text('↑ L 1,450.00 en 30 días'), findsOneWidget);
+    expect(find.text('↑ L 1,450.00'), findsOneWidget);
+    expect(find.text('en 30 días'), findsOneWidget);
   });
 
   testWidgets('daily failure keeps the category preview available', (

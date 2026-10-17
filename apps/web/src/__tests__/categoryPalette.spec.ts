@@ -18,7 +18,7 @@ describe('category palette', () => {
     const mobile = [...source.matchAll(/PaletteColor\('(#[0-9a-f]{6})', '([^']+)'\)/g)].map(
       (match) => ({ hex: match[1], name: match[2] }),
     )
-    expect(mobile).toHaveLength(16)
+    expect(mobile).toHaveLength(17)
     expect([...categoryPalette]).toEqual(mobile)
   })
   it('has unique, well-formed colours, and the default belongs to the palette', () => {
@@ -28,6 +28,7 @@ describe('category palette', () => {
   })
   it('names a palette colour, ignoring case, and falls back to the hex', () => {
     expect(paletteName('#2F6FB3')).toBe('Azul')
+    expect(paletteName('#B34747')).toBe('Rojo oscuro')
     expect(paletteName('#123456')).toBe('#123456')
     expect(paletteName(null)).toBe('Sin color')
     expect(isHexColor('url(x)')).toBe(false)

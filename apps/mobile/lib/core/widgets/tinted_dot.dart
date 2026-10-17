@@ -21,6 +21,13 @@ class TintedDot extends StatelessWidget {
   /// Fondo del círculo sobre la superficie.
   static Color tint(Color base) => base.withValues(alpha: .18);
 
+  /// Color de una categoría para barras y porciones de gráfica: el propio en
+  /// claro y algo aclarado en oscuro, para que se lea sobre el fondo oscuro.
+  static Color accent(Color base, Brightness brightness) => brightness ==
+          Brightness.dark
+      ? Color.lerp(base, Colors.white, .28)!
+      : base;
+
   /// Color del icono o de la letra sobre el tinte.
   static Color glyph(Color base, Brightness brightness) => Color.lerp(
     base,

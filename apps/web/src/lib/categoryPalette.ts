@@ -1,6 +1,6 @@
 // Colores de categoría con nombre, para elegirlos sin escribir hexadecimales. Son los mismos de la
-// app móvil (`category_palette.dart`). No hay amarillo (reservado a la acción) ni rojo (reservado a
-// los saldos negativos).
+// app móvil (`category_palette.dart`). El rojo oscuro se distingue del rojo semántico de errores y
+// saldos negativos; no hay amarillo porque está reservado a la acción.
 export interface PaletteColor {
   hex: string
   name: string
@@ -8,6 +8,7 @@ export interface PaletteColor {
 
 export const categoryPalette: readonly PaletteColor[] = [
   { hex: '#d9622b', name: 'Naranja' },
+  { hex: '#b34747', name: 'Rojo oscuro' },
   { hex: '#8a5a32', name: 'Café' },
   { hex: '#8a6a1f', name: 'Ocre' },
   { hex: '#6c8e23', name: 'Lima' },

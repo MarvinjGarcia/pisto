@@ -5,8 +5,13 @@ import '../../core/money_format.dart';
 import '../../core/theme/semantic_colors.dart';
 import 'statistics_repository.dart';
 
+/// Lo que se está mirando: gastos, ingresos o el neto de ambos.
+enum StatMetric { expense, income, net }
+
 /// Ingresos, gastos y neto de un periodo en tres columnas separadas por
-/// hilos, con la variación frente al periodo anterior bajo cada cifra.
+/// hilos, con la variación frente al periodo anterior bajo cada cifra. Son a la
+/// vez el selector de lo que muestran la gráfica y el reparto de debajo: la
+/// columna elegida lleva una barra de tinta.
 class StatTrio extends StatelessWidget {
   const StatTrio({
     super.key,
@@ -14,11 +19,15 @@ class StatTrio extends StatelessWidget {
     required this.expense,
     required this.net,
     required this.currency,
+    required this.selected,
+    required this.onSelected,
     this.previous,
     this.hidden = false,
   });
   final BigInt income, expense, net;
   final String currency;
+  final StatMetric selected;
+  final ValueChanged<StatMetric> onSelected;
 
   /// Totales del periodo anterior; sin ellos no se muestra variación.
   final CurrencyTotals? previous;
@@ -68,35 +77,77 @@ class StatTrio extends StatelessWidget {
     }
 
     Widget cell(
+      StatMetric metric,
       String label,
       BigInt value, {
       Color? color,
       Widget? delta,
       bool signed = false,
-    }) => Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: muted),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                money(value, signed: signed),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: color,
+    }) {
+      final chosen = selected == metric;
+      return Expanded(
+        child: MergeSemantics(
+          child: Semantics(
+            button: true,
+            selected: chosen,
+            child: InkWell(
+              onTap: () => onSelected(metric),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: chosen
+                      ? theme.colorScheme.surfaceContainerHighest.withValues(
+                          alpha: .6,
+                        )
+                      : null,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: chosen
+                          ? theme.colorScheme.onSurface
+                          : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 12,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: muted?.copyWith(
+                          fontWeight: chosen ? FontWeight.w700 : null,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          money(value, signed: signed),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                      if (delta != null) ...[
+                        const SizedBox(height: 2),
+                        delta,
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
-            if (delta != null) ...[const SizedBox(height: 2), delta],
-          ],
+          ),
         ),
-      ),
-    );
+      );
+    }
+
     final divider = VerticalDivider(
       width: 1,
       color: theme.colorScheme.outlineVariant,
@@ -112,6 +163,7 @@ class StatTrio extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               cell(
+                StatMetric.income,
                 'Ingresos',
                 income,
                 color: hidden ? null : colors.income,
@@ -119,12 +171,14 @@ class StatTrio extends StatelessWidget {
               ),
               divider,
               cell(
+                StatMetric.expense,
                 'Gastos',
                 expense,
                 delta: change(expense, previous?.expense, upIsGood: false),
               ),
               divider,
               cell(
+                StatMetric.net,
                 'Neto',
                 net,
                 color: hidden || !net.isNegative ? null : colors.negative,

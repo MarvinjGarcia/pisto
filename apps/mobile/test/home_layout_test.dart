@@ -249,10 +249,16 @@ void main() {
         expect(find.text('Principales categorías'), findsOneWidget);
         expect(find.text('Ver análisis'), findsOneWidget);
         expect(find.text('Café'), findsNothing);
-        expect(
-          tester.getTopLeft(find.text('Últimos movimientos')).dy,
-          lessThan(tester.getTopLeft(find.text('Tus gastos')).dy),
-        );
+        // El análisis del mes va pegado al resumen; los movimientos y las
+        // cuentas, después.
+        final spending = tester.getTopLeft(find.text('Tus gastos')).dy;
+        final recent = tester.getTopLeft(find.text('Últimos movimientos')).dy;
+        final accounts = tester.getTopLeft(find.text('Cuentas')).dy;
+        expect(spending, lessThan(recent));
+        expect(recent, lessThan(accounts));
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+        await tester.pumpAndSettle();
+        await capture(tester, '${brightness.name}-accounts');
         expect(tester.takeException(), isNull);
       },
     );

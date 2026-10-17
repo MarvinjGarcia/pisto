@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../../core/motion/content_transition.dart';
-
 import '../../core/api/api_client.dart';
 import '../../core/charts/chart_format.dart';
+import '../../core/motion/content_transition.dart';
 import '../../core/motion/motion.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_panel.dart';
+import '../categories/category.dart';
 import '../movements/movements_preset.dart';
 import '../workspaces/finance_repository.dart';
 import 'category_breakdown.dart';
@@ -49,8 +49,13 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   StatsPeriod _period = StatsPeriod.days30;
   StatsRange? _custom;
   String? _account, _currency, _error;
-  String _kind = 'expense';
+
+  /// Lo que se mira (lo elige el trío de cifras) y, solo con el neto, de qué tipo
+  /// es el reparto por categoría.
+  StatMetric _metric = StatMetric.expense;
+  String _netKind = 'expense';
   List<Account> _accounts = [];
+  List<Category> _categories = const [];
   Statistics? _report;
   bool _loading = true, _table = false;
   int? _selected;
@@ -58,6 +63,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   DateTime get _now => widget.clock?.call() ?? DateTime.now();
   StatsRange get _range => rangeFor(_period, _now, custom: _custom);
+
+  String get _kind => switch (_metric) {
+    StatMetric.expense => 'expense',
+    StatMetric.income => 'income',
+    StatMetric.net => _netKind,
+  };
 
   @override
   void initState() {
@@ -104,12 +115,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           'accountId': ?_account,
         }),
         widget.finance.accounts(widget.workspace.id),
+        // Solo da color a las porciones: si falla, se usa la paleta de la gráfica.
+        widget.finance
+            .categories(widget.workspace.id)
+            .catchError((Object _) => <Category>[]),
       ]);
       if (!mounted || generation != _generation) return;
       final report = results[0] as Statistics;
       setState(() {
         _report = report;
         _accounts = results[1] as List<Account>;
+        _categories = results[2] as List<Category>;
         _currency = _pickCurrency(report);
         _selected = null;
       });
@@ -173,53 +189,52 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final report = _report;
+    // Sin título grande: la barra de abajo ya dice dónde estás.
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
         children: [
-          Text('Estadísticas', style: theme.textTheme.headlineMedium),
-          const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final period in StatsPeriod.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(
-                        period == StatsPeriod.custom &&
-                                _period == StatsPeriod.custom
-                            ? formatRange(_range.from, _range.to)
-                            : periodName(period),
-                      ),
-                      selected: _period == period,
-                      onSelected: (_) => period == StatsPeriod.custom
-                          ? _pickRange()
-                          : _setPeriod(period),
-                    ),
+          Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final period in StatsPeriod.values)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(
+                              period == StatsPeriod.custom &&
+                                      _period == StatsPeriod.custom
+                                  ? formatRange(_range.from, _range.to)
+                                  : periodName(period),
+                            ),
+                            showCheckmark: false,
+                            selected: _period == period,
+                            onSelected: (_) => period == StatsPeriod.custom
+                                ? _pickRange()
+                                : _setPeriod(period),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          _Filters(
-            accounts: _accounts,
-            account: _account,
-            currencies: report?.totals.map((t) => t.currency).toList() ?? [],
-            currency: _currency,
-            onAccount: (id) {
-              setState(() => _account = id.isEmpty ? null : id);
-              _load();
-            },
-            onCurrency: (code) => setState(() {
-              _currency = code;
-              _selected = null;
-            }),
+                ),
+              ),
+              if (_accounts.length > 1)
+                _AccountMenu(
+                  accounts: _accounts,
+                  account: _account,
+                  onSelected: (id) {
+                    setState(() => _account = id.isEmpty ? null : id);
+                    _load();
+                  },
+                ),
+            ],
           ),
           if (_loading && report != null)
             const Padding(
@@ -248,6 +263,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
+  /// Los meses anteriores al primer movimiento no aportan nada a la gráfica
+  /// anual: se empieza donde hay datos.
+  List<SeriesPoint> _withoutLeadingEmpty(List<SeriesPoint> points) {
+    final first = points.indexWhere(
+      (p) => p.income != BigInt.zero || p.expense != BigInt.zero,
+    );
+    return first <= 0 ? points : points.sublist(first);
+  }
+
   Widget _content(BuildContext context, Statistics report) {
     final theme = Theme.of(context);
     final privacy = PrivacyScope.of(context);
@@ -261,7 +285,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       );
     }
     final previous = report.previous?.totalsFor(currency);
-    final points = report.seriesFor(currency);
+    final all = report.seriesFor(currency);
+    final points = report.granularity == 'month'
+        ? _withoutLeadingEmpty(all)
+        : all;
     final selected = _selected != null && _selected! < points.length
         ? _selected
         : null;
@@ -270,43 +297,59 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final metric = _metric;
+    final series = switch (metric) {
+      StatMetric.expense => FlowSeries.expense,
+      StatMetric.income => FlowSeries.income,
+      StatMetric.net => FlowSeries.both,
+    };
+    final unit = _unit(report.granularity);
+    final chartTitle = switch (metric) {
+      StatMetric.expense => 'Gasto por $unit',
+      StatMetric.income => 'Ingreso por $unit',
+      StatMetric.net => 'Ingresos y gastos',
+    };
+    BigInt valueOf(SeriesPoint point) =>
+        metric == StatMetric.income ? point.income : point.expense;
+    BigInt average(BigInt Function(SeriesPoint) pick) => points.isEmpty
+        ? BigInt.zero
+        : points.fold(BigInt.zero, (sum, p) => sum + pick(p)) ~/
+              BigInt.from(points.length);
+    final metricAverage = average(valueOf);
+    var peak = -1;
+    if (metric != StatMetric.net) {
+      var best = BigInt.zero;
+      for (var i = 0; i < points.length; i++) {
+        if (valueOf(points[i]) > best) {
+          best = valueOf(points[i]);
+          peak = i;
+        }
+      }
+    }
+    String money(BigInt value, {bool signed = false}) =>
+        privacy.total(value, currency, signed: signed);
+    final kind = _kind;
     final previousCategories =
         report.previous?.categories
-            .where((row) => row.currency == currency && row.kind == _kind)
+            .where((row) => row.currency == currency && row.kind == kind)
             .toList() ??
         const <CategoryTotal>[];
+    final accountName = _accounts
+        .where((account) => account.id == _account)
+        .firstOrNull
+        ?.name;
+    final codes = report.totals.map((t) => t.currency).toList()..sort();
+    final previousPeriod = report.previous;
+    final metricName = switch (metric) {
+      StatMetric.expense => 'Gastos',
+      StatMetric.income => 'Ingresos',
+      StatMetric.net => 'Neto',
+    };
+    final caption =
+        '$metricName · ${_periodTitle()}${accountName == null ? '' : ' · $accountName'}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 12),
-        Text('Gastos · ${_periodTitle()}', style: muted),
-        const SizedBox(height: 2),
-        Semantics(
-          header: true,
-          child: Text(
-            privacy.total(total.expense, currency),
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -.5,
-            ),
-          ),
-        ),
-        const SizedBox(height: 4),
-        _Delta(
-          current: total.expense,
-          previous: previous?.expense,
-          hasComparison: report.previous != null,
-          upIsGood: false,
-          fallback: 'gastos',
-        ),
-        if (report.previous != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              'Período anterior: ${formatRange(parseApiDay(report.previous!.from), parseApiDay(report.previous!.to))}',
-              style: muted,
-            ),
-          ),
         const SizedBox(height: 16),
         StatTrio(
           income: total.income,
@@ -315,93 +358,172 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           previous: previous,
           currency: currency,
           hidden: hidden,
+          selected: metric,
+          onSelected: (value) => setState(() {
+            _metric = value;
+            _selected = null;
+          }),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(caption, style: muted),
+                  ),
+                  const SizedBox(height: 2),
+                  _PeriodDelta(
+                    metric: metric,
+                    current: total,
+                    previous: previous,
+                    hasComparison: previousPeriod != null,
+                    previousRange: previousPeriod == null
+                        ? null
+                        : formatRange(
+                            parseApiDay(previousPeriod.from),
+                            parseApiDay(previousPeriod.to),
+                          ),
+                    money: money,
+                  ),
+                ],
+              ),
+            ),
+            if (codes.length > 1)
+              _CurrencyMenu(
+                currency: currency,
+                currencies: codes,
+                onSelected: (code) => setState(() {
+                  _currency = code;
+                  _selected = null;
+                }),
+              ),
+          ],
         ),
         const SizedBox(height: 20),
         // Con fuente grande la leyenda baja a otra línea en vez de desbordar.
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 4,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Text('Ingresos y gastos', style: theme.textTheme.titleMedium),
-            Wrap(
-              spacing: 12,
-              children: [
-                _LegendDot(color: colors.income, label: 'Ingresos'),
-                _LegendDot(color: theme.colorScheme.onSurface, label: 'Gastos'),
-              ],
+            Expanded(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text(chartTitle, style: theme.textTheme.titleMedium),
+                  if (metric == StatMetric.net)
+                    Wrap(
+                      spacing: 12,
+                      children: [
+                        _LegendDot(color: colors.income, label: 'Ingresos'),
+                        _LegendDot(
+                          color: theme.colorScheme.onSurface,
+                          label: 'Gastos',
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: _table ? 'Ocultar tabla' : 'Ver como tabla',
+              onPressed: () => setState(() => _table = !_table),
+              icon: Icon(
+                _table ? Icons.expand_less : Icons.table_rows_outlined,
+                size: 22,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         FlowBars(
           points: points,
           granularity: report.granularity,
           selected: selected,
+          series: series,
+          average: metric == StatMetric.net ? null : drawValue(metricAverage),
           onSelected: (index) => setState(() => _selected = index),
           hidden: hidden,
           semanticLabel:
-              'Ingresos y gastos por ${_unit(report.granularity)}, ${points.length} tramos entre ${formatRange(range.from, range.to)}. Toca un tramo para ver su detalle.',
+              '${switch (metric) {
+                StatMetric.expense => 'Gastos por $unit',
+                StatMetric.income => 'Ingresos por $unit',
+                StatMetric.net => 'Ingresos y gastos por $unit',
+              }}, ${points.length} tramos entre ${formatRange(range.from, range.to)}. Toca un tramo para ver su detalle.',
         ),
         const SizedBox(height: 8),
         if (points.isNotEmpty)
           _Readout(
-            caption: selected == null
-                ? null
-                : periodCaption(points[selected].period, report.granularity),
-            point: selected == null ? null : points[selected],
-            currency: currency,
-          ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => setState(() => _table = !_table),
-            icon: Icon(
-              _table ? Icons.expand_less : Icons.table_rows_outlined,
-              size: 18,
+            parts: _readout(
+              metric: metric,
+              points: points,
+              selected: selected,
+              granularity: report.granularity,
+              unit: unit,
+              average: metricAverage,
+              incomeAverage: average((p) => p.income),
+              expenseAverage: average((p) => p.expense),
+              peak: peak,
+              valueOf: valueOf,
+              money: money,
             ),
-            label: Text(_table ? 'Ocultar tabla' : 'Ver como tabla'),
           ),
-        ),
         ContentResize(
           child: _table
-              ? _FlowTable(
-                  points: points,
-                  granularity: report.granularity,
-                  currency: currency,
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _FlowTable(
+                    points: points,
+                    granularity: report.granularity,
+                    currency: currency,
+                  ),
                 )
               : const SizedBox(width: double.infinity),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 24),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 12,
           runSpacing: 8,
           children: [
-            Text('Por categoría', style: theme.textTheme.titleMedium),
-            SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'expense', label: Text('Gastos')),
-                ButtonSegment(value: 'income', label: Text('Ingresos')),
-              ],
-              selected: {_kind},
-              onSelectionChanged: (value) =>
-                  setState(() => _kind = value.single),
+            Text(
+              switch (metric) {
+                StatMetric.expense => 'Gastos por categoría',
+                StatMetric.income => 'Ingresos por categoría',
+                StatMetric.net => 'Por categoría',
+              },
+              style: theme.textTheme.titleMedium,
             ),
+            // Con gastos o ingresos el reparto sigue a la selección; con el neto
+            // hay que decir de cuál de los dos se quiere.
+            if (metric == StatMetric.net)
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 'expense', label: Text('Gastos')),
+                  ButtonSegment(value: 'income', label: Text('Ingresos')),
+                ],
+                selected: {_netKind},
+                onSelectionChanged: (value) =>
+                    setState(() => _netKind = value.single),
+              ),
           ],
         ),
         const SizedBox(height: 12),
         Builder(
           builder: (context) {
-            final rows = report.categoriesFor(currency, _kind);
+            final rows = report.categoriesFor(currency, kind);
             if (rows.isEmpty) {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(
-                  _kind == 'expense'
+                  kind == 'expense'
                       ? 'Sin gastos en este período.'
                       : 'Sin ingresos en este período.',
                   style: muted,
@@ -411,14 +533,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             return CategoryBreakdown(
               rows: rows,
               currency: currency,
-              kind: _kind,
+              kind: kind,
               hidden: hidden,
               previous: previousCategories,
+              categories: _categories,
               onSelect: widget.onOpenMovements == null
                   ? null
                   : (row) => widget.onOpenMovements!(
                       MovementsPreset(
-                        kind: _kind,
+                        kind: kind,
                         categoryId: row.id,
                         accountId: _account,
                         from: range.from,
@@ -432,6 +555,58 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
+  /// El texto de debajo de la gráfica: el detalle del tramo elegido o, sin
+  /// elección, el promedio y el tramo más alto.
+  ({String? bold, String rest}) _readout({
+    required StatMetric metric,
+    required List<SeriesPoint> points,
+    required int? selected,
+    required String granularity,
+    required String unit,
+    required BigInt average,
+    required BigInt incomeAverage,
+    required BigInt expenseAverage,
+    required int peak,
+    required BigInt Function(SeriesPoint) valueOf,
+    required String Function(BigInt value, {bool signed}) money,
+  }) {
+    if (selected != null) {
+      final point = points[selected];
+      final caption = periodCaption(point.period, granularity);
+      return metric == StatMetric.net
+          ? (
+              bold: caption,
+              rest:
+                  'Ingresos ${money(point.income)} · Gastos ${money(point.expense)} · Neto ${money(point.net, signed: true)}',
+            )
+          : (
+              bold: caption,
+              rest:
+                  '${metric == StatMetric.income ? 'Ingresos' : 'Gastos'} ${money(valueOf(point))}',
+            );
+    }
+    if (metric == StatMetric.net) {
+      return (
+        bold: 'Promedio por $unit',
+        rest:
+            'Ingresos ${money(incomeAverage)} · Gastos ${money(expenseAverage)}',
+      );
+    }
+    if (peak < 0) {
+      return (
+        bold: null,
+        rest: metric == StatMetric.expense
+            ? 'Sin gastos en este período.'
+            : 'Sin ingresos en este período.',
+      );
+    }
+    return (
+      bold: 'Promedio ${money(average)} por $unit',
+      rest:
+          'Más alto: ${periodCaption(points[peak].period, granularity)} · ${money(valueOf(points[peak]))}',
+    );
+  }
+
   String _unit(String granularity) => switch (granularity) {
     'day' => 'día',
     'week' => 'semana',
@@ -439,66 +614,80 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   };
 }
 
-class _Filters extends StatelessWidget {
-  const _Filters({
+/// Filtro por cuenta: un botón redondo junto a los periodos, que se tiñe
+/// mientras hay una cuenta elegida (la cuenta se nombra bajo las cifras).
+class _AccountMenu extends StatelessWidget {
+  const _AccountMenu({
     required this.accounts,
     required this.account,
-    required this.currencies,
-    required this.currency,
-    required this.onAccount,
-    required this.onCurrency,
+    required this.onSelected,
   });
   final List<Account> accounts;
-  final String? account, currency;
-  final List<String> currencies;
-  final ValueChanged<String> onAccount;
-  final ValueChanged<String> onCurrency;
+  final String? account;
+  final ValueChanged<String> onSelected;
   @override
   Widget build(BuildContext context) {
-    final selected = accounts.where((a) => a.id == account).firstOrNull;
-    final codes = [...currencies]..sort();
-    return Wrap(
-      spacing: 12,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (accounts.length > 1)
-          PopupMenuButton<String>(
-            tooltip: 'Filtrar por cuenta',
-            onSelected: onAccount,
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: '', child: Text('Todas las cuentas')),
-              for (final item in accounts)
-                PopupMenuItem(
-                  value: item.id,
-                  child: Text(
-                    '${item.name} · ${item.currency}${item.archived ? ' (archivada)' : ''}',
-                  ),
-                ),
-            ],
-            child: Chip(
-              avatar: const Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 18,
-              ),
-              label: Text('Cuenta: ${selected?.name ?? 'Todas'}'),
-              deleteIcon: const Icon(Icons.arrow_drop_down),
-              onDeleted: null,
+    final scheme = Theme.of(context).colorScheme;
+    final filtered = account != null;
+    return PopupMenuButton<String>(
+      tooltip: 'Filtrar por cuenta',
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: '', child: Text('Todas las cuentas')),
+        for (final item in accounts)
+          PopupMenuItem(
+            value: item.id,
+            child: Text(
+              '${item.name} · ${item.currency}${item.archived ? ' (archivada)' : ''}',
             ),
           ),
-        if (codes.length > 1)
-          SegmentedButton<String>(
-            showSelectedIcon: false,
-            segments: [
-              for (final code in codes)
-                ButtonSegment(value: code, label: Text(code)),
-            ],
-            selected: {currency ?? codes.first},
-            onSelectionChanged: (value) => onCurrency(value.single),
-          ),
       ],
+      child: Container(
+        width: 40,
+        height: 40,
+        margin: const EdgeInsets.only(left: 4),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: filtered ? scheme.primaryContainer : scheme.surface,
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: const Icon(Icons.account_balance_wallet_outlined, size: 20),
+      ),
     );
   }
+}
+
+/// «HNL ⌄», como en Inicio: solo aparece si hay más de una moneda.
+class _CurrencyMenu extends StatelessWidget {
+  const _CurrencyMenu({
+    required this.currency,
+    required this.currencies,
+    required this.onSelected,
+  });
+  final String currency;
+  final List<String> currencies;
+  final ValueChanged<String> onSelected;
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: 'Cambiar moneda',
+    initialValue: currency,
+    onSelected: onSelected,
+    itemBuilder: (_) => [
+      for (final code in currencies)
+        PopupMenuItem(value: code, child: Text(code)),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(currency, style: Theme.of(context).textTheme.labelMedium),
+          const SizedBox(width: 4),
+          const Icon(Icons.expand_more, size: 18),
+        ],
+      ),
+    ),
+  );
 }
 
 class _LegendDot extends StatelessWidget {
@@ -523,20 +712,26 @@ class _LegendDot extends StatelessWidget {
   );
 }
 
-/// «↓ 8.3 % menos que el periodo anterior». El verde solo marca lo favorable;
+/// «↓ 8.3 % menos · vs. 19 ago – 17 sept». El verde solo marca lo favorable;
 /// el rojo se reserva a saldos negativos, así que lo desfavorable va en tinta.
-class _Delta extends StatelessWidget {
-  const _Delta({
+/// Con el neto se compara la diferencia en dinero, porque un porcentaje sobre
+/// un neto negativo no significa nada.
+class _PeriodDelta extends StatelessWidget {
+  const _PeriodDelta({
+    required this.metric,
     required this.current,
     required this.previous,
     required this.hasComparison,
-    required this.upIsGood,
-    required this.fallback,
+    required this.previousRange,
+    required this.money,
   });
-  final BigInt current;
-  final BigInt? previous;
-  final bool hasComparison, upIsGood;
-  final String fallback;
+  final StatMetric metric;
+  final CurrencyTotals current;
+  final CurrencyTotals? previous;
+  final bool hasComparison;
+  final String? previousRange;
+  final String Function(BigInt value, {bool signed}) money;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -544,50 +739,77 @@ class _Delta extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     if (!hasComparison) return const SizedBox.shrink();
-    final change = previous == null
-        ? null
-        : variationPercent(current, previous!);
-    if (change == null) {
+    final noun = switch (metric) {
+      StatMetric.expense => 'gastos',
+      StatMetric.income => 'ingresos',
+      StatMetric.net => 'movimientos',
+    };
+    final String arrow, amount;
+    final bool more, same, good;
+    if (metric == StatMetric.net) {
+      if (previous == null) {
+        return Text(
+          'Sin $noun en el período anterior para comparar.',
+          style: muted,
+        );
+      }
+      final diff = current.net - previous!.net;
+      same = diff == BigInt.zero;
+      more = diff > BigInt.zero;
+      good = more;
+      amount = money(diff.abs());
+      arrow = more ? '↑' : '↓';
+    } else {
+      final now = metric == StatMetric.income ? current.income : current.expense;
+      final before = previous == null
+          ? null
+          : (metric == StatMetric.income ? previous!.income : previous!.expense);
+      final change = before == null ? null : variationPercent(now, before);
+      if (change == null) {
+        return Text(
+          'Sin $noun en el período anterior para comparar.',
+          style: muted,
+        );
+      }
+      same = change == 0;
+      more = change > 0;
+      good = metric == StatMetric.income ? more : change < 0;
+      amount = formatVariation(change);
+      arrow = more ? '↑' : '↓';
+    }
+    if (same) {
       return Text(
-        'Sin $fallback en el período anterior para comparar.',
-        style: muted,
+        'Igual que el período anterior',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
       );
     }
-    final good = upIsGood ? change > 0 : change < 0;
-    final arrow = change > 0
-        ? '↑'
-        : change < 0
-        ? '↓'
-        : '=';
-    final text = change == 0
-        ? 'Igual que el período anterior'
-        : '$arrow ${formatVariation(change)} ${change > 0 ? 'más' : 'menos'} que el período anterior';
-    return Text(
-      text,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        color: good ? PistoColors.of(context).income : null,
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$arrow $amount ${more ? 'más' : 'menos'}',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: good ? PistoColors.of(context).income : null,
+            ),
+          ),
+          TextSpan(text: ' · vs. $previousRange', style: muted),
+        ],
       ),
     );
   }
 }
 
 class _Readout extends StatelessWidget {
-  const _Readout({
-    required this.caption,
-    required this.point,
-    required this.currency,
-  });
+  const _Readout({required this.parts});
 
-  /// Sin tramo elegido se muestra una pista en lugar del detalle.
-  final String? caption;
-  final String currency;
-  final SeriesPoint? point;
+  /// Lo destacado y el resto del texto de lectura.
+  final ({String? bold, String rest}) parts;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final privacy = PrivacyScope.of(context);
-    final point = this.point;
     return Semantics(
       liveRegion: true,
       child: Container(
@@ -599,28 +821,28 @@ class _Readout extends StatelessWidget {
           ),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: point == null
-            ? Text(
-                'Toca una barra para ver el detalle de ese tramo.',
+        // El dato principal en una línea y el resto debajo, para que ningún
+        // importe se parta entre «L» y la cifra.
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (parts.bold != null)
+              Text(
+                parts.bold!,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              )
-            : Text.rich(
-                TextSpan(
-                  style: theme.textTheme.bodyMedium,
-                  children: [
-                    TextSpan(
-                      text: caption,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    TextSpan(
-                      text:
-                          ' · Ingresos ${privacy.total(point.income, currency)} · Gastos ${privacy.total(point.expense, currency)} · Neto ${privacy.total(point.net, currency, signed: true)}',
-                    ),
-                  ],
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+            Text(
+              parts.rest,
+              style: parts.bold == null
+                  ? theme.textTheme.bodyMedium
+                  : theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -695,7 +917,7 @@ class _FlowTable extends StatelessWidget {
   }
 }
 
-/// Forma del informe mientras llega: total, comparación, tres cifras y gráfica.
+/// Forma del informe mientras llega: tres cifras, comparación y gráfica.
 class _StatsSkeleton extends StatelessWidget {
   const _StatsSkeleton();
   @override
@@ -707,12 +929,6 @@ class _StatsSkeleton extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Skeleton(width: 160, height: 12),
-          SizedBox(height: 10),
-          Skeleton(width: 190, height: 30, radius: 10),
-          SizedBox(height: 10),
-          Skeleton(width: 130, height: 14),
-          SizedBox(height: 18),
           Row(
             children: [
               Expanded(child: Skeleton(height: 64, radius: 14)),
@@ -722,6 +938,10 @@ class _StatsSkeleton extends StatelessWidget {
               Expanded(child: Skeleton(height: 64, radius: 14)),
             ],
           ),
+          SizedBox(height: 16),
+          Skeleton(width: 160, height: 12),
+          SizedBox(height: 10),
+          Skeleton(width: 190, height: 14),
           SizedBox(height: 24),
           Skeleton(height: 150, radius: 14),
           SizedBox(height: 24),

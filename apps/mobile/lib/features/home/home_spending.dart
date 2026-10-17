@@ -5,10 +5,11 @@ import '../../core/charts/daily_bars.dart';
 import '../../core/format.dart';
 import '../../core/motion/content_transition.dart';
 import '../../core/money_format.dart';
+import '../../core/widgets/tinted_dot.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
+import '../categories/category_presentation.dart';
 import '../statistics/statistics_repository.dart';
-import 'home_category.dart';
 
 /// One analysis at a time, preserving the two distinct reporting periods.
 class HomeSpending extends StatefulWidget {
@@ -274,16 +275,12 @@ class _HomeSpendingState extends State<HomeSpending> {
     final ratio = total <= BigInt.zero
         ? 0.0
         : ((row.amount * BigInt.from(10000)) ~/ total).toDouble() / 10000;
-    final category =
-        widget.categories.where((c) => c.id == row.id).firstOrNull ??
-        Category(
-          id: row.id ?? '',
-          name: row.name,
-          kind: 'expense',
-          color: null,
-          icon: null,
-          archived: false,
-        );
+    final category = presentedCategory(
+      category: widget.categories.where((c) => c.id == row.id).firstOrNull,
+      name: row.name,
+      kind: 'expense',
+      id: row.id,
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: InkWell(
@@ -295,15 +292,7 @@ class _HomeSpendingState extends State<HomeSpending> {
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
             children: [
-              CategoryDot(
-                category: homeCategory(
-                  category: category,
-                  name: row.name,
-                  kind: 'expense',
-                  id: row.id,
-                ),
-                size: 36,
-              ),
+              CategoryDot(category: category, size: 36),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -330,7 +319,10 @@ class _HomeSpendingState extends State<HomeSpending> {
                             child: LinearProgressIndicator(
                               value: ratio.clamp(0, 1),
                               minHeight: 4,
-                              color: theme.colorScheme.onSurfaceVariant,
+                              color: TintedDot.accent(
+                                categoryColor(category.color),
+                                theme.brightness,
+                              ),
                               backgroundColor: theme.colorScheme.outlineVariant,
                               semanticsLabel: row.name,
                               semanticsValue: formatPercent(row.amount, total),

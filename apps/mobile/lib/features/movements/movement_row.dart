@@ -6,8 +6,23 @@ import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
+import '../categories/category_presentation.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
+
+/// La categoría de un ingreso o gasto tal como se dibuja: la guardada, con icono
+/// y color propuestos por nombre si le faltan. Transferencias y saldos
+/// iniciales no tienen categoría y devuelven `null`.
+Category? movementCategory(Movement movement, Map<String, Category> byId) {
+  if (movement.kind != 'income' && movement.kind != 'expense') return null;
+  final id = movement.data['category_id'] as String?;
+  return presentedCategory(
+    category: byId[id],
+    name: movement.data['category_name'] as String? ?? 'Sin categoría',
+    kind: movement.kind,
+    id: id,
+  );
+}
 
 /// Título de una fila: la nota si existe; si no, la categoría o el tipo.
 String movementTitle(Movement movement) {
@@ -71,30 +86,37 @@ class DayHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     final hide = PrivacyScope.of(context).hideAmounts;
-    final net = group.net.entries
-        .map(
-          (e) =>
-              hide ? maskedAmount : formatAmount(e.value, e.key, signed: true),
-        )
-        .join(' · ');
+    // Con un solo movimiento el neto repetiría su importe: solo se muestra
+    // cuando el día suma varios.
+    final net = group.countedMovements < 2
+        ? ''
+        : group.net.entries
+              .map(
+                (e) => hide
+                    ? maskedAmount
+                    : formatAmount(e.value, e.key, signed: true),
+              )
+              .join(' · ');
     return Padding(
       padding: const EdgeInsets.only(top: 18, bottom: 4),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              dayLabel(group.day),
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            child: Semantics(
+              header: true,
+              child: Text(
+                dayLabel(group.day),
+                style: theme.textTheme.labelLarge?.copyWith(color: muted),
               ),
             ),
           ),
           if (net.isNotEmpty)
             Text(
               net,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: muted,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),

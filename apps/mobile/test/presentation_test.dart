@@ -275,34 +275,33 @@ void main() {
   });
 
   group('colour palette', () {
-    test('has 16 distinct, valid, named colours without red or yellow', () {
-      expect(categoryPalette, hasLength(16));
-      expect(categoryPalette.map((c) => c.hex).toSet(), hasLength(16));
-      expect(categoryPalette.map((c) => c.name).toSet(), hasLength(16));
-      for (final color in categoryPalette) {
-        expect(color.hex, matches(RegExp(r'^#[0-9a-f]{6}$')));
-        final c = categoryColor(color.hex);
-        // Ni rojo (saldos negativos) ni amarillo (acción): el tono no cae ahí.
-        final hsl = HSLColor.fromColor(c);
-        final hue = hsl.hue;
-        // El gris no tiene tono: solo los colores con color pueden ser rojos.
-        if (hsl.saturation > .15) {
+    test(
+      'has 17 distinct, valid, named colours with one dark red and no yellow',
+      () {
+        expect(categoryPalette, hasLength(17));
+        expect(categoryPalette.map((c) => c.hex).toSet(), hasLength(17));
+        expect(categoryPalette.map((c) => c.name).toSet(), hasLength(17));
+        final reds = <String>[];
+        for (final color in categoryPalette) {
+          expect(color.hex, matches(RegExp(r'^#[0-9a-f]{6}$')));
+          final c = categoryColor(color.hex);
+          final hsl = HSLColor.fromColor(c);
+          final hue = hsl.hue;
+          if (hsl.saturation > .15 && (hue < 12 || hue > 350)) {
+            reds.add(color.hex);
+          }
           expect(
-            hue < 12 || hue > 350,
+            hue > 48 && hue < 66 && hsl.saturation > .6 && hsl.lightness > .45,
             isFalse,
-            reason: '${color.name} es rojo',
+            reason: '${color.name} es amarillo',
           );
         }
-        expect(
-          hue > 48 && hue < 66 && hsl.saturation > .6 && hsl.lightness > .45,
-          isFalse,
-          reason: '${color.name} es amarillo',
-        );
-      }
-      expect(paletteName('#D9622B'), 'Naranja');
-      expect(paletteName('#123456'), '#123456');
-      expect(paletteName(null), 'Sin color');
-    });
+        expect(reds, ['#b34747']);
+        expect(paletteName('#D9622B'), 'Naranja');
+        expect(paletteName('#123456'), '#123456');
+        expect(paletteName(null), 'Sin color');
+      },
+    );
 
     test(
       'every colour keeps its icon readable on its own tint, light and dark',
