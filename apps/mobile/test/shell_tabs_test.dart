@@ -349,6 +349,32 @@ void main() {
       expect(find.text('Nuevo movimiento'), findsNothing);
     });
 
+    // El mosaico de Ajustes rápidos y el widget llegan por este mismo camino
+    // pero siempre están a la vista: a un lector se le explica por qué no pasa nada.
+    testWidgets('a viewer who taps the tile or widget is told why', (
+      tester,
+    ) async {
+      await render(tester, repository: ViewerFinance());
+      expect(find.textContaining('solo lectura'), findsNothing);
+      shortcuts.fire(AppShortcuts.addExpense);
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo movimiento'), findsNothing);
+      expect(
+        find.text('Este espacio es de solo lectura: no puedes registrar movimientos.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an editor is not told anything, the quick add just opens', (
+      tester,
+    ) async {
+      await render(tester);
+      shortcuts.fire(AppShortcuts.addExpense);
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo movimiento'), findsOneWidget);
+      expect(find.textContaining('solo lectura'), findsNothing);
+    });
+
     testWidgets('is withdrawn when the module is missing', (tester) async {
       await render(tester, full: false);
       expect(shortcuts.available.last, isFalse);

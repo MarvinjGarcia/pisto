@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mosaico de Ajustes rápidos y widget que abren el registro de un movimiento. -->
+    <string name="quick_add_label">Registrar gasto</string>
+    <string name="quick_add_tile_subtitle">Abrir Pisto</string>
+    <string name="quick_add_widget_description">Botón para registrar un gasto al instante. No muestra saldos.</string>
+</resources>

@@ -57,6 +57,27 @@
   `quick_actions`): solo se ofrece a quien puede registrar; si la app se abre desde él, el flujo de
   alta se abre en cuanto cargan los espacios. El icono (`ic_shortcut_add`) está protegido del reductor
   de recursos en `res/raw/keep.xml`.
+  **Mosaico de Ajustes rápidos y widget** «Registrar gasto» (solo Android, nativos en Kotlin bajo
+  `android/app/src/main/kotlin/…/money_manager/`): `QuickAddTileService` (el mosaico, como la linterna)
+  y `QuickAddWidgetProvider` (botón amarillo en la pantalla de inicio). Los dos lanzan el intent que
+  arma `QuickAddLauncher`, **idéntico al del acceso directo del icono** (acción `RUN` + extra
+  `"some unique action key" = "add_expense"`, el contrato de `quick_actions_android`), así que no hay
+  Dart nuevo para recibirlo: llega por `AppShortcuts.listen` con la app cerrada o abierta y el shell
+  abre el alta cuando cargan los espacios. No llevan datos (el widget no muestra saldos ni importes y
+  nunca se actualiza solo) y el candado biométrico pasa primero. A diferencia del acceso del icono,
+  que se oculta a los lectores, el mosaico y el widget siempre están a la vista: si el espacio es de
+  solo lectura el shell avisa con un mensaje en lugar de no hacer nada. Si cambia el plugin, los
+  nombres del extra y del tipo viven en `QuickAddLauncher` (las dos constantes).
+  *Cómo agregarlos:* mosaico → bajar el panel de Ajustes rápidos, lápiz «Editar» y arrastrar
+  «Registrar gasto»; en Android 14 con la pantalla bloqueada pide desbloquear antes. Widget → mantener
+  pulsado un hueco de la pantalla de inicio › Widgets › Pisto › «Registrar gasto». *Cómo probarlos en
+  el emulador* (`flutter run`; la sesión real del AVD no se toca). **Estado:** compila y las pruebas
+  de Dart del camino de recepción pasan, pero el mosaico y el widget **aún no se han visto en un
+  dispositivo**: probarlos así la primera vez: `adb shell cmd statusbar
+  add-tile com.marvinjgarcia.money_manager/.QuickAddTileService` agrega el mosaico y
+  `adb shell am start -a android.intent.action.RUN -n
+  com.marvinjgarcia.money_manager/.MainActivity --es "some unique action key" add_expense`
+  reproduce lo que envían ambos.
 - `lib/features/movements`: lista agrupada por día con **búsqueda** (nota, categoría o cuenta; espera
   350 ms tras teclear), filtros y detalle en hoja. **Deslizar** una fila a la izquierda la anula sin
   pedir confirmación y ofrece «Deshacer» (`POST …/restore`); desde el detalle, «Anular» sí pide

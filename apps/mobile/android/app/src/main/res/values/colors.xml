@@ -2,4 +2,8 @@
 <resources>
     <!-- Papel de Pisto (design/tokens.json: brand.paper). -->
     <color name="pisto_launch_background">#F6F2EA</color>
+    <!-- Amarillo de acción y tinta (design/tokens.json: color.light.action y
+         brand.ink), para el widget «Registrar gasto». -->
+    <color name="pisto_action">#F2A81D</color>
+    <color name="pisto_ink">#1C1914</color>
 </resources>

@@ -165,7 +165,19 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final workspace = _workspace;
     if (_pendingShortcut == null || _loading || workspace == null) return;
     _pendingShortcut = null;
-    if (widget.movements != null && workspace.canWrite) _newMovement(workspace);
+    if (widget.movements != null && workspace.canWrite) {
+      _newMovement(workspace);
+    } else if (!workspace.canWrite) {
+      // El mosaico de Ajustes rápidos y el widget no saben quién es quién (el
+      // acceso del icono sí se oculta): en vez de abrir la app sin más, se avisa.
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Este espacio es de solo lectura: no puedes registrar movimientos.',
+          ),
+        ),
+      );
+    }
   }
 
   /// Nombre del perfil para el avatar; si falla se usa el correo.

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo del widget: el amarillo de acción de Pisto con las esquinas del botón
+     «+» de la app (radiusXl = 22). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/pisto_action" />
+    <corners android:radius="22dp" />
+</shape>
