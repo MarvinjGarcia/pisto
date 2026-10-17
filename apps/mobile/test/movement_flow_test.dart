@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
+import 'package:money_manager/features/movements/movement_account_picker.dart';
+import 'package:money_manager/features/accounts/account_picker.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'amount_helpers.dart';
@@ -33,10 +35,10 @@ class FlowFinance extends QuickFinance {
   Future<List<Account>> accounts(String id) async => empty
       ? []
       : [
-          for (final (id, name, currency) in [
-            ('cash', 'Efectivo', 'HNL'),
-            ('bank', 'Cuenta de ahorro', 'HNL'),
-            ('usd', 'Dólares', 'USD'),
+          for (final (id, name, currency, kind) in [
+            ('cash', 'Efectivo', 'HNL', 'cash'),
+            ('bank', 'Cuenta de ahorro', 'HNL', 'bank'),
+            ('usd', 'Dólares', 'USD', 'other'),
           ])
             Account(
               id: id,
@@ -45,6 +47,7 @@ class FlowFinance extends QuickFinance {
               balance: BigInt.zero,
               included: true,
               archived: false,
+              kind: kind,
             ),
         ];
 }
@@ -126,6 +129,11 @@ void main() {
       'three uncluttered steps in ${brightness.name}, including keyboard',
       (tester) async {
         await open(tester, brightness: brightness);
+        await tester.tap(find.text('Efectivo').first);
+        await tester.pumpAndSettle();
+        await capture(tester, '${brightness.name}-accounts');
+        await tester.tap(find.byKey(accountPickerOptionKey('cash')));
+        await tester.pumpAndSettle();
         await typeAmount(tester, '1250');
         await capture(tester, '${brightness.name}-1');
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -233,7 +241,7 @@ void main() {
       await typeAmount(tester, '20');
       await tester.tap(find.text('Efectivo'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Dólares · USD'));
+      await tester.tap(find.byKey(accountPickerOptionKey('usd')));
       await tester.pumpAndSettle();
       await nextMovementStep(tester);
       expect(
@@ -249,6 +257,21 @@ void main() {
       expect(repository.saves, isEmpty);
     },
   );
+
+  testWidgets('transfer destinations are visible cards, not another sheet', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text('Transferencia'));
+    await typeAmount(tester, '20');
+    await nextMovementStep(tester);
+    expect(find.byType(MovementAccountPicker), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byKey(movementAccountOptionKey('bank')), findsOneWidget);
+    await tester.tap(find.byKey(movementAccountOptionKey('bank')));
+    await nextMovementStep(tester);
+    expect(find.text('Cuenta de ahorro'), findsOneWidget);
+  });
 
   testWidgets('no accounts explains how to continue', (tester) async {
     await open(tester, empty: true);

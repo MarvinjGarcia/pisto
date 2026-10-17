@@ -26,7 +26,7 @@
   inferior (`core/widgets/pisto_nav_bar.dart`) con Inicio, Movimientos, Estadísticas y Más, y botón
   flotante «+» para registrar un movimiento. «Más» abre Cuentas, Categorías y Configuración a
   pantalla completa. La hoja de cuenta (avatar) ofrece espacio (si hay varios), tema y cerrar
-  sesión. Atrás vuelve a Inicio desde cualquier pestaña. «+» abre la hoja de alta rápida
+  sesión. Atrás vuelve a Inicio desde cualquier pestaña. «+» abre el alta rápida a pantalla completa
   (`features/movements/quick_add_sheet.dart`). **El importe es un campo de texto que usa el teclado
   numérico del dispositivo** (`TextInputType.numberWithOptions(decimal: true)`, `autofocus` al
   crear), no un teclado dibujado por la app: así no se apilan dos teclados al buscar una categoría o
@@ -49,12 +49,12 @@
   (`Offstage` + `TickerMode`: oculta no se pinta ni anima), así que conserva posición, filtros y
   periodo al volver. Los datos se actualizan **en segundo plano** (sin vaciar la pantalla y
   conservando lo que había si falla) cuando: se toca la pestaña activa; algo pudo cambiar los datos
-  (se cerró la hoja de alta o un módulo de «Más»: la pestaña visible al momento, las demás al
+  (se cerró el alta o un módulo de «Más»: la pestaña visible al momento, las demás al
   mostrarse); o pasaron 5 minutos desde su última carga. Cada pantalla recibe un `Listenable refresh`.
   Elegir Movimientos a mano descarta el filtro con que se llegó desde una gráfica; cambiar de espacio
   descarta todas las pestañas ya vistas.
   **Acceso directo del icono** «Registrar gasto» (`core/shortcuts/app_shortcuts.dart`, plugin
-  `quick_actions`): solo se ofrece a quien puede registrar; si la app se abre desde él, la hoja de
+  `quick_actions`): solo se ofrece a quien puede registrar; si la app se abre desde él, el flujo de
   alta se abre en cuanto cargan los espacios. El icono (`ic_shortcut_add`) está protegido del reductor
   de recursos en `res/raw/keep.xml`.
 - `lib/features/movements`: lista agrupada por día con **búsqueda** (nota, categoría o cuenta; espera
@@ -251,7 +251,7 @@ un hot reload no sustituye los dart-defines.
 La sesión real, persistencia nativa y lectura de la API se deben comprobar en
 emulador/teléfono; las pruebas simuladas no reemplazan esa comprobación.
 
-Movimientos está separado en repositorio/contratos, alta rápida (hoja inferior),
+Movimientos está separado en repositorio/contratos, alta rápida (pantalla completa de tres pasos),
 formulario de corrección y pantalla de historial. La lista agrupa por día
 (`movement_groups.dart`) con neto diario por moneda, muestra cada fila con
 `CategoryDot` + importe con signo (`movement_row.dart`, `core/money_format.dart`) y abre

@@ -232,17 +232,22 @@ void main() {
     await lock.bind(null);
     expect(lock.blocked, false);
   });
-  testWidgets('gate hides routes and blocks again after backgrounding', (
+  testWidgets('gate hides routes and honors the five-minute grace period', (
     tester,
   ) async {
     final auth = FakeAuth('a');
     final session = SessionController(auth);
+    var now = DateTime(2026, 10, 17, 12);
     prefs.values['a'] = true;
     await lock.bind('a');
     await tester.pumpWidget(
       MaterialApp(
-        builder: (context, child) =>
-            BiometricGate(lock: lock, session: session, child: child!),
+        builder: (context, child) => BiometricGate(
+          lock: lock,
+          session: session,
+          now: () => now,
+          child: child!,
+        ),
         home: const Scaffold(body: Text('Financial data')),
       ),
     );
@@ -260,6 +265,13 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
     expect(lock.blocked, true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(lock.blocked, false);
+    expect(find.text('Financial data'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    now = now.add(const Duration(minutes: 5));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     expect(find.text('Bienvenido de nuevo'), findsOneWidget);

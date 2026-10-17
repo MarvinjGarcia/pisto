@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/categories/category.dart';
+import 'package:money_manager/features/accounts/account_picker.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
+import 'package:money_manager/features/movements/movement_type_selector.dart';
+import 'package:money_manager/features/movements/movement_flow.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'amount_helpers.dart';
@@ -26,6 +29,30 @@ class QuickFinance extends FakeFinance {
 
   @override
   Future<List<Category>> categories(String id) async => custom;
+}
+
+class StyledQuickFinance extends QuickFinance {
+  @override
+  Future<List<Account>> accounts(String id) async => [
+    Account(
+      id: 'cash',
+      name: 'Efectivo',
+      currency: 'HNL',
+      balance: BigInt.zero,
+      included: true,
+      archived: false,
+      kind: 'cash',
+    ),
+    Account(
+      id: 'bank',
+      name: 'Cuenta principal',
+      currency: 'HNL',
+      balance: BigInt.zero,
+      included: true,
+      archived: false,
+      kind: 'bank',
+    ),
+  ];
 }
 
 /// Movimientos recientes a medida, para probar el orden por uso.
@@ -147,6 +174,57 @@ void main() {
     expect(DateTime.now().difference(when).inMinutes.abs(), lessThan(2));
     expect(result, isTrue);
     expect(find.text('Nuevo movimiento'), findsNothing);
+  });
+
+  testWidgets('uses a three-card movement type selector', (tester) async {
+    await open(tester);
+    expect(find.byKey(movementFlowScreenKey), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(MovementTypeSelector), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(
+      tester
+          .widget<Semantics>(find.byKey(movementTypeOptionKey('expense')))
+          .properties
+          .selected,
+      isTrue,
+    );
+    await tester.tap(find.byKey(movementTypeOptionKey('income')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Semantics>(find.byKey(movementTypeOptionKey('income')))
+          .properties
+          .selected,
+      isTrue,
+    );
+  });
+
+  testWidgets('account picker reuses each configured account type', (
+    tester,
+  ) async {
+    finance = StyledQuickFinance();
+    await open(tester);
+    await tester.tap(find.text('Efectivo').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(accountPickerSheetKey), findsOneWidget);
+    expect(
+      find.text(
+        'El icono y el color dependen del tipo configurado en cada cuenta.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(accountPickerSheetKey),
+        matching: find.text('Efectivo · HNL'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Cuenta bancaria · HNL'), findsOneWidget);
+    await tester.tap(find.byKey(accountPickerOptionKey('bank')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cuenta principal'), findsOneWidget);
   });
 
   testWidgets('proposes the last used account and remembers the new one', (

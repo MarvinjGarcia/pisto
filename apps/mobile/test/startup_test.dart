@@ -62,7 +62,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('Tu dinero, más claro'), findsOneWidget);
-        expect(find.textContaining('Estamos conectando'), findsOneWidget);
+        expect(find.text('Despertando el servidor…'), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -80,7 +81,7 @@ void main() {
       );
       expect(find.byType(PistoLoadingView), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
-      expect(find.textContaining('Estamos conectando'), findsOneWidget);
+      expect(find.text('Despertando el servidor…'), findsOneWidget);
       finance.result.complete(const [
         Workspace(id: 'one', name: 'Personal', currency: 'HNL', role: 'owner'),
       ]);

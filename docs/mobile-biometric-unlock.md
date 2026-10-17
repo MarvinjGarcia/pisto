@@ -4,9 +4,12 @@ Opción en Más → Configuración → Seguridad, desactivada inicialmente.
 Se activa/desactiva después de una verificación biométrica satisfactoria.
 La preferencia se guarda en almacenamiento seguro por cuenta y dispositivo.
 
-Con una sesión guardada y la opción activa, Pisto bloquea el contenido al abrir
-y cuando pasa a segundo plano (`hidden`/`paused`). Bajar la barra de
-notificaciones (`inactive`) no vuelve a bloquear. Un inicio de sesión exitoso
+Con una sesión guardada y la opción activa, Pisto bloquea el contenido al abrir.
+Al pasar a segundo plano (`hidden`/`paused`) oculta el contenido inmediatamente
+para proteger la vista de aplicaciones recientes, pero no vuelve a pedir la
+huella si se regresa antes de cinco minutos. Después de ese tiempo sí exige una
+nueva verificación. Bajar la barra de notificaciones (`inactive`) no vuelve a
+bloquear. Un inicio de sesión exitoso
 con contraseña permite entrar directamente, sin una segunda verificación;
 la preferencia biométrica se conserva para el siguiente acceso.
 La pantalla protege también rutas y hojas

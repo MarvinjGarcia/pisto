@@ -237,7 +237,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
     }
   }
 
-  /// Crea (sin [movement]) o corrige con la misma hoja de alta rápida.
+  /// Crea a pantalla completa o corrige en una hoja compacta.
   Future<void> _form([Movement? movement]) async {
     if (!widget.workspace.canWrite || _loading || _writing) return;
     await showQuickAdd(

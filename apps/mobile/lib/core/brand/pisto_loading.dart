@@ -208,15 +208,45 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
               children: [
                 const PistoBrandIntro(),
                 const SizedBox(height: 24),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    (widget.slow || _slow)
-                        ? 'Estamos conectando con el servidor. Puede tardar hasta un minuto y medio.'
-                        : 'Preparando tu espacio…',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 350),
+                  child: Semantics(
+                    key: ValueKey(widget.slow || _slow),
+                    liveRegion: true,
+                    child: Column(
+                      children: [
+                        Text(
+                          (widget.slow || _slow)
+                              ? 'Despertando el servidor…'
+                              : 'Preparando tu espacio…',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        if (widget.slow || _slow) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'La primera conexión puede tardar hasta un minuto y medio. Puedes dejar Pisto abierto.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: SizedBox(
+                    width: 180,
+                    child: LinearProgressIndicator(
+                      minHeight: 3,
+                      value: reduceMotion(context) ? .45 : null,
                     ),
                   ),
                 ),

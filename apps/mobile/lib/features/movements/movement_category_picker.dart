@@ -10,6 +10,20 @@ import '../categories/category_suggestions.dart';
 
 /// Visual sections reuse the existing icon catalog; they do not change the
 /// user's categories or create a new hierarchy in the database.
+Category movementCategoryPresentation(Category category) {
+  if (!needsPresentation(category)) return category;
+  final suggestion = suggestCategory(category.name, kind: category.kind);
+  if (suggestion == null) return category;
+  return Category(
+    id: category.id,
+    name: category.name,
+    kind: category.kind,
+    color: category.color ?? suggestion.color,
+    icon: suggestion.icon,
+    archived: category.archived,
+  );
+}
+
 class MovementCategoryPicker extends StatefulWidget {
   const MovementCategoryPicker({
     super.key,
@@ -31,26 +45,14 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
   String _query = '';
   String? _openGroup;
 
-  Category _presentation(Category category) {
-    if (!needsPresentation(category)) return category;
-    final suggestion = suggestCategory(category.name, kind: category.kind);
-    if (suggestion == null) return category;
-    return Category(
-      id: category.id,
-      name: category.name,
-      kind: category.kind,
-      color: category.color ?? suggestion.color,
-      icon: suggestion.icon,
-      archived: category.archived,
-    );
-  }
-
   String _group(Category category) => categoryIconFor(category.icon).group;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final categories = widget.categories.map(_presentation).toList();
+    final categories = widget.categories
+        .map(movementCategoryPresentation)
+        .toList();
     final frequent = categories
         .where((c) => widget.frequentIds.contains(c.id))
         .take(6)
@@ -111,51 +113,82 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
           ],
           if (groups.isNotEmpty) ...[
             Text('Explora por grupo', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             for (final group in groups.entries) ...[
               Semantics(
                 button: true,
                 expanded: expanded == group.key,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => setState(
-                    () => _openGroup = expanded == group.key ? '' : group.key,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 16,
-                      horizontal: 4,
+                child: Material(
+                  color: expanded == group.key
+                      ? theme.colorScheme.surfaceContainerHighest
+                      : theme.colorScheme.surfaceContainerLow,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: expanded == group.key
+                          ? theme.colorScheme.onSurface
+                          : theme.colorScheme.outlineVariant,
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          categoryIconCatalog
-                              .firstWhere((icon) => icon.group == group.key)
-                              .icon,
-                          size: 22,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            group.key == 'General'
-                                ? 'Otras categorías'
-                                : group.key,
-                            style: theme.textTheme.labelLarge,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => setState(
+                      () => _openGroup = expanded == group.key ? '' : group.key,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 13,
+                        horizontal: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surface,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              categoryIconCatalog
+                                  .firstWhere((icon) => icon.group == group.key)
+                                  .icon,
+                              size: 21,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                        Text(
-                          '${group.value.length}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        const SizedBox(width: 12),
-                        Icon(
-                          expanded == group.key
-                              ? Icons.expand_less
-                              : Icons.expand_more,
-                          size: 20,
-                        ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              group.key == 'General'
+                                  ? 'Otras categorías'
+                                  : group.key,
+                              style: theme.textTheme.labelLarge,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surface,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              '${group.value.length}',
+                              style: theme.textTheme.labelSmall,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            expanded == group.key
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 20,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -164,12 +197,12 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
                 key: ValueKey(group.key),
                 child: expanded == group.key
                     ? Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
+                        padding: const EdgeInsets.fromLTRB(4, 12, 4, 16),
                         child: _grid(group.value),
                       )
                     : const SizedBox(width: double.infinity),
               ),
-              const Divider(),
+              const SizedBox(height: 10),
             ],
           ],
         ],

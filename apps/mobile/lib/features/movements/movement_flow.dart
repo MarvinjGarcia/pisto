@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/motion/content_transition.dart';
 import '../../core/motion/motion.dart';
 
+const movementFlowScreenKey = ValueKey<String>('movement-flow-screen');
+
 /// The quiet frame shared by the three creation steps. Only the content scrolls;
 /// the primary action stays reachable when the device keyboard is open.
 class MovementFlow extends StatelessWidget {
@@ -27,17 +29,19 @@ class MovementFlow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 720,
+    return Scaffold(
+      key: movementFlowScreenKey,
+      resizeToAvoidBottomInset: false,
+      body: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
+                padding: const EdgeInsets.fromLTRB(20, 10, 12, 4),
                 child: Row(
                   children: [
                     if (step > 0) ...[
@@ -51,7 +55,7 @@ class MovementFlow extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'Nuevo movimiento',
-                        style: theme.textTheme.titleSmall,
+                        style: theme.textTheme.titleLarge,
                       ),
                     ),
                     IconButton(
@@ -63,7 +67,7 @@ class MovementFlow extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+                padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
                 child: Semantics(
                   label: 'Paso ${step + 1} de 3',
                   child: Row(
@@ -102,7 +106,7 @@ class MovementFlow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '$workspace · ${step + 1} de 3',
+                          '$workspace · Paso ${step + 1} de 3',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
@@ -124,7 +128,7 @@ class MovementFlow extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
                 child: actions,
               ),
             ],
@@ -143,11 +147,15 @@ class MovementReview extends StatelessWidget {
     required this.kind,
     required this.account,
     required this.classification,
+    required this.accountLeading,
+    required this.classificationLeading,
     required this.transfer,
     required this.onEditAmount,
     required this.onEditClassification,
+    required this.details,
   });
   final String amount, kind, account, classification;
+  final Widget accountLeading, classificationLeading, details;
   final bool transfer;
   final VoidCallback? onEditAmount, onEditClassification;
 
@@ -167,14 +175,23 @@ class MovementReview extends StatelessWidget {
           const SizedBox(height: 6),
           Text(amount, style: theme.textTheme.headlineMedium),
           const SizedBox(height: 16),
-          _row(context, transfer ? 'Desde' : 'Cuenta', account, onEditAmount),
+          _row(
+            context,
+            transfer ? 'Desde' : 'Cuenta',
+            account,
+            accountLeading,
+            onEditAmount,
+          ),
           const Divider(height: 12),
           _row(
             context,
             transfer ? 'Hacia' : 'Categoría',
             classification,
+            classificationLeading,
             onEditClassification,
           ),
+          const Divider(height: 20),
+          details,
         ],
       ),
     );
@@ -184,6 +201,7 @@ class MovementReview extends StatelessWidget {
     BuildContext context,
     String label,
     String value,
+    Widget leading,
     VoidCallback? edit,
   ) => InkWell(
     onTap: edit,
@@ -192,20 +210,30 @@ class MovementReview extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          Flexible(
-            child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ),
+          leading,
           const SizedBox(width: 12),
           Expanded(
-            flex: 2,
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.titleSmall,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 2),
+                Text(value, style: Theme.of(context).textTheme.titleSmall),
+              ],
             ),
           ),
-          const SizedBox(width: 12),
-          if (edit != null) const Icon(Icons.edit_outlined, size: 18),
+          if (edit != null) ...[
+            const SizedBox(width: 12),
+            if (MediaQuery.textScalerOf(context).scale(1) <= 1.4)
+              Text(
+                'Cambiar',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right_rounded, size: 20),
+          ],
         ],
       ),
     ),

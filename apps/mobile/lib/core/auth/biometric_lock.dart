@@ -48,6 +48,7 @@ class BiometricLock extends ChangeNotifier {
   String? message;
   int _epoch = 0;
   bool _disposed = false;
+  bool _wasUnlockedBeforeBackground = false;
   bool get blocked => user != null && (!ready || (enabled && !unlocked));
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -55,6 +56,7 @@ class BiometricLock extends ChangeNotifier {
 
   Future<void> bind(String? id, {bool authenticated = false}) async {
     final epoch = ++_epoch;
+    _wasUnlockedBeforeBackground = false;
     user = id;
     ready = id == null;
     enabled = false;
@@ -75,7 +77,13 @@ class BiometricLock extends ChangeNotifier {
     _notify();
   }
 
-  void lock() {
+  void lock({bool rememberBackgroundSession = false}) {
+    if (rememberBackgroundSession) {
+      _wasUnlockedBeforeBackground =
+          user != null && ready && enabled && unlocked && !busy;
+    } else {
+      _wasUnlockedBeforeBackground = false;
+    }
     if (user != null && !ready) {
       // Do not discard the pending preference read, but revoke fresh-login
       // access if the app backgrounds before that read completes.
@@ -85,6 +93,25 @@ class BiometricLock extends ChangeNotifier {
     if (!enabled && !busy) return;
     _epoch++;
     unlocked = false;
+    _notify();
+  }
+
+  /// Keeps financial data hidden in Android's recent-apps view, but restores
+  /// the already verified in-memory session when the user returns promptly.
+  /// A cold start can never reach this path because this flag is not persisted.
+  void resumeAfterBackground(Duration elapsed, Duration gracePeriod) {
+    final canRestore =
+        _wasUnlockedBeforeBackground &&
+        elapsed >= Duration.zero &&
+        elapsed < gracePeriod &&
+        user != null &&
+        ready &&
+        enabled &&
+        !busy;
+    _wasUnlockedBeforeBackground = false;
+    if (!canRestore) return;
+    unlocked = true;
+    message = null;
     _notify();
   }
 

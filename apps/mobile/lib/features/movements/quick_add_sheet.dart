@@ -11,14 +11,18 @@ import '../../core/operation_id.dart';
 import '../../core/usage_store.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
+import '../accounts/account_picker.dart';
+import '../accounts/account_style.dart';
 import '../workspaces/finance_repository.dart';
 import 'movement_repository.dart';
 import 'movement_flow.dart';
 import 'movement_category_picker.dart';
+import 'movement_type_selector.dart';
+import 'movement_account_picker.dart';
 
-/// Abre la hoja de alta rápida. Devuelve `true` si se guardó algo.
+/// Abre el alta rápida a pantalla completa. Devuelve `true` si se guardó algo.
 ///
-/// Con [movement] la misma hoja **corrige** ese movimiento: el tipo no cambia,
+/// Con [movement] una hoja compacta **corrige** ese movimiento: el tipo no cambia,
 /// los demás datos vienen rellenos y se guarda con PATCH. [usage] solo sirve para
 /// recordar la última cuenta al crear. [onFirstMovement] se avisa una sola vez, al
 /// guardar el primer movimiento del espacio (sin contar las aperturas de saldo),
@@ -31,23 +35,30 @@ Future<bool?> showQuickAdd(
   UsageStore? usage,
   Movement? movement,
   VoidCallback? onFirstMovement,
-}) => showModalBottomSheet<bool>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  // Como el formulario anterior: no se cierra por accidente mientras se guarda
-  // ni tras una respuesta incierta; hay un botón explícito para salir.
-  isDismissible: false,
-  enableDrag: false,
-  builder: (_) => QuickAddSheet(
+}) {
+  final form = QuickAddSheet(
     workspace: workspace,
     finance: finance,
     repository: repository,
     usage: usage,
     movement: movement,
     onFirstMovement: onFirstMovement,
-  ),
-);
+  );
+  if (movement == null) {
+    return Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(fullscreenDialog: true, builder: (_) => form),
+    );
+  }
+  return showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    // La corrección conserva su hoja compacta y no se cierra durante un guardado.
+    isDismissible: false,
+    enableDrag: false,
+    builder: (_) => form,
+  );
+}
 
 /// Clave del campo del importe (para las pruebas).
 @visibleForTesting
@@ -55,7 +66,7 @@ const amountFieldKey = ValueKey<String>('amount-field');
 
 enum _When { today, yesterday, other }
 
-/// [minor] (centavos) como se teclea en la hoja: «1250.5» → «12.50».
+/// [minor] (centavos) como se teclea en el formulario: «1250.5» → «12.50».
 @visibleForTesting
 String typedAmount(BigInt minor) {
   final units = minor ~/ BigInt.from(100);
@@ -86,7 +97,7 @@ class QuickAddSheet extends StatefulWidget {
   final MovementRepository repository;
   final UsageStore? usage;
 
-  /// Movimiento que se corrige; sin él, la hoja crea uno nuevo.
+  /// Movimiento que se corrige; sin él, la pantalla crea uno nuevo.
   final Movement? movement;
   final VoidCallback? onFirstMovement;
   @override
@@ -134,7 +145,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   String get _typed => _amount.text;
 
   /// Esconde el teclado al pasar al siguiente paso (elegir categoría, fecha…),
-  /// para ver la hoja completa y el botón «Guardar».
+  /// para ver el formulario completo y el botón «Guardar».
   void _dismissKeyboard() => FocusScope.of(context).unfocus();
 
   /// `null` si no se pudo consultar (no se asume que el historial esté vacío).
@@ -243,6 +254,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   List<Account> get _destinations => _accounts
       .where((a) => a.id != _account && a.currency == _source?.currency)
       .toList();
+  Account? get _selectedDestination =>
+      _destinations.where((a) => a.id == _destination).firstOrNull;
+  Category? get _selectedCategory =>
+      _categories.where((c) => c.id == _category).firstOrNull;
 
   BigInt? get _amountMinor {
     final text = _typed.endsWith('.')
@@ -298,6 +313,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   void _setKind(String kind) => setState(() {
     if (_kind == kind) return;
     _dismissKeyboard();
+    Haptics.selection();
     _kind = kind;
     _category = null;
     _destination = kind == 'transfer' ? _destinations.firstOrNull?.id : null;
@@ -550,13 +566,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                     : 'Guardar',
               ),
             ),
-            if (_step == 2 && _attempt == null)
-              TextButton(
+            if (_step == 2 && _attempt == null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
                 onPressed: _ready && !_busy && widget.workspace.canWrite
                     ? () => _save(another: true)
                     : null,
                 child: const Text('Guardar y añadir otro'),
               ),
+            ],
           ],
         ),
       ),
@@ -566,18 +584,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   Widget _entryStep(ThemeData theme) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          for (final kind in ['expense', 'income', 'transfer'])
-            ChoiceChip(
-              label: Text(movementNames[kind]!),
-              selected: _kind == kind,
-              showCheckmark: false,
-              onSelected: _locked ? null : (_) => _setKind(kind),
-            ),
-        ],
+      MovementTypeSelector(
+        selected: _kind,
+        onSelected: _locked ? null : _setKind,
       ),
       const SizedBox(height: 24),
       _amountField(theme),
@@ -632,60 +641,154 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Desde ${_source?.name ?? ''}', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 16),
+        Text('Cuenta de origen', style: theme.textTheme.labelLarge),
+        const SizedBox(height: 8),
+        _transferSource(theme),
+        const SizedBox(height: 24),
+        Text('Cuenta de destino', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 6),
+        Text(
+          'Elige otra cuenta en $_currency.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
         if (_destinations.isEmpty)
           Text(
             'Necesitas otra cuenta activa en $_currency para hacer esta transferencia.',
           )
         else
-          _accountMenu(
-            label: 'Cuenta de destino',
+          MovementAccountPicker(
+            accounts: _destinations,
             selected: _destination,
-            options: _destinations,
-            onSelected: (id) => setState(() => _destination = id),
+            onSelected: _locked
+                ? null
+                : (id) => setState(() => _destination = id),
           ),
       ],
     );
   }
 
-  Widget _reviewStep(ThemeData theme) => Column(
+  Widget _reviewStep(ThemeData theme) {
+    final destination = _selectedDestination;
+    final category = _selectedCategory;
+    final presentedCategory = category == null
+        ? null
+        : movementCategoryPresentation(category);
+    return MovementReview(
+      amount: '$_currency ${formatTypedAmount(_typed)}',
+      kind: movementNames[_kind]!,
+      account: _source?.name ?? 'Elegir cuenta',
+      accountLeading: AccountDot(kind: _source?.kind, size: 40),
+      classification: _kind == 'transfer'
+          ? destination?.name ?? 'Elegir destino'
+          : category?.name ?? 'Elegir categoría',
+      classificationLeading: _kind == 'transfer'
+          ? AccountDot(kind: destination?.kind, size: 40)
+          : CategoryDot(category: presentedCategory, size: 40),
+      transfer: _kind == 'transfer',
+      onEditAmount: _locked ? null : () => _goTo(0),
+      onEditClassification: _locked ? null : () => _goTo(1),
+      details: _reviewDetails(theme),
+    );
+  }
+
+  Widget _transferSource(ThemeData theme) {
+    final source = _source;
+    return Material(
+      color: theme.colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _locked ? null : () => _goTo(0),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              AccountDot(kind: source?.kind, size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      source?.name ?? 'Elegir cuenta',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      source == null
+                          ? _currency
+                          : '${accountKindStyle(source.kind).label} · ${source.currency}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                'Cambiar',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _reviewDetails(ThemeData theme) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      MovementReview(
-        amount: '$_currency ${formatTypedAmount(_typed)}',
-        kind: movementNames[_kind]!,
-        account: _source?.name ?? 'Elegir cuenta',
-        classification: _kind == 'transfer'
-            ? _destinations
-                      .where((a) => a.id == _destination)
-                      .firstOrNull
-                      ?.name ??
-                  'Elegir destino'
-            : _categories.where((c) => c.id == _category).firstOrNull?.name ??
-                  'Elegir categoría',
-        transfer: _kind == 'transfer',
-        onEditAmount: _locked ? null : () => _goTo(0),
-        onEditClassification: _locked ? null : () => _goTo(1),
-      ),
-      const SizedBox(height: 20),
       Text('Fecha', style: theme.textTheme.labelLarge),
       const SizedBox(height: 8),
-      _detailsRow(includeAccount: false),
+      _dateChoices(),
+      const Divider(height: 24),
       if (_noteOpen)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: TextField(
-            controller: _note,
-            enabled: !_locked,
-            maxLength: 1000,
-            minLines: 1,
-            maxLines: 3,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Nota',
-              hintText: 'Un detalle para recordarlo',
-              counterText: '',
+        TextField(
+          controller: _note,
+          enabled: !_locked,
+          maxLength: 1000,
+          minLines: 1,
+          maxLines: 3,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Nota',
+            hintText: 'Un detalle para recordarlo',
+            counterText: '',
+          ),
+        )
+      else
+        InkWell(
+          onTap: _locked ? null : () => setState(() => _noteOpen = true),
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.note_add_outlined, size: 22),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Nota', style: theme.textTheme.bodySmall),
+                      Text('Sin nota', style: theme.textTheme.titleSmall),
+                    ],
+                  ),
+                ),
+                Text('Añadir nota', style: theme.textTheme.labelMedium),
+                const SizedBox(width: 4),
+                const Icon(Icons.chevron_right_rounded, size: 20),
+              ],
             ),
           ),
         ),
@@ -1058,64 +1161,91 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     required List<Account> options,
     required ValueChanged<String> onSelected,
   }) {
-    final name =
-        options.where((a) => a.id == selected).firstOrNull?.name ?? 'Elegir';
-    return PopupMenuButton<String>(
-      enabled: !_locked && options.isNotEmpty,
-      tooltip: label,
-      onSelected: (id) {
-        _dismissKeyboard();
-        onSelected(id);
-      },
-      itemBuilder: (_) => [
-        for (final account in options)
-          PopupMenuItem(
-            value: account.id,
-            child: Text('${account.name} · ${account.currency}'),
-          ),
-      ],
-      child: !_editing
-          ? Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.account_balance_wallet_outlined, size: 22),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          label,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          name,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ],
+    final account = options.where((a) => a.id == selected).firstOrNull;
+    final name = account?.name ?? 'Elegir cuenta';
+    Future<void> pick() async {
+      if (_locked || options.isEmpty) return;
+      _dismissKeyboard();
+      final id = await showAccountPicker(
+        context,
+        title: label,
+        accounts: options,
+        selected: selected,
+      );
+      if (id != null && mounted) onSelected(id);
+    }
+
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: '$label, $name',
+        child: InkWell(
+          onTap: _locked || options.isEmpty ? null : pick,
+          borderRadius: BorderRadius.circular(16),
+          child: !_editing
+              ? Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
                     ),
+                    borderRadius: BorderRadius.circular(16),
                   ),
-                  const Icon(Icons.expand_more, size: 20),
-                ],
-              ),
-            )
-          : Chip(
-              avatar: const Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 18,
-              ),
-              label: Text(name),
-              deleteIcon: const Icon(Icons.expand_more, size: 18),
-              onDeleted: null,
-            ),
+                  child: Row(
+                    children: [
+                      account == null
+                          ? const Icon(
+                              Icons.account_balance_wallet_outlined,
+                              size: 24,
+                            )
+                          : AccountDot(kind: account.kind, size: 38),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              name,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            if (account != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                '${accountKindStyle(account.kind).label} · ${account.currency}',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.expand_more, size: 20),
+                    ],
+                  ),
+                )
+              : Chip(
+                  avatar: account == null
+                      ? const Icon(
+                          Icons.account_balance_wallet_outlined,
+                          size: 18,
+                        )
+                      : AccountDot(kind: account.kind, size: 24),
+                  label: Text(name),
+                  deleteIcon: const Icon(Icons.expand_more, size: 18),
+                  onDeleted: null,
+                ),
+        ),
+      ),
     );
   }
 
@@ -1153,37 +1283,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           options: _accounts,
           onSelected: _setAccount,
         ),
-      ChoiceChip(
-        label: const Text('Hoy'),
-        selected: _when == _When.today,
-        onSelected: _locked
-            ? null
-            : (_) {
-                _dismissKeyboard();
-                setState(() => _when = _When.today);
-              },
-      ),
-      ChoiceChip(
-        label: const Text('Ayer'),
-        selected: _when == _When.yesterday,
-        onSelected: _locked
-            ? null
-            : (_) {
-                _dismissKeyboard();
-                setState(() => _when = _When.yesterday);
-              },
-      ),
-      ChoiceChip(
-        avatar: const Icon(Icons.calendar_today_outlined, size: 16),
-        label: Text(_picked == null ? 'Otra fecha' : formatDay(_picked!)),
-        selected: _when == _When.other,
-        onSelected: _locked
-            ? null
-            : (_) {
-                _dismissKeyboard();
-                _pickDate();
-              },
-      ),
+      ..._dateChoiceWidgets(),
       if (!_noteOpen)
         ActionChip(
           avatar: const Icon(Icons.add, size: 18),
@@ -1192,4 +1292,41 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         ),
     ],
   );
+
+  Widget _dateChoices() =>
+      Wrap(spacing: 8, runSpacing: 6, children: _dateChoiceWidgets());
+
+  List<Widget> _dateChoiceWidgets() => [
+    ChoiceChip(
+      label: const Text('Hoy'),
+      selected: _when == _When.today,
+      onSelected: _locked
+          ? null
+          : (_) {
+              _dismissKeyboard();
+              setState(() => _when = _When.today);
+            },
+    ),
+    ChoiceChip(
+      label: const Text('Ayer'),
+      selected: _when == _When.yesterday,
+      onSelected: _locked
+          ? null
+          : (_) {
+              _dismissKeyboard();
+              setState(() => _when = _When.yesterday);
+            },
+    ),
+    ChoiceChip(
+      avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+      label: Text(_picked == null ? 'Otra fecha' : formatDay(_picked!)),
+      selected: _when == _When.other,
+      onSelected: _locked
+          ? null
+          : (_) {
+              _dismissKeyboard();
+              _pickDate();
+            },
+    ),
+  ];
 }

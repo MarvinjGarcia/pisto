@@ -7,7 +7,9 @@ La entrada dura hasta 1.5 segundos y el pulso es discreto; no se añade un tiemp
 mínimo ni se bloquean los datos con un sleep. Si la carga termina antes, se
 retira la pantalla inmediatamente. El contenido entra con un fundido corto.
 
-Después de cinco segundos, la pantalla muestra el aviso real de conexión lenta.
+Después de cinco segundos, la pantalla cambia con una transición al aviso real
+de que está despertando el servidor gratuito. Un indicador indeterminado deja
+claro que la aplicación sigue trabajando, sin inventar un porcentaje.
 No simula porcentajes ni dispara solicitudes adicionales. Los errores conservan
 el botón Reintentar. La biometría sigue por encima del navegador y nunca se
 revela contenido financiero antes de desbloquear. Su pantalla usa la misma marca

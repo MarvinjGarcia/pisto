@@ -12,10 +12,14 @@ class BiometricGate extends StatefulWidget {
     required this.lock,
     required this.session,
     required this.child,
+    this.backgroundGracePeriod = const Duration(minutes: 5),
+    this.now = DateTime.now,
   });
   final BiometricLock lock;
   final SessionController session;
   final Widget child;
+  final Duration backgroundGracePeriod;
+  final DateTime Function() now;
   @override
   State<BiometricGate> createState() => _BiometricGateState();
 }
@@ -23,6 +27,7 @@ class BiometricGate extends StatefulWidget {
 class _BiometricGateState extends State<BiometricGate>
     with WidgetsBindingObserver {
   bool _leaving = false;
+  DateTime? _backgroundedAt;
   @override
   void initState() {
     super.initState();
@@ -35,7 +40,15 @@ class _BiometricGateState extends State<BiometricGate>
     // Protect the session when the application actually leaves the foreground.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      widget.lock.lock();
+      if (_backgroundedAt == null) {
+        _backgroundedAt = widget.now();
+        // Hide immediately so Android's app switcher never captures balances.
+        widget.lock.lock(rememberBackgroundSession: true);
+      }
+    } else if (state == AppLifecycleState.resumed && _backgroundedAt != null) {
+      final elapsed = widget.now().difference(_backgroundedAt!);
+      _backgroundedAt = null;
+      widget.lock.resumeAfterBackground(elapsed, widget.backgroundGracePeriod);
     }
   }
 

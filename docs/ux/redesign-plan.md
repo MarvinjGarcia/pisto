@@ -252,7 +252,8 @@ texto, restaurar una anulación y deslizar para anular con «Deshacer», porque 
 que debe aplicar el usuario con sus credenciales.
 
 **Hecho**
-- ✅ Hoja de alta rápida (`quick_add_sheet.dart`, la abre «+»): control Gasto/Ingreso/Transferencia,
+- ✅ Alta rápida (`quick_add_sheet.dart`, la abre «+») a pantalla completa desde 2026-10-17:
+  control Gasto/Ingreso/Transferencia,
   **importe grande** (BigInt, máx. 9 dígitos y 2 decimales; *2026-10-11*: ya no es un teclado dibujado por la app sino un campo con el **teclado numérico del dispositivo**, porque se apilaba con el del teléfono al buscar una categoría o escribir una nota), categorías
   con círculo de color/inicial ordenadas por uso reciente (las 8 más usadas, «Ver todas (N)» y
   buscador), cuenta recordada por espacio (`usage_store.dart`, preferencia local no financiera),
@@ -279,7 +280,7 @@ que debe aplicar el usuario con sus credenciales.
 - **Pestañas**: *(resuelto en 10.7)* ahora se conservan y se actualizan en segundo plano sin perder
   la posición ni los filtros.
 
-**Alta (hoja inferior)**
+**Alta (pantalla completa; la corrección conserva una hoja compacta)**
 - Control segmentado Gasto/Ingreso/Transferencia; **importe grande** con teclado numérico.
 - Categoría: **frecuentes de los últimos 90 días primero + buscador**, con color e inicial.
 - Cuenta predeterminada = la última usada por espacio (preferencia local, no financiera).
