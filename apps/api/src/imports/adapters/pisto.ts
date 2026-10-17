@@ -5,6 +5,8 @@ export interface PistoAccount {
   name: string;
   currency: string;
   kind: string;
+  color?: string | null;
+  icon?: string | null;
   includeInTotal: boolean;
   archivedAt: string | null;
   createdAt: string;
@@ -154,12 +156,27 @@ export function parsePistoBackup(buffer: Buffer, user: string): PistoPlan {
     },
     accounts: list(root.accounts, 100).map((value) => {
       const a = object(value);
+      const color = a.color == null ? null : text(a.color, 7);
+      const icon = a.icon == null ? null : text(a.icon, 40);
       if (typeof a.includeInTotal !== 'boolean') return fail();
+      if (
+        (color !== null && !/^#[a-f0-9]{6}$/i.test(color)) ||
+        (icon !== null && !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(icon))
+      )
+        return fail();
       return {
         id: id(a.id),
         name: text(a.name, 100),
         currency: currency(a.currency),
-        kind: choice(a.kind, ['cash', 'bank', 'credit', 'other']),
+        kind: choice(a.kind, [
+          'cash',
+          'bank',
+          'cooperative',
+          'credit',
+          'other',
+        ]),
+        color,
+        icon,
         includeInTotal: a.includeInTotal,
         archivedAt: nullableDate(a.archivedAt),
         createdAt: date(a.createdAt),

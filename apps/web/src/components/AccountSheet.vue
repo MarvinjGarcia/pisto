@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { Check, Search } from '@lucide/vue'
 import type { Account, AccountChanges, AccountKind, Currency } from '../lib/accounts'
 import { accountKindStyles } from '../lib/accountStyle'
+import { categoryIcon, categoryIconCatalog, categoryIconGroups } from '../lib/categoryIcons'
+import { categoryPalette, isHexColor, paletteName } from '../lib/categoryPalette'
+import { foldText } from '../lib/search'
 import { currencySymbol, parseAmountMinor } from '../lib/money'
+import AccountDot from './AccountDot.vue'
 import SegmentedControl from './ui/SegmentedControl.vue'
 import SideSheet from './ui/SideSheet.vue'
 
@@ -34,6 +39,10 @@ const kind = ref<AccountKind>('cash')
 const currency = ref<Currency>('HNL')
 const opening = ref('')
 const included = ref(true)
+const color = ref(accountKindStyles.cash.color)
+const icon = ref('banknote')
+const search = ref('')
+const appearanceCustomized = ref(false)
 const problems = ref<{ name?: string; opening?: string }>({})
 const editing = computed(() => props.account !== null)
 
@@ -43,6 +52,15 @@ watch(
     if (!open) return
     name.value = props.account?.name ?? ''
     kind.value = props.account?.kind ?? 'cash'
+    const defaults = accountKindStyles[kind.value]
+    color.value = isHexColor(props.account?.color)
+      ? props.account!.color!.toLowerCase()
+      : defaults.color
+    icon.value = props.account?.icon
+      ? categoryIcon(props.account.icon).id
+      : categoryIconName(kind.value)
+    search.value = ''
+    appearanceCustomized.value = Boolean(props.account?.color || props.account?.icon)
     currency.value = (
       ['HNL', 'USD', 'EUR'].includes(props.defaultCurrency) ? props.defaultCurrency : 'HNL'
     ) as Currency
@@ -51,6 +69,44 @@ watch(
     problems.value = {}
   },
   { immediate: true },
+)
+
+function categoryIconName(value: AccountKind) {
+  return value === 'cash'
+    ? 'banknote'
+    : value === 'bank'
+      ? 'landmark'
+      : value === 'cooperative'
+        ? 'users'
+        : value === 'credit'
+          ? 'credit-card'
+          : 'wallet'
+}
+
+watch(kind, (value) => {
+  if (appearanceCustomized.value) return
+  color.value = accountKindStyles[value].color
+  icon.value = categoryIconName(value)
+})
+
+const colors = computed(() =>
+  categoryPalette.some((item) => item.hex === color.value)
+    ? categoryPalette
+    : [{ hex: color.value, name: 'Actual' }, ...categoryPalette],
+)
+const matches = computed(() => {
+  const query = foldText(search.value.trim())
+  return categoryIconCatalog.filter(
+    (item) => !query || foldText(`${item.label} ${item.group} ${item.keywords}`).includes(query),
+  )
+})
+const sections = computed(() =>
+  search.value.trim()
+    ? [{ title: '', icons: matches.value }]
+    : categoryIconGroups.map((group) => ({
+        title: group,
+        icons: categoryIconCatalog.filter((item) => item.group === group),
+      })),
 )
 
 function submit() {
@@ -69,6 +125,8 @@ function submit() {
   emit('save', {
     name: name.value.trim(),
     kind: kind.value,
+    color: color.value,
+    icon: icon.value,
     includeInTotal: included.value,
     currency: currency.value,
     openingBalanceMinor,
@@ -84,6 +142,10 @@ function submit() {
     @update:open="(value) => emit('update:open', value)"
   >
     <form class="movement-form" novalidate @submit.prevent="submit">
+      <div class="category-preview">
+        <AccountDot :kind="kind" :icon="icon" :color="color" :size="48" />
+        <strong>{{ name.trim() || 'Vista previa' }}</strong>
+      </div>
       <label class="field">
         <span>Nombre</span>
         <input
@@ -110,6 +172,79 @@ function submit() {
           name="account-kind"
           :disabled="busy"
         />
+      </div>
+
+      <fieldset class="swatches" :disabled="busy">
+        <legend class="group-label">Color · {{ paletteName(color) }}</legend>
+        <div class="swatch-grid">
+          <label
+            v-for="option in colors"
+            :key="option.hex"
+            class="color-swatch"
+            :class="{ 'is-selected': color === option.hex }"
+            :style="{ '--swatch': option.hex }"
+          >
+            <input
+              v-model="color"
+              type="radio"
+              class="visually-hidden"
+              name="account-color"
+              :value="option.hex"
+              :aria-label="option.name"
+              @change="appearanceCustomized = true"
+            />
+            <Check v-if="color === option.hex" :size="18" aria-hidden="true" />
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <span class="group-label">Icono · {{ categoryIcon(icon).label }}</span>
+        <div class="search-field">
+          <Search :size="18" aria-hidden="true" />
+          <label class="visually-hidden" for="account-icon-search">Buscar un icono</label>
+          <input
+            id="account-icon-search"
+            v-model="search"
+            type="search"
+            placeholder="Buscar: banco, tarjeta, ahorro…"
+            autocomplete="off"
+            :disabled="busy"
+            @keydown.enter.prevent
+          />
+        </div>
+        <fieldset class="icon-picker" :disabled="busy">
+          <legend class="visually-hidden">Icono de la cuenta</legend>
+          <p v-if="!matches.length" class="muted small" role="status">
+            No hay iconos para «{{ search.trim() }}».
+          </p>
+          <template v-for="section in sections" :key="section.title">
+            <h3 v-if="section.title && section.icons.length" class="icon-group">
+              {{ section.title }}
+            </h3>
+            <div class="icon-grid">
+              <label
+                v-for="item in section.icons"
+                :key="item.id"
+                class="icon-option"
+                :class="{ 'is-selected': icon === item.id }"
+                :style="{ '--dot': color }"
+                :title="item.label"
+              >
+                <input
+                  v-model="icon"
+                  type="radio"
+                  class="visually-hidden"
+                  name="account-icon"
+                  :value="item.id"
+                  :aria-label="item.label"
+                  @change="appearanceCustomized = true"
+                />
+                <component :is="item.component" :size="22" aria-hidden="true" />
+              </label>
+            </div>
+          </template>
+        </fieldset>
       </div>
 
       <template v-if="!editing">

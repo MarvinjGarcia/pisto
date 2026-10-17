@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 // `fail` de flutter_test taparía el campo heredado de FakeFinance.
 import 'package:flutter_test/flutter_test.dart' hide fail;
+import 'package:money_manager/core/charts/daily_bars.dart';
 import 'package:money_manager/core/motion/skeleton.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/usage_store.dart';
@@ -23,6 +24,7 @@ Account account(
   int balance, {
   bool included = true,
   bool archived = false,
+  String kind = 'other',
 }) => Account(
   id: id,
   name: name,
@@ -30,6 +32,7 @@ Account account(
   balance: BigInt.from(balance),
   included: included,
   archived: archived,
+  kind: kind,
 );
 
 class HomeFinance extends FakeFinance {
@@ -126,7 +129,8 @@ void main() {
     'shows the total of the included accounts and how it moved in 30 days',
     (tester) async {
       await render(tester);
-      expect(find.text('Hola, Marvin'), findsOneWidget);
+      expect(find.text('Buenas tardes, Marvin'), findsOneWidget);
+      expect(find.text('Personal'), findsOneWidget);
       expect(find.text('Saldo total'), findsOneWidget);
       // 100.00 + 2,500.00 + 50.00 de una cuenta archivada; la cuenta «aparte» no suma.
       expect(find.text('L 2,650.00'), findsOneWidget);
@@ -139,15 +143,15 @@ void main() {
     },
   );
 
-  testWidgets('the account carousel shows active accounts only', (
+  testWidgets('the account summary shows up to three active accounts', (
     tester,
   ) async {
     await render(tester);
-    for (final name in ['Efectivo', 'Banco', 'Ahorro aparte', 'Dólares']) {
+    for (final name in ['Efectivo', 'Banco', 'Ahorro aparte']) {
       expect(find.text(name), findsOneWidget);
     }
+    expect(find.text('Dólares'), findsNothing);
     expect(find.text('Cuenta vieja'), findsNothing);
-    expect(find.text(r'$1,200.00'), findsOneWidget);
     await tester.tap(find.text('Ver todas'));
     expect(openAccounts, 1);
   });
@@ -163,23 +167,23 @@ void main() {
       expect(month['to'], '2026-10-10');
       expect(month['compare'], 'previous');
       expect(find.text('Este mes'), findsWidgets);
+      expect(find.text('Balance del mes'), findsOneWidget);
       expect(find.text('L 9,007,199,254,740,991.01'), findsOneWidget);
-      expect(find.text('↑ 25.0 %'), findsOneWidget);
     },
   );
 
-  testWidgets('the daily bars use a separate 30-day request', (tester) async {
+  testWidgets('the compact spending preview still loads the 30-day series', (
+    tester,
+  ) async {
     await render(tester);
     final days = statistics.requests.firstWhere(
       (r) => r['granularity'] == 'day',
     );
     expect(days['from'], '2026-09-11');
     expect(days.containsKey('compare'), isFalse);
-    expect(find.text('Por día'), findsOneWidget);
+    expect(find.text('Principales categorías'), findsOneWidget);
+    expect(find.text('Por día'), findsNothing);
     expect(find.text('L 12.50 en gastos'), findsNothing);
-    await tester.tap(find.text('Por día'));
-    await tester.pumpAndSettle();
-    expect(find.text('L 12.50 en gastos'), findsOneWidget);
   });
 
   testWidgets(
@@ -243,32 +247,25 @@ void main() {
     expect(find.text('↑ L 1,450.00 en 30 días'), findsOneWidget);
   });
 
-  testWidgets(
-    'daily failure is not presented as an empty period and retries in place',
-    (tester) async {
-      final stats = PartialStatistics()..failDaily = true;
-      await render(tester, stats: stats);
-      await tester.tap(find.text('Por día'));
-      await tester.pumpAndSettle();
-      expect(find.text('No pudimos cargar el gasto diario.'), findsOneWidget);
-      expect(find.text('No hay gastos en los últimos 30 días.'), findsNothing);
-      stats.failDaily = false;
-      await tester.tap(find.text('Reintentar').last);
-      await tester.pumpAndSettle();
-      expect(find.text('L 12.50 en gastos'), findsOneWidget);
-      expect(find.text('No pudimos cargar el gasto diario.'), findsNothing);
-    },
-  );
+  testWidgets('daily failure keeps the category preview available', (
+    tester,
+  ) async {
+    final stats = PartialStatistics()..failDaily = true;
+    await render(tester, stats: stats);
+    expect(find.text('Principales categorías'), findsOneWidget);
+    expect(find.text('No pudimos cargar todas las gráficas.'), findsOneWidget);
+    expect(find.text('No hay gastos en los últimos 30 días.'), findsNothing);
+    stats.failDaily = false;
+    await tester.tap(find.text('Reintentar'));
+    await tester.pumpAndSettle();
+    expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
+  });
 
   testWidgets('monthly failure keeps the daily view available', (tester) async {
     await render(tester, stats: PartialStatistics()..failMonth = true);
     expect(find.text('L 12.50 en gastos'), findsOneWidget);
-    await tester.tap(find.text('Por categoría'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('No pudimos cargar los gastos por categoría.'),
-      findsOneWidget,
-    );
+    expect(find.byType(DailyBars), findsOneWidget);
+    expect(find.text('Por categoría'), findsNothing);
     expect(find.text('No hay gastos por categoría este mes.'), findsNothing);
   });
 

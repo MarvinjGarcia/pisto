@@ -47,6 +47,8 @@ Account account(
   String kind = 'other',
   String currency = 'HNL',
   int balance = 0,
+  String? icon,
+  String? color,
 }) => Account(
   id: id,
   name: name,
@@ -55,6 +57,8 @@ Account account(
   balance: BigInt.from(balance),
   included: true,
   archived: false,
+  icon: icon,
+  color: color,
 );
 
 /// Rechaza el guardado de algunas categorías o cuentas, para probar fallos parciales.
@@ -347,6 +351,8 @@ void main() {
         'BAC': 'bank',
         'Ahorros USD': 'bank',
         'Mi cuenta': 'bank',
+        'Cooperativa Elga': 'cooperative',
+        'Coope ahorro': 'cooperative',
         'Tarjeta Visa': 'credit',
         'Visa Banco X': 'credit',
         'Mastercard': 'credit',
@@ -361,8 +367,15 @@ void main() {
     test(
       'every kind the API accepts has a style, and unknown kinds fall back',
       () {
-        expect(accountKindStyles.keys, ['cash', 'bank', 'credit', 'other']);
+        expect(accountKindStyles.keys, [
+          'cash',
+          'bank',
+          'cooperative',
+          'credit',
+          'other',
+        ]);
         expect(accountKindStyle('bank').label, 'Cuenta bancaria');
+        expect(accountKindStyle('cooperative').label, 'Cooperativa');
         expect(accountKindStyle('weird').label, 'Otra');
         expect(accountKindStyle(null).label, 'Otra');
       },
@@ -964,6 +977,7 @@ void main() {
         tester,
         AccountForm(workspace: workspace, repository: repository),
       );
+      await tester.ensureVisible(find.textContaining('Lempira'));
       await tester.tap(find.textContaining('Lempira'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'quetzal');
@@ -977,6 +991,45 @@ void main() {
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(repository.writes.single.body['currency'], 'GTQ');
+    });
+
+    testWidgets('type, icon and colour are saved independently', (
+      tester,
+    ) async {
+      await showForm(
+        tester,
+        AccountForm(workspace: workspace, repository: repository),
+      );
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Cooperativa principal',
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Cooperativa'))
+            .selected,
+        isTrue,
+      );
+      await tester.ensureVisible(find.text('Familia'));
+      await tester.tap(find.text('Familia'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'ahorro');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ahorro'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.bySemanticsLabel('Color Rosa'));
+      await tester.tap(find.bySemanticsLabel('Color Rosa'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Guardar'));
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(
+        repository.writes.single.body,
+        containsPair('kind', 'cooperative'),
+      );
+      expect(repository.writes.single.body, containsPair('icon', 'piggy-bank'));
+      expect(repository.writes.single.body, containsPair('color', '#c2456b'));
     });
   });
 

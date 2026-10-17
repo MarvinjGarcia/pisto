@@ -32,9 +32,9 @@ const _categories = [
 class PreviewFinance extends HomeFinance {
   PreviewFinance()
     : super([
-        account('cash', 'Efectivo', 'HNL', 120000),
-        account('bank', 'Cuenta de ahorro', 'HNL', 1800000),
-        account('usd', 'Dólares', 'USD', 25000),
+        account('cash', 'Efectivo', 'HNL', 120000, kind: 'cash'),
+        account('bank', 'Cuenta de ahorro', 'HNL', 1800000, kind: 'bank'),
+        account('usd', 'Dólares', 'USD', 25000, kind: 'bank'),
       ]);
   @override
   Future<List<Category>> categories(String id) async => [
@@ -168,6 +168,7 @@ void main() {
               clock: () => DateTime(2026, 10, 11),
               onOpenAccounts: () {},
               onOpenMovements: () {},
+              onOpenStatistics: () {},
               onOpenPreset: (_) {},
             ),
             floatingActionButton: FloatingActionButton(
@@ -237,7 +238,7 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(
-      'home hierarchy and one analysis at a time in ${brightness.name}',
+      'home hierarchy and compact spending preview in ${brightness.name}',
       (tester) async {
         await open(tester, brightness);
         await capture(tester, '${brightness.name}-overview');
@@ -245,25 +246,19 @@ void main() {
         expect(find.text('Comida'), findsWidgets);
         expect(find.byType(DailyBars), findsNothing);
         await capture(tester, '${brightness.name}-categories');
-        final count = statistics.requests.length;
-        await tester.tap(find.text('Por día'));
-        await tester.pumpAndSettle();
-        expect(find.byType(DailyBars), findsOneWidget);
-        expect(statistics.requests.length, count);
-        expect(find.text('Últimos 30 días'), findsOneWidget);
-        await capture(tester, '${brightness.name}-daily');
-        await tester.tap(find.text('Por categoría'));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Ver 1 categoría más'));
-        await tester.tap(find.text('Ver 1 categoría más'));
-        await tester.pumpAndSettle();
-        expect(find.text('Café'), findsOneWidget);
+        expect(find.text('Principales categorías'), findsOneWidget);
+        expect(find.text('Ver análisis'), findsOneWidget);
+        expect(find.text('Café'), findsNothing);
+        expect(
+          tester.getTopLeft(find.text('Últimos movimientos')).dy,
+          lessThan(tester.getTopLeft(find.text('Tus gastos')).dy),
+        );
         expect(tester.takeException(), isNull);
       },
     );
   }
 
-  testWidgets('hidden amounts stay masked when changing analysis', (
+  testWidgets('hidden amounts stay masked in the spending preview', (
     tester,
   ) async {
     await open(tester, Brightness.light);
@@ -272,20 +267,13 @@ void main() {
     await analysis(tester);
     expect(find.text('L 4,500.00'), findsNothing);
     expect(find.text('••••'), findsWidgets);
-    await tester.tap(find.text('Por día'));
-    await tester.pumpAndSettle();
-    expect(find.text('•••• en gastos'), findsOneWidget);
+    expect(find.text('Principales categorías'), findsOneWidget);
   });
 
-  testWidgets('large text fits on a narrow phone in both analyses', (
-    tester,
-  ) async {
+  testWidgets('large text fits on a narrow phone', (tester) async {
     await open(tester, Brightness.light, scale: 2);
     expect(tester.takeException(), isNull);
     await analysis(tester);
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Por día'));
-    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }

@@ -680,12 +680,22 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       amount: '$_currency ${formatTypedAmount(_typed)}',
       kind: movementNames[_kind]!,
       account: _source?.name ?? 'Elegir cuenta',
-      accountLeading: AccountDot(kind: _source?.kind, size: 40),
+      accountLeading: AccountDot(
+        kind: _source?.kind,
+        icon: _source?.icon,
+        color: _source?.color,
+        size: 40,
+      ),
       classification: _kind == 'transfer'
           ? destination?.name ?? 'Elegir destino'
           : category?.name ?? 'Elegir categoría',
       classificationLeading: _kind == 'transfer'
-          ? AccountDot(kind: destination?.kind, size: 40)
+          ? AccountDot(
+              kind: destination?.kind,
+              icon: destination?.icon,
+              color: destination?.color,
+              size: 40,
+            )
           : CategoryDot(category: presentedCategory, size: 40),
       transfer: _kind == 'transfer',
       onEditAmount: _locked ? null : () => _goTo(0),
@@ -709,7 +719,12 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              AccountDot(kind: source?.kind, size: 42),
+              AccountDot(
+                kind: source?.kind,
+                icon: source?.icon,
+                color: source?.color,
+                size: 42,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1199,7 +1214,12 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                               Icons.account_balance_wallet_outlined,
                               size: 24,
                             )
-                          : AccountDot(kind: account.kind, size: 38),
+                          : AccountDot(
+                              kind: account.kind,
+                              icon: account.icon,
+                              color: account.color,
+                              size: 38,
+                            ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -1239,7 +1259,12 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                           Icons.account_balance_wallet_outlined,
                           size: 18,
                         )
-                      : AccountDot(kind: account.kind, size: 24),
+                      : AccountDot(
+                          kind: account.kind,
+                          icon: account.icon,
+                          color: account.color,
+                          size: 24,
+                        ),
                   label: Text(name),
                   deleteIcon: const Icon(Icons.expand_more, size: 18),
                   onDeleted: null,

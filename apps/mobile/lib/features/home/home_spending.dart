@@ -19,6 +19,7 @@ class HomeSpending extends StatefulWidget {
     required this.daily,
     required this.currency,
     required this.hidden,
+    this.compact = false,
     this.dailyAvailable = true,
     this.categoriesAvailable = true,
     this.onRetry,
@@ -29,6 +30,7 @@ class HomeSpending extends StatefulWidget {
   final List<SeriesPoint> daily;
   final String currency;
   final bool hidden;
+  final bool compact;
   final bool dailyAvailable, categoriesAvailable;
   final VoidCallback? onRetry;
   final ValueChanged<CategoryTotal>? onSelect;
@@ -58,6 +60,9 @@ class _HomeSpendingState extends State<HomeSpending> {
       BigInt.zero,
       (sum, point) => sum + point.expense,
     );
+    if (widget.compact) {
+      return _compact(context, total);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -173,6 +178,90 @@ class _HomeSpendingState extends State<HomeSpending> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _compact(BuildContext context, BigInt dailyTotal) {
+    final theme = Theme.of(context);
+    final monthlyTotal = widget.rows.fold(
+      BigInt.zero,
+      (sum, row) => sum + row.amount,
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!widget.categoriesAvailable &&
+              (!widget.dailyAvailable || dailyTotal <= BigInt.zero))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('No pudimos cargar el gasto por categoría.'),
+                  ),
+                  if (widget.onRetry != null)
+                    TextButton(
+                      onPressed: widget.onRetry,
+                      child: const Text('Reintentar'),
+                    ),
+                ],
+              ),
+            )
+          else if (widget.rows.isNotEmpty) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Principales categorías',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Text(
+                  _money(monthlyTotal),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            for (final row in widget.rows.take(3)) _category(row),
+          ] else if (widget.dailyAvailable && dailyTotal > BigInt.zero) ...[
+            Text(
+              'Últimos 30 días',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: DailyBars(
+                values: [for (final point in widget.daily) point.expense],
+                height: 72,
+                caption: '${_money(dailyTotal)} en gastos',
+                captionAt: (i) =>
+                    '${formatWeekday(widget.daily[i].period)} · ${_money(widget.daily[i].expense)}',
+                semanticLabel:
+                    'Gasto diario de los últimos 30 días, ${_money(dailyTotal)} en total',
+              ),
+            ),
+          ] else
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('No hay gastos registrados en este período.'),
+            ),
+        ],
+      ),
     );
   }
 

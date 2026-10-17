@@ -2,12 +2,14 @@ import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
+  IsOptional,
   IsString,
   IsUUID,
   Length,
   Matches,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+import { categoryIcons } from '../categories/icon-catalog.js';
 
 export class UpdateAccountDto {
   @ApiProperty({ example: 'Efectivo' })
@@ -18,9 +20,20 @@ export class UpdateAccountDto {
   @Length(1, 100)
   name: string;
 
-  @ApiProperty({ enum: ['cash', 'bank', 'credit', 'other'] })
-  @IsIn(['cash', 'bank', 'credit', 'other'])
-  kind: 'cash' | 'bank' | 'credit' | 'other';
+  @ApiProperty({ enum: ['cash', 'bank', 'cooperative', 'credit', 'other'] })
+  @IsIn(['cash', 'bank', 'cooperative', 'credit', 'other'])
+  kind: 'cash' | 'bank' | 'cooperative' | 'credit' | 'other';
+
+  @ApiProperty({ example: '#2b7c86', required: false })
+  @IsOptional()
+  @IsString()
+  @Matches(/^#[0-9a-fA-F]{6}$/)
+  color?: string;
+
+  @ApiProperty({ enum: [...categoryIcons], required: false })
+  @IsOptional()
+  @IsIn(categoryIcons)
+  icon?: string;
 
   @ApiProperty()
   @IsBoolean()

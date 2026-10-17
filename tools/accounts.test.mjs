@@ -13,7 +13,7 @@ test('account operations are atomic, idempotent and enforce workspace write role
         $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       GRANT USAGE ON SCHEMA auth TO authenticated;
       GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;`);
-    for (const file of ['20261009000100_financial_foundation.sql','20261009000200_account_operations.sql']) {
+    for (const file of ['20261009000100_financial_foundation.sql','20261009000200_account_operations.sql','20261017000100_account_styles.sql']) {
       await db.exec(readFileSync(new URL(`../supabase/migrations/${file}`,import.meta.url),'utf8'));
     }
     const alice = randomUUID(), bob = randomUUID();
@@ -38,6 +38,13 @@ test('account operations are atomic, idempotent and enforce workspace write role
     assert.equal((await db.query('SELECT count(*)::int AS n FROM public.accounts')).rows[0].n,1);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM public.financial_transactions')).rows[0].n,1);
     assert.equal(String((await db.query('SELECT balance_minor FROM public.account_balances WHERE account_id=$1',[aid])).rows[0].balance_minor),'12345');
+    const cooperative = randomUUID();
+    await asUser(alice, () => db.query(
+      'SELECT private.create_account($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [wa,cooperative,'Cooperativa principal','cooperative','HNL','0',true,'#2b7c86','users']));
+    assert.deepEqual(
+      (await db.query('SELECT kind,color,icon FROM public.accounts WHERE id=$1',[cooperative])).rows[0],
+      {kind:'cooperative',color:'#2b7c86',icon:'users'});
     await assert.rejects(asUser(alice, () => create(wa,aid,'Different','12345')), error => error.code==='23505');
     await assert.rejects(asUser(bob, () => create(wa,randomUUID(),'Forbidden','500')), error => error.code==='42501');
     await assert.rejects(asUser(bob, () => db.query('SELECT private.update_account($1,$2,$3,$4,$5)',[wb,aid,'Hacked','bank',true])), error => error.code==='P0002');
@@ -85,14 +92,14 @@ test('account operations are atomic, idempotent and enforce workspace write role
     const expected = (await db.query('SELECT account_id,balance_minor::text FROM public.account_balances WHERE workspace_id=$1',[wa])).rows;
     await asUser(alice,async () => {
       const actual = (await db.query(optimized,[wa])).rows;
-      assert.equal(actual.length,3);
+      assert.equal(actual.length,4);
       for (const account of actual) assert.equal(account.balance_minor,expected.find(row => row.account_id===account.id).balance_minor);
       assert.equal(actual.find(row => row.id===zero).balance_minor,'0');
       assert.equal(actual.find(row => row.id===negative).balance_minor,'-50000');
       assert.equal((await db.query(optimized,[wb])).rows.length,0);
     });
     await asUser(bob,async () => {
-      assert.equal((await db.query(optimized,[wa])).rows.length,3); // viewer read access
+      assert.equal((await db.query(optimized,[wa])).rows.length,4); // viewer read access
     });
     // Explicit rollback also restores user claims/role on a pooled connection.
     assert.equal((await db.query("SELECT current_setting('request.jwt.claim.sub',true) AS sub")).rows[0].sub,'');

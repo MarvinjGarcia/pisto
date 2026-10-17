@@ -215,11 +215,34 @@ describe('Cuentas', () => {
     expect(mocks.updateAccount).toHaveBeenCalledWith(
       'ws',
       'cash',
-      { name: 'Cartera', kind: 'cash', includeInTotal: true },
+      {
+        name: 'Cartera',
+        kind: 'cash',
+        color: '#1d7a50',
+        icon: 'banknote',
+        includeInTotal: true,
+      },
       expect.anything(),
     )
     expect(text()).toContain('Cuenta actualizada.')
     expect(body().querySelector('.sheet')).toBeNull()
+  })
+
+  it('supports cooperative accounts with their own color and icon', async () => {
+    await mountView()
+    await click('Nueva cuenta')
+    await type('#account-name', 'Cooperativa Elga')
+    const cooperative = field('input[name="account-kind"][value="cooperative"]')
+    cooperative.click()
+    field('input[name="account-color"][aria-label="Magenta"]').click()
+    field('input[name="account-icon"][aria-label="Ahorro"]').click()
+    await submit()
+    expect(mocks.createAccount.mock.calls[0]![1]).toMatchObject({
+      name: 'Cooperativa Elga',
+      kind: 'cooperative',
+      color: '#a9507f',
+      icon: 'piggy-bank',
+    })
   })
 
   it('asks before archiving, offers to undo, and keeps the history', async () => {

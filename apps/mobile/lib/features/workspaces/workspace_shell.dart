@@ -569,6 +569,9 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         onOpenMovements: widget.movements == null
             ? null
             : () => _select(_Tab.movements),
+        onOpenStatistics: widget.statistics == null
+            ? null
+            : () => _select(_Tab.statistics),
         onOpenAccounts: () => _open(
           AccountsScreen(
             key: ValueKey('${workspace.id}:accounts'),

@@ -9,6 +9,11 @@ import '../../core/operation_id.dart';
 import '../../core/widgets/picker_field.dart';
 import '../../core/widgets/searchable_picker.dart';
 import '../workspaces/finance_repository.dart';
+import '../categories/category.dart';
+import '../categories/category_icon_picker.dart';
+import '../categories/category_icons.dart';
+import '../categories/category_palette.dart';
+import '../categories/category_swatches.dart';
 import 'account_style.dart';
 
 class AccountForm extends StatefulWidget {
@@ -33,6 +38,12 @@ class _AccountFormState extends State<AccountForm> {
   );
   final _opening = TextEditingController(text: '0');
   late String _kind = widget.account?.kind ?? 'cash';
+  late String _icon =
+      widget.account?.icon ??
+      accountDefaultIcon(widget.account?.kind ?? 'cash');
+  late String _color =
+      widget.account?.color ??
+      accountDefaultColor(widget.account?.kind ?? 'cash');
   late String _currency =
       widget.account?.currency ??
       (['HNL', 'USD', 'EUR'].contains(widget.workspace.currency)
@@ -42,6 +53,8 @@ class _AccountFormState extends State<AccountForm> {
 
   /// Mientras el usuario no elija el tipo, el nombre lo propone solo.
   bool _kindChosen = false;
+  late bool _styleChosen =
+      widget.account?.icon != null || widget.account?.color != null;
   bool _busy = false;
   String? _error;
   Map<String, Object?>? _attempt;
@@ -58,6 +71,8 @@ class _AccountFormState extends State<AccountForm> {
         {
           'name': _name.text.trim(),
           'kind': _kind,
+          'icon': _icon,
+          'color': _color,
           'includeInTotal': _included,
           if (widget.account == null) ...{
             'operationId': _operation,
@@ -97,7 +112,38 @@ class _AccountFormState extends State<AccountForm> {
   void _suggestKind() {
     if (_kindChosen || widget.account != null) return;
     final kind = suggestAccountKind(_name.text);
-    if (kind != null && kind != _kind) setState(() => _kind = kind);
+    if (kind != null && kind != _kind) {
+      setState(() {
+        _kind = kind;
+        if (!_styleChosen) {
+          _icon = accountDefaultIcon(kind);
+          _color = accountDefaultColor(kind);
+        }
+      });
+    }
+  }
+
+  void _selectKind(String kind) => setState(() {
+    _kind = kind;
+    _kindChosen = true;
+    if (!_styleChosen) {
+      _icon = accountDefaultIcon(kind);
+      _color = accountDefaultColor(kind);
+    }
+  });
+
+  Future<void> _pickIcon() async {
+    final icon = await showCategoryIconPicker(
+      context,
+      selected: _icon,
+      color: categoryColor(_color),
+    );
+    if (icon != null && mounted) {
+      setState(() {
+        _icon = icon;
+        _styleChosen = true;
+      });
+    }
   }
 
   Future<void> _pickCurrency() async {
@@ -166,7 +212,7 @@ class _AccountFormState extends State<AccountForm> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Define el icono y color con que reconocerás esta cuenta.',
+                      'Describe qué clase de cuenta es. El aspecto se puede personalizar debajo.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -192,12 +238,46 @@ class _AccountFormState extends State<AccountForm> {
                       selected: _kind == entry.key,
                       onSelected: _locked
                           ? null
-                          : (_) => setState(() {
-                              _kind = entry.key;
-                              _kindChosen = true;
-                            }),
+                          : (_) => _selectKind(entry.key),
                     ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Apariencia',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              const SizedBox(height: 8),
+              PickerField(
+                label: 'Icono',
+                value: categoryIconFor(_icon).label,
+                leading: AccountDot(
+                  kind: _kind,
+                  icon: _icon,
+                  color: _color,
+                  size: 38,
+                ),
+                onTap: _locked ? null : _pickIcon,
+              ),
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Color · ${paletteName(_color)}',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              const SizedBox(height: 4),
+              CategorySwatches(
+                selected: _color,
+                enabled: !_locked,
+                onSelected: (color) => setState(() {
+                  _color = color;
+                  _styleChosen = true;
+                }),
               ),
               const SizedBox(height: 16),
               if (widget.account == null) ...[

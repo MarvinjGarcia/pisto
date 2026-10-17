@@ -1,6 +1,6 @@
 import { apiRequest } from './api'
 
-export type AccountKind = 'cash' | 'bank' | 'credit' | 'other'
+export type AccountKind = 'cash' | 'bank' | 'cooperative' | 'credit' | 'other'
 export type Currency = 'HNL' | 'USD' | 'EUR'
 export interface Account {
   id: string
@@ -8,6 +8,8 @@ export interface Account {
   name: string
   kind: AccountKind
   currency: string
+  color?: string | null
+  icon?: string | null
   include_in_total: boolean
   balance_minor: string
   archived_at?: string | null
@@ -15,6 +17,8 @@ export interface Account {
 export interface AccountChanges {
   name: string
   kind: AccountKind
+  color: string
+  icon: string
   includeInTotal: boolean
 }
 export interface NewAccount extends AccountChanges {
@@ -25,6 +29,7 @@ export interface NewAccount extends AccountChanges {
 export const accountKinds: Record<AccountKind, string> = {
   cash: 'Efectivo',
   bank: 'Cuenta bancaria',
+  cooperative: 'Cooperativa',
   credit: 'Tarjeta de crédito',
   other: 'Otra',
 }

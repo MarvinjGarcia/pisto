@@ -76,6 +76,8 @@ describe('Money Manager import boundary', () => {
         '20261009000500_archive_operations.sql',
         '20261009000600_backup_import.sql',
         '20261011000100_pisto_backup.sql',
+        '20261017000100_account_styles.sql',
+        '20261017000200_account_style_backups.sql',
       ])
         await db.exec(
           readFileSync(

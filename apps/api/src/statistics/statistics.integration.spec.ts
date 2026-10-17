@@ -58,6 +58,7 @@ describe('Statistics and settings with tenant PostgreSQL policies', () => {
       '20261009000400_transaction_operations.sql',
       '20261009000500_archive_operations.sql',
       '20261009000700_workspace_settings.sql',
+      '20261017000100_account_styles.sql',
     ]) {
       await db.exec(
         readFileSync(

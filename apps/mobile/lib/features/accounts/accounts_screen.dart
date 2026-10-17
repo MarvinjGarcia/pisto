@@ -159,7 +159,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                   title: unclassified == 1
                       ? '1 cuenta sin tipo'
                       : '$unclassified cuentas sin tipo',
-                  message: 'Clasifícalas como efectivo, banco o tarjeta para reconocerlas de un vistazo.',
+                  message: 'Clasifícalas como efectivo, banco, cooperativa o tarjeta para reconocerlas de un vistazo.',
                   onTap: _busy ? null : _classify,
                 ),
               ],
@@ -258,7 +258,11 @@ class _AccountRow extends StatelessWidget {
           children: [
             Opacity(
               opacity: account.archived ? .5 : 1,
-              child: AccountDot(kind: account.kind),
+              child: AccountDot(
+                kind: account.kind,
+                icon: account.icon,
+                color: account.color,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(

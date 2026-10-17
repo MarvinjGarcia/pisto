@@ -44,8 +44,18 @@ describe('AccountsService', () => {
     );
     expect(query).toHaveBeenNthCalledWith(
       1,
-      'SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)',
-      ['workspace', 'operation-id', 'Cash', 'cash', 'HNL', '12345', true],
+      'SELECT private.create_account($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [
+        'workspace',
+        'operation-id',
+        'Cash',
+        'cash',
+        'HNL',
+        '12345',
+        true,
+        null,
+        null,
+      ],
     );
   });
   it('maps denied workspace writes to 403 without leaking SQL error details', async () => {

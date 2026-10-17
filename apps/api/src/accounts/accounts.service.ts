@@ -16,6 +16,8 @@ export interface Account {
   name: string;
   kind: string;
   currency: string;
+  color: string | null;
+  icon: string | null;
   include_in_total: boolean;
   balance_minor: string;
   archived_at: string | null;
@@ -58,7 +60,7 @@ export class AccountsService {
     return this.database.withUser(userId, async (client) => {
       await this.write(
         client,
-        'SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)',
+        'SELECT private.create_account($1,$2,$3,$4,$5,$6,$7,$8,$9)',
         [
           workspaceId,
           data.operationId,
@@ -67,6 +69,8 @@ export class AccountsService {
           data.currency,
           data.openingBalanceMinor,
           data.includeInTotal,
+          data.color ?? null,
+          data.icon ?? null,
         ],
       );
       return this.get(client, workspaceId, data.operationId);
@@ -82,8 +86,16 @@ export class AccountsService {
     return this.database.withUser(userId, async (client) => {
       await this.write(
         client,
-        'SELECT private.update_account($1,$2,$3,$4,$5)',
-        [workspaceId, accountId, data.name, data.kind, data.includeInTotal],
+        'SELECT private.update_account($1,$2,$3,$4,$5,$6,$7)',
+        [
+          workspaceId,
+          accountId,
+          data.name,
+          data.kind,
+          data.includeInTotal,
+          data.color ?? null,
+          data.icon ?? null,
+        ],
       );
       return this.get(client, workspaceId, accountId);
     });

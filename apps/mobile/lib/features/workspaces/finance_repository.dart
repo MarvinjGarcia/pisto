@@ -27,9 +27,12 @@ class Account {
     required this.included,
     required this.archived,
     this.kind = 'other',
+    this.color,
+    this.icon,
   });
   final String id, name, currency;
   final String kind;
+  final String? color, icon;
   final BigInt balance;
   final bool included, archived;
   factory Account.fromJson(Map<String, dynamic> value) => Account(
@@ -40,6 +43,8 @@ class Account {
     included: value['include_in_total'] as bool,
     archived: value['archived_at'] != null,
     kind: value['kind'] as String? ?? 'other',
+    color: value['color'] as String?,
+    icon: value['icon'] as String?,
   );
 }
 

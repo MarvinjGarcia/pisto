@@ -11,6 +11,7 @@ import 'account_style.dart';
 const _shortLabels = {
   'cash': 'Efectivo',
   'bank': 'Banco',
+  'cooperative': 'Cooperativa',
   'credit': 'Tarjeta',
   'other': 'Otra',
 };
@@ -177,7 +178,11 @@ class _AccountClassifierScreenState extends State<AccountClassifierScreen> {
                           const SizedBox(height: 16),
                           Row(
                             children: [
-                              AccountDot(kind: row.kind),
+                              AccountDot(
+                                kind: row.kind,
+                                icon: row.account.icon,
+                                color: row.account.color,
+                              ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(

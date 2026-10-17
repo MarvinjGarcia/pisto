@@ -32,6 +32,7 @@ class MovementAccountPicker extends StatelessWidget {
             builder: (context) {
               final account = accounts[index];
               final style = accountKindStyle(account.kind);
+              final accent = accountDisplayColor(account.kind, account.color);
               final chosen = account.id == selected;
               return Semantics(
                 button: true,
@@ -39,14 +40,12 @@ class MovementAccountPicker extends StatelessWidget {
                 child: Material(
                   key: movementAccountOptionKey(account.id),
                   color: chosen
-                      ? style.color.withValues(alpha: .10)
+                      ? accent.withValues(alpha: .10)
                       : theme.colorScheme.surfaceContainerLow,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18),
                     side: BorderSide(
-                      color: chosen
-                          ? style.color
-                          : theme.colorScheme.outlineVariant,
+                      color: chosen ? accent : theme.colorScheme.outlineVariant,
                       width: chosen ? 1.5 : 1,
                     ),
                   ),
@@ -62,7 +61,12 @@ class MovementAccountPicker extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          AccountDot(kind: account.kind, size: 42),
+                          AccountDot(
+                            kind: account.kind,
+                            icon: account.icon,
+                            color: account.color,
+                            size: 42,
+                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -93,7 +97,7 @@ class MovementAccountPicker extends StatelessWidget {
                                     width: 28,
                                     height: 28,
                                     decoration: BoxDecoration(
-                                      color: style.color,
+                                      color: accent,
                                       shape: BoxShape.circle,
                                     ),
                                     child: Icon(

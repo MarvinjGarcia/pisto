@@ -71,6 +71,8 @@ class CatalogFake extends FakeFinance {
           old?.balance ?? BigInt.parse(data['openingBalanceMinor'] as String),
       included: data['includeInTotal'] as bool,
       archived: false,
+      color: data['color'] as String? ?? old?.color,
+      icon: data['icon'] as String? ?? old?.icon,
     );
     accountRows.removeWhere((a) => a.id == key);
     accountRows.add(account);
@@ -286,6 +288,8 @@ void main() {
       expect(repository.writes.single.body.keys.toSet(), {
         'name',
         'kind',
+        'icon',
+        'color',
         'includeInTotal',
       });
       expect(repository.accountRows.single.currency, 'USD');

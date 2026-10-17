@@ -102,7 +102,13 @@ async function save(data: AccountDraft) {
   saving.value = true
   saveError.value = ''
   try {
-    const changes = { name: data.name, kind: data.kind, includeInTotal: data.includeInTotal }
+    const changes = {
+      name: data.name,
+      kind: data.kind,
+      color: data.color,
+      icon: data.icon,
+      includeInTotal: data.includeInTotal,
+    }
     const wasEditing = editing.value
     const saved = wasEditing
       ? await updateAccount(workspace.value.id, wasEditing.id, changes, abort.signal)
@@ -277,7 +283,7 @@ watch(
             v-bind="canWrite && !account.archived_at ? { type: 'button' } : {}"
             @click="canWrite && !account.archived_at && openSheet(account)"
           >
-            <AccountDot :kind="account.kind" />
+            <AccountDot :kind="account.kind" :icon="account.icon" :color="account.color" />
             <span class="movement-text">
               <span class="movement-title">{{ account.name }}</span>
               <span class="movement-sub">{{ subtitle(account) }}</span>
