@@ -15,6 +15,12 @@ const router = createRouter({
       component: () => import('../views/LoginView.vue'),
     },
     {
+      path: '/oauth/consent',
+      name: 'oauth-consent',
+      component: () => import('../views/OAuthConsentView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       // Destino del enlace del correo de recuperación: trae una sesión temporal.
       path: '/restablecer',
       name: 'reset-password',
@@ -29,9 +35,21 @@ const router = createRouter({
           path: 'backups',
           component: () => import('../modules/finance/backups/BackupsView.vue'),
           children: [
-            { path: '', name: 'backups', component: () => import('../modules/finance/backups/BackupHome.vue') },
-            { path: 'import', name: 'backup-import', component: () => import('../modules/finance/imports/ImportsView.vue') },
-            { path: 'export', name: 'backup-export', component: () => import('../modules/finance/backups/ExportBackupView.vue') },
+            {
+              path: '',
+              name: 'backups',
+              component: () => import('../modules/finance/backups/BackupHome.vue'),
+            },
+            {
+              path: 'import',
+              name: 'backup-import',
+              component: () => import('../modules/finance/imports/ImportsView.vue'),
+            },
+            {
+              path: 'export',
+              name: 'backup-export',
+              component: () => import('../modules/finance/backups/ExportBackupView.vue'),
+            },
           ],
         },
         {
@@ -83,7 +101,8 @@ router.beforeEach(async (to) => {
   } catch {
     return to.path === '/login' || to.path === '/restablecer' ? true : '/login'
   }
-  if (to.meta.requiresAuth && !auth.signedIn) return '/login'
+  if (to.meta.requiresAuth && !auth.signedIn)
+    return { path: '/login', query: { redirect: to.fullPath } }
   if (to.path === '/login' && auth.signedIn) return '/dashboard'
 })
 

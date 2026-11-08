@@ -6,7 +6,7 @@ import { accountKindStyles } from '../lib/accountStyle'
 import { categoryIcon, categoryIconCatalog, categoryIconGroups } from '../lib/categoryIcons'
 import { categoryPalette, isHexColor, paletteName } from '../lib/categoryPalette'
 import { foldText } from '../lib/search'
-import { currencySymbol, parseAmountMinor } from '../lib/money'
+import { currencySymbol, parseAmountMinor, typedFromMinor } from '../lib/money'
 import AccountDot from './AccountDot.vue'
 import SegmentedControl from './ui/SegmentedControl.vue'
 import SideSheet from './ui/SideSheet.vue'
@@ -38,6 +38,7 @@ const name = ref('')
 const kind = ref<AccountKind>('cash')
 const currency = ref<Currency>('HNL')
 const opening = ref('')
+const balance = ref('')
 const included = ref(true)
 const color = ref(accountKindStyles.cash.color)
 const icon = ref('banknote')
@@ -65,6 +66,7 @@ watch(
       ['HNL', 'USD', 'EUR'].includes(props.defaultCurrency) ? props.defaultCurrency : 'HNL'
     ) as Currency
     opening.value = ''
+    balance.value = props.account ? `${BigInt(props.account.balance_minor) < 0n ? '-' : ''}${typedFromMinor(BigInt(props.account.balance_minor))}` : ''
     included.value = props.account?.include_in_total ?? true
     problems.value = {}
   },
@@ -121,6 +123,14 @@ function submit() {
       problems.value.opening = cause instanceof Error ? cause.message : 'Revisa el saldo.'
     }
   }
+  let balanceMinor: string | undefined
+  if (editing.value) {
+    try {
+      balanceMinor = parseAmountMinor(balance.value)
+    } catch (cause) {
+      problems.value.opening = cause instanceof Error ? cause.message : 'Revisa el saldo.'
+    }
+  }
   if (problems.value.name || problems.value.opening) return
   emit('save', {
     name: name.value.trim(),
@@ -130,6 +140,7 @@ function submit() {
     includeInTotal: included.value,
     currency: currency.value,
     openingBalanceMinor,
+    ...(balanceMinor !== undefined ? { balanceMinor } : {}),
   })
 }
 </script>
@@ -284,10 +295,16 @@ function submit() {
           >
         </label>
       </template>
-      <p v-else class="muted small">
-        La moneda y el saldo inicial no se cambian aquí: los ajustes de saldo se registran como
-        movimientos.
-      </p>
+      <label v-else class="field">
+        <span>Saldo actual · {{ account?.currency }}</span>
+        <span class="input-prefix">
+          <span class="prefix" aria-hidden="true">{{ currencySymbol(account?.currency ?? currency) }}</span>
+          <input id="account-balance" v-model="balance" inputmode="decimal" autocomplete="off"
+            :disabled="busy" :aria-invalid="problems.opening ? 'true' : undefined" />
+        </span>
+        <small v-if="problems.opening" class="field-error">{{ problems.opening }}</small>
+        <small v-else class="field-hint">La diferencia se registrará como ingreso o gasto por ajuste de saldo.</small>
+      </label>
 
       <label class="check-field">
         <input v-model="included" type="checkbox" :disabled="busy" />

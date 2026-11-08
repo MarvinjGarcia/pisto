@@ -54,7 +54,10 @@ function setMode(next: Mode, keepMessage = false) {
   confirmPassword.value = ''
   for (const key of Object.keys(errors)) delete errors[key as keyof typeof errors]
   void router.replace({
-    query: next === 'login' ? {} : { modo: next === 'register' ? 'registro' : 'recuperar' },
+    query: {
+      ...(next === 'login' ? {} : { modo: next === 'register' ? 'registro' : 'recuperar' }),
+      ...(typeof route.query.redirect === 'string' ? { redirect: route.query.redirect } : {}),
+    },
   })
 }
 
@@ -115,7 +118,12 @@ async function submit() {
     }
     password.value = ''
     confirmPassword.value = ''
-    await router.replace('/dashboard')
+    const redirect = route.query.redirect
+    await router.replace(
+      typeof redirect === 'string' && /^\/oauth\/consent\?authorization_id=[^&]+$/.test(redirect)
+        ? redirect
+        : '/dashboard',
+    )
   } catch {
     error.value =
       current === 'reset'

@@ -6,6 +6,7 @@ import { TransactionsController } from './transactions.controller.js';
 @Module({
   imports: [AuthModule, DatabaseModule],
   providers: [TransactionsService],
+  exports: [TransactionsService],
   controllers: [TransactionsController],
 })
 export class TransactionsModule {}

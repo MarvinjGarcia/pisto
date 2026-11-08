@@ -109,8 +109,10 @@ void main() {
     await auth.events.close();
   });
 
-  Finder tab(String label) =>
-      find.descendant(of: find.byType(PistoNavBar), matching: find.text(label));
+  Finder tab(String label) => find.descendant(
+    of: find.byType(PistoNavBar),
+    matching: find.byTooltip(label),
+  );
 
   Future<void> go(WidgetTester tester, String label) async {
     await tester.tap(tab(label));
@@ -360,7 +362,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Nuevo movimiento'), findsNothing);
       expect(
-        find.text('Este espacio es de solo lectura: no puedes registrar movimientos.'),
+        find.text(
+          'Este espacio es de solo lectura: no puedes registrar movimientos.',
+        ),
         findsOneWidget,
       );
     });

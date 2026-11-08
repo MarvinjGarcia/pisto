@@ -14,16 +14,13 @@ class NavItem {
   final IconData icon, selectedIcon;
 }
 
-/// Tamaño del botón «+» (más grande que el estándar de 56) y hueco que se le deja
-/// en el centro de la barra: el botón más un margen a cada lado.
+/// Tamaño del botón «+» y espacio central que evita tapar las pestañas.
 const double newMovementButtonSize = 64;
-const double _fabGap = newMovementButtonSize + 28;
+const double _fabGap = newMovementButtonSize + 16;
 
-/// Ubicación del botón «+»: centrado y acoplado a la barra, pero **más hundido**
-/// que el acoplado estándar (que lo deja con la mitad por encima del borde). Así
-/// sobresale menos y queda al alcance del pulgar.
+/// Ubicación del botón «+»: queda casi alineado con el borde superior de la isla.
 class LoweredCenterDocked extends FloatingActionButtonLocation {
-  const LoweredCenterDocked({this.drop = 12});
+  const LoweredCenterDocked({this.drop = 45});
 
   /// Cuánto baja respecto de la ubicación acoplada estándar.
   final double drop;
@@ -48,8 +45,8 @@ class LoweredCenterDocked extends FloatingActionButtonLocation {
   String toString() => 'LoweredCenterDocked($drop)';
 }
 
-/// Barra inferior de la app. Con [gap] deja un hueco central para el botón
-/// flotante «+», que se acopla sobre el borde superior de la barra.
+/// Isla de navegación separada de los bordes de la pantalla. Los nombres de
+/// las pestañas siguen disponibles para accesibilidad y pulsación prolongada.
 class PistoNavBar extends StatelessWidget {
   const PistoNavBar({
     super.key,
@@ -74,24 +71,37 @@ class PistoNavBar extends StatelessWidget {
         onTap: () => onSelected(i),
       ),
     );
-    return Material(
-      color: scheme.surfaceContainerLowest,
-      surfaceTintColor: Colors.transparent,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: scheme.outlineVariant)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 64,
-            child: Row(
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (gap && i == half) const SizedBox(width: _fabGap),
-                  slot(i),
-                ],
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: 88,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: scheme.outlineVariant),
+              boxShadow: [
+                BoxShadow(
+                  color: scheme.shadow.withValues(alpha: .16),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
               ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(24),
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (gap && i == half) const SizedBox(width: _fabGap),
+                    slot(i),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -114,53 +124,35 @@ class _NavButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = selected ? scheme.onSurface : scheme.onSurfaceVariant;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: item.label,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Stack(
-          alignment: Alignment.topCenter,
-          children: [
-            AnimatedContainer(
+    return Tooltip(
+      message: item.label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: item.label,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Center(
+            child: AnimatedContainer(
               duration: motionDuration(
                 context,
                 const Duration(milliseconds: 160),
               ),
-              width: selected ? 26 : 0,
-              height: 3,
+              width: 44,
+              height: 40,
               decoration: BoxDecoration(
-                color: scheme.primary,
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(3),
-                ),
+                color: selected ? scheme.primaryContainer : Colors.transparent,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Icon(
+                selected ? item.selectedIcon : item.icon,
+                color: color,
+                size: 24,
               ),
             ),
-            Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    selected ? item.selectedIcon : item.icon,
-                    color: color,
-                    size: 24,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: color,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

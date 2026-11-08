@@ -108,6 +108,9 @@ async function save(data: AccountDraft) {
       color: data.color,
       icon: data.icon,
       includeInTotal: data.includeInTotal,
+      ...(editing.value && data.balanceMinor !== editing.value.balance_minor
+        ? { balanceMinor: data.balanceMinor, expectedBalanceMinor: editing.value.balance_minor, adjustmentOperationId: operationId }
+        : {}),
     }
     const wasEditing = editing.value
     const saved = wasEditing

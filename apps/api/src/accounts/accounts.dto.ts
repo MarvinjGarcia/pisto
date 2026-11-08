@@ -12,6 +12,22 @@ import { ApiProperty } from '@nestjs/swagger';
 import { categoryIcons } from '../categories/icon-catalog.js';
 
 export class UpdateAccountDto {
+  @ApiProperty({ required: false, description: 'Target balance in minor units; creates an adjustment movement when different.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^-?(0|[1-9]\d{0,15})$/)
+  balanceMinor?: string;
+
+  @ApiProperty({ required: false, description: 'Balance observed when editing, for conflict detection.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^-?(0|[1-9]\d{0,15})$/)
+  expectedBalanceMinor?: string;
+
+  @ApiProperty({ required: false, description: 'Stable UUID for retrying this balance adjustment.' })
+  @IsOptional()
+  @IsUUID('4')
+  adjustmentOperationId?: string;
   @ApiProperty({ example: 'Efectivo' })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,

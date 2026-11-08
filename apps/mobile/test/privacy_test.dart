@@ -5,6 +5,7 @@ import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/core/usage_store.dart';
+import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 
 import 'movements_test.dart' show FakeMovements;
 import 'statistics_test.dart' show FakeStatistics;
@@ -99,7 +100,12 @@ void main() {
     });
 
     Future<void> go(WidgetTester tester, String tab) async {
-      await tester.tap(find.text(tab).last);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PistoNavBar),
+          matching: find.byTooltip(tab),
+        ),
+      );
       await tester.pumpAndSettle();
     }
 

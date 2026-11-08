@@ -36,3 +36,7 @@ services:
         sync: false
       - key: DATABASE_CA_CERT_PATH
         value: /etc/secrets/prod-ca-2021.crt
+      - key: MCP_PUBLIC_URL
+        sync: false
+      - key: MCP_OWNER_USER_ID
+        sync: false

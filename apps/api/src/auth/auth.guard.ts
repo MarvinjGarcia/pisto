@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -20,6 +21,19 @@ export class AuthGuard implements CanActivate {
     );
     if (!match) throw new UnauthorizedException('A bearer token is required');
     request.user = await this.auth.verifyToken(match[1]);
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      try {
+        const payload = JSON.parse(
+          Buffer.from(match[1].split('.')[1], 'base64url').toString('utf8'),
+        ) as Record<string, unknown>;
+        if (typeof payload.client_id === 'string' && payload.client_id)
+          throw new ForbiddenException('OAuth connections are read only');
+      } catch (error) {
+        if (error instanceof ForbiddenException) throw error;
+        // verifyToken already validated the bearer token. A non-JWT session
+        // cannot be classified as an OAuth connection here.
+      }
+    }
     return true;
   }
 }

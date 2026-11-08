@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Search, X } from '@lucide/vue'
 import { useRoute } from 'vue-router'
+import { useHideBalances } from '../../../composables/useHideBalances'
 import { listAccounts, type Account } from '../../../lib/accounts'
 import { listCategories, type Category } from '../../../lib/categories'
 import { dayLabel } from '../../../lib/format'
@@ -31,6 +32,7 @@ const ui = useUiStore()
 const toasts = useToastStore()
 const confirm = useConfirm()
 const abort = new AbortController()
+const { hidden } = useHideBalances()
 
 const accounts = ref<Account[]>([])
 const categories = ref<Category[]>([])
@@ -60,6 +62,17 @@ let timer: ReturnType<typeof setTimeout> | undefined
 const canWrite = computed(() => ['owner', 'admin', 'member'].includes(workspace.value?.role ?? ''))
 const categoryById = computed(() => new Map(categories.value.map((c) => [c.id, c])))
 const groups = computed(() => groupByDay(items.value))
+const balances = computed(() => {
+  const selected = accounts.value.find((account) => account.id === filters.value.accountId)
+  const relevant = selected ? [selected] : accounts.value.filter((account) => account.include_in_total && !account.archived_at)
+  const sums = new Map<string, bigint>()
+  for (const account of relevant)
+    sums.set(account.currency, (sums.get(account.currency) ?? 0n) + BigInt(account.balance_minor))
+  return [...sums].map(([currency, amount]) => ({ currency, amount }))
+})
+const balanceTitle = computed(() =>
+  accounts.value.find((account) => account.id === filters.value.accountId)?.name ?? 'Saldo total',
+)
 const activeFilters = computed(
   () =>
     (filters.value.accountId ? 1 : 0) +
@@ -333,6 +346,13 @@ watch(
       >
         {{ option[1] }}
       </button>
+    </div>
+
+    <div v-if="balances.length" class="totals" aria-label="Saldo de cuentas">
+      <p v-for="row in balances" :key="row.currency" class="tabular">
+        <span>{{ balanceTitle }} · {{ row.currency }}</span>
+        <strong>{{ hidden ? '••••' : formatAmount(row.amount, row.currency) }}</strong>
+      </p>
     </div>
 
     <div v-if="summary.length" class="totals">

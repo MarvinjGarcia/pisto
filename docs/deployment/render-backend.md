@@ -53,6 +53,8 @@ Configurar estas variables en Render, no en archivos versionados:
 | `SUPABASE_PUBLISHABLE_KEY` | Clave pública del mismo proyecto personal |
 | `DATABASE_URL` | URI **Session pooler**, con contraseña codificada si tiene caracteres especiales |
 | `DATABASE_CA_CERT_PATH` | `/etc/secrets/prod-ca-2021.crt` |
+| `MCP_PUBLIC_URL` | URL HTTPS real del servicio seguida de `/api/v1/mcp` |
+| `MCP_OWNER_USER_ID` | UUID de tu usuario de Supabase Auth; restringe el MCP a tu cuenta |
 
 Render proporciona `PORT`: no fijarlo manualmente. La API actual no utiliza
 `SUPABASE_SECRET_KEY`; no subir esa clave innecesariamente. Nunca enviar la URI

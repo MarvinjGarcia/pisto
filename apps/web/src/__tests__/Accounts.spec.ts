@@ -228,6 +228,21 @@ describe('Cuentas', () => {
     expect(body().querySelector('.sheet')).toBeNull()
   })
 
+  it('sends the exact target balance and stable adjustment ID when editing a balance', async () => {
+    await mountView()
+    body().querySelector<HTMLElement>('button.account-main')!.click()
+    await flushPromises()
+    expect(field('#account-balance').value).toBe('123.45')
+    await type('#account-balance', '120.00')
+    await submit()
+    const changes = mocks.updateAccount.mock.calls[0]![2]
+    expect(changes).toMatchObject({
+      balanceMinor: '12000',
+      expectedBalanceMinor: '12345',
+      adjustmentOperationId: expect.any(String),
+    })
+  })
+
   it('supports cooperative accounts with their own color and icon', async () => {
     await mountView()
     await click('Nueva cuenta')

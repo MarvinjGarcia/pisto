@@ -127,6 +127,24 @@ afterEach(() => {
 })
 
 describe('Movimientos', () => {
+  it('shows included balances by currency and the selected account balance when filtered', async () => {
+    mocks.listAccounts.mockResolvedValue([
+      { ...cash, balance_minor: '12345' },
+      { ...cash, id: 'bank', name: 'Banco', balance_minor: '2000' },
+      { ...cash, id: 'apart', name: 'Aparte', include_in_total: false, balance_minor: '90000' },
+    ])
+    await mountView()
+    expect(wrapper!.get('[aria-label="Saldo de cuentas"]').text()).toContain('L 143.45')
+    expect(wrapper!.get('[aria-label="Saldo de cuentas"]').text()).not.toContain('900.00')
+    await click('Filtros')
+    const select = document.body.querySelector<HTMLSelectElement>('.sheet select')!
+    select.value = 'apart'
+    select.dispatchEvent(new Event('change'))
+    await click('Aplicar')
+    expect(wrapper!.get('[aria-label="Saldo de cuentas"]').text()).toContain('Aparte · HNL')
+    expect(wrapper!.get('[aria-label="Saldo de cuentas"]').text()).toContain('L 900.00')
+  })
+
   it('groups by day, with the title, category line, signed amount and the totals', async () => {
     await mountView()
     expect(wrapper!.text()).toContain('Nota a')

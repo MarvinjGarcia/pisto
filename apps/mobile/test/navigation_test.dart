@@ -18,6 +18,10 @@ class ViewerFinance extends FakeFinance {
 }
 
 void main() {
+  Finder tab(String label) => find.descendant(
+    of: find.byType(PistoNavBar),
+    matching: find.byTooltip(label),
+  );
   late FakeAuth auth;
   late FakeFinance finance;
   late SessionController session;
@@ -59,18 +63,18 @@ void main() {
   ) async {
     await render(tester);
     for (final label in ['Inicio', 'Movimientos', 'Estadísticas', 'Más']) {
-      expect(find.text(label), findsWidgets);
+      expect(tab(label), findsOneWidget);
     }
     expect(find.text('Saldo total'), findsOneWidget);
-    await tester.tap(find.text('Movimientos'));
+    await tester.tap(tab('Movimientos'));
     await tester.pumpAndSettle();
     // El botón flotante sustituye al botón «Nuevo movimiento» de la lista.
     expect(find.text('Nuevo movimiento'), findsNothing);
     expect(find.byTooltip('Registrar movimiento'), findsOneWidget);
-    await tester.tap(find.text('Estadísticas'));
+    await tester.tap(tab('Estadísticas'));
     await tester.pumpAndSettle();
     expect(find.text('30 días'), findsOneWidget);
-    await tester.tap(find.text('Más'));
+    await tester.tap(tab('Más'));
     await tester.pumpAndSettle();
     expect(find.text('Cuentas'), findsOneWidget);
     expect(find.text('Categorías'), findsOneWidget);
@@ -82,16 +86,16 @@ void main() {
     tester,
   ) async {
     await render(tester, full: false);
-    expect(find.text('Movimientos'), findsNothing);
-    expect(find.text('Estadísticas'), findsNothing);
-    expect(find.text('Inicio'), findsOneWidget);
-    expect(find.text('Más'), findsOneWidget);
+    expect(tab('Movimientos'), findsNothing);
+    expect(tab('Estadísticas'), findsNothing);
+    expect(tab('Inicio'), findsOneWidget);
+    expect(tab('Más'), findsOneWidget);
     expect(find.byTooltip('Registrar movimiento'), findsNothing);
   });
 
   testWidgets('back returns to Inicio before leaving the app', (tester) async {
     await render(tester);
-    await tester.tap(find.text('Estadísticas'));
+    await tester.tap(tab('Estadísticas'));
     await tester.pumpAndSettle();
     expect(find.text('30 días'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -104,7 +108,7 @@ void main() {
     tester,
   ) async {
     await render(tester);
-    await tester.tap(find.text('Más'));
+    await tester.tap(tab('Más'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cuentas'));
     await tester.pumpAndSettle();
@@ -122,7 +126,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await render(tester);
-      await tester.tap(find.text('Estadísticas'));
+      await tester.tap(tab('Estadísticas'));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('1 movimiento'));
       await tester.pumpAndSettle();
@@ -134,9 +138,9 @@ void main() {
       expect(query['from'], isNotNull);
       expect(query['to'], isNotNull);
       // Elegir Movimientos a mano parte de cero.
-      await tester.tap(find.text('Inicio'));
+      await tester.tap(tab('Inicio'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Movimientos'));
+      await tester.tap(tab('Movimientos'));
       await tester.pumpAndSettle();
       expect(movements.filters.last.containsKey('categoryId'), isFalse);
       expect(find.text('Filtros'), findsOneWidget);
@@ -160,7 +164,7 @@ void main() {
     tester,
   ) async {
     await render(tester);
-    await tester.tap(find.text('Más'));
+    await tester.tap(tab('Más'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Acerca de Pisto'));
     await tester.pumpAndSettle();
@@ -174,7 +178,7 @@ void main() {
   testWidgets('tapping the current tab refreshes its data', (tester) async {
     await render(tester);
     final before = finance.calls.length;
-    await tester.tap(find.text('Inicio'));
+    await tester.tap(tab('Inicio'));
     await tester.pumpAndSettle();
     expect(finance.calls.length, greaterThan(before));
   });
@@ -226,11 +230,19 @@ void main() {
           fab.size,
           const Size(newMovementButtonSize, newMovementButtonSize),
         );
-        // Sobresale un poco de la barra, no la mitad: queda al alcance del pulgar.
-        final above = bar.top - fab.top;
-        expect(above, inInclusiveRange(8, 24));
+        // El botón queda casi a la altura del borde superior de la isla.
+        final inset = fab.top - bar.top;
+        expect(inset, inInclusiveRange(10, 18));
         expect(fab.bottom, lessThan(bar.bottom));
         expect(fab.center.dx, closeTo(bar.center.dx, 0.5));
+        expect(tab('Inicio'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(PistoNavBar),
+            matching: find.text('Inicio'),
+          ),
+          findsNothing,
+        );
         // Ningún botón de la barra queda debajo del suyo.
         final buttons = find.descendant(
           of: find.byType(PistoNavBar),

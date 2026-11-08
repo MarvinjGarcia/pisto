@@ -20,6 +20,9 @@ export interface AccountChanges {
   color: string
   icon: string
   includeInTotal: boolean
+  balanceMinor?: string
+  expectedBalanceMinor?: string
+  adjustmentOperationId?: string
 }
 export interface NewAccount extends AccountChanges {
   operationId: string

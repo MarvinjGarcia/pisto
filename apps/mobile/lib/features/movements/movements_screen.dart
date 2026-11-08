@@ -519,6 +519,17 @@ class _MovementsScreenState extends State<MovementsScreen> {
     final busy = _loading || _writing;
     final colors = PistoColors.of(context);
     final privacy = PrivacyScope.of(context);
+    final selectedAccount = _accounts
+        .where((a) => a.id == _account)
+        .firstOrNull;
+    final balances = <String, BigInt>{};
+    for (final account
+        in selectedAccount == null
+            ? _accounts.where((a) => a.included && !a.archived)
+            : [selectedAccount]) {
+      balances[account.currency] =
+          (balances[account.currency] ?? BigInt.zero) + account.balance;
+    }
     final filtersOn = _activeFilters > 0;
     // Selección única: la píldora de tinta basta, sin la palomita.
     Widget chip(String? value, String label) => Padding(
@@ -606,6 +617,20 @@ class _MovementsScreenState extends State<MovementsScreen> {
                   onPressed: busy ? null : _load,
                   child: const Text('Actualizar'),
                 ),
+              ],
+            ),
+          ),
+        if (balances.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final entry in balances.entries)
+                  Text(
+                    '${selectedAccount?.name ?? 'Saldo total'} · ${entry.key}: ${privacy.total(entry.value, entry.key)}',
+                    style: theme.textTheme.titleMedium,
+                  ),
               ],
             ),
           ),
@@ -841,8 +866,7 @@ class _TotalsNote extends StatelessWidget {
   const _TotalsNote();
   @override
   Widget build(BuildContext context) => Tooltip(
-    message:
-        'Totales de movimientos activos filtrados; excluyen apertura y transferencias.',
+    message: 'Totales de movimientos activos filtrados; excluyen apertura y transferencias.',
     triggerMode: TooltipTriggerMode.tap,
     showDuration: const Duration(seconds: 5),
     child: Padding(
@@ -881,10 +905,7 @@ class _FiltersSheetState extends State<_FiltersSheet> {
   }
 
   bool _is(DateTime from, DateTime to) =>
-      _from != null &&
-      _to != null &&
-      _day(_from!) == from &&
-      _day(_to!) == to;
+      _from != null && _to != null && _day(_from!) == from && _day(_to!) == to;
 
   Future<void> _pickRange() async {
     final today = _day(DateTime.now());
@@ -1002,10 +1023,8 @@ class _FiltersSheetState extends State<_FiltersSheet> {
               _account,
               widget.accounts
                   .map(
-                    (a) => (
-                      a.id,
-                      '${a.name}${a.archived ? ' (archivada)' : ''}',
-                    ),
+                    (a) =>
+                        (a.id, '${a.name}${a.archived ? ' (archivada)' : ''}'),
                   )
                   .toList(),
               (value) => _account = value,
@@ -1015,10 +1034,8 @@ class _FiltersSheetState extends State<_FiltersSheet> {
               _category,
               widget.categories
                   .map(
-                    (c) => (
-                      c.id,
-                      '${c.name}${c.archived ? ' (archivada)' : ''}',
-                    ),
+                    (c) =>
+                        (c.id, '${c.name}${c.archived ? ' (archivada)' : ''}'),
                   )
                   .toList(),
               (value) => _category = value,

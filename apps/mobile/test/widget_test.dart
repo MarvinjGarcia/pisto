@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:money_manager/features/categories/category.dart';
 
@@ -183,7 +184,12 @@ void main() {
       expect(find.text(r'$7.00'), findsWidgets);
       expect(find.text('L 25.00'), findsNothing);
       expect(find.textContaining('Solo lectura'), findsOneWidget);
-      await tester.tap(find.text('Más'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PistoNavBar),
+          matching: find.byTooltip('Más'),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cuentas'));
       await tester.pumpAndSettle();
@@ -198,7 +204,12 @@ void main() {
       final pending = Completer<List<Account>>();
       finance.pending['one'] = pending;
       // Tocar Inicio lo actualiza en segundo plano y deja su consulta pendiente.
-      await tester.tap(find.text('Inicio'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PistoNavBar),
+          matching: find.byTooltip('Inicio'),
+        ),
+      );
       await tester.pump();
       await tester.pump();
       // Con una consulta pendiente `pumpAndSettle` no termina: se avanza a mano.
@@ -238,7 +249,12 @@ void main() {
     tester,
   ) async {
     await render(tester, signedIn: true);
-    await tester.tap(find.text('Más'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PistoNavBar),
+        matching: find.byTooltip('Más'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cuentas'));
     await tester.pumpAndSettle();

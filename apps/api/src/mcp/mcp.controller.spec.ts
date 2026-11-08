@@ -1,0 +1,104 @@
+import { ConfigService } from '@nestjs/config';
+import { McpController } from './mcp.controller.js';
+
+const owner = '00000000-0000-0000-0000-000000000001';
+const config = new ConfigService({
+  SUPABASE_URL: 'https://example.supabase.co',
+  MCP_PUBLIC_URL: 'https://api.example.com/api/v1/mcp',
+  MCP_OWNER_USER_ID: owner,
+});
+const auth = { verifyToken: vi.fn().mockResolvedValue({ id: owner }) };
+const mcp = { call: vi.fn() };
+const controller = new McpController(config, auth as never, mcp as never);
+
+function token(claims: Record<string, unknown>) {
+  return `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
+}
+function reply() {
+  const result = {
+    status: 200,
+    body: undefined as unknown,
+    headers: {} as Record<string, string>,
+  };
+  const handler = {
+    code(value: number) {
+      result.status = value;
+      return handler;
+    },
+    header(key: string, value: string) {
+      result.headers[key] = value;
+      return handler;
+    },
+    send(value?: unknown) {
+      result.body = value;
+      return handler;
+    },
+  };
+  return { handler: handler as never, result };
+}
+
+describe('McpController', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('advertises Supabase OAuth without exposing financial data', () => {
+    expect(controller.metadata()).toEqual({
+      resource: 'https://api.example.com/api/v1/mcp',
+      authorization_servers: ['https://example.supabase.co/auth/v1'],
+      bearer_methods_supported: ['header'],
+    });
+  });
+
+  it('challenges unauthenticated requests with resource metadata', async () => {
+    const response = reply();
+    await controller.post({ headers: {} } as never, response.handler, {});
+    expect(response.result.status).toBe(401);
+    expect(response.result.headers['WWW-Authenticate']).toContain(
+      'oauth-protected-resource',
+    );
+    expect(auth.verifyToken).not.toHaveBeenCalled();
+  });
+
+  it('rejects ordinary app sessions without OAuth client_id', async () => {
+    const response = reply();
+    const jwt = token({
+      sub: owner,
+      user_id: owner,
+      iss: 'https://example.supabase.co/auth/v1',
+      aud: 'authenticated',
+      role: 'authenticated',
+    });
+    await controller.post(
+      { headers: { authorization: `Bearer ${jwt}` } } as never,
+      response.handler,
+      {},
+    );
+    expect(response.result.status).toBe(401);
+    expect(auth.verifyToken).not.toHaveBeenCalled();
+  });
+
+  it('serves tools only after verification of the OAuth user', async () => {
+    const response = reply();
+    const jwt = token({
+      sub: owner,
+      user_id: owner,
+      client_id: 'client',
+      iss: 'https://example.supabase.co/auth/v1',
+      aud: 'authenticated',
+      role: 'authenticated',
+    });
+    await controller.post(
+      { headers: { authorization: `Bearer ${jwt}` } } as never,
+      response.handler,
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+    );
+    expect(response.result.status).toBe(200);
+    expect(response.result.body).toMatchObject({
+      result: {
+        tools: expect.arrayContaining([
+          expect.objectContaining({ name: 'get_balances' }),
+        ]),
+      },
+    });
+    expect(auth.verifyToken).toHaveBeenCalledWith(jwt);
+  });
+});

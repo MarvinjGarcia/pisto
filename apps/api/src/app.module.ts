@@ -11,6 +11,7 @@ import { ImportsModule } from './imports/imports.module.js';
 import { StatisticsModule } from './statistics/statistics.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { WorkspacesModule } from './workspaces/workspaces.module.js';
+import { McpModule } from './mcp/mcp.module.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { WorkspacesModule } from './workspaces/workspaces.module.js';
     StatisticsModule,
     SettingsModule,
     WorkspacesModule,
+    McpModule,
   ],
   controllers: [AppController],
   providers: [AppService],

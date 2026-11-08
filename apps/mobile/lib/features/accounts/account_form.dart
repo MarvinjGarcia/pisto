@@ -4,7 +4,6 @@ import '../../core/api/api_client.dart';
 import '../../core/catalogs/currencies.dart';
 import '../../core/money.dart';
 import '../../core/money_format.dart';
-import '../../core/privacy.dart';
 import '../../core/operation_id.dart';
 import '../../core/widgets/picker_field.dart';
 import '../../core/widgets/searchable_picker.dart';
@@ -37,6 +36,11 @@ class _AccountFormState extends State<AccountForm> {
     text: widget.account?.name ?? '',
   );
   final _opening = TextEditingController(text: '0');
+  late final _balance = TextEditingController(
+    text: widget.account == null
+        ? ''
+        : '${widget.account!.balance.isNegative ? '-' : ''}${widget.account!.balance.abs() ~/ BigInt.from(100)}.${(widget.account!.balance.abs() % BigInt.from(100)).toString().padLeft(2, '0')}',
+  );
   late String _kind = widget.account?.kind ?? 'cash';
   late String _icon =
       widget.account?.icon ??
@@ -78,6 +82,11 @@ class _AccountFormState extends State<AccountForm> {
             'operationId': _operation,
             'currency': _currency,
             'openingBalanceMinor': parseAmountMinor(_opening.text),
+          } else if (parseAmountMinor(_balance.text) !=
+              widget.account!.balance.toString()) ...{
+            'balanceMinor': parseAmountMinor(_balance.text),
+            'expectedBalanceMinor': widget.account!.balance.toString(),
+            'adjustmentOperationId': _operation,
           },
         };
     setState(() {
@@ -168,6 +177,7 @@ class _AccountFormState extends State<AccountForm> {
   void dispose() {
     _name.dispose();
     _opening.dispose();
+    _balance.dispose();
     super.dispose();
   }
 
@@ -308,11 +318,25 @@ class _AccountFormState extends State<AccountForm> {
                   },
                 ),
               ] else ...[
-                Text(
-                  'Moneda: $_currency · Saldo actual: ${PrivacyScope.of(context).total(widget.account!.balance, _currency)}',
-                ),
-                const Text(
-                  'La moneda y el saldo inicial no se modifican al editar. Los saldos cambian mediante movimientos.',
+                TextFormField(
+                  controller: _balance,
+                  enabled: !_locked,
+                  decoration: InputDecoration(
+                    labelText: 'Saldo actual · $_currency',
+                    helperText: 'La diferencia se registra como ingreso o gasto por ajuste de saldo.',
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  validator: (value) {
+                    try {
+                      parseAmountMinor(value ?? '');
+                      return null;
+                    } on FormatException catch (error) {
+                      return error.message;
+                    }
+                  },
                 ),
               ],
               CheckboxListTile(

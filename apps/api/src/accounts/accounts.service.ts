@@ -83,10 +83,16 @@ export class AccountsService {
     accountId: string,
     data: UpdateAccountDto,
   ) {
+    if (data.balanceMinor !== undefined &&
+      (data.expectedBalanceMinor === undefined || !data.adjustmentOperationId ||
+        [data.balanceMinor, data.expectedBalanceMinor].some((value) => BigInt(value) > 9007199254740991n || BigInt(value) < -9007199254740991n)))
+      throw new BadRequestException('Invalid balance adjustment');
     return this.database.withUser(userId, async (client) => {
       await this.write(
         client,
-        'SELECT private.update_account($1,$2,$3,$4,$5,$6,$7)',
+        data.balanceMinor === undefined
+          ? 'SELECT private.update_account($1,$2,$3,$4,$5,$6,$7)'
+          : 'SELECT private.update_account_with_balance($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
         [
           workspaceId,
           accountId,
@@ -95,6 +101,7 @@ export class AccountsService {
           data.includeInTotal,
           data.color ?? null,
           data.icon ?? null,
+          ...(data.balanceMinor === undefined ? [] : [data.balanceMinor, data.expectedBalanceMinor, data.adjustmentOperationId]),
         ],
       );
       return this.get(client, workspaceId, accountId);
@@ -141,6 +148,8 @@ export class AccountsService {
         throw new ConflictException(
           'Creation attempt already used with different data',
         );
+      if (code === 'P0003')
+        throw new ConflictException('El saldo cambió. Actualiza la cuenta antes de ajustar de nuevo.');
       if (code === 'P0002') throw new NotFoundException('Account not found');
       if (code === '22023')
         throw new BadRequestException('Invalid account data');
