@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
+import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/features/backups/backup_files.dart';
 import 'package:money_manager/features/backups/backup_repository.dart';
@@ -144,7 +145,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tap(tester, 'Más');
+      await tester.tap(find.descendant(
+        of: find.byType(PistoNavBar),
+        matching: find.byTooltip('Más'),
+      ));
+      await tester.pumpAndSettle();
       expect(find.text('Exportar respaldo'), findsOneWidget);
       expect(
         find.text('Importar respaldo'),

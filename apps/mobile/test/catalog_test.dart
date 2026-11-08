@@ -280,8 +280,8 @@ void main() {
           account: account,
         ),
       );
-      expect(find.byType(TextFormField), findsOneWidget);
-      await tester.enterText(find.byType(TextFormField), 'Renamed');
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      await tester.enterText(find.byType(TextFormField).first, 'Renamed');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(repository.writes.single.id, 'a');
