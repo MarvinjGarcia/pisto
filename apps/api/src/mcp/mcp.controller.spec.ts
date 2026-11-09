@@ -134,7 +134,6 @@ describe('McpController', () => {
     mcp.call.mockResolvedValueOnce({ workspaces: [] });
     const jwt = token({
       sub: owner,
-      user_id: owner,
       client_id: 'client',
       iss: 'https://example.supabase.co/auth/v1',
       aud: 'authenticated',
@@ -158,5 +157,28 @@ describe('McpController', () => {
     });
     expect(auth.verifyToken).toHaveBeenCalledWith(jwt);
     expect(mcp.call).toHaveBeenCalledWith(owner, 'list_workspaces', {});
+  });
+
+  it('rejects an OAuth token whose subject differs from the verified user', async () => {
+    const response = reply();
+    const jwt = token({
+      sub: '00000000-0000-0000-0000-000000000002',
+      client_id: 'client',
+      iss: 'https://example.supabase.co/auth/v1',
+      aud: 'authenticated',
+      role: 'authenticated',
+    });
+    await controller.post(
+      { headers: { authorization: `Bearer ${jwt}` } } as never,
+      response.handler,
+      {
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: { name: 'list_workspaces' },
+      },
+    );
+    expect(response.result.status).toBe(401);
+    expect(mcp.call).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpException,
+  Logger,
   Post,
   Req,
   Res,
@@ -25,6 +26,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 @Controller('mcp')
 export class McpController {
+  private readonly logger = new Logger(McpController.name);
+
   constructor(
     private readonly config: ConfigService,
     private readonly auth: AuthService,
@@ -76,13 +79,15 @@ export class McpController {
       claims.aud !== 'authenticated' ||
       claims.role !== 'authenticated'
     ) {
+      this.logger.warn('MCP OAuth token rejected: invalid claims');
       this.unauthorized(reply, 'OAuth token required');
       return;
     }
     try {
       const user = await this.auth.verifyToken(token);
-      if (claims.sub !== user.id || claims.user_id !== user.id)
-        throw new Error('Identity mismatch');
+      // Supabase identifies the user with `sub`. Its OAuth access tokens do
+      // not necessarily contain a separate `user_id` claim.
+      if (claims.sub !== user.id) throw new Error('Identity mismatch');
       const owner = this.config.get<string>('MCP_OWNER_USER_ID');
       if (!owner || owner !== user.id) {
         reply.code(403).send({ error: 'MCP access denied' });
@@ -92,6 +97,9 @@ export class McpController {
     } catch (error) {
       if (error instanceof HttpException && error.getStatus() === 503)
         throw error;
+      this.logger.warn(
+        `MCP OAuth token rejected: ${error instanceof HttpException ? `verification ${error.getStatus()}` : 'identity mismatch'}`,
+      );
       this.unauthorized(reply, 'Invalid OAuth token');
       return;
     }
