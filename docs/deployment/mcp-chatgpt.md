@@ -29,6 +29,9 @@ El servidor publica el descubrimiento OAuth en
 `/api/v1/mcp` responden `401` con una cabecera `WWW-Authenticate` que apunta al
 documento. La ruta anterior `/api/v1/mcp/oauth-protected-resource` sigue
 disponible por compatibilidad.
+`initialize` y `tools/list` son públicos para que ChatGPT descubra las cuatro
+herramientas y su requisito OAuth; `tools/call` verifica el token antes de
+consultar cualquier dato financiero.
 Un token ordinario de la app no sirve: se exige `client_id` OAuth y la identidad
 se verifica con Supabase en cada petición. La API rechaza escrituras con tokens
 OAuth y la migración bloquea las actualizaciones directas de perfil y espacio.

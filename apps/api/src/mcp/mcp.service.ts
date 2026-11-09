@@ -35,6 +35,7 @@ export const tools = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [] }] },
   },
   {
     name: 'get_balances',
@@ -50,6 +51,7 @@ export const tools = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [] }] },
   },
   {
     name: 'list_movements',
@@ -69,6 +71,7 @@ export const tools = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [] }] },
   },
   {
     name: 'get_spending_summary',
@@ -86,6 +89,7 @@ export const tools = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [] }] },
   },
 ] as const;
 

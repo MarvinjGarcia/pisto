@@ -64,14 +64,46 @@ describe('McpController', () => {
     );
   });
 
-  it('challenges unauthenticated requests with resource metadata', async () => {
+  it('lets unauthenticated clients discover protected tools', async () => {
     const response = reply();
-    await controller.post({ headers: {} } as never, response.handler, {});
-    expect(response.result.status).toBe(401);
-    expect(response.result.headers['WWW-Authenticate']).toContain(
-      'oauth-protected-resource',
-    );
+    await controller.post({ headers: {} } as never, response.handler, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/list',
+    });
+    expect(response.result.status).toBe(200);
+    expect(response.result.body).toMatchObject({
+      result: {
+        tools: expect.arrayContaining([
+          expect.objectContaining({
+            name: 'get_balances',
+            _meta: { securitySchemes: [{ type: 'oauth2', scopes: [] }] },
+          }),
+        ]),
+      },
+    });
     expect(auth.verifyToken).not.toHaveBeenCalled();
+  });
+
+  it('requests OAuth for a tool call without exposing financial data', async () => {
+    const response = reply();
+    await controller.post({ headers: {} } as never, response.handler, {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'get_balances' },
+    });
+    expect(response.result.body).toMatchObject({
+      result: {
+        isError: true,
+        _meta: {
+          'mcp/www_authenticate': [
+            expect.stringContaining('oauth-protected-resource'),
+          ],
+        },
+      },
+    });
+    expect(mcp.call).not.toHaveBeenCalled();
   });
 
   it('rejects ordinary app sessions without OAuth client_id', async () => {
@@ -86,7 +118,12 @@ describe('McpController', () => {
     await controller.post(
       { headers: { authorization: `Bearer ${jwt}` } } as never,
       response.handler,
-      {},
+      {
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'list_workspaces' },
+      },
     );
     expect(response.result.status).toBe(401);
     expect(auth.verifyToken).not.toHaveBeenCalled();
@@ -94,6 +131,7 @@ describe('McpController', () => {
 
   it('serves tools only after verification of the OAuth user', async () => {
     const response = reply();
+    mcp.call.mockResolvedValueOnce({ workspaces: [] });
     const jwt = token({
       sub: owner,
       user_id: owner,
@@ -105,16 +143,20 @@ describe('McpController', () => {
     await controller.post(
       { headers: { authorization: `Bearer ${jwt}` } } as never,
       response.handler,
-      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'list_workspaces' },
+      },
     );
     expect(response.result.status).toBe(200);
     expect(response.result.body).toMatchObject({
       result: {
-        tools: expect.arrayContaining([
-          expect.objectContaining({ name: 'get_balances' }),
-        ]),
+        content: [{ type: 'text', text: '{"workspaces":[]}' }],
       },
     });
     expect(auth.verifyToken).toHaveBeenCalledWith(jwt);
+    expect(mcp.call).toHaveBeenCalledWith(owner, 'list_workspaces', {});
   });
 });

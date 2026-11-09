@@ -109,8 +109,6 @@ export class McpController {
       reply.code(403).send({ error: 'Browser origin is not allowed' });
       return;
     }
-    const userId = await this.authenticate(req, reply);
-    if (!userId) return;
     if (
       !isObject(body) ||
       body.jsonrpc !== '2.0' ||
@@ -155,6 +153,22 @@ export class McpController {
         respond({ tools });
         return;
       case 'tools/call': {
+        if (!req.headers.authorization) {
+          respond({
+            content: [
+              { type: 'text', text: 'Connect Pisto to use this tool.' },
+            ],
+            _meta: {
+              'mcp/www_authenticate': [
+                `${mcpChallenge(this.config)}, error="insufficient_scope", error_description="Connect Pisto to use this tool"`,
+              ],
+            },
+            isError: true,
+          });
+          return;
+        }
+        const userId = await this.authenticate(req, reply);
+        if (!userId) return;
         if (
           !isObject(body.params) ||
           typeof body.params.name !== 'string' ||
