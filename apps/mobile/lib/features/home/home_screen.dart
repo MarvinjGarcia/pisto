@@ -5,6 +5,7 @@ import '../../core/privacy.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/semantic_colors.dart';
+import '../../core/theme/tokens.g.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_panel.dart';
 import '../categories/category.dart';
@@ -271,34 +272,23 @@ class _HomeScreenState extends State<HomeScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
         children: [
-          // El espacio ya se ve en el selector de arriba: aquí solo el saludo.
+          // Solo el saludo, discreto: el protagonista es el saldo. El espacio ya
+          // se ve arriba y el ojo vive en la tarjeta de saldo.
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Text(
                   greeting,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: theme.textTheme.titleMedium,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               if (widget.workspace.role == 'viewer')
                 Text('Solo lectura', style: muted),
-              if (_privacy.enabled)
-                IconButton(
-                  tooltip: _hidden ? 'Mostrar saldos' : 'Ocultar saldos',
-                  onPressed: _privacy.toggleTotals,
-                  icon: Icon(
-                    _hidden
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                  ),
-                ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           if (currency == null)
             StaggeredEntry(
               key: const ValueKey('home-none'),
@@ -317,6 +307,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 balance: balance,
                 hidden: _hidden,
                 money: _money,
+                onToggleHidden: _privacy.enabled ? _privacy.toggleTotals : null,
               ),
             ),
             if (_partial)
@@ -346,13 +337,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _SectionTitle(
-                        title: 'Este mes',
-                        trailing: Text(
-                          formatRange(monthStart, today),
-                          style: muted,
-                        ),
-                      ),
+                      const _SectionTitle(title: 'Este mes'),
                       HomeMonthSummary(
                         totals: monthTotals,
                         previous: previous,
@@ -458,7 +443,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                     ),
                     const SizedBox(height: 8),
-                    _AccountsStrip(
+                    _AccountsList(
                       accounts: featuredAccounts,
                       currency: currency,
                       money: _money,
@@ -492,21 +477,21 @@ class _HomeSkeleton extends StatelessWidget {
     children: [
       Skeleton(width: 140, height: 18),
       SizedBox(height: 18),
-      Skeleton(height: 168, radius: 24),
+      Skeleton(height: 168, radius: PistoTokens.radiusXl + 2),
       SizedBox(height: 28),
       Skeleton(width: 90, height: 16),
       SizedBox(height: 12),
       Row(
         children: [
-          Expanded(child: Skeleton(height: 64, radius: 14)),
-          SizedBox(width: 10),
-          Expanded(child: Skeleton(height: 64, radius: 14)),
+          Expanded(child: Skeleton(height: 52, radius: PistoTokens.radiusMd)),
+          SizedBox(width: 20),
+          Expanded(child: Skeleton(height: 52, radius: PistoTokens.radiusMd)),
         ],
       ),
       SizedBox(height: 28),
       Skeleton(width: 110, height: 16),
       SizedBox(height: 12),
-      Skeleton(height: 96, radius: 12),
+      Skeleton(height: 96, radius: PistoTokens.radiusMd),
     ],
   );
 }
@@ -547,9 +532,8 @@ class _SectionLink extends StatelessWidget {
       iconAlignment: IconAlignment.end,
       style: TextButton.styleFrom(
         padding: const EdgeInsets.only(left: 8, right: 2),
-        textStyle: Theme.of(
-          context,
-        ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+        textStyle: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(fontWeight: FontWeight.w600),
       ),
       icon: const Icon(Icons.chevron_right, size: 18),
       label: Text(label),
@@ -557,10 +541,11 @@ class _SectionLink extends StatelessWidget {
   );
 }
 
-/// Las cuentas principales como tarjetas compactas: con dos o menos se reparten
-/// el ancho; con más se desplazan hacia el lado y la siguiente asoma al borde.
-class _AccountsStrip extends StatelessWidget {
-  const _AccountsStrip({
+/// Las cuentas principales como una sola lista agrupada: una fila por cuenta
+/// (icono, nombre y saldo) separadas por una línea fina, en lugar de una tarjeta
+/// con borde para cada una.
+class _AccountsList extends StatelessWidget {
+  const _AccountsList({
     required this.accounts,
     required this.currency,
     required this.money,
@@ -575,50 +560,23 @@ class _AccountsStrip extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    Widget tile(Account account) => _AccountTile(
-      account: account,
-      currency: currency,
-      balance: money(account.balance, account.currency),
-      onTap: onTap,
-    );
-    if (accounts.length <= 2) {
-      return IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, account) in accounts.indexed) ...[
-              if (index > 0) const SizedBox(width: 10),
-              Expanded(child: tile(account)),
-            ],
-          ],
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final (index, account) in accounts.indexed) ...[
+        if (index > 0) const Divider(indent: 52),
+        _AccountRow(
+          account: account,
+          currency: currency,
+          balance: money(account.balance, account.currency),
+          onTap: onTap,
         ),
-      );
-    }
-    // Con letra grande la tarjeta se ensancha para que el saldo no se encoja.
-    final width =
-        158 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      // El desplazamiento llega hasta el borde de la pantalla, no del margen.
-      clipBehavior: Clip.none,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, account) in accounts.indexed) ...[
-              if (index > 0) const SizedBox(width: 10),
-              SizedBox(width: width, child: tile(account)),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+      ],
+    ],
+  );
 }
 
-class _AccountTile extends StatelessWidget {
-  const _AccountTile({
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({
     required this.account,
     required this.currency,
     required this.balance,
@@ -641,64 +599,67 @@ class _AccountTile extends StatelessWidget {
       if (!repeatedLabel) style.label,
       if (account.currency != currency) account.currency,
     ].join(' · ');
-    return Material(
-      color: theme.colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AccountDot(
-                kind: account.kind,
-                icon: account.icon,
-                color: account.color,
-                size: 34,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                account.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (subtitle.isNotEmpty)
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            AccountDot(
+              kind: account.kind,
+              icon: account.icon,
+              color: account.color,
+              // Del tamaño del icono de un movimiento: las filas de Inicio
+              // comparten ritmo, con o sin subtítulo.
+              size: 40,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    account.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge,
                   ),
-                ),
-              const Spacer(),
-              const SizedBox(height: 8),
-              FittedBox(
+                  if (subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            // Con letra grande el saldo se encoge antes de quitarle sitio al nombre.
+            Flexible(
+              flex: 2,
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.centerRight,
                 child: Text(
                   balance,
                   maxLines: 1,
                   softWrap: false,
-                  style: theme.textTheme.titleMedium?.copyWith(
+                  style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: account.balance.isNegative
                         ? PistoColors.of(context).negative
                         : null,
-                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

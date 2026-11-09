@@ -4,9 +4,14 @@ import '../motion/page_transitions.dart';
 import 'semantic_colors.dart';
 import 'tokens.g.dart';
 
+/// Radio del botón «+». Lo comparten el tema y el anillo de corte de la barra
+/// inferior, para que las dos curvas sean concéntricas.
+const double pistoFabRadius = PistoTokens.radiusXl + 2;
+
 /// Tema de Pisto: papel cálido y tinta, con el amarillo caléndula solo como
-/// color de acción (botón principal, indicador de pestaña, botón «+»). No usa
-/// `fromSeed`: cada color sale de `design/tokens.json`, que valida sus contrastes.
+/// color de acción (botón principal y botón «+»). La selección, en cambio, es de
+/// tinta: chips, botones segmentados y la pestaña activa de la barra inferior. No
+/// usa `fromSeed`: cada color sale de `design/tokens.json`, que valida sus contrastes.
 ///
 /// Como el amarillo de relleno no se lee como texto sobre papel, los textos y
 /// enlaces de acción usan `actionText`, y los controles que Material pinta con
@@ -61,7 +66,7 @@ ThemeData pistoTheme(Brightness brightness) {
     colorScheme: scheme,
     fontFamily: PistoTokens.fontFamily,
   );
-  final text = base.textTheme.copyWith(
+  final styled = base.textTheme.copyWith(
     headlineLarge: base.textTheme.headlineLarge?.copyWith(
       fontWeight: FontWeight.w700,
       letterSpacing: -.5,
@@ -93,14 +98,36 @@ ThemeData pistoTheme(Brightness brightness) {
       fontWeight: FontWeight.w600,
     ),
   );
+  // Cifras tabulares (todas del mismo ancho) en texto corrido, títulos y
+  // etiquetas: los importes de una lista quedan alineados dígito a dígito. Sin
+  // ellas, «1111» mide 67 px y «8888» 98 px en Figtree. Los titulares grandes
+  // quedan proporcionales, que es como mejor se ven.
+  TextStyle? tabular(TextStyle? style) =>
+      style?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+  final text = styled.copyWith(
+    titleLarge: tabular(styled.titleLarge),
+    titleMedium: tabular(styled.titleMedium),
+    titleSmall: tabular(styled.titleSmall),
+    bodyLarge: tabular(styled.bodyLarge),
+    bodyMedium: tabular(styled.bodyMedium),
+    bodySmall: tabular(styled.bodySmall),
+    labelLarge: tabular(styled.labelLarge),
+    labelMedium: tabular(styled.labelMedium),
+    labelSmall: tabular(styled.labelSmall),
+  );
 
   final rounded = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(PistoTokens.radiusMd + 3),
   );
-  OutlineInputBorder field(Color color, [double width = 1]) =>
-      OutlineInputBorder(
+  // Campos rellenos: un fondo tonal de esquinas redondeadas, sin contorno. La
+  // etiqueta flota dentro de la caja y, al enfocar o fallar, una línea fina de
+  // tinta (o de rojo) marca el borde inferior.
+  UnderlineInputBorder field([Color? line, double width = 2]) =>
+      UnderlineInputBorder(
         borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-        borderSide: BorderSide(color: color, width: width),
+        borderSide: line == null
+            ? BorderSide.none
+            : BorderSide(color: line, width: width),
       );
 
   return base.copyWith(
@@ -135,14 +162,18 @@ ThemeData pistoTheme(Brightness brightness) {
     dividerTheme: DividerThemeData(color: p.line, space: 1, thickness: 1),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: p.surface,
-      border: field(p.lineStrong),
-      enabledBorder: field(p.lineStrong),
+      fillColor: WidgetStateColor.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? p.surfaceMuted.withValues(alpha: .5)
+            : p.surfaceMuted,
+      ),
+      border: field(),
+      enabledBorder: field(),
       // El foco va en tinta, no en amarillo: el amarillo no se ve sobre papel.
-      focusedBorder: field(p.text, 2),
+      focusedBorder: field(p.text),
       errorBorder: field(p.negative),
-      focusedErrorBorder: field(p.negative, 2),
-      disabledBorder: field(p.line),
+      focusedErrorBorder: field(p.negative),
+      disabledBorder: field(),
       labelStyle: TextStyle(color: p.textMuted),
       floatingLabelStyle: TextStyle(color: p.text, fontWeight: FontWeight.w600),
       helperStyle: TextStyle(color: p.textMuted),
@@ -195,9 +226,15 @@ ThemeData pistoTheme(Brightness brightness) {
       foregroundColor: p.onAction,
       // El botón «+» de la barra es la acción principal: 64 en lugar de 56.
       sizeConstraints: const BoxConstraints.tightFor(width: 64, height: 64),
-      elevation: 3,
+      // En oscuro el «+» no proyecta sombra (se vería como una mancha negra bajo
+      // la barra): se distingue por su color y por el anillo que lo recorta.
+      elevation: dark ? 0 : 3,
+      focusElevation: dark ? 0 : 4,
+      hoverElevation: dark ? 0 : 4,
+      highlightElevation: dark ? 0 : 6,
+      // Misma familia de curvas que la isla de la barra (radio 28) y su píldora.
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(PistoTokens.radiusXl),
+        borderRadius: BorderRadius.circular(pistoFabRadius),
       ),
     ),
     // Chips y botones segmentados: la selección es una píldora de tinta.
@@ -209,7 +246,8 @@ ThemeData pistoTheme(Brightness brightness) {
       iconTheme: IconThemeData(color: p.text, size: 18),
       side: BorderSide(color: p.line),
       shape: const StadiumBorder(),
-      showCheckmark: true,
+      // La selección ya es una píldora de tinta: la palomita sobra.
+      showCheckmark: false,
       // El color se resuelve por estado a través de `color` (así lo lee el chip);
       // un `WidgetStateTextStyle` lo dejaría nulo y la píldora de tinta perdería el texto.
       labelStyle: (text.labelLarge ?? const TextStyle()).copyWith(
@@ -286,8 +324,10 @@ ThemeData pistoTheme(Brightness brightness) {
     listTileTheme: ListTileThemeData(
       iconColor: p.text,
       textColor: p.text,
-      selectedColor: p.actionText,
-      selectedTileColor: p.actionSoft,
+      // Lo elegido va en tinta sobre un fondo tonal, como el resto de selecciones
+      // (chips, barra inferior): el amarillo queda para la acción.
+      selectedColor: p.text,
+      selectedTileColor: p.surfaceMuted,
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(

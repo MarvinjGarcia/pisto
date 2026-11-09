@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/tinted_dot.dart';
 import 'category_icons.dart';
+import '../../core/theme/tokens.g.dart';
 
 /// Hoja con los 69 iconos agrupados y un buscador. Devuelve el identificador
 /// elegido o nulo si se cierra sin elegir. [color] solo sirve para que los
@@ -37,7 +38,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
       selected: chosen,
       label: entry.label,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
         onTap: () => Navigator.pop(context, entry.id),
         child: SizedBox(
           width: 72,
@@ -49,7 +50,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
                 children: [
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(PistoTokens.radiusXl),
                       border: Border.all(
                         color: chosen
                             ? theme.colorScheme.primary

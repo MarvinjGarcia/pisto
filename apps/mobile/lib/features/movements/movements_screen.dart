@@ -20,6 +20,7 @@ import 'quick_add_sheet.dart';
 import '../../core/widgets/empty_state.dart';
 import 'movement_row.dart';
 import 'movements_preset.dart';
+import '../../core/theme/tokens.g.dart';
 
 class MovementsScreen extends StatefulWidget {
   const MovementsScreen({
@@ -554,46 +555,51 @@ class _MovementsScreenState extends State<MovementsScreen> {
               label: const Text('Nuevo movimiento'),
             ),
           ),
-        TextField(
-          controller: _searchField,
-          textInputAction: TextInputAction.search,
-          onChanged: _onSearchChanged,
-          onSubmitted: (text) {
-            _searchTimer?.cancel();
-            _applySearch(text);
-          },
-          decoration: InputDecoration(
-            isDense: true,
-            hintText: 'Buscar por nota, categoría o cuenta',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: _searchField.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Borrar búsqueda',
-                    onPressed: _clearSearch,
-                    icon: const Icon(Icons.close),
+        // Búsqueda y filtros en la misma fila: la fila de chips de abajo queda
+        // solo para el tipo de movimiento.
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _searchField,
+                textInputAction: TextInputAction.search,
+                onChanged: _onSearchChanged,
+                onSubmitted: (text) {
+                  _searchTimer?.cancel();
+                  _applySearch(text);
+                },
+                decoration: InputDecoration(
+                  isDense: true,
+                  // Corto para caber junto al botón de filtros; qué se busca lo
+                  // explica el aviso de «sin resultados».
+                  hintText: 'Buscar movimientos',
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 14,
                   ),
-          ),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchField.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Borrar búsqueda',
+                          onPressed: _clearSearch,
+                          icon: const Icon(Icons.close),
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _FiltersButton(
+              count: filtersOn ? _activeFilters : 0,
+              onPressed: busy ? null : _openFilters,
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ActionChip(
-                  avatar: const Icon(Icons.tune, size: 18),
-                  label: Text(
-                    filtersOn ? 'Filtros · $_activeFilters' : 'Filtros',
-                  ),
-                  // Con filtros puestos se tiñe, para verlo sin abrir la hoja.
-                  backgroundColor: filtersOn
-                      ? theme.colorScheme.primaryContainer
-                      : null,
-                  onPressed: busy ? null : _openFilters,
-                ),
-              ),
               chip(null, 'Todos'),
               chip('expense', 'Gastos'),
               chip('income', 'Ingresos'),
@@ -622,14 +628,32 @@ class _MovementsScreenState extends State<MovementsScreen> {
           ),
         if (balances.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: 16),
+            // Etiqueta a la izquierda e importe a la derecha, como un libro de
+            // cuentas, en lugar de un título suelto con dos puntos.
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final entry in balances.entries)
-                  Text(
-                    '${selectedAccount?.name ?? 'Saldo total'} · ${entry.key}: ${privacy.total(entry.value, entry.key)}',
-                    style: theme.textTheme.titleMedium,
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${selectedAccount?.name ?? 'Saldo total'} · ${entry.key}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          privacy.total(entry.value, entry.key),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -860,6 +884,81 @@ class _FiltersSheet extends StatefulWidget {
   State<_FiltersSheet> createState() => _FiltersSheetState();
 }
 
+const filtersButtonKey = ValueKey<String>('movements-filters-button');
+
+/// El botón de filtros, junto a la búsqueda y del mismo alto que el campo. Con
+/// filtros puestos se llena de tinta y cuenta cuántos hay, para verlo sin abrir
+/// la hoja (la misma selección en tinta que los chips y la barra inferior).
+class _FiltersButton extends StatelessWidget {
+  const _FiltersButton({required this.count, required this.onPressed});
+  final int count;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final on = count > 0;
+    final label = on ? 'Filtros · $count' : 'Filtros';
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: Material(
+          key: filtersButtonKey,
+          // Sin filtros, el mismo fondo tonal que el campo de búsqueda.
+          color: on ? scheme.onSurface : scheme.surfaceContainerHighest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(
+                    Icons.tune,
+                    size: 22,
+                    color: on ? scheme.surface : scheme.onSurface,
+                  ),
+                  if (on)
+                    Positioned(
+                      top: 7,
+                      right: 7,
+                      child: Container(
+                        width: 16,
+                        height: 16,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: scheme.surface,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          '$count',
+                          style: TextStyle(
+                            fontSize: 10,
+                            height: 1,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Qué dejan fuera los totales de arriba: se lee tocando la «i», para que no
 /// ocupe una línea fija de la pantalla.
 class _TotalsNote extends StatelessWidget {
@@ -925,27 +1024,58 @@ class _FiltersSheetState extends State<_FiltersSheet> {
     }
   }
 
-  Widget _dropdown(
+  /// Una fila tocable (etiqueta, valor y flecha) que abre un menú, en lugar de
+  /// un campo con contorno y etiqueta flotante. «Todos» quita el filtro.
+  Widget _pickerRow(
     String label,
     String? value,
     List<(String, String)> items,
     ValueChanged<String?> changed,
-  ) => DropdownButtonFormField<String>(
-    key: ValueKey('$label:$value'),
-    initialValue: items.any((item) => item.$1 == value) ? value : null,
-    isExpanded: true,
-    decoration: InputDecoration(labelText: label),
-    items: [
-      const DropdownMenuItem<String>(value: null, child: Text('Todos')),
-      ...items.map(
-        (item) => DropdownMenuItem(
-          value: item.$1,
-          child: Text(item.$2, overflow: TextOverflow.ellipsis),
+  ) {
+    final theme = Theme.of(context);
+    final current = items.where((item) => item.$1 == value).firstOrNull;
+    return PopupMenuButton<String>(
+      key: ValueKey('filter:$label'),
+      tooltip: label,
+      initialValue: current?.$1 ?? '',
+      onSelected: (picked) =>
+          setState(() => changed(picked.isEmpty ? null : picked)),
+      itemBuilder: (_) => [
+        const PopupMenuItem<String>(value: '', child: Text('Todos')),
+        for (final item in items)
+          PopupMenuItem<String>(
+            value: item.$1,
+            child: Text(item.$2, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          children: [
+            Text(label, style: theme.textTheme.bodyLarge),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                current?.$2 ?? 'Todos',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.expand_more,
+              size: 20,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
         ),
       ),
-    ],
-    onChanged: (value) => setState(() => changed(value)),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1018,27 +1148,39 @@ class _FiltersSheetState extends State<_FiltersSheet> {
                 ),
               ],
             ),
-            _dropdown(
-              'Cuenta',
-              _account,
-              widget.accounts
-                  .map(
-                    (a) =>
-                        (a.id, '${a.name}${a.archived ? ' (archivada)' : ''}'),
-                  )
-                  .toList(),
-              (value) => _account = value,
-            ),
-            _dropdown(
-              'Categoría',
-              _category,
-              widget.categories
-                  .map(
-                    (c) =>
-                        (c.id, '${c.name}${c.archived ? ' (archivada)' : ''}'),
-                  )
-                  .toList(),
-              (value) => _category = value,
+            // Cuenta, categoría y anulados: filas con una línea fina, sin cajas.
+            Column(
+              children: [
+                const Divider(height: 1),
+                _pickerRow(
+                  'Cuenta',
+                  _account,
+                  widget.accounts
+                      .map(
+                        (a) => (
+                          a.id,
+                          '${a.name}${a.archived ? ' (archivada)' : ''}',
+                        ),
+                      )
+                      .toList(),
+                  (value) => _account = value,
+                ),
+                const Divider(height: 1),
+                _pickerRow(
+                  'Categoría',
+                  _category,
+                  widget.categories
+                      .map(
+                        (c) => (
+                          c.id,
+                          '${c.name}${c.archived ? ' (archivada)' : ''}',
+                        ),
+                      )
+                      .toList(),
+                  (value) => _category = value,
+                ),
+                const Divider(height: 1),
+              ],
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -1190,22 +1332,12 @@ class _MovementDetail extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(
-                  alpha: .55,
-                ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  for (final (index, item) in lines.indexed) ...[
-                    if (index > 0) const Divider(height: 1),
-                    item,
-                  ],
-                ],
-              ),
+            // Filas planas con línea fina, sin la tabla gris dentro de la hoja.
+            Column(
+              children: [
+                for (final item in lines) ...[const Divider(height: 1), item],
+                const Divider(height: 1),
+              ],
             ),
             const SizedBox(height: 16),
             // Una acción principal; anular y el historial, más discretos.
@@ -1216,16 +1348,15 @@ class _MovementDetail extends StatelessWidget {
                 onPressed: onRestore,
                 child: const Text('Restaurar'),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Row(
               children: [
                 if (canEdit)
                   Expanded(
-                    child: OutlinedButton(
+                    child: TextButton(
                       onPressed: onCancel,
-                      style: OutlinedButton.styleFrom(
+                      style: TextButton.styleFrom(
                         foregroundColor: theme.colorScheme.error,
-                        side: BorderSide(color: theme.colorScheme.error),
                       ),
                       child: const Text('Anular'),
                     ),

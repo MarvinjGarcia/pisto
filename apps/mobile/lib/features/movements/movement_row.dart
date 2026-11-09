@@ -9,6 +9,7 @@ import '../categories/category_dot.dart';
 import '../categories/category_presentation.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
+import '../../core/theme/tokens.g.dart';
 
 /// La categoría de un ingreso o gasto tal como se dibuja: la guardada, con icono
 /// y color propuestos por nombre si le faltan. Transferencias y saldos
@@ -165,7 +166,7 @@ class MovementRow extends StatelessWidget {
             height: 40,
             decoration: BoxDecoration(
               color: theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
             ),
             child: Icon(
               movement.kind == 'transfer'
@@ -237,7 +238,7 @@ class MovementSkeleton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 9),
               child: Row(
                 children: [
-                  const Skeleton(width: 40, height: 40, radius: 14),
+                  const Skeleton(width: 40, height: 40, radius: PistoTokens.radiusMd),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

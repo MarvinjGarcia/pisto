@@ -8,6 +8,7 @@ import '../../core/widgets/archive_confirmation.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/hint_banner.dart';
+import '../../core/widgets/info_tip.dart';
 import '../workspaces/finance_repository.dart';
 import 'account_classifier.dart';
 import 'account_form.dart';
@@ -134,24 +135,36 @@ class _AccountsScreenState extends State<AccountsScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
             children: [
-              Text('Cuentas', style: theme.textTheme.headlineMedium),
-              const SizedBox(height: 4),
-              Text(
-                '${widget.workspace.name} · ${canWrite ? 'Cuentas y saldos' : 'Solo lectura'}',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+              // Título a la izquierda y «+» redondo a la derecha, en lugar de una
+              // barra amarilla de ancho completo que dominaba la pantalla.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Cuentas', style: theme.textTheme.headlineMedium),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${widget.workspace.name} · ${canWrite ? 'Cuentas y saldos' : 'Solo lectura'}',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (canWrite)
+                    IconButton.filled(
+                      tooltip: 'Nueva cuenta',
+                      onPressed: _busy || _catalog.error != null
+                          ? null
+                          : () => _edit(),
+                      icon: const Icon(Icons.add),
+                    ),
+                ],
               ),
-              if (canWrite) ...[
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _busy || _catalog.error != null
-                      ? null
-                      : () => _edit(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Nueva cuenta'),
-                ),
-              ],
               if (canWrite && unclassified > 0 && !_catalog.loading) ...[
                 const SizedBox(height: 12),
                 HintBanner(
@@ -167,13 +180,18 @@ class _AccountsScreenState extends State<AccountsScreen> {
                   _catalog.error == null &&
                   all.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
+                Row(
                   children: [
                     FilterChip(
                       label: const Text('Archivadas'),
                       selected: _archived,
                       onSelected: (value) => setState(() => _archived = value),
+                    ),
+                    const Spacer(),
+                    // La aclaración sobre archivar, a un toque en vez de un
+                    // párrafo fijo al final de la lista.
+                    const InfoTip(
+                      message: 'Archivar conserva el historial y los saldos. Las cuentas archivadas no se ofrecen para nuevos movimientos.',
                     ),
                   ],
                 ),
@@ -208,13 +226,6 @@ class _AccountsScreenState extends State<AccountsScreen> {
                     onEdit: () => _edit(account),
                     onArchive: () => _archive(account),
                   ),
-                const SizedBox(height: 12),
-                Text(
-                  'Archivar conserva el historial y los saldos. Las cuentas archivadas no se ofrecen para nuevos movimientos.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
               ],
             ],
           ),

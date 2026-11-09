@@ -20,16 +20,22 @@ const _owner = Workspace(
   role: 'owner',
 );
 
-Movement _movement(String id, {String kind = 'expense', bool cancelled = false}) =>
-    Movement(record(kind: kind, cancelled: cancelled)..['id'] = id);
+Movement _movement(
+  String id, {
+  String kind = 'expense',
+  bool cancelled = false,
+}) => Movement(record(kind: kind, cancelled: cancelled)..['id'] = id);
 
 void main() {
   group('day header', () {
     final day = DateTime(2026, 10, 9);
 
-    Future<void> header(WidgetTester tester, DayGroup group) => tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: DayHeader(group: group))),
-    );
+    Future<void> header(WidgetTester tester, DayGroup group) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: DayHeader(group: group)),
+          ),
+        );
 
     test('counts only active income and expenses', () {
       final group = DayGroup(day, [
@@ -116,28 +122,44 @@ void main() {
       expect(find.textContaining('excluyen apertura'), findsOneWidget);
     });
 
-    testWidgets('the filters chip is tinted while filters are on', (
+    testWidgets(
+      'the filters button sits beside the search and fills with ink',
+      (tester) async {
+        await open(tester);
+        final scheme = pistoTheme(Brightness.light).colorScheme;
+        Color? fill() =>
+            tester.widget<Material>(find.byKey(filtersButtonKey)).color;
+        expect(fill(), scheme.surfaceContainerHighest);
+        // En la fila de la búsqueda, a su lado y centrado con el campo.
+        final field = tester.getRect(find.byType(TextField));
+        final button = tester.getRect(find.byKey(filtersButtonKey));
+        expect(button.center.dy, closeTo(field.center.dy, 1));
+        expect(button.left, greaterThan(field.right));
+        // La fila de chips ya no lleva «Filtros»: solo los tipos.
+        expect(find.byType(ActionChip), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await open(
+          tester,
+          preset: MovementsPreset(kind: 'expense', from: DateTime(2026, 10)),
+        );
+        expect(find.byTooltip('Filtros · 1'), findsOneWidget);
+        expect(fill(), scheme.onSurface);
+      },
+    );
+
+    testWidgets('the balance is a quiet label with its amount, not a title', (
       tester,
     ) async {
       await open(tester);
-      ActionChip chip() => tester.widget<ActionChip>(find.byType(ActionChip));
-      expect(chip().backgroundColor, isNull);
-      await tester.pumpWidget(const SizedBox());
-      await open(
-        tester,
-        preset: MovementsPreset(kind: 'expense', from: DateTime(2026, 10)),
-      );
-      expect(find.text('Filtros · 1'), findsOneWidget);
-      expect(
-        chip().backgroundColor,
-        pistoTheme(Brightness.light).colorScheme.primaryContainer,
-      );
+      // Ya no es «Saldo total · HNL: L …» en un solo título con dos puntos.
+      expect(find.textContaining(RegExp(r'Saldo total · \w+:')), findsNothing);
+      expect(find.textContaining('Saldo total ·'), findsWidgets);
     });
 
     group('the filters sheet', () {
       Future<void> openSheet(WidgetTester tester) async {
         await open(tester);
-        await tester.tap(find.text('Filtros'));
+        await tester.tap(find.byTooltip('Filtros'));
         await tester.pumpAndSettle();
       }
 
@@ -170,26 +192,29 @@ void main() {
         final query = repository.filters.last;
         expect(
           query['from'],
-          DateTime(today.year, today.month, today.day - 29)
-              .toUtc()
-              .toIso8601String(),
+          DateTime(
+            today.year,
+            today.month,
+            today.day - 29,
+          ).toUtc().toIso8601String(),
         );
         expect(
           query['to'],
-          DateTime(today.year, today.month, today.day + 1)
-              .toUtc()
-              .toIso8601String(),
+          DateTime(
+            today.year,
+            today.month,
+            today.day + 1,
+          ).toUtc().toIso8601String(),
         );
-        expect(find.text('Filtros · 2'), findsOneWidget);
+        expect(find.byTooltip('Filtros · 2'), findsOneWidget);
       });
 
       testWidgets('the chosen range is marked and "Todas" clears it', (
         tester,
       ) async {
         await openSheet(tester);
-        ChoiceChip chip(String label) => tester.widget<ChoiceChip>(
-          find.widgetWithText(ChoiceChip, label),
-        );
+        ChoiceChip chip(String label) =>
+            tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label));
         expect(chip('Todas').selected, isTrue);
         await tester.tap(find.widgetWithText(ChoiceChip, 'Hoy'));
         await tester.pumpAndSettle();
@@ -211,6 +236,49 @@ void main() {
         final other = find.widgetWithText(ChoiceChip, 'Otro rango…');
         expect(other, findsOneWidget);
         expect(tester.widget<ChoiceChip>(other).selected, isFalse);
+      });
+
+      testWidgets('account and category are tappable rows, not dropdowns', (
+        tester,
+      ) async {
+        await openSheet(tester);
+        expect(
+          find.byWidgetPredicate((widget) => widget is DropdownButtonFormField),
+          findsNothing,
+        );
+        // Etiqueta, valor actual y menú: «Todos» más cada cuenta.
+        expect(find.text('Cuenta'), findsOneWidget);
+        // El chip de tipo «Todos» de la pantalla y el valor de las dos filas.
+        expect(find.text('Todos'), findsNWidgets(3));
+        await tester.tap(find.byKey(const ValueKey('filter:Cuenta')));
+        await tester.pumpAndSettle();
+        final items = find.byType(PopupMenuItem<String>);
+        expect(items, findsAtLeastNWidgets(2));
+        await tester.tap(items.at(1));
+        await tester.pumpAndSettle();
+        // La fila de cuenta ya muestra la elegida: quedan el chip y la categoría.
+        expect(find.text('Todos'), findsNWidgets(2));
+        await tester.tap(find.text('Aplicar'));
+        await tester.pumpAndSettle();
+        expect(repository.filters.last['accountId'], isNotNull);
+        expect(find.byTooltip('Filtros · 1'), findsOneWidget);
+      });
+
+      testWidgets('choosing «Todos» in a row clears that filter', (
+        tester,
+      ) async {
+        await openSheet(tester);
+        await tester.tap(find.byKey(const ValueKey('filter:Cuenta')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(PopupMenuItem<String>).at(1));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('filter:Cuenta')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(PopupMenuItem<String>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Aplicar'));
+        await tester.pumpAndSettle();
+        expect(repository.filters.last.containsKey('accountId'), isFalse);
       });
 
       testWidgets('cancelled movements are a switch', (tester) async {
@@ -270,20 +338,44 @@ void main() {
         expect(find.text('Fecha'), findsOneWidget);
       });
 
-      testWidgets('one main action; cancelling is secondary and in red', (
+      testWidgets('one main action; cancelling is a quiet red text button', (
         tester,
       ) async {
         await openDetail(tester);
         expect(find.widgetWithText(FilledButton, 'Corregir'), findsOneWidget);
-        final cancel = tester.widget<OutlinedButton>(
-          find.widgetWithText(OutlinedButton, 'Anular'),
+        // Un solo botón con relleno: Anular y Cambios son botones de texto.
+        expect(find.byType(FilledButton), findsOneWidget);
+        expect(find.byType(OutlinedButton), findsNothing);
+        final cancel = tester.widget<TextButton>(
+          find.widgetWithText(TextButton, 'Anular'),
         );
         final scheme = pistoTheme(Brightness.light).colorScheme;
-        expect(
-          cancel.style?.foregroundColor?.resolve({}),
-          scheme.error,
-        );
+        expect(cancel.style?.foregroundColor?.resolve({}), scheme.error);
         expect(find.text('Cambios'), findsOneWidget);
+      });
+
+      testWidgets('the lines sit flat on the sheet, in no grey card', (
+        tester,
+      ) async {
+        await openDetail(tester);
+        final sheet = find.byType(BottomSheet);
+        // Antes la tabla de datos iba en una caja gris de esquinas redondeadas.
+        expect(
+          find.descendant(
+            of: sheet,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Container &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).borderRadius != null &&
+                  (widget.decoration as BoxDecoration).color != null &&
+                  widget.child is Column,
+            ),
+          ),
+          findsNothing,
+        );
+        expect(find.text('Fecha'), findsOneWidget);
+        expect(find.byType(Divider), findsAtLeastNWidgets(3));
       });
 
       testWidgets('a viewer only sees the history', (tester) async {

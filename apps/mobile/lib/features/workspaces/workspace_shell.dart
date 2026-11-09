@@ -37,6 +37,7 @@ import 'workspace_selection.dart';
 import 'workspaces_screen.dart';
 import 'more_screen.dart';
 import 'profile_sheet.dart';
+import '../../core/theme/tokens.g.dart';
 
 enum _Tab { home, movements, statistics, more }
 
@@ -456,12 +457,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
                   ),
-                  selectedTileColor: Theme.of(context)
-                      .colorScheme
-                      .primaryContainer,
-                  tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
+                  // El espacio activo lleva el fondo tonal del tema; el resto,
+                  // filas planas.
                   leading: CircleAvatar(
                     backgroundColor: Theme.of(context).colorScheme.surface,
                     child: Icon(
@@ -746,47 +745,46 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       },
       child: Scaffold(
         appBar: AppBar(
-          toolbarHeight: 76,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          toolbarHeight: 60,
+          titleSpacing: 20,
+          title: Row(
             children: [
-              const PistoLogo(height: 18),
-              TextButton(
-                onPressed: _chooseSpace,
-                style: TextButton.styleFrom(
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerLow,
-                  foregroundColor: Theme.of(context).colorScheme.onSurface,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.layers_outlined,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        '${workspace?.name ?? 'Sin espacios'} · ${workspace?.currency ?? ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+              const PistoLogo(height: 20),
+              // Con un solo espacio no hay nada que elegir y la barra queda
+              // limpia; con varios, un texto discreto junto al logo (sin caja).
+              if (_spaces.length > 1 && workspace != null) ...[
+                const SizedBox(width: 12),
+                Flexible(
+                  child: TextButton(
+                    onPressed: _chooseSpace,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context)
+                          .colorScheme
+                          .onSurfaceVariant,
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          PistoTokens.radiusMd,
+                        ),
                       ),
                     ),
-                    const Icon(Icons.expand_more, size: 18),
-                  ],
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${workspace.name} · ${workspace.currency}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Icon(Icons.expand_more, size: 18),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
           actions: [
@@ -842,13 +840,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             : null,
         floatingActionButtonLocation: const LoweredCenterDocked(),
         floatingActionButton: showFab
-            ? FloatingActionButton(
-                tooltip: 'Registrar movimiento',
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                onPressed: () => _newMovement(workspace),
-                child: const Icon(Icons.add, size: 34),
-              )
+            ? NewMovementButton(onPressed: () => _newMovement(workspace))
             : null,
       ),
     );

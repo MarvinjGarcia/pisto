@@ -19,6 +19,7 @@ import 'movement_flow.dart';
 import 'movement_category_picker.dart';
 import 'movement_type_selector.dart';
 import 'movement_account_picker.dart';
+import '../../core/theme/tokens.g.dart';
 
 /// Abre el alta rápida a pantalla completa. Devuelve `true` si se guardó algo.
 ///
@@ -499,13 +500,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   Widget _buildCreation(BuildContext context) {
     final theme = Theme.of(context);
     final transfer = _kind == 'transfer';
+    // El primer paso no lleva título ni explicación: el tipo, el importe y la
+    // cuenta se explican solos.
     final title = switch (_step) {
-      0 => 'Empieza por el importe',
+      0 => '',
       1 => transfer ? '¿A qué cuenta va?' : '¿De qué se trata?',
       _ => 'Todo listo para guardar',
     };
     final subtitle = switch (_step) {
-      0 => 'Elige el tipo de movimiento y la cuenta.',
+      0 => '',
       1 => '${movementNames[_kind]} · $_currency ${formatTypedAmount(_typed)}',
       _ => 'Revisa los detalles y ajusta la fecha si hace falta.',
     };
@@ -588,7 +591,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         selected: _kind,
         onSelected: _locked ? null : _setKind,
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 40),
       _amountField(theme),
       if (_justSaved)
         Text(
@@ -598,7 +601,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             color: PistoColors.of(context).actionText,
           ),
         ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 20),
       if (_loadFailed)
         _loadError(theme)
       else if (!_loaded)
@@ -709,7 +712,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     return Material(
       color: theme.colorScheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
         side: BorderSide(color: theme.colorScheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
@@ -784,7 +787,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       else
         InkWell(
           onTap: _locked ? null : () => setState(() => _noteOpen = true),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
@@ -997,14 +1000,20 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   Widget _amountField(ThemeData theme) {
     final symbol = currencySymbol(_currency);
     final scheme = theme.colorScheme;
-    final style = theme.textTheme.displaySmall?.copyWith(
-      fontWeight: FontWeight.w600,
+    // El importe es lo único que importa en este paso: enorme, y solo se encoge
+    // cuando la cifra es larga, para que quepa sin desplazarse dentro del campo.
+    final size = _typed.length <= 6
+        ? 64.0
+        : _typed.length <= 8
+        ? 52.0
+        : 40.0;
+    final style = theme.textTheme.displayMedium?.copyWith(
+      fontSize: size,
+      height: 1.1,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -1.5,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    UnderlineInputBorder line(Color color, [double width = 1.5]) =>
-        UnderlineInputBorder(
-          borderSide: BorderSide(color: color, width: width),
-        );
     return Semantics(
       label: 'Importe en $_currency',
       child: Column(
@@ -1017,18 +1026,19 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               ExcludeSemantics(
                 child: Text(
                   symbol,
-                  style: theme.textTheme.titleLarge?.copyWith(
+                  style: theme.textTheme.headlineMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Flexible(
                 // El campo mide lo que mide el importe, pegado al símbolo.
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
                     minWidth: 72,
-                    maxWidth: 260,
+                    maxWidth: 300,
                   ),
                   child: IntrinsicWidth(
                     child: TextField(
@@ -1048,16 +1058,18 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                       inputFormatters: const [AmountInputFormatter()],
                       onChanged: (_) => _onAmountChanged(),
                       onSubmitted: (_) => _dismissKeyboard(),
+                      // Sin subrayado ni caja: el cursor y el «0» en tono suave
+                      // bastan para ver dónde se teclea.
                       decoration: InputDecoration(
                         isDense: true,
                         filled: false,
                         hintText: '0',
                         hintStyle: style?.copyWith(color: scheme.outline),
-                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                        border: line(scheme.outlineVariant),
-                        enabledBorder: line(scheme.outlineVariant),
-                        focusedBorder: line(scheme.onSurface, 2),
-                        disabledBorder: line(scheme.outlineVariant, 1),
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
                       ),
                     ),
                   ),
@@ -1091,7 +1103,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           height: 36,
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
           ),
         ),
     ],
@@ -1125,6 +1137,8 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             isDense: true,
             hintText: 'Buscar categoría',
             prefixIcon: Icon(Icons.search),
+            // Sin etiqueta: relleno propio para que el texto quede centrado.
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           ),
         ),
         const SizedBox(height: 10),
@@ -1190,65 +1204,66 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       if (id != null && mounted) onSelected(id);
     }
 
-    return Tooltip(
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final pill = BorderRadius.circular(PistoTokens.radiusPill);
+    final control = Tooltip(
       message: label,
       child: Semantics(
         button: true,
         label: '$label, $name',
         child: InkWell(
           onTap: _locked || options.isEmpty ? null : pick,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: _editing
+              ? BorderRadius.circular(PistoTokens.radiusLg)
+              : pill,
           child: !_editing
+              // Una píldora, no una tarjeta: icono, nombre y flecha. El tipo y
+              // la moneda ya los dice la hoja al abrirla.
               ? Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
                   decoration: BoxDecoration(
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
+                    color: scheme.surface,
+                    border: Border.all(color: scheme.outlineVariant),
+                    borderRadius: pill,
                   ),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       account == null
-                          ? const Icon(
-                              Icons.account_balance_wallet_outlined,
-                              size: 24,
+                          ? const Padding(
+                              padding: EdgeInsets.all(2),
+                              child: Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 24,
+                              ),
                             )
                           : AccountDot(
                               kind: account.kind,
                               icon: account.icon,
                               color: account.color,
-                              size: 38,
+                              size: 28,
                             ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              label,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              name,
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            if (account != null) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                '${accountKindStyle(account.kind).label} · ${account.currency}',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                    ),
-                              ),
-                            ],
-                          ],
+                      const SizedBox(width: 10),
+                      // En una transferencia hay dos cuentas: esta es la de origen.
+                      if (_kind == 'transfer')
+                        Text(
+                          'Desde ',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      Flexible(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 4),
                       const Icon(Icons.expand_more, size: 20),
                     ],
                   ),
@@ -1272,6 +1287,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         ),
       ),
     );
+    return _editing ? control : Center(child: control);
   }
 
   Widget _transferAccounts() => Wrap(

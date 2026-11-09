@@ -16,7 +16,9 @@ class PrivacySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Privacidad', style: theme.textTheme.titleLarge),
+        const Divider(height: 1),
+        const SizedBox(height: 24),
+        Text('Privacidad', style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
           'Para mirar la app sin enseñar tu dinero. Se guarda en este dispositivo.',

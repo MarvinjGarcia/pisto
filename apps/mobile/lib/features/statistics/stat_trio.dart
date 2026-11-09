@@ -22,6 +22,7 @@ class StatTrio extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.previous,
+    this.comparisons = const {},
     this.hidden = false,
   });
   final BigInt income, expense, net;
@@ -31,6 +32,10 @@ class StatTrio extends StatelessWidget {
 
   /// Totales del periodo anterior; sin ellos no se muestra variación.
   final CurrencyTotals? previous;
+
+  /// La frase completa de la comparación de cada cifra («↑ 25.0 % más · vs. 12
+  /// ago – 10 sept»), que sale en la ayuda de su pestaña.
+  final Map<StatMetric, String?> comparisons;
   final bool hidden;
 
   @override
@@ -85,66 +90,65 @@ class StatTrio extends StatelessWidget {
       bool signed = false,
     }) {
       final chosen = selected == metric;
-      return Expanded(
-        child: MergeSemantics(
-          child: Semantics(
-            button: true,
-            selected: chosen,
-            child: InkWell(
-              onTap: () => onSelected(metric),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: chosen
-                      ? theme.colorScheme.surfaceContainerHighest.withValues(
-                          alpha: .6,
-                        )
-                      : null,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: chosen
-                          ? theme.colorScheme.onSurface
-                          : Colors.transparent,
-                      width: 2,
-                    ),
+      final body = MergeSemantics(
+        child: Semantics(
+          button: true,
+          selected: chosen,
+          child: InkWell(
+            onTap: () => onSelected(metric),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: chosen
+                    ? theme.colorScheme.surfaceContainerHighest.withValues(
+                        alpha: .6,
+                      )
+                    : null,
+                border: Border(
+                  bottom: BorderSide(
+                    color: chosen
+                        ? theme.colorScheme.onSurface
+                        : Colors.transparent,
+                    width: 2,
                   ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 12,
-                    horizontal: 12,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: muted?.copyWith(
-                          fontWeight: chosen ? FontWeight.w700 : null,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: muted?.copyWith(
+                        fontWeight: chosen ? FontWeight.w700 : null,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        money(value, signed: signed),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: color,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          money(value, signed: signed),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: color,
-                          ),
-                        ),
-                      ),
-                      if (delta != null) ...[
-                        const SizedBox(height: 2),
-                        delta,
-                      ],
-                    ],
-                  ),
+                    ),
+                    if (delta != null) ...[const SizedBox(height: 2), delta],
+                  ],
                 ),
               ),
             ),
           ),
         ),
+      );
+      final message = comparisons[metric];
+      return Expanded(
+        child: message == null ? body : Tooltip(message: message, child: body),
       );
     }
 

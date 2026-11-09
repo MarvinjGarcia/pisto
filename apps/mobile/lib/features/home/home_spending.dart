@@ -5,6 +5,7 @@ import '../../core/charts/daily_bars.dart';
 import '../../core/format.dart';
 import '../../core/motion/content_transition.dart';
 import '../../core/money_format.dart';
+import '../../core/theme/tokens.g.dart';
 import '../../core/widgets/tinted_dot.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
@@ -79,7 +80,7 @@ class _HomeSpendingState extends State<HomeSpending> {
                   button: true,
                   child: InkWell(
                     onTap: () => setState(() => _daily = value),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         vertical: 14,
@@ -184,17 +185,10 @@ class _HomeSpendingState extends State<HomeSpending> {
 
   Widget _compact(BuildContext context, BigInt dailyTotal) {
     final theme = Theme.of(context);
-    final monthlyTotal = widget.rows.fold(
-      BigInt.zero,
-      (sum, row) => sum + row.amount,
-    );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
+    // Sin caja: las categorías van directas sobre el papel. El total del mes ya
+    // está en «Este mes», justo encima.
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -216,25 +210,6 @@ class _HomeSpendingState extends State<HomeSpending> {
               ),
             )
           else if (widget.rows.isNotEmpty) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Principales categorías',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                Text(
-                  _money(monthlyTotal),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
             for (final row in widget.rows.take(3)) _category(row),
           ] else if (widget.dailyAvailable && dailyTotal > BigInt.zero) ...[
             Text(
@@ -284,7 +259,7 @@ class _HomeSpendingState extends State<HomeSpending> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
         onTap: widget.onSelect == null || row.id == null
             ? null
             : () => widget.onSelect!(row),
@@ -303,7 +278,7 @@ class _HomeSpendingState extends State<HomeSpending> {
                       spacing: 12,
                       runSpacing: 4,
                       children: [
-                        Text(row.name, style: theme.textTheme.bodyMedium),
+                        Text(row.name, style: theme.textTheme.bodyLarge),
                         Text(
                           _money(row.amount),
                           style: theme.textTheme.titleSmall,

@@ -69,54 +69,74 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Espacios')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text(
-            'Cada espacio mantiene sus cuentas, categorías y movimientos separados.',
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: () => _edit(),
-            icon: const Icon(Icons.add),
-            label: const Text('Crear espacio'),
-          ),
-          const SizedBox(height: 24),
-          if (_spaces.isNotEmpty) ...[
-            Text('Tus espacios', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 12),
-          ],
-          if (_loading) const LinearProgressIndicator(),
-          if (_error != null) ...[
-            Text(_error!),
-            TextButton(onPressed: _load, child: const Text('Reintentar')),
-          ],
-          for (final space in _spaces)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: _SpaceCard(
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          children: [
+            // Título a la izquierda y «+» redondo a la derecha, como en Cuentas y
+            // Categorías, en lugar de una barra amarilla de ancho completo.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Espacios', style: theme.textTheme.headlineMedium),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Cada espacio mantiene sus cuentas, categorías y movimientos separados.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  tooltip: 'Crear espacio',
+                  onPressed: () => _edit(),
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            if (_loading) const LinearProgressIndicator(),
+            if (_error != null) ...[
+              Text(_error!),
+              TextButton(onPressed: _load, child: const Text('Reintentar')),
+            ],
+            for (final (index, space) in _spaces.indexed) ...[
+              if (index > 0) const Divider(height: 1),
+              _SpaceRow(
                 space: space,
                 active: space.id == widget.active,
                 onOpen: () => Navigator.pop(context, space.id),
                 onEdit: () => _edit(space),
               ),
-            ),
-          if (!_loading && _error == null && _spaces.isEmpty)
-            const _SpaceNote(
-              icon: Icons.layers_outlined,
-              text: 'Todavía no tienes espacios. Crea el primero para empezar a organizar tu pisto.',
-            ),
-        ],
+            ],
+            if (!_loading && _error == null && _spaces.isEmpty)
+              const _SpaceNote(
+                icon: Icons.layers_outlined,
+                text: 'Todavía no tienes espacios. Crea el primero para empezar a organizar tu pisto.',
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-class _SpaceCard extends StatelessWidget {
-  const _SpaceCard({
+/// Un espacio como fila plana (sin tarjeta con borde): icono, nombre y rol, la
+/// marca de «activo» en tinta (como la pestaña activa de la barra) y sus acciones
+/// como botones de texto debajo.
+class _SpaceRow extends StatelessWidget {
+  const _SpaceRow({
     required this.space,
     required this.active,
     required this.onOpen,
@@ -128,115 +148,99 @@ class _SpaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), colors = Theme.of(context).colorScheme;
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
-        side: BorderSide(
-          color: active ? colors.tertiary : colors.outlineVariant,
-        ),
+    final canEdit = ['owner', 'admin'].contains(space.role);
+    // Con letra grande la marca no cabe junto al nombre: baja debajo de él.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final badge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: colors.onSurface,
+        borderRadius: BorderRadius.circular(PistoTokens.radiusPill),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: active
-                        ? colors.primaryContainer
-                        : colors.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-                  ),
-                  child: Icon(
-                    Icons.layers_outlined,
-                    color: active ? colors.tertiary : colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(space.name, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${space.currency} · ${workspaceRole(space.role)}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (active) ...[
-              const SizedBox(height: 14),
+      child: Text(
+        'Espacio activo',
+        style: theme.textTheme.labelMedium?.copyWith(color: colors.surface),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
+                  color: active
+                      ? colors.onSurface
+                      : colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Icon(
+                  Icons.layers_outlined,
+                  color: active ? colors.surface : colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.check_circle_outline,
-                      size: 16,
-                      color: colors.tertiary,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        'Espacio activo',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.tertiary,
-                        ),
+                    Text(space.name, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${space.currency} · ${workspaceRole(space.role)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
+                    if (active && large)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: badge,
+                      ),
                   ],
                 ),
               ),
+              if (active && !large) ...[const SizedBox(width: 8), badge],
             ],
-            const SizedBox(height: 12),
-            Divider(height: 1, color: colors.outlineVariant),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              runSpacing: 4,
-              children: [
-                if (!active)
-                  OutlinedButton.icon(
-                    onPressed: onOpen,
-                    icon: const Icon(Icons.arrow_forward, size: 18),
-                    label: const Text('Abrir espacio'),
-                  ),
-                if (['owner', 'admin'].contains(space.role))
-                  TextButton.icon(
-                    onPressed: onEdit,
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('Editar'),
-                  ),
-                if (active && !['owner', 'admin'].contains(space.role))
-                  Text(
-                    'Estás usando este espacio',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+          ),
+          if (!active || canEdit)
+            // Alineadas con el nombre: 44 del icono + 12 de hueco, menos el
+            // relleno propio del botón de texto.
+            Padding(
+              padding: const EdgeInsets.only(left: 44, top: 4),
+              child: Wrap(
+                spacing: 4,
+                children: [
+                  if (!active)
+                    TextButton.icon(
+                      onPressed: onOpen,
+                      icon: const Icon(Icons.arrow_forward, size: 18),
+                      label: const Text('Abrir espacio'),
                     ),
-                  ),
-              ],
+                  if (canEdit)
+                    TextButton.icon(
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Editar'),
+                    ),
+                ],
+              ),
             ),
-          ],
-        ),
+          if (active && !canEdit)
+            Padding(
+              padding: const EdgeInsets.only(left: 56, top: 8),
+              child: Text(
+                'Estás usando este espacio',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -444,24 +448,19 @@ class _WorkspaceFormState extends State<_WorkspaceForm> {
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 12),
-                Card(
-                  child: CheckboxListTile(
-                    value: _defaults,
-                    onChanged: _busy || _attempted
-                        ? null
-                        : (v) => setState(() {
-                            _defaults = v ?? true;
-                            _dirty = true;
-                          }),
-                    title: const Text('Incluir categorías predeterminadas'),
-                    subtitle: const Text(
-                      'Una selección de categorías de ingresos y gastos, lista para usar.',
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
+                CheckboxListTile(
+                  value: _defaults,
+                  onChanged: _busy || _attempted
+                      ? null
+                      : (v) => setState(() {
+                          _defaults = v ?? true;
+                          _dirty = true;
+                        }),
+                  title: const Text('Incluir categorías predeterminadas'),
+                  subtitle: const Text(
+                    'Una selección de categorías de ingresos y gastos, lista para usar.',
                   ),
+                  contentPadding: EdgeInsets.zero,
                 ),
                 const SizedBox(height: 12),
                 const _SpaceNote(

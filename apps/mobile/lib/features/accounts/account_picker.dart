@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../workspaces/finance_repository.dart';
 import 'account_style.dart';
+import '../../core/theme/tokens.g.dart';
 
 const accountPickerSheetKey = ValueKey<String>('account-picker-sheet');
 
@@ -75,28 +76,23 @@ class _AccountPickerSheet extends StatelessWidget {
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
               itemCount: accounts.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              separatorBuilder: (_, _) => const SizedBox(height: 4),
               itemBuilder: (context, index) {
                 final account = accounts[index];
                 final style = accountKindStyle(account.kind);
-                final accent = accountDisplayColor(account.kind, account.color);
                 final chosen = account.id == selected;
                 return Semantics(
                   selected: chosen,
                   button: true,
                   child: Material(
                     key: accountPickerOptionKey(account.id),
+                    // Filas planas: solo la elegida lleva un fondo tonal y una
+                    // palomita de tinta, la misma selección del resto de la app.
                     color: chosen
-                        ? accent.withValues(alpha: .10)
-                        : theme.colorScheme.surfaceContainerLow,
+                        ? theme.colorScheme.surfaceContainerHighest
+                        : Colors.transparent,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                      side: BorderSide(
-                        color: chosen
-                            ? accent
-                            : theme.colorScheme.outlineVariant,
-                        width: chosen ? 1.5 : 1,
-                      ),
+                      borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
@@ -143,7 +139,7 @@ class _AccountPickerSheet extends StatelessWidget {
                                 width: 28,
                                 height: 28,
                                 decoration: BoxDecoration(
-                                  color: accent,
+                                  color: theme.colorScheme.onSurface,
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
@@ -151,11 +147,6 @@ class _AccountPickerSheet extends StatelessWidget {
                                   size: 18,
                                   color: theme.colorScheme.surface,
                                 ),
-                              )
-                            else
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                color: theme.colorScheme.onSurfaceVariant,
                               ),
                           ],
                         ),

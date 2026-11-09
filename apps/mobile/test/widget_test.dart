@@ -258,7 +258,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cuentas'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Nueva cuenta'));
+    await tester.tap(find.byTooltip('Nueva cuenta'));
     await tester.pumpAndSettle();
     expect(find.text('Saldo inicial'), findsOneWidget);
     auth.userId = null;

@@ -176,7 +176,76 @@ void main() {
     expect(find.text('Nuevo movimiento'), findsNothing);
   });
 
-  testWidgets('uses a three-card movement type selector', (tester) async {
+  testWidgets('the first step goes straight to the amount, nothing to read', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester);
+    expect(find.text('Empieza por el importe'), findsNothing);
+    expect(find.text('Elige el tipo de movimiento y la cuenta.'), findsNothing);
+    expect(find.textContaining('Paso'), findsNothing);
+    // El número de paso no se dibuja como texto, pero se anuncia igualmente.
+    expect(find.bySemanticsLabel('Paso 1 de 3'), findsOneWidget);
+    // El título de las demás pantallas sigue ahí.
+    await type(tester, '5');
+    await nextMovementStep(tester);
+    expect(find.text('¿De qué se trata?'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('the amount is huge and only shrinks when the figure is long', (
+    tester,
+  ) async {
+    await open(tester);
+    double size() => tester.widget<TextField>(amountField).style!.fontSize!;
+    await type(tester, '123456');
+    expect(size(), 64);
+    await type(tester, '7');
+    expect(size(), 52);
+    await type(tester, '89');
+    expect(size(), 40);
+  });
+
+  testWidgets('the account is a pill with its name, not a card with labels', (
+    tester,
+  ) async {
+    await open(tester);
+    // Las cuentas de prueba se llaman como su id; la elegida por omisión es «cash».
+    expect(find.text('cash'), findsOneWidget);
+    // Ni la etiqueta «Cuenta» ni el tipo y la moneda: eso lo dice la hoja.
+    expect(find.text('Cuenta'), findsNothing);
+    expect(find.textContaining('· HNL'), findsNothing);
+    // En una transferencia la píldora aclara que es la cuenta de origen.
+    await tester.tap(find.byKey(movementTypeOptionKey('transfer')));
+    await tester.pumpAndSettle();
+    expect(find.text('Desde '), findsOneWidget);
+  });
+
+  testWidgets('the chosen movement type is the one in ink', (tester) async {
+    await open(tester);
+    final ink = Theme.of(tester.element(find.byType(MovementTypeSelector)))
+        .colorScheme
+        .onSurface;
+    Color? fill(String kind) =>
+        (tester
+                    .widget<AnimatedContainer>(
+                      find.descendant(
+                        of: find.byKey(movementTypeOptionKey(kind)),
+                        matching: find.byType(AnimatedContainer),
+                      ),
+                    )
+                    .decoration
+                as BoxDecoration)
+            .color;
+    expect(fill('expense'), ink);
+    expect(fill('income'), isNot(ink));
+    await tester.tap(find.byKey(movementTypeOptionKey('income')));
+    await tester.pumpAndSettle();
+    expect(fill('income'), ink);
+    expect(fill('expense'), isNot(ink));
+  });
+
+  testWidgets('selects the movement type from three pills', (tester) async {
     await open(tester);
     expect(find.byKey(movementFlowScreenKey), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
@@ -225,6 +294,37 @@ void main() {
     await tester.tap(find.byKey(accountPickerOptionKey('bank')));
     await tester.pumpAndSettle();
     expect(find.text('Cuenta principal'), findsOneWidget);
+  });
+
+  testWidgets('the account picker has flat rows, the chosen one in ink', (
+    tester,
+  ) async {
+    finance = StyledQuickFinance();
+    await open(tester);
+    await tester.tap(find.text('Efectivo').first);
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(accountPickerSheetKey);
+    // Sin la flecha de «navegar» en cada fila: tocar una la elige.
+    expect(
+      find.descendant(
+        of: sheet,
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      ),
+      findsNothing,
+    );
+    // Solo la elegida lleva marca, y es una palomita de tinta.
+    final check = find.descendant(
+      of: sheet,
+      matching: find.byIcon(Icons.check_rounded),
+    );
+    expect(check, findsOneWidget);
+    final disc = tester.widget<Container>(
+      find.ancestor(of: check, matching: find.byType(Container)).first,
+    );
+    expect(
+      (disc.decoration as BoxDecoration).color,
+      Theme.of(tester.element(sheet)).colorScheme.onSurface,
+    );
   });
 
   testWidgets('proposes the last used account and remembers the new one', (

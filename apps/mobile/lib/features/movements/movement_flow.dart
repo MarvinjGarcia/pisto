@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/motion/content_transition.dart';
 import '../../core/motion/motion.dart';
+import '../../core/theme/tokens.g.dart';
 
 const movementFlowScreenKey = ValueKey<String>('movement-flow-screen');
 
@@ -53,9 +54,24 @@ class MovementFlow extends StatelessWidget {
                       const SizedBox(width: 4),
                     ],
                     Expanded(
-                      child: Text(
-                        'Nuevo movimiento',
-                        style: theme.textTheme.titleLarge,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Nuevo movimiento',
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          // El espacio donde se registra, discreto: el número del
+                          // paso ya lo dicen las barras de abajo.
+                          Text(
+                            workspace,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     IconButton(
@@ -105,22 +121,21 @@ class MovementFlow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          '$workspace · Paso ${step + 1} de 3',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(title, style: theme.textTheme.headlineSmall),
-                        const SizedBox(height: 6),
-                        Text(
-                          subtitle,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
+                        // Un paso sin título (el primero) va directo al contenido:
+                        // no hace falta explicar lo evidente.
+                        if (title.isNotEmpty) ...[
+                          Text(title, style: theme.textTheme.headlineSmall),
+                          if (subtitle.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              subtitle,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 24),
+                        ],
                         content,
                       ],
                     ),
@@ -166,7 +181,7 @@ class MovementReview extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(PistoTokens.radiusXl),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -205,7 +220,7 @@ class MovementReview extends StatelessWidget {
     VoidCallback? edit,
   ) => InkWell(
     onTap: edit,
-    borderRadius: BorderRadius.circular(8),
+    borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(

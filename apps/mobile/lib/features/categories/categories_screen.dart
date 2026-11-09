@@ -149,24 +149,39 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
             children: [
-              Text('Categorías', style: theme.textTheme.headlineMedium),
-              const SizedBox(height: 4),
-              Text(
-                '${widget.workspace.name} · ${canWrite ? 'Ingresos y gastos' : 'Solo lectura'}',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+              // Título a la izquierda y «+» redondo a la derecha, en lugar de una
+              // barra amarilla de ancho completo que dominaba la pantalla.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Categorías',
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${widget.workspace.name} · ${canWrite ? 'Ingresos y gastos' : 'Solo lectura'}',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (canWrite)
+                    IconButton.filled(
+                      tooltip: 'Nueva categoría',
+                      onPressed: _busy || _catalog.error != null
+                          ? null
+                          : () => _edit(),
+                      icon: const Icon(Icons.add),
+                    ),
+                ],
               ),
-              if (canWrite) ...[
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _busy || _catalog.error != null
-                      ? null
-                      : () => _edit(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Nueva categoría'),
-                ),
-              ],
               if (canWrite && pending > 0 && !_catalog.loading) ...[
                 const SizedBox(height: 12),
                 HintBanner(

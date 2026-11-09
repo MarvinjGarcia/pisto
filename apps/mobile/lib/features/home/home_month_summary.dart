@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../core/charts/chart_format.dart';
 import '../../core/money_format.dart';
 import '../../core/theme/semantic_colors.dart';
+import '../../core/theme/tokens.g.dart';
 import '../statistics/statistics_repository.dart';
 
-/// Resumen mensual: ingresos y gastos como contexto, con el balance del mes
-/// como dato principal.
+/// Resumen mensual, sin caja: ingresos y gastos como dos cifras y, debajo de una
+/// línea fina, el balance del mes con su variación. Es de lo que se habla en
+/// Inicio, así que va directo sobre el papel en lugar de dentro de otra tarjeta.
 class HomeMonthSummary extends StatelessWidget {
   const HomeMonthSummary({
     super.key,
@@ -55,16 +57,16 @@ class HomeMonthSummary extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
             money(amount),
             maxLines: 1,
-            style: theme.textTheme.titleMedium?.copyWith(
+            style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
+              letterSpacing: -.3,
             ),
           ),
         ),
@@ -75,20 +77,45 @@ class HomeMonthSummary extends StatelessWidget {
     final netVariation = previous == null || previous!.net <= BigInt.zero
         ? null
         : variationPercent(totals.net, previous!.net);
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.45;
     final positive = netVariation != null && netVariation > 0;
     final variationColor = positive
         ? PistoColors.of(context).income
         : PistoColors.of(context).negative;
+    final showChip = netVariation != null && netVariation != 0;
+    // Con qué se compara y por cuánto. Con píldora vive en su ayuda (pulsación
+    // prolongada y lector de pantalla); sin ella se escribe bajo el balance.
+    final comparison = netDifference == null
+        ? null
+        : hidden || netDifference == BigInt.zero
+        ? 'Comparado con ${previousRange ?? 'el período anterior'}'
+        : previousRange == null
+        ? '${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} que el período anterior'
+        : '${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} · vs. $previousRange';
 
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 15),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
+    Widget chip() {
+      final pill = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: variationColor.withValues(alpha: .10),
+          borderRadius: BorderRadius.circular(PistoTokens.radiusPill),
+        ),
+        child: Text(
+          hidden
+              ? '••••'
+              : '${positive ? '↑' : '↓'} ${formatVariation(netVariation!)}',
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: hidden ? theme.colorScheme.onSurfaceVariant : variationColor,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+      return comparison == null
+          ? pill
+          : Tooltip(message: comparison, child: pill);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -113,72 +140,41 @@ class HomeMonthSummary extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Divider(height: 1, color: theme.colorScheme.outlineVariant),
           const SizedBox(height: 14),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 12,
-            runSpacing: 8,
+            runSpacing: 6,
             children: [
-              Text('Balance del mes', style: muted),
-              if (netVariation != null && netVariation != 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: variationColor.withValues(alpha: .10),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    hidden
-                        ? '••••'
-                        : '${positive ? '↑' : '↓'} ${formatVariation(netVariation)}',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: hidden
-                          ? theme.colorScheme.onSurfaceVariant
-                          : variationColor,
-                      fontWeight: FontWeight.w700,
+              Text('Balance', style: muted),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    money(totals.net),
+                    maxLines: 1,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.3,
+                      color: !hidden && totals.net.isNegative
+                          ? PistoColors.of(context).negative
+                          : theme.colorScheme.onSurface,
                     ),
                   ),
-                ),
+                  if (showChip) chip(),
+                ],
+              ),
             ],
           ),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              money(totals.net),
-              maxLines: 1,
-              style:
-                  (largeText
-                          ? theme.textTheme.titleLarge
-                          : theme.textTheme.headlineSmall)
-                      ?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -.4,
-                        color: !hidden && totals.net.isNegative
-                            ? PistoColors.of(context).negative
-                            : theme.colorScheme.onSurface,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-            ),
-          ),
-          if (netDifference != null)
+          if (!showChip && comparison != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                hidden || netDifference == BigInt.zero
-                    ? 'Comparado con ${previousRange ?? 'el período anterior'}'
-                    : previousRange == null
-                    ? '${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} que el período anterior'
-                    : '${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} · vs. $previousRange',
-                style: muted,
-              ),
+              child: Text(comparison, style: muted),
             ),
         ],
       ),

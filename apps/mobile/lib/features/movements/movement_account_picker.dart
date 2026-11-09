@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/motion/motion.dart';
 import '../accounts/account_style.dart';
 import '../workspaces/finance_repository.dart';
+import '../../core/theme/tokens.g.dart';
 
 ValueKey<String> movementAccountOptionKey(String id) =>
     ValueKey<String>('movement-account-$id');
@@ -27,7 +28,7 @@ class MovementAccountPicker extends StatelessWidget {
     return Column(
       children: [
         for (var index = 0; index < accounts.length; index++) ...[
-          if (index > 0) const SizedBox(height: 10),
+          if (index > 0) const SizedBox(height: 4),
           Builder(
             builder: (context) {
               final account = accounts[index];
@@ -39,15 +40,15 @@ class MovementAccountPicker extends StatelessWidget {
                 selected: chosen,
                 child: Material(
                   key: movementAccountOptionKey(account.id),
+                  // Solo la cuenta elegida lleva marco; el resto son filas planas.
                   color: chosen
                       ? accent.withValues(alpha: .10)
-                      : theme.colorScheme.surfaceContainerLow,
+                      : Colors.transparent,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(
-                      color: chosen ? accent : theme.colorScheme.outlineVariant,
-                      width: chosen ? 1.5 : 1,
-                    ),
+                    borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
+                    side: chosen
+                        ? BorderSide(color: accent, width: 1.5)
+                        : BorderSide.none,
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(

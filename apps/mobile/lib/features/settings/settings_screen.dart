@@ -188,7 +188,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 20),
                 Text(
                   'Mi perfil',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -211,13 +211,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: disabled ? null : _pickTimezone,
                 ),
                 const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: disabled ? null : () => _save(true),
-                  child: const Text('Guardar perfil'),
+                // Un botón del ancho de su texto, a la derecha: no una barra de
+                // lado a lado en medio de un formulario largo.
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    onPressed: disabled ? null : () => _save(true),
+                    child: const Text('Guardar perfil'),
+                  ),
                 ),
               ],
             ),
           ),
+        const SizedBox(height: 24),
+        const Divider(height: 1),
         const SizedBox(height: 24),
         Form(
           key: _workspaceForm,
@@ -226,7 +233,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Text(
                 'Espacio financiero',
-                style: Theme.of(context).textTheme.titleLarge,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               if (!_canManage)
                 const Text(
@@ -253,15 +260,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 12),
               if (_canManage)
-                FilledButton(
-                  onPressed: disabled ? null : () => _save(false),
-                  child: const Text('Guardar espacio'),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    onPressed: disabled ? null : () => _save(false),
+                    child: const Text('Guardar espacio'),
+                  ),
                 ),
             ],
           ),
         ),
         const SizedBox(height: 24),
-        Text('Apariencia', style: Theme.of(context).textTheme.titleLarge),
+        const Divider(height: 1),
+        const SizedBox(height: 24),
+        Text('Apariencia', style: Theme.of(context).textTheme.titleMedium),
         const Text('Preferencia local de este dispositivo.'),
         const SizedBox(height: 12),
         DropdownButtonFormField<ThemeMode>(
@@ -277,6 +289,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
         const SizedBox(height: 24),
+        // Cada una de estas secciones dibuja su propia línea de arriba, para que
+        // no quede una línea suelta cuando la sección no se muestra.
         const BiometricSection(),
         const PrivacySection(),
       ],

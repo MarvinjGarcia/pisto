@@ -191,6 +191,44 @@ void main() {
       expect(repository.spaces, 1);
     },
   );
+  testWidgets(
+    'the save buttons are as wide as their text, not full-width bars',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await render(tester, FakeSettings());
+      for (final label in ['Guardar perfil', 'Guardar espacio']) {
+        final button = find.widgetWithText(FilledButton, label);
+        expect(button, findsOneWidget, reason: label);
+        // La pantalla mide 390 con 20 de margen: una barra mediría 350 (el texto de
+        // pruebas es más ancho que Figtree, de ahí un margen holgado).
+        expect(tester.getSize(button).width, lessThan(300), reason: label);
+        // Pegado a la derecha, bajo los campos.
+        expect(tester.getTopRight(button).dx, closeTo(370, 1), reason: label);
+      }
+    },
+  );
+
+  testWidgets('each block of Configuración is told apart by one thin line', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await render(tester, FakeSettings());
+    // Perfil | espacio | apariencia. Seguridad y privacidad dibujan su propia
+    // línea solo si se muestran: sin ellas (aquí no hay biometría ni privacidad)
+    // no debe quedar una línea suelta ni dos seguidas.
+    expect(find.byType(Divider), findsNWidgets(2));
+    // Los títulos de sección son discretos (los grandes son los de cada módulo).
+    final theme = Theme.of(tester.element(find.text('Mi perfil')));
+    expect(
+      tester.widget<Text>(find.text('Mi perfil')).style?.fontSize,
+      theme.textTheme.titleMedium?.fontSize,
+    );
+  });
+
   testWidgets('member cannot modify workspace but can save own profile', (
     tester,
   ) async {

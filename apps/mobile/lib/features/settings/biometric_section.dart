@@ -11,7 +11,9 @@ class BiometricSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Seguridad', style: Theme.of(context).textTheme.titleLarge),
+        const Divider(height: 1),
+        const SizedBox(height: 24),
+        Text('Seguridad', style: Theme.of(context).textTheme.titleMedium),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.fingerprint),

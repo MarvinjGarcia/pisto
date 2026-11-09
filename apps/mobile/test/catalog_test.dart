@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/core/catalog_controller.dart';
 import 'package:money_manager/core/money.dart';
+import 'package:money_manager/core/widgets/info_tip.dart';
 import 'package:money_manager/core/operation_id.dart';
 import 'package:money_manager/features/accounts/account_form.dart';
 import 'package:money_manager/features/accounts/accounts_screen.dart';
@@ -367,6 +368,77 @@ void main() {
       expect(repository.accountRows.single.balance, BigInt.from(2500));
     },
   );
+  testWidgets('new account and category are a round +, not a full-width bar', (
+    tester,
+  ) async {
+    final repository = CatalogFake();
+    repository.accountRows.add(
+      Account(
+        id: 'a',
+        name: 'Cash',
+        currency: 'HNL',
+        balance: BigInt.from(2500),
+        included: true,
+        archived: false,
+      ),
+    );
+    final screens = <(Widget, String, String)>[
+      (
+        AccountsScreen(repository: repository, workspace: workspace),
+        'Nueva cuenta',
+        'Cuentas',
+      ),
+      (
+        CategoriesScreen(repository: repository, workspace: workspace),
+        'Nueva categoría',
+        'Categorías',
+      ),
+    ];
+    for (final (screen, tooltip, title) in screens) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: screen)));
+      await tester.pumpAndSettle();
+      final add = find.byTooltip(tooltip);
+      expect(add, findsOneWidget);
+      // Un botón redondo, no una barra de lado a lado, y a la altura del título.
+      expect(tester.getSize(add).width, lessThanOrEqualTo(56));
+      // Ni rastro de la barra con texto de antes.
+      expect(find.widgetWithText(FilledButton, tooltip), findsNothing);
+      expect(
+        (tester.getCenter(add).dy - tester.getCenter(find.text(title)).dy)
+            .abs(),
+        lessThan(40),
+      );
+    }
+  });
+
+  testWidgets('the archive note lives behind an i, not in a fixed paragraph', (
+    tester,
+  ) async {
+    final repository = CatalogFake();
+    repository.accountRows.add(
+      Account(
+        id: 'a',
+        name: 'Cash',
+        currency: 'HNL',
+        balance: BigInt.from(2500),
+        included: true,
+        archived: false,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AccountsScreen(repository: repository, workspace: workspace),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Archivar conserva'), findsNothing);
+    await tester.tap(find.byType(InfoTip));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Archivar conserva'), findsOneWidget);
+  });
+
   testWidgets('viewer and unknown roles have no write controls', (
     tester,
   ) async {
@@ -379,7 +451,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Nueva cuenta'), findsNothing);
+    expect(find.byTooltip('Nueva cuenta'), findsNothing);
     expect(find.textContaining('Solo lectura'), findsOneWidget);
     await tester.pumpWidget(
       MaterialApp(
@@ -389,7 +461,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Nueva categoría'), findsNothing);
+    expect(find.byTooltip('Nueva categoría'), findsNothing);
     expect(
       const Workspace(
         id: 'x',

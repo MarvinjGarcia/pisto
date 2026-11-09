@@ -246,7 +246,7 @@ void main() {
         expect(find.text('Comida'), findsWidgets);
         expect(find.byType(DailyBars), findsNothing);
         await capture(tester, '${brightness.name}-categories');
-        expect(find.text('Principales categorías'), findsOneWidget);
+        expect(find.text('Tus gastos'), findsOneWidget);
         expect(find.text('Ver análisis'), findsOneWidget);
         expect(find.text('Café'), findsNothing);
         // El análisis del mes va pegado al resumen; los movimientos y las
@@ -273,7 +273,7 @@ void main() {
     await analysis(tester);
     expect(find.text('L 4,500.00'), findsNothing);
     expect(find.text('••••'), findsWidgets);
-    expect(find.text('Principales categorías'), findsOneWidget);
+    expect(find.text('Tus gastos'), findsOneWidget);
   });
 
   testWidgets('large text fits on a narrow phone', (tester) async {

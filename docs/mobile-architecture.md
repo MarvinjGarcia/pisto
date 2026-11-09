@@ -40,8 +40,16 @@
   **Creación por pasos**: tipo, cuenta e importe → categoría o destino → revisión, fecha y nota.
   `movement_flow.dart` contiene el marco visual y el resumen; `quick_add_sheet.dart` conserva el
   borrador, las validaciones y el intento de guardado. Atrás retrocede un paso sin perder datos.
-  `movement_category_picker.dart` muestra tarjetas con iconos de 56 px, hasta seis categorías
-  usadas recientemente y el resto en grupos desplegables del catálogo de iconos. La búsqueda
+  El primer paso va directo al contenido, sin título ni explicación: el tipo son tres píldoras
+  (`movement_type_selector.dart`, la elegida en tinta; con letra grande pasan a la línea de abajo),
+  el importe es la cifra protagonista (64 px, sin subrayado, y se encoge a 52 y 40 solo cuando es
+  larga para no desplazarse dentro del campo) y la cuenta es una píldora con icono y nombre («Desde …»
+  en una transferencia). El nombre del espacio va discreto bajo el título; el número de paso lo dicen
+  las barras y, como etiqueta de accesibilidad, «Paso N de 3» (ya no se escribe como texto).
+  `movement_category_picker.dart` muestra casillas con iconos de 56 px (solo la elegida lleva marco),
+  hasta seis categorías usadas recientemente y el resto en grupos desplegables del catálogo de
+  iconos, cada uno una fila plana con una línea fina. Los grupos siguen plegados a propósito: hay
+  usuarios con decenas de categorías y una rejilla abierta sería interminable. La búsqueda
   ignora tildes y encuentra categorías en grupos cerrados. Las categorías sin icono pueden usar
   la sugerencia local existente para presentarse; esto no modifica los datos guardados. La edición
   mantiene el formulario completo y los reintentos mantienen exactamente el mismo payload.
@@ -152,10 +160,87 @@ La forma de las gráficas no se oculta (no dice cuánto es); sí su eje y sus te
 **Privacidad** (`features/settings/privacy_section.dart`) ofrece los dos interruptores; también
 aparece en «Apariencia» cuando no hay repositorio de ajustes.
 
-**Botón «+».** `LoweredCenterDocked` (`core/widgets/pisto_nav_bar.dart`) lo coloca centrado y acoplado
-a la barra pero 12 px más abajo que el acoplado estándar (sobresale ≈ 20 px en lugar de 28); mide
-64 × 64 (`floatingActionButtonTheme.sizeConstraints`, antes 56) y deja un hueco de 92 px en la barra.
-Una prueba comprueba tamaño, saliente y que ningún botón de la barra lo pise, también en 320 px.
+**Barra inferior.** La isla (`core/widgets/pisto_nav_bar.dart`) mide 64 px de alto con radio 28; la
+pestaña activa la marca una píldora de **tinta** (la misma lógica de selección que los chips) que se
+desliza entre pestañas con `PistoMotion.standard`, y el amarillo queda solo para el «+». El icono
+activo rebota al llegar, se encoge al pulsarlo (sin ripple) y cambiar de pestaña da una vibración de
+selección (`Haptics.selection`; tocar la pestaña activa solo refresca, sin vibrar). Las curvas son
+concéntricas (isla 28 → píldora 21 → «+» 24). En claro la sombra va teñida de tinta; **en oscuro no
+hay ninguna** (ni en la isla ni en el «+», que allí tiene elevación 0): sobre un fondo casi negro una
+sombra negra solo se ve como una mancha bajo la barra, así que la isla se separa por su fondo algo más
+claro, un borde más marcado y una línea de brillo arriba. `test/pisto_nav_bar_test.dart` cubre el
+deslizamiento, «reducir animaciones», la vibración y las sombras.
+
+**Botón «+».** Es `NewMovementButton` (`core/widgets/pisto_nav_bar.dart`): el botón de acción de 64 × 64
+(`floatingActionButtonTheme.sizeConstraints`, radio `pistoFabRadius`) rodeado de un anillo de 5 px del
+color del papel que «corta» la isla bajo él. `LoweredCenterDocked` lo acopla sobresaliendo 10 px por
+encima de la isla y deja un hueco de 80 px en la barra. Sin «+» (rol de solo lectura) no hay anillo ni
+hueco. Pruebas: tamaño, posición, anillo y que ningún botón de la barra lo pise, también en 320 px.
+
+**Desvanecido sobre la barra.** Las pestañas terminan justo encima de la isla; para no cortar el texto en
+seco, la barra pinta hacia arriba (fuera de sus límites, con `Clip.none`) un degradado de 28 px del color
+del papel. No cambia el layout ni intercepta toques (`IgnorePointer`; una prueba lo comprueba), y las
+cuatro pestañas ya dejan 96 px de padding inferior, así que nunca tapa la última fila. No se usó
+`extendBody`: obligaría a revisar el padding de cada pantalla.
+
+**Reglas de estilo (pasada de noviembre de 2026).** Superficies: como mucho una tarjeta por
+pantalla (el héroe, como el saldo); el resto va plano, separado por espacio o por líneas finas.
+Radios: solo los de `PistoTokens` (`radiusSm` 8, `radiusMd` 12, `radiusLg` 16, `radiusXl` 22,
+`radiusPill`), más `radiusXl + 2` para las superficies héroe (tarjeta de saldo, «+»). Quedan fuera
+las barras de 2–6 px, los `CircleAvatar`, la celebración, la carga de marca y los iconos en
+cuadrado de radio proporcional (`CategoryDot`). Cifras: el tema activa cifras tabulares
+(`FontFeature.tabularFigures`) en cuerpo, títulos y etiquetas, para que los importes de una lista
+se alineen dígito a dígito; los titulares grandes quedan proporcionales. Cabecera: logo y avatar;
+el selector de espacio (texto discreto junto al logo) solo aparece con más de un espacio.
+Movimientos (`movements_screen.dart`): la búsqueda y el botón de filtros comparten fila (el botón,
+del alto del campo, se llena de tinta y cuenta los filtros puestos; su nombre «Filtros · N» es el
+tooltip y la etiqueta de accesibilidad) y la fila de chips queda solo para el tipo. El saldo es un
+renglón etiqueta/importe. La hoja de detalle lleva sus datos como filas planas con línea fina y un
+solo botón con relleno (Corregir o Restaurar); Anular (en rojo) y Cambios son botones de texto. La
+hoja de filtros usa filas tocables (etiqueta, valor y flecha) que abren un menú, en lugar de
+desplegables con contorno.
+
+Estadísticas: se quitó la línea «↑ 3.1 % más · vs. 12 ago – 10 sept», porque el porcentaje ya está
+bajo cada cifra del selector; su frase completa vive en la ayuda de cada pestaña (`comparisons` de
+`StatTrio`). La leyenda «Gastos · 30 días» se conserva (nombra también la cuenta filtrada). El
+promedio es una línea de texto, sin caja. Cada categoría del ranking ocupa dos líneas (nombre e
+importe; barra con «reparto · variación» al final, con ancho mínimo fijo para que todas las barras
+terminen en el mismo punto y se comparen); con letra grande ese texto baja debajo de la barra.
+
+**Campos de texto rellenos (globales, en `pisto_theme.dart`).** Un fondo tonal (`surfaceMuted`) de
+esquinas redondeadas y sin contorno; la etiqueta flota dentro de la caja y solo el foco (tinta) y el
+error (rojo) dibujan una línea en el borde inferior (`UnderlineInputBorder` con radio). Un campo que
+solo lleva texto de ayuda (la búsqueda) pide su propio `contentPadding` para que el texto quede
+centrado: el relleno por defecto reserva sitio para una etiqueta que ahí no existe. Los chips ya no
+llevan palomita (`chipTheme.showCheckmark: false`): la selección es la píldora de tinta. El texto de
+ayuda de `PickerField` admite hasta 3 líneas.
+
+Más, Cuentas, Categorías y Configuración: Más es una lista de filas planas con línea fina y sin título
+(la barra de abajo ya dice dónde estás). Cuentas y Categorías sustituyen la barra amarilla de ancho
+completo por un «+» redondo (`IconButton.filled`, tooltip «Nueva cuenta» / «Nueva categoría») junto
+al título; la nota sobre archivar vive en una «ⓘ» (`core/widgets/info_tip.dart`). Configuración
+separa sus bloques (perfil, espacio, apariencia, seguridad, privacidad) con una línea fina, usa
+títulos de sección discretos y sus botones «Guardar perfil» / «Guardar espacio» miden lo que su texto,
+a la derecha. Seguridad y Privacidad dibujan su propia línea de arriba para no dejar una línea suelta
+cuando no se muestran. Se mantienen los dos guardados independientes (perfil y espacio son llamadas
+distintas a la API y se pueden reintentar por separado).
+
+Pantallas secundarias (revisadas una a una): **Espacios** sigue el mismo patrón que Cuentas y
+Categorías (título a la izquierda y «+» redondo con tooltip «Crear espacio»; cada espacio es una fila
+plana con línea fina, sin tarjeta con borde; el activo lleva una píldora de tinta «Espacio activo» y
+su icono en tinta; «Abrir espacio» y «Editar» son botones de texto, y con letra grande la píldora baja
+debajo del nombre). El **selector de cuenta del alta** usa filas planas, sin flecha en cada una, y
+marca la elegida con un fondo tonal y una palomita de tinta (antes, tarjetas con borde y verde). La
+**selección en las listas** es en tinta sobre un fondo tonal en todo el tema
+(`listTileTheme.selectedColor` / `selectedTileColor`), como chips y barra inferior; así la hoja
+«Cambiar espacio» ya no marca el activo en amarillo. Se revisaron y **se dejaron como estaban**:
+formularios de cuenta y de categoría, asistentes de clasificar y organizar, buscador de zona horaria y
+moneda, hoja de perfil, exportar e importar respaldo, «Acerca de», los avisos «sin tipo / sin icono»
+y las pantallas vacías de primer uso: ya encajaban con el estilo (una sola acción principal por
+pantalla, selección en tinta, sin cajas dentro de cajas).
+
+Aplicado a todas las pantallas de la app móvil; los radios, las cifras tabulares y los campos son
+globales.
 
 ## CRUD de cuentas y categorías
 
@@ -300,8 +385,12 @@ atrasadas o de espacios abandonados. Acceso viewer.
 
 Inicio (`features/home`) reúne en paralelo cuentas, categorías, estadísticas del mes con
 comparación, gasto de 30 días, serie de saldo de 30 días y los últimos cinco movimientos.
-La vista agrupa saldo y tendencia en una superficie, muestra ingresos y gastos en dos columnas
-con el neto como dato secundario (`home_month_summary.dart`) y acerca las cuentas al resumen.
+Solo el saldo va en tarjeta (papel tonal, sin borde; el ojo de «Ocultar saldos» vive en su
+esquina). Lo demás va plano sobre el papel: «Este mes» (`home_month_summary.dart`: ingresos y
+gastos como dos cifras, una línea fina y el balance con su variación), las tres principales
+categorías, los últimos movimientos y las cuentas como una lista agrupada. La comparación
+(«vs. 24 oct – 31 oct») vive en la ayuda de la píldora de variación y solo se escribe como texto
+cuando no hay píldora.
 `home_spending.dart` alterna «Por categoría» (mes actual, barras con icono, importe y porcentaje)
 y «Por día» (últimos 30 días) sin nuevas peticiones. Muestra cinco categorías inicialmente y
 permite desplegar las restantes. Los enlaces por categoría conservan el filtro del mes.

@@ -59,10 +59,42 @@ void main() {
 
       test('focus is drawn in ink, never in yellow', () {
         final border =
-            theme.inputDecorationTheme.focusedBorder as OutlineInputBorder;
+            theme.inputDecorationTheme.focusedBorder as UnderlineInputBorder;
         expect(border.borderSide.color, palette.text);
         expect(border.borderSide.width, greaterThanOrEqualTo(2));
         expect(theme.progressIndicatorTheme.color, palette.text);
+      });
+
+      test('fields are filled with a paper tone and have no outline', () {
+        final fields = theme.inputDecorationTheme;
+        expect(fields.filled, isTrue);
+        expect(
+          (fields.fillColor! as WidgetStateColor).resolve({}),
+          palette.surfaceMuted,
+        );
+        // Sin contorno en reposo ni desactivado: solo el foco y el error dibujan
+        // una línea (en tinta y en rojo).
+        for (final border in [
+          fields.border,
+          fields.enabledBorder,
+          fields.disabledBorder,
+        ]) {
+          expect(border, isA<UnderlineInputBorder>());
+          expect((border! as UnderlineInputBorder).borderSide, BorderSide.none);
+        }
+        expect(
+          (fields.errorBorder! as UnderlineInputBorder).borderSide.color,
+          palette.negative,
+        );
+      });
+
+      test('a selected list tile is ink on a tonal fill, never marigold', () {
+        expect(theme.listTileTheme.selectedColor, palette.text);
+        expect(theme.listTileTheme.selectedTileColor, palette.surfaceMuted);
+      });
+
+      test('the selected chip is an ink pill with no checkmark', () {
+        expect(theme.chipTheme.showCheckmark, isFalse);
       });
 
       test('selection is an ink pill: selected chips and segments flip to paper text', () {

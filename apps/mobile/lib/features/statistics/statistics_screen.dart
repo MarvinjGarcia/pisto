@@ -17,6 +17,7 @@ import 'flow_bars.dart';
 import 'stat_trio.dart';
 import 'statistics_period.dart';
 import 'statistics_repository.dart';
+import '../../core/theme/tokens.g.dart';
 
 class StatisticsScreen extends StatefulWidget {
   const StatisticsScreen({
@@ -347,6 +348,26 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     };
     final caption =
         '$metricName · ${_periodTitle()}${accountName == null ? '' : ' · $accountName'}';
+    final previousRange = previousPeriod == null
+        ? null
+        : formatRange(
+            parseApiDay(previousPeriod.from),
+            parseApiDay(previousPeriod.to),
+          );
+    // «↑ 25.0 % más · vs. 12 ago – 10 sept» de cada cifra: vive en la ayuda de su
+    // pestaña (pulsación prolongada y lector de pantalla) en lugar de repetir
+    // en una línea el porcentaje que ya se ve bajo la cifra.
+    final comparisons = {
+      for (final m in StatMetric.values)
+        m: _periodComparison(
+          metric: m,
+          current: total,
+          previous: previous,
+          hasComparison: previousPeriod != null,
+          previousRange: previousRange,
+          money: money,
+        ),
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -356,6 +377,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           expense: total.expense,
           net: total.net,
           previous: previous,
+          comparisons: comparisons,
           currency: currency,
           hidden: hidden,
           selected: metric,
@@ -372,24 +394,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text(caption, style: muted),
-                  ),
-                  const SizedBox(height: 2),
-                  _PeriodDelta(
-                    metric: metric,
-                    current: total,
-                    previous: previous,
-                    hasComparison: previousPeriod != null,
-                    previousRange: previousPeriod == null
-                        ? null
-                        : formatRange(
-                            parseApiDay(previousPeriod.from),
-                            parseApiDay(previousPeriod.to),
-                          ),
-                    money: money,
-                  ),
+                  Semantics(header: true, child: Text(caption, style: muted)),
                 ],
               ),
             ),
@@ -492,14 +497,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           spacing: 12,
           runSpacing: 8,
           children: [
-            Text(
-              switch (metric) {
-                StatMetric.expense => 'Gastos por categoría',
-                StatMetric.income => 'Ingresos por categoría',
-                StatMetric.net => 'Por categoría',
-              },
-              style: theme.textTheme.titleMedium,
-            ),
+            Text(switch (metric) {
+              StatMetric.expense => 'Gastos por categoría',
+              StatMetric.income => 'Ingresos por categoría',
+              StatMetric.net => 'Por categoría',
+            }, style: theme.textTheme.titleMedium),
             // Con gastos o ingresos el reparto sigue a la selección; con el neto
             // hay que decir de cuál de los dos se quiere.
             if (metric == StatMetric.net)
@@ -712,94 +714,51 @@ class _LegendDot extends StatelessWidget {
   );
 }
 
-/// «↓ 8.3 % menos · vs. 19 ago – 17 sept». El verde solo marca lo favorable;
-/// el rojo se reserva a saldos negativos, así que lo desfavorable va en tinta.
-/// Con el neto se compara la diferencia en dinero, porque un porcentaje sobre
-/// un neto negativo no significa nada.
-class _PeriodDelta extends StatelessWidget {
-  const _PeriodDelta({
-    required this.metric,
-    required this.current,
-    required this.previous,
-    required this.hasComparison,
-    required this.previousRange,
-    required this.money,
-  });
-  final StatMetric metric;
-  final CurrencyTotals current;
-  final CurrencyTotals? previous;
-  final bool hasComparison;
-  final String? previousRange;
-  final String Function(BigInt value, {bool signed}) money;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    if (!hasComparison) return const SizedBox.shrink();
-    final noun = switch (metric) {
-      StatMetric.expense => 'gastos',
-      StatMetric.income => 'ingresos',
-      StatMetric.net => 'movimientos',
-    };
-    final String arrow, amount;
-    final bool more, same, good;
-    if (metric == StatMetric.net) {
-      if (previous == null) {
-        return Text(
-          'Sin $noun en el período anterior para comparar.',
-          style: muted,
-        );
-      }
-      final diff = current.net - previous!.net;
-      same = diff == BigInt.zero;
-      more = diff > BigInt.zero;
-      good = more;
-      amount = money(diff.abs());
-      arrow = more ? '↑' : '↓';
-    } else {
-      final now = metric == StatMetric.income ? current.income : current.expense;
-      final before = previous == null
-          ? null
-          : (metric == StatMetric.income ? previous!.income : previous!.expense);
-      final change = before == null ? null : variationPercent(now, before);
-      if (change == null) {
-        return Text(
-          'Sin $noun en el período anterior para comparar.',
-          style: muted,
-        );
-      }
-      same = change == 0;
-      more = change > 0;
-      good = metric == StatMetric.income ? more : change < 0;
-      amount = formatVariation(change);
-      arrow = more ? '↑' : '↓';
+/// «↓ 8.3 % menos · vs. 19 ago – 17 sept»: la comparación con el periodo
+/// anterior en una frase, o por qué no hay (null si no se pidió comparar). Con
+/// el neto se compara la diferencia en dinero, porque un porcentaje sobre un
+/// neto negativo no significa nada.
+String? _periodComparison({
+  required StatMetric metric,
+  required CurrencyTotals current,
+  required CurrencyTotals? previous,
+  required bool hasComparison,
+  required String? previousRange,
+  required String Function(BigInt value, {bool signed}) money,
+}) {
+  if (!hasComparison) return null;
+  final noun = switch (metric) {
+    StatMetric.expense => 'gastos',
+    StatMetric.income => 'ingresos',
+    StatMetric.net => 'movimientos',
+  };
+  final String arrow, amount;
+  final bool more, same;
+  if (metric == StatMetric.net) {
+    if (previous == null) {
+      return 'Sin $noun en el período anterior para comparar.';
     }
-    if (same) {
-      return Text(
-        'Igual que el período anterior',
-        style: theme.textTheme.bodyMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-      );
+    final diff = current.net - previous.net;
+    same = diff == BigInt.zero;
+    more = diff > BigInt.zero;
+    amount = money(diff.abs());
+    arrow = more ? '↑' : '↓';
+  } else {
+    final now = metric == StatMetric.income ? current.income : current.expense;
+    final before = previous == null
+        ? null
+        : (metric == StatMetric.income ? previous.income : previous.expense);
+    final change = before == null ? null : variationPercent(now, before);
+    if (change == null) {
+      return 'Sin $noun en el período anterior para comparar.';
     }
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '$arrow $amount ${more ? 'más' : 'menos'}',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: good ? PistoColors.of(context).income : null,
-            ),
-          ),
-          TextSpan(text: ' · vs. $previousRange', style: muted),
-        ],
-      ),
-    );
+    same = change == 0;
+    more = change > 0;
+    amount = formatVariation(change);
+    arrow = more ? '↑' : '↓';
   }
+  if (same) return 'Igual que el período anterior';
+  return '$arrow $amount ${more ? 'más' : 'menos'} · vs. $previousRange';
 }
 
 class _Readout extends StatelessWidget {
@@ -812,16 +771,10 @@ class _Readout extends StatelessWidget {
     final theme = Theme.of(context);
     return Semantics(
       liveRegion: true,
-      child: Container(
+      child: SizedBox(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(
-            alpha: .6,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        // El dato principal en una línea y el resto debajo, para que ningún
+        // Sin caja: el promedio es una línea de lectura bajo la gráfica, no una
+        // tarjeta. El dato principal en una línea y el resto debajo, para que ningún
         // importe se parta entre «L» y la cifra.
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -931,11 +884,17 @@ class _StatsSkeleton extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Skeleton(height: 64, radius: 14)),
+              Expanded(
+                child: Skeleton(height: 64, radius: PistoTokens.radiusMd),
+              ),
               SizedBox(width: 10),
-              Expanded(child: Skeleton(height: 64, radius: 14)),
+              Expanded(
+                child: Skeleton(height: 64, radius: PistoTokens.radiusMd),
+              ),
               SizedBox(width: 10),
-              Expanded(child: Skeleton(height: 64, radius: 14)),
+              Expanded(
+                child: Skeleton(height: 64, radius: PistoTokens.radiusMd),
+              ),
             ],
           ),
           SizedBox(height: 16),
@@ -943,7 +902,7 @@ class _StatsSkeleton extends StatelessWidget {
           SizedBox(height: 10),
           Skeleton(width: 190, height: 14),
           SizedBox(height: 24),
-          Skeleton(height: 150, radius: 14),
+          Skeleton(height: 150, radius: PistoTokens.radiusMd),
           SizedBox(height: 24),
           Skeleton(width: 110, height: 16),
           SizedBox(height: 12),

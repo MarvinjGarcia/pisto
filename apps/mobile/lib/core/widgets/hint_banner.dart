@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/tokens.g.dart';
 
 /// Aviso tocable en lo alto de una lista que propone una tarea de orden
 /// (por ejemplo, clasificar las cuentas que siguen como «Otra»).
@@ -20,9 +21,9 @@ class HintBanner extends StatelessWidget {
     final color = theme.colorScheme.onSecondaryContainer;
     return Material(
       color: theme.colorScheme.secondaryContainer.withValues(alpha: .6),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(14),

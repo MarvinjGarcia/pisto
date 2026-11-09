@@ -10,12 +10,16 @@ import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/categories/category_dot.dart';
 import 'package:money_manager/features/categories/category_icons.dart';
 import 'package:money_manager/features/categories/category_presentation.dart';
+import 'package:money_manager/features/home/home_balance_card.dart';
+import 'package:money_manager/features/home/home_month_summary.dart';
 import 'package:money_manager/features/home/home_screen.dart';
+import 'package:money_manager/features/home/home_spending.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/movement_row.dart';
 import 'package:money_manager/features/statistics/category_breakdown.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 
+import 'home_layout_test.dart' show PreviewStatistics;
 import 'home_test.dart' show HomeFinance, account, owner;
 import 'movements_test.dart' show record;
 import 'statistics_test.dart' show FakeStatistics;
@@ -197,6 +201,60 @@ void main() {
       expect(find.textContaining('que el período anterior'), findsNothing);
     });
 
+    testWidgets(
+      'a rising balance keeps its comparison in the pill, not a caption',
+      (tester) async {
+        statistics = PreviewStatistics();
+        await render(tester);
+        expect(find.textContaining('24.2'), findsOneWidget);
+        final tip = find.byWidgetPredicate(
+          (widget) =>
+              widget is Tooltip && (widget.message ?? '').contains('vs.'),
+        );
+        expect(tip, findsOneWidget);
+        // La comparación ya no ocupa una línea bajo el balance.
+        expect(find.textContaining('vs.'), findsNothing);
+      },
+    );
+
+    testWidgets('the eye sits in the balance card, not beside the greeting', (
+      tester,
+    ) async {
+      await render(tester);
+      expect(
+        find.descendant(
+          of: find.byType(HomeBalanceCard),
+          matching: find.byTooltip('Ocultar saldos'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'the month and the spending sit on the paper, in no bordered card',
+      (tester) async {
+        await render(tester);
+        for (final section in [HomeMonthSummary, HomeSpending]) {
+          expect(
+            find.descendant(
+              of: find.byType(section),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Container &&
+                    widget.decoration is BoxDecoration &&
+                    // Un borde en los cuatro lados es una tarjeta; la línea fina
+                    // de un divisor (solo abajo) no lo es.
+                    (widget.decoration as BoxDecoration).border?.isUniform ==
+                        true,
+              ),
+            ),
+            findsNothing,
+            reason: '$section no lleva tarjeta con borde',
+          );
+        }
+      },
+    );
+
     testWidgets('spending comes right after the month, then movements', (
       tester,
     ) async {
@@ -206,24 +264,23 @@ void main() {
       expect(top('Tus gastos'), lessThan(top('Cuentas')));
     });
 
-    testWidgets('three accounts scroll sideways and show only what adds', (
+    testWidgets('accounts are one grouped list and show only what adds', (
       tester,
     ) async {
       await render(tester);
+      // Una lista, no un carrusel de tarjetas: nada que desplazar de lado.
       final strip = find.byWidgetPredicate(
         (widget) =>
             widget is SingleChildScrollView &&
             widget.scrollDirection == Axis.horizontal,
       );
-      expect(strip, findsOneWidget);
+      expect(strip, findsNothing);
       // Todas son de la moneda que se ve: el código no se repite en cada una.
       expect(find.text('Otra · HNL'), findsNothing);
       expect(find.text('Otra'), findsWidgets);
     });
 
-    testWidgets('two accounts share the width; another currency is named', (
-      tester,
-    ) async {
+    testWidgets('an account in another currency names it', (tester) async {
       await render(
         tester,
         finance: HomeFinance([
@@ -313,6 +370,23 @@ void main() {
       }
     });
 
+    testWidgets('every ranking bar has the same track, so they compare', (
+      tester,
+    ) async {
+      await render(tester, [
+        _category('a', 'Alimentación', color: '#d9622b', icon: 'utensils'),
+        _category('b', 'Transporte', color: '#2f6fb3', icon: 'car'),
+        _category('c', 'Salud', color: '#a9507f', icon: 'heart'),
+      ]);
+      // El texto del reparto («50.0 %» frente a «16.7 %») no puede acortar la
+      // pista de una barra: todas terminan en el mismo punto.
+      final widths = {
+        for (final element in find.byType(LinearProgressIndicator).evaluate())
+          tester.getSize(find.byWidget(element.widget)).width,
+      };
+      expect(widths, hasLength(1));
+    });
+
     testWidgets('the full view has a ranking and no duplicate legend', (
       tester,
     ) async {
@@ -336,7 +410,11 @@ void main() {
         _category('c', 'Salud', color: '#a9507f', icon: 'heart'),
       ], compact: true);
       for (final hex in ['#d9622b', '#2f6fb3', '#a9507f']) {
-        expect(_box(categoryColor(hex)), findsOneWidget, reason: 'leyenda $hex');
+        expect(
+          _box(categoryColor(hex)),
+          findsOneWidget,
+          reason: 'leyenda $hex',
+        );
       }
     });
 

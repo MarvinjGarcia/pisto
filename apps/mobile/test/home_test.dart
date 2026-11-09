@@ -169,7 +169,7 @@ void main() {
       expect(month['to'], '2026-10-10');
       expect(month['compare'], 'previous');
       expect(find.text('Este mes'), findsWidgets);
-      expect(find.text('Balance del mes'), findsOneWidget);
+      expect(find.text('Balance'), findsOneWidget);
       expect(find.text('L 9,007,199,254,740,991.01'), findsOneWidget);
     },
   );
@@ -183,7 +183,8 @@ void main() {
     );
     expect(days['from'], '2026-09-11');
     expect(days.containsKey('compare'), isFalse);
-    expect(find.text('Principales categorías'), findsOneWidget);
+    expect(find.text('Tus gastos'), findsOneWidget);
+    expect(find.text('Comida'), findsOneWidget);
     expect(find.text('Por día'), findsNothing);
     expect(find.text('L 12.50 en gastos'), findsNothing);
   });
@@ -255,7 +256,7 @@ void main() {
   ) async {
     final stats = PartialStatistics()..failDaily = true;
     await render(tester, stats: stats);
-    expect(find.text('Principales categorías'), findsOneWidget);
+    expect(find.text('Comida'), findsOneWidget);
     expect(find.text('No pudimos cargar todas las gráficas.'), findsOneWidget);
     expect(find.text('No hay gastos en los últimos 30 días.'), findsNothing);
     stats.failDaily = false;

@@ -112,10 +112,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cuentas'));
     await tester.pumpAndSettle();
-    expect(find.text('Nueva cuenta'), findsOneWidget);
+    expect(find.byTooltip('Nueva cuenta'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Nueva cuenta'), findsNothing);
+    expect(find.byTooltip('Nueva cuenta'), findsNothing);
     expect(find.text('Categorías'), findsOneWidget);
   });
 
@@ -128,10 +128,10 @@ void main() {
       await render(tester);
       await tester.tap(tab('Estadísticas'));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('1 movimiento'));
+      await tester.tap(find.byIcon(Icons.chevron_right).first);
       await tester.pumpAndSettle();
       // Ya estamos en Movimientos: categoría, fechas y tipo aplicados.
-      expect(find.text('Filtros · 3'), findsOneWidget);
+      expect(find.byTooltip('Filtros · 3'), findsOneWidget);
       final query = movements.filters.last;
       expect(query['kind'], 'expense');
       expect(query['categoryId'], 'food');
@@ -143,7 +143,7 @@ void main() {
       await tester.tap(tab('Movimientos'));
       await tester.pumpAndSettle();
       expect(movements.filters.last.containsKey('categoryId'), isFalse);
-      expect(find.text('Filtros'), findsOneWidget);
+      expect(find.byTooltip('Filtros'), findsOneWidget);
     },
   );
 
@@ -157,7 +157,7 @@ void main() {
     await tester.tap(find.text('Ver todos'));
     await tester.pumpAndSettle();
     expect(find.text('Todos'), findsOneWidget);
-    expect(find.text('Filtros'), findsOneWidget);
+    expect(find.byTooltip('Filtros'), findsOneWidget);
   });
 
   testWidgets('Más leads to "Acerca de Pisto" with the tagline', (
@@ -219,7 +219,7 @@ void main() {
       ('on a large phone', const Size(412, 892)),
       ('on a small phone', const Size(320, 640)),
     ]) {
-      testWidgets('is large and sits low in the bar $name', (tester) async {
+      testWidgets('is large and sits proud of the bar $name', (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
@@ -230,9 +230,10 @@ void main() {
           fab.size,
           const Size(newMovementButtonSize, newMovementButtonSize),
         );
-        // El botón queda casi a la altura del borde superior de la isla.
+        // El botón sobresale unos 10 px de la isla, que empieza 16 px bajo el
+        // borde de la barra: queda a ≈ 6 px de ese borde, sin salirse de ella.
         final inset = fab.top - bar.top;
-        expect(inset, inInclusiveRange(10, 18));
+        expect(inset, inInclusiveRange(4, 10));
         expect(fab.bottom, lessThan(bar.bottom));
         expect(fab.center.dx, closeTo(bar.center.dx, 0.5));
         expect(tab('Inicio'), findsOneWidget);

@@ -7,6 +7,7 @@ import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../categories/category_icons.dart';
 import '../categories/category_suggestions.dart';
+import '../../core/theme/tokens.g.dart';
 
 /// Visual sections reuse the existing icon catalog; they do not change the
 /// user's categories or create a new hierarchy in the database.
@@ -94,6 +95,8 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
             hintText: 'Buscar categoría',
             prefixIcon: Icon(Icons.search_rounded),
             isDense: true,
+            // Sin etiqueta: relleno propio para que el texto quede centrado.
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           ),
         ),
         const SizedBox(height: 20),
@@ -115,80 +118,57 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
             Text('Explora por grupo', style: theme.textTheme.titleSmall),
             const SizedBox(height: 10),
             for (final group in groups.entries) ...[
+              // Cada grupo es una fila plana (icono, nombre, cuántas y flecha)
+              // separada por una línea fina, no una tarjeta con borde.
               Semantics(
                 button: true,
                 expanded: expanded == group.key,
-                child: Material(
-                  color: expanded == group.key
-                      ? theme.colorScheme.surfaceContainerHighest
-                      : theme.colorScheme.surfaceContainerLow,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: expanded == group.key
-                          ? theme.colorScheme.onSurface
-                          : theme.colorScheme.outlineVariant,
-                    ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
+                  onTap: () => setState(
+                    () => _openGroup = expanded == group.key ? '' : group.key,
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => setState(
-                      () => _openGroup = expanded == group.key ? '' : group.key,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 4,
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 13,
-                        horizontal: 14,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surface,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              categoryIconCatalog
-                                  .firstWhere((icon) => icon.group == group.key)
-                                  .icon,
-                              size: 21,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              group.key == 'General'
-                                  ? 'Otras categorías'
-                                  : group.key,
-                              style: theme.textTheme.labelLarge,
+                    child: Row(
+                      children: [
+                        Icon(
+                          categoryIconCatalog
+                              .firstWhere((icon) => icon.group == group.key)
+                              .icon,
+                          size: 22,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            group.key == 'General'
+                                ? 'Otras categorías'
+                                : group.key,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: expanded == group.key
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surface,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              '${group.value.length}',
-                              style: theme.textTheme.labelSmall,
-                            ),
+                        ),
+                        Text(
+                          '${group.value.length}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            expanded == group.key
-                                ? Icons.expand_less
-                                : Icons.expand_more,
-                            size: 20,
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          expanded == group.key
+                              ? Icons.expand_less
+                              : Icons.expand_more,
+                          size: 20,
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -202,7 +182,7 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
                       )
                     : const SizedBox(width: double.infinity),
               ),
-              const SizedBox(height: 10),
+              Divider(height: 1, color: theme.colorScheme.outlineVariant),
             ],
           ],
         ],
@@ -231,15 +211,15 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
                 child: Material(
                   color: widget.selected == category.id
                       ? theme.colorScheme.surfaceContainerHighest
-                      : theme.colorScheme.surface,
+                      : Colors.transparent,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: widget.selected == category.id
-                          ? theme.colorScheme.onSurface
-                          : theme.colorScheme.outlineVariant,
-                      width: widget.selected == category.id ? 1.5 : 1,
-                    ),
+                    borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
+                    side: widget.selected == category.id
+                        ? BorderSide(
+                            color: theme.colorScheme.onSurface,
+                            width: 1.5,
+                          )
+                        : BorderSide.none,
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(

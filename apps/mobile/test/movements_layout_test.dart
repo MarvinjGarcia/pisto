@@ -47,8 +47,15 @@ Map<String, dynamic> _movement(
 class _PreviewMovements extends FakeMovements {
   final _items = [
     _movement('1', 'Streaming', 'Suscripciones', 14200, 'Tarjeta Visa', 1),
-    _movement('2', 'Proyecto web', 'Freelance', 315200, 'Banco Atlántida', 3,
-        kind: 'income'),
+    _movement(
+      '2',
+      'Proyecto web',
+      'Freelance',
+      315200,
+      'Banco Atlántida',
+      3,
+      kind: 'income',
+    ),
     _movement('3', 'Taxi', 'Transporte', 18200, 'Efectivo', 3),
     _movement('4', 'Estacionamiento', 'Transporte', 29000, 'Efectivo', 3),
     _movement('5', 'Energía e internet', 'Hogar', 116800, 'Banco Atlántida', 5),
@@ -107,9 +114,8 @@ void main() {
           debugShowCheckedModeBanner: false,
           theme: pistoTheme(brightness),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(scale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
           home: Scaffold(
@@ -177,9 +183,8 @@ void main() {
       final image = await boundary.toImage();
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       await Directory(directory).create(recursive: true);
-      await File(
-        '$directory/$name.png',
-      ).writeAsBytes(bytes!.buffer.asUint8List());
+      await File('$directory/$name.png')
+          .writeAsBytes(bytes!.buffer.asUint8List());
       image.dispose();
     });
   }
@@ -195,7 +200,7 @@ void main() {
       await capture(tester, '${brightness.name}-detail');
       await tester.tapAt(const Offset(10, 60));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Filtros'));
+      await tester.tap(find.byTooltip('Filtros'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ChoiceChip, 'Este mes'));
       await tester.pumpAndSettle();
@@ -212,7 +217,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tapAt(const Offset(10, 60));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Filtros'));
+    await tester.tap(find.byTooltip('Filtros'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

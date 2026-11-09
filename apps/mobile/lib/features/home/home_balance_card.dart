@@ -23,9 +23,14 @@ class HomeBalanceCard extends StatelessWidget {
     required this.balance,
     required this.hidden,
     required this.money,
+    this.onToggleHidden,
   });
 
   final String currency;
+
+  /// El ojo de la esquina oculta o muestra los saldos; sin él (privacidad
+  /// desactivada) no se dibuja.
+  final VoidCallback? onToggleHidden;
 
   /// Monedas con saldo; el selector solo aparece si hay más de una.
   final List<String> currencies;
@@ -54,7 +59,6 @@ class HomeBalanceCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(PistoTokens.radiusXl + 2),
-        border: Border.all(color: colors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,6 +77,19 @@ class HomeBalanceCard extends StatelessWidget {
                 color: foreground,
                 onSelected: onCurrency,
               ),
+              if (onToggleHidden != null)
+                IconButton(
+                  tooltip: hidden ? 'Mostrar saldos' : 'Ocultar saldos',
+                  onPressed: onToggleHidden,
+                  iconSize: 20,
+                  visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(foregroundColor: foreground),
+                  icon: Icon(
+                    hidden
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                ),
             ],
           ),
           CountUp(
@@ -136,9 +153,8 @@ class _CurrencySelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = Theme.of(context).textTheme.labelMedium?.copyWith(
-      color: color,
-    );
+    final label = Theme.of(context).textTheme.labelMedium
+        ?.copyWith(color: color);
     if (currencies.length < 2) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -215,7 +231,7 @@ class _Change extends StatelessWidget {
               // Papel claro sobre el fondo de la tarjeta: el verde se lee mejor
               // que sobre un tinte de sí mismo.
               color: theme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(99),
+              borderRadius: BorderRadius.circular(PistoTokens.radiusPill),
             ),
             child: Text(
               '${rises ? '↑' : '↓'} $amount',

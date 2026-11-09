@@ -391,12 +391,51 @@ void main() {
 
     testWidgets('compares expenses with the previous period', (tester) async {
       await render(tester);
-      // El cambio y el tramo con el que se compara, en una sola línea.
-      expect(
-        find.textContaining(RegExp(r'↑ 25\.0 % más · vs\. 12 ago – 10 sep\w*')),
-        findsOneWidget,
+      // La frase completa (el cambio y el tramo con el que se compara) vive en la
+      // ayuda de la cifra, en lugar de una línea que repita el porcentaje que ya
+      // se ve debajo de ella.
+      final comparison = find.byWidgetPredicate(
+        (widget) =>
+            widget is Tooltip &&
+            RegExp(r'↑ 25\.0 % más · vs\. 12 ago – 10 sep\w*')
+                .hasMatch(widget.message ?? ''),
       );
+      expect(comparison, findsOneWidget);
+      expect(find.textContaining('más · vs.'), findsNothing);
     });
+
+    testWidgets(
+      'the ranking is two lines: name and amount, then bar and share',
+      (tester) async {
+        await render(tester);
+        // Ya no hay una tercera línea con «N movimientos · …».
+        expect(find.textContaining(RegExp(r'\d+ movimientos?')), findsNothing);
+        // El reparto y la variación van juntos, al final de la barra.
+        expect(find.text('100.0 % · ↑ 25.0 %'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'the average is a line of text on the page, not a tinted card',
+      (tester) async {
+        await render(tester);
+        final readout = find.textContaining('Promedio');
+        expect(readout, findsWidgets);
+        expect(
+          find.ancestor(
+            of: readout.first,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Container &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).color != null &&
+                  (widget.decoration as BoxDecoration).borderRadius != null,
+            ),
+          ),
+          findsNothing,
+        );
+      },
+    );
 
     testWidgets(
       'without a comparison basis it says so instead of a percentage',
@@ -493,7 +532,7 @@ void main() {
       (tester) async {
         await render(tester);
         expect(find.textContaining('100.0 %'), findsWidgets);
-        await tester.tap(find.textContaining('1 movimiento'));
+        await tester.tap(find.byIcon(Icons.chevron_right).first);
         await tester.pumpAndSettle();
         final preset = opened.single;
         expect(preset.kind, 'expense');

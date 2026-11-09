@@ -119,7 +119,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await press(tester, 'Crear espacio');
+      await tester.tap(find.byTooltip('Crear espacio'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(
         find.text('Guardar espacio'),
@@ -224,6 +225,41 @@ void main() {
       await auth.events.close();
     },
   );
+  testWidgets('spaces are flat rows, the active one marked in ink', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = Spaces();
+    final theme = pistoTheme(Brightness.light);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: WorkspacesScreen(finance: repo, repository: repo, active: 'one'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Sin tarjetas con borde ni botones con contorno: filas con una línea fina.
+    expect(find.byType(Card), findsNothing);
+    expect(find.byType(OutlinedButton), findsNothing);
+    expect(find.byType(Divider), findsOneWidget);
+    // El «+» es redondo; la barra amarilla de ancho completo ya no existe.
+    expect(tester.getSize(find.byTooltip('Crear espacio')).width, lessThan(57));
+    expect(find.widgetWithText(FilledButton, 'Crear espacio'), findsNothing);
+    // «Espacio activo» va en una píldora de tinta, como la pestaña activa.
+    final badge = find
+        .ancestor(
+          of: find.text('Espacio activo'),
+          matching: find.byType(Container),
+        )
+        .first;
+    expect(
+      (tester.widget<Container>(badge).decoration as BoxDecoration).color,
+      theme.colorScheme.onSurface,
+    );
+  });
+
   testWidgets(
     'workspace creation uses stable retry ID and edit respects roles',
     (tester) async {
@@ -239,7 +275,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Editar'), findsOneWidget);
-      await press(tester, 'Crear espacio');
+      await tester.tap(find.byTooltip('Crear espacio'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), 'Nuevo');
       await press(tester, 'Guardar espacio');
       await press(tester, 'Reintentar');

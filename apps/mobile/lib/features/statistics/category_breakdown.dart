@@ -8,6 +8,7 @@ import '../../core/widgets/tinted_dot.dart';
 import '../categories/category.dart';
 import '../categories/category_presentation.dart';
 import 'statistics_repository.dart';
+import '../../core/theme/tokens.g.dart';
 
 /// Reparto por categoría: dona con las cinco mayores más «Otras» y, debajo, la
 /// lista completa con importes exactos (la dona solo da la proporción; la lista
@@ -248,7 +249,7 @@ class _LegendRow extends StatelessWidget {
     final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 36),
         child: Row(
@@ -326,19 +327,35 @@ class _RankedRow extends StatelessWidget {
               : change < 0
               ? '↓'
               : '='} ${formatVariation(change)}';
-    final detail = [
-      '${row.count} ${row.count == 1 ? 'movimiento' : 'movimientos'}',
-      percent,
-      ?changeText,
-    ].join(' · ');
+    // Dos líneas por categoría: nombre e importe, y la barra con su reparto y su
+    // variación al final. Cuántos movimientos son ya se ve al abrir la categoría.
+    final detail = [percent, ?changeText].join(' · ');
+    final bar = ExcludeSemantics(
+      child: SizedBox(
+        height: 6,
+        child: Center(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: highlighted ? 6 : 4,
+              color: color,
+              backgroundColor: theme.colorScheme.outlineVariant.withValues(
+                alpha: .5,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     return MergeSemantics(
       child: Semantics(
         button: onTap != null,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -349,14 +366,14 @@ class _RankedRow extends StatelessWidget {
                         row.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
+                        style: theme.textTheme.bodyLarge?.copyWith(
                           fontWeight: highlighted ? FontWeight.w700 : null,
                         ),
                       ),
                     ),
                     Text(
                       amount,
-                      style: theme.textTheme.bodyMedium?.copyWith(
+                      style: theme.textTheme.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -369,29 +386,35 @@ class _RankedRow extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 // Decorativa: el porcentaje ya está en el texto. Sin excluirla,
-                // fusionaría su rol de barra de progreso con el de botón de la fila.
-                // La elegida en la dona engrosa su barra, sin mover la lista.
-                ExcludeSemantics(
-                  child: SizedBox(
-                    height: 6,
-                    child: Center(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: LinearProgressIndicator(
-                          value: ratio,
-                          minHeight: highlighted ? 6 : 4,
-                          color: color,
-                          backgroundColor: theme.colorScheme.outlineVariant
-                              .withValues(alpha: .5),
+                // fusionaría su rol de barra de progreso con el de botón de la
+                // fila. La elegida en la dona engrosa su barra, sin mover la
+                // lista.
+                if (MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
+                  // Con letra grande el texto no cabe junto a la barra: baja.
+                  bar,
+                  const SizedBox(height: 6),
+                  Text(detail, style: muted),
+                ] else
+                  Row(
+                    children: [
+                      Expanded(child: bar),
+                      const SizedBox(width: 12),
+                      // Ancho mínimo fijo y alineado a la derecha: si el texto
+                      // cambiara de ancho de una fila a otra, cada barra
+                      // terminaría en un sitio distinto y dejarían de poder
+                      // compararse a simple vista.
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 100),
+                        child: Text(
+                          detail,
+                          textAlign: TextAlign.end,
+                          style: muted,
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(detail, style: muted),
               ],
             ),
           ),
