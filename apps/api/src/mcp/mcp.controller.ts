@@ -7,12 +7,12 @@ import {
   Post,
   Req,
   Res,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthService } from '../auth/auth.service.js';
 import { McpService, tools } from './mcp.service.js';
+import { mcpChallenge, mcpMetadata } from './mcp.metadata.js';
 
 interface RpcRequest {
   jsonrpc?: unknown;
@@ -31,23 +31,16 @@ export class McpController {
     private readonly mcp: McpService,
   ) {}
 
-  private url() {
-    const url = this.config.get<string>('MCP_PUBLIC_URL');
-    if (!url || !url.startsWith('https://'))
-      throw new ServiceUnavailableException('MCP is not configured');
-    return url.replace(/\/$/, '');
-  }
-
   @Get('oauth-protected-resource')
   metadata() {
-    const supabase = this.config.get<string>('SUPABASE_URL');
-    if (!supabase)
-      throw new ServiceUnavailableException('OAuth is not configured');
-    return {
-      resource: this.url(),
-      authorization_servers: [`${supabase.replace(/\/$/, '')}/auth/v1`],
-      bearer_methods_supported: ['header'],
-    };
+    return mcpMetadata(this.config);
+  }
+
+  private unauthorized(reply: FastifyReply, message: string) {
+    reply
+      .header('WWW-Authenticate', mcpChallenge(this.config))
+      .code(401)
+      .send({ error: message });
   }
 
   private async authenticate(
@@ -58,13 +51,7 @@ export class McpController {
       req.headers.authorization ?? '',
     )?.[1];
     if (!token) {
-      reply
-        .header(
-          'WWW-Authenticate',
-          `Bearer resource_metadata="${this.url()}/oauth-protected-resource"`,
-        )
-        .code(401)
-        .send({ error: 'Authentication required' });
+      this.unauthorized(reply, 'Authentication required');
       return;
     }
     let claims: Record<string, unknown>;
@@ -75,7 +62,7 @@ export class McpController {
         Buffer.from(parts[1], 'base64url').toString('utf8'),
       ) as Record<string, unknown>;
     } catch {
-      reply.code(401).send({ error: 'Invalid OAuth token' });
+      this.unauthorized(reply, 'Invalid OAuth token');
       return;
     }
     const supabase = this.config
@@ -89,7 +76,7 @@ export class McpController {
       claims.aud !== 'authenticated' ||
       claims.role !== 'authenticated'
     ) {
-      reply.code(401).send({ error: 'OAuth token required' });
+      this.unauthorized(reply, 'OAuth token required');
       return;
     }
     try {
@@ -105,7 +92,7 @@ export class McpController {
     } catch (error) {
       if (error instanceof HttpException && error.getStatus() === 503)
         throw error;
-      reply.code(401).send({ error: 'Invalid OAuth token' });
+      this.unauthorized(reply, 'Invalid OAuth token');
       return;
     }
   }
@@ -210,8 +197,9 @@ export class McpController {
   }
 
   @Get()
-  unsupportedGet(@Res() reply: FastifyReply) {
-    reply.code(405).send();
+  async get(@Req() req: FastifyRequest, @Res() reply: FastifyReply) {
+    const userId = await this.authenticate(req, reply);
+    if (userId) reply.code(405).send();
   }
 
   @Delete()

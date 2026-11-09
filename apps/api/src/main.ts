@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import {
   FastifyAdapter,
@@ -13,7 +13,18 @@ async function bootstrap() {
     new FastifyAdapter({ bodyLimit: 12 * 1024 * 1024 }),
   );
 
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api/v1', {
+    exclude: [
+      {
+        path: '.well-known/oauth-protected-resource',
+        method: RequestMethod.GET,
+      },
+      {
+        path: '.well-known/oauth-protected-resource/api/v1/mcp',
+        method: RequestMethod.GET,
+      },
+    ],
+  });
   app.enableShutdownHooks();
   app.useGlobalPipes(
     new ValidationPipe({

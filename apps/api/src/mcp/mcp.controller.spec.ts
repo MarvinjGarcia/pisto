@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { McpController } from './mcp.controller.js';
+import { McpDiscoveryController } from './mcp.discovery.controller.js';
 
 const owner = '00000000-0000-0000-0000-000000000001';
 const config = new ConfigService({
@@ -10,6 +11,7 @@ const config = new ConfigService({
 const auth = { verifyToken: vi.fn().mockResolvedValue({ id: owner }) };
 const mcp = { call: vi.fn() };
 const controller = new McpController(config, auth as never, mcp as never);
+const discovery = new McpDiscoveryController(config);
 
 function token(claims: Record<string, unknown>) {
   return `eyJhbGciOiJub25lIn0.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
@@ -46,6 +48,20 @@ describe('McpController', () => {
       authorization_servers: ['https://example.supabase.co/auth/v1'],
       bearer_methods_supported: ['header'],
     });
+  });
+
+  it('publishes the same metadata at standard discovery paths', () => {
+    expect(discovery.metadata()).toEqual(controller.metadata());
+    expect(discovery.metadataForResourcePath()).toEqual(controller.metadata());
+  });
+
+  it('challenges an initial GET request at the MCP URL', async () => {
+    const response = reply();
+    await controller.get({ headers: {} } as never, response.handler);
+    expect(response.result.status).toBe(401);
+    expect(response.result.headers['WWW-Authenticate']).toBe(
+      'Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/api/v1/mcp"',
+    );
   });
 
   it('challenges unauthenticated requests with resource metadata', async () => {

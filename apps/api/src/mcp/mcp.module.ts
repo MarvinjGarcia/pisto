@@ -5,6 +5,7 @@ import { DatabaseModule } from '../database/database.module.js';
 import { StatisticsModule } from '../statistics/statistics.module.js';
 import { TransactionsModule } from '../transactions/transactions.module.js';
 import { McpController } from './mcp.controller.js';
+import { McpDiscoveryController } from './mcp.discovery.controller.js';
 import { McpService } from './mcp.service.js';
 
 @Module({
@@ -15,7 +16,7 @@ import { McpService } from './mcp.service.js';
     TransactionsModule,
     StatisticsModule,
   ],
-  controllers: [McpController],
+  controllers: [McpController, McpDiscoveryController],
   providers: [McpService],
 })
 export class McpModule {}

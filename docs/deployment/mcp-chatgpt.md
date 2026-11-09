@@ -23,8 +23,12 @@ menores y los totales se separan por moneda. No hay herramientas de escritura.
    Completar el consentimiento de Pisto e instalar el plugin generado. Probar
    `list_workspaces`, `get_balances` y `list_movements` con datos propios.
 
-El servidor publica su documento de descubrimiento en
-`/api/v1/mcp/oauth-protected-resource` y anuncia el emisor OAuth de Supabase.
+El servidor publica el descubrimiento OAuth en
+`/.well-known/oauth-protected-resource/api/v1/mcp` (y en la ruta raíz
+`/.well-known/oauth-protected-resource`). Las peticiones sin sesión a
+`/api/v1/mcp` responden `401` con una cabecera `WWW-Authenticate` que apunta al
+documento. La ruta anterior `/api/v1/mcp/oauth-protected-resource` sigue
+disponible por compatibilidad.
 Un token ordinario de la app no sirve: se exige `client_id` OAuth y la identidad
 se verifica con Supabase en cada petición. La API rechaza escrituras con tokens
 OAuth y la migración bloquea las actualizaciones directas de perfil y espacio.
