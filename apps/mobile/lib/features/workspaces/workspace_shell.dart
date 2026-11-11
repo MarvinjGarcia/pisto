@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/auth/session_controller.dart';
+import '../../core/auth/workspace_protection.dart';
+import '../../core/privacy.dart';
 import '../../core/brand/pisto_logo.dart';
 import '../../core/brand/pisto_loading.dart';
 import '../../core/motion/motion.dart';
@@ -67,6 +69,8 @@ class WorkspaceShell extends StatefulWidget {
     this.backupFiles,
     this.workspaces,
     this.workspaceSelection,
+    this.protection,
+    this.privacy,
   });
   final FinanceRepository repository;
   final AuthGateway auth;
@@ -78,6 +82,8 @@ class WorkspaceShell extends StatefulWidget {
   final BackupFiles? backupFiles;
   final WorkspaceRepository? workspaces;
   final WorkspaceSelection? workspaceSelection;
+  final WorkspaceProtection? protection;
+  final PrivacyController? privacy;
 
   /// Recuerda la última cuenta usada; sin él solo dura mientras la app esté abierta.
   final UsageStore? usage;
@@ -97,6 +103,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   late final WorkspaceSelection _selection =
       widget.workspaceSelection ?? MemoryWorkspaceSelection();
   bool _loading = true, _signingOut = false;
+  bool _switching = false;
   bool _slowConnection = false;
   Timer? _connectionNotice;
   late final UsageStore _usage = widget.usage ?? MemoryUsageStore();
@@ -133,6 +140,9 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     super.initState();
     _loadedAt[_Tab.home] = _now;
     _shortcuts.listen(_onShortcut);
+    widget.protection?.addListener(_protectionChanged);
+    widget.protection?.onSelect = _switchSpace;
+    widget.protection?.canSelect = _canChooseSpace;
     _load();
     _loadName();
   }
@@ -140,6 +150,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   @override
   void dispose() {
     _connectionNotice?.cancel();
+    widget.protection?.removeListener(_protectionChanged);
+    if (widget.protection?.onSelect == _switchSpace) {
+      widget.protection?.onSelect = null;
+      widget.protection?.canSelect = null;
+    }
     for (final signal in _signals.values) {
       signal.dispose();
     }
@@ -149,9 +164,66 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   Workspace? get _workspace =>
       _spaces.where((space) => space.id == _selected).firstOrNull;
 
+  bool get _canAccess =>
+      _selected != null && (widget.protection?.allows(_selected!) ?? true);
+
+  void _protectionChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _syncShortcuts();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _runShortcut();
+    });
+  }
+
+  Future<void> _loadPrivacy(String workspace) async {
+    final user = widget.auth.userId;
+    if (user != null) await widget.privacy?.useWorkspace(user, workspace);
+  }
+
+  bool _canChooseSpace() => mounted && !Navigator.of(context).canPop();
+
+  Future<void> _switchSpace(String workspace, {bool home = false}) async {
+    if (_switching || !_spaces.any((s) => s.id == workspace)) return;
+    if (!_canChooseSpace()) return;
+    if (workspace == _selected && _canAccess) return;
+    _switching = true;
+    setState(() => _loading = true);
+    widget.protection?.coverTransition(true);
+    try {
+      if (widget.protection != null &&
+          !await widget.protection!.enter(workspace)) {
+        if (mounted && widget.protection!.message != null) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(widget.protection!.message!)));
+        }
+        return;
+      }
+      if (!mounted) return;
+      await _loadPrivacy(workspace);
+      if (!mounted) return;
+      setState(() {
+        _selected = workspace;
+        if (home) _tab = _Tab.home;
+        _resetTabs();
+      });
+      final user = widget.auth.userId;
+      if (user != null) await _selection.save(user, workspace);
+    } finally {
+      _switching = false;
+      widget.protection?.coverTransition(false);
+      if (mounted) {
+        setState(() => _loading = false);
+        _syncShortcuts();
+        _runShortcut();
+      }
+    }
+  }
+
   /// Muestra «Registrar gasto» en el icono solo a quien puede registrar.
   void _syncShortcuts() => _shortcuts.setAvailable(
-    widget.movements != null && (_workspace?.canWrite ?? false),
+    _canAccess && widget.movements != null && (_workspace?.canWrite ?? false),
   );
 
   void _onShortcut(String type) {
@@ -164,7 +236,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   /// cargándose: el registro se abre en cuanto haya uno.
   void _runShortcut() {
     final workspace = _workspace;
-    if (_pendingShortcut == null || _loading || workspace == null) return;
+    if (_pendingShortcut == null ||
+        _loading ||
+        !_canAccess ||
+        workspace == null) {
+      return;
+    }
     _pendingShortcut = null;
     if (widget.movements != null && workspace.canWrite) {
       _newMovement(workspace);
@@ -209,19 +286,24 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           ? await _selection.read(widget.auth.userId!)
           : null;
       if (!mounted) return;
+      await widget.protection?.load({
+        for (final space in spaces) space.id: space.name,
+      });
+      if (!mounted) return;
       setState(() {
         _spaces = spaces;
-        if (preferred != null && spaces.any((space) => space.id == preferred)) {
-          _selected = preferred;
-          _tab = _Tab.home;
-          _resetTabs();
-        }
         if (!spaces.any((space) => space.id == _selected)) {
           _selected =
               spaces.where((space) => space.id == remembered).firstOrNull?.id ??
               spaces.firstOrNull?.id;
+          if (_selected != null) widget.protection?.restore(_selected!);
         }
       });
+      if (_selected != null) await _loadPrivacy(_selected!);
+      if (!mounted) return;
+      if (preferred != null && preferred != _selected) {
+        await _switchSpace(preferred, home: true);
+      }
       if (widget.auth.userId != null && _selected != null) {
         await _selection.save(widget.auth.userId!, _selected!);
       }
@@ -423,6 +505,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           finance: widget.repository,
           repository: repository,
           active: _selected,
+          protection: widget.protection,
           createInitially: create,
         ),
       ),
@@ -464,7 +547,9 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                   leading: CircleAvatar(
                     backgroundColor: Theme.of(context).colorScheme.surface,
                     child: Icon(
-                      Icons.layers_outlined,
+                      widget.protection?.isProtected(space.id) == true
+                          ? Icons.lock_outline
+                          : Icons.layers_outlined,
                       color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
@@ -501,20 +586,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       await _manageSpaces(create: selected == 'create');
       return;
     }
-    if (selected == _selected) return;
-    setState(() {
-      _selected = selected;
-      _resetTabs();
-    });
-    _syncShortcuts();
-    if (widget.auth.userId != null) {
-      await _selection.save(widget.auth.userId!, selected);
-    }
+    await _switchSpace(selected);
   }
 
   Future<void> _newMovement(Workspace workspace) async {
     final repository = widget.movements;
-    if (repository == null || _adding) return;
+    if (repository == null || _adding || !_canAccess) return;
     _adding = true;
     var first = false;
     try {
@@ -541,30 +618,27 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     }
   }
 
-  void _openProfile() => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (_) => ProfileSheet(
-      auth: widget.auth,
-      settings: widget.settings,
-      theme: widget.theme,
-      spaces: widget.workspaces == null ? _spaces : const [],
-      selected: _selected,
-      onSelected: (value) {
-        if (value == _selected) return;
-        setState(() {
-          _selected = value;
-          _resetTabs();
-        });
-        _syncShortcuts();
-        if (widget.auth.userId != null && value != null) {
-          unawaited(_selection.save(widget.auth.userId!, value));
-        }
-      },
-      onSignOut: _signOut,
-    ),
-  );
+  Future<void> _openProfile() async {
+    final changeSpace = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => ProfileSheet(
+        auth: widget.auth,
+        settings: widget.settings,
+        theme: widget.theme,
+        workspace: _workspace,
+        protected:
+            _selected != null &&
+            (widget.protection?.isProtected(_selected!) ?? false),
+        onChangeSpace: _spaces.isEmpty && widget.workspaces == null
+            ? null
+            : () => Navigator.pop(sheetContext, true),
+        onSignOut: _signOut,
+      ),
+    );
+    if (mounted && changeSpace == true) await _chooseSpace();
+  }
 
   Widget _page(_Tab tab, Workspace workspace) {
     final scope = workspace.id;
@@ -613,8 +687,37 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       _Tab.more => MoreScreen(
         key: ValueKey('$scope:more'),
         entries: [
+          // Lo que se toca más, primero; luego dónde viven los datos; al final la
+          // app misma.
+          MoreEntry(
+            group: 'Tu dinero',
+            icon: Icons.account_balance_wallet_outlined,
+            title: 'Cuentas',
+            subtitle: 'Saldos, tipos y archivado',
+            onTap: () => _open(
+              AccountsScreen(
+                key: ValueKey('${workspace.id}:accounts'),
+                workspace: workspace,
+                repository: widget.repository,
+              ),
+            ),
+          ),
+          MoreEntry(
+            group: 'Tu dinero',
+            icon: Icons.sell_outlined,
+            title: 'Categorías',
+            subtitle: 'Ingresos y gastos, colores e iconos',
+            onTap: () => _open(
+              CategoriesScreen(
+                key: ValueKey('${workspace.id}:categories'),
+                workspace: workspace,
+                repository: widget.repository,
+              ),
+            ),
+          ),
           if (widget.workspaces != null)
             MoreEntry(
+              group: 'Espacios y respaldos',
               icon: Icons.layers_outlined,
               title: 'Espacios',
               subtitle: 'Crear, editar y cambiar de espacio',
@@ -622,6 +725,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             ),
           if (widget.backups != null) ...[
             MoreEntry(
+              group: 'Espacios y respaldos',
               icon: Icons.file_upload_outlined,
               title: 'Exportar respaldo',
               subtitle: 'Guardar un archivo .pisto.json de este espacio',
@@ -635,6 +739,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             ),
             if (workspace.canWrite)
               MoreEntry(
+                group: 'Espacios y respaldos',
                 icon: Icons.file_download_outlined,
                 title: 'Importar respaldo',
                 subtitle: 'Restaurar .pisto.json o traer un .mmbackup',
@@ -642,30 +747,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               ),
           ],
           MoreEntry(
-            icon: Icons.account_balance_wallet_outlined,
-            title: 'Cuentas',
-            subtitle: 'Saldos, tipos y archivado',
-            onTap: () => _open(
-              AccountsScreen(
-                key: ValueKey('${workspace.id}:accounts'),
-                workspace: workspace,
-                repository: widget.repository,
-              ),
-            ),
-          ),
-          MoreEntry(
-            icon: Icons.sell_outlined,
-            title: 'Categorías',
-            subtitle: 'Ingresos y gastos, colores e iconos',
-            onTap: () => _open(
-              CategoriesScreen(
-                key: ValueKey('${workspace.id}:categories'),
-                workspace: workspace,
-                repository: widget.repository,
-              ),
-            ),
-          ),
-          MoreEntry(
+            group: 'La app',
             icon: Icons.settings_outlined,
             title: widget.settings == null ? 'Apariencia' : 'Configuración',
             subtitle: widget.settings == null
@@ -697,6 +779,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             ),
           ),
           MoreEntry(
+            group: 'La app',
             icon: Icons.info_outline,
             title: 'Acerca de Pisto',
             subtitle: 'Versión, lema y tus datos',
@@ -729,7 +812,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
+    if (_loading || (_error == null && _workspace != null && !_canAccess)) {
       return Scaffold(body: PistoLoadingView(slow: _slowConnection));
     }
     final workspace = _workspace;
@@ -745,43 +828,48 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       },
       child: Scaffold(
         appBar: AppBar(
-          toolbarHeight: 60,
+          toolbarHeight:
+              72 +
+              (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0, 36),
           titleSpacing: 20,
-          title: Row(
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const PistoLogo(height: 20),
-              // Con un solo espacio no hay nada que elegir y la barra queda
-              // limpia; con varios, un texto discreto junto al logo (sin caja).
-              if (_spaces.length > 1 && workspace != null) ...[
-                const SizedBox(width: 12),
-                Flexible(
-                  child: TextButton(
-                    onPressed: _chooseSpace,
-                    style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context)
-                          .colorScheme
-                          .onSurfaceVariant,
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          PistoTokens.radiusMd,
+              const PistoLogo(height: 28),
+              if (workspace != null) ...[
+                const SizedBox(height: 4),
+                Semantics(
+                  label:
+                      'Espacio actual: ${workspace.name}${widget.protection?.isProtected(workspace.id) == true ? ', protegido' : ''}',
+                  excludeSemantics: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.protection?.isProtected(workspace.id) ==
+                          true) ...[
+                        Icon(
+                          Icons.lock_outline,
+                          size: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                        child: Text(
+                          workspace.name,
+                          key: const ValueKey('active-workspace-label'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '${workspace.name} · ${workspace.currency}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const Icon(Icons.expand_more, size: 18),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ],

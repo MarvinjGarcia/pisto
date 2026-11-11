@@ -9,9 +9,6 @@ import 'motion.dart';
 /// la pantalla aparece sin movimiento.
 class PistoPageTransitionsBuilder extends PageTransitionsBuilder {
   const PistoPageTransitionsBuilder();
-  static const _shared = SharedAxisPageTransitionsBuilder(
-    transitionType: SharedAxisTransitionType.horizontal,
-  );
 
   @override
   Widget buildTransitions<T>(
@@ -22,7 +19,12 @@ class PistoPageTransitionsBuilder extends PageTransitionsBuilder {
     Widget child,
   ) => reduceMotion(context)
       ? child
-      : _shared.buildTransitions<T>(
+      : SharedAxisPageTransitionsBuilder(
+          transitionType: SharedAxisTransitionType.horizontal,
+          // La transición se construye fuera del tema capturado de la ruta.
+          // Fijar aquí el fondo evita que su contexto interno use el claro.
+          fillColor: Theme.of(context).scaffoldBackgroundColor,
+        ).buildTransitions<T>(
           route,
           context,
           animation,

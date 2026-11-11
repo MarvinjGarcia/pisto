@@ -2,17 +2,23 @@
 // No Supabase, no network. Query params: ?in=1 (signed in), ?theme=dark.
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:money_manager/app.dart';
+import 'package:money_manager/core/auth/biometric_lock.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
+import 'package:money_manager/core/auth/workspace_protection.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/features/backups/backup_files.dart';
+import 'package:money_manager/features/backups/backup_repository.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/settings/settings_repository.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:money_manager/features/workspaces/workspace_repository.dart';
 
 const _workspace = Workspace(
   id: 'ws-1',
@@ -379,6 +385,14 @@ class FakeFinance implements FinanceRepository {
 class FakeMovements implements MovementRepository {
   FakeMovements(this.data);
   final AuditData data;
+
+  // Sin servidor de sugerencias: la hoja usa las de los movimientos recientes.
+  @override
+  Future<List<String>> noteSuggestions(
+    String workspace, {
+    required String kind,
+    String? categoryId,
+  }) async => throw StateError('Sin sugerencias del servidor en la auditoría');
   @override
   Future<MovementPage> movements(
     String workspace,
@@ -489,6 +503,17 @@ typedef _Flow = ({
 /// Imita las reglas de la API: fechas civiles locales, ingresos y gastos sin
 /// transferencias ni saldos iniciales, tramos con ceros y saldo con todo.
 class FakeStatistics implements StatisticsRepository {
+  @override
+  Future<CategoryNotes> categoryNotes(
+    String workspace,
+    Map<String, String> filters,
+  ) async => CategoryNotes({
+    'items': <Map<String, dynamic>>[],
+    'unnamed': {'amount': '0', 'count': 0},
+    'rest': {'amount': '0', 'count': 0},
+    'total': {'amount': '0', 'count': 0},
+  });
+
   FakeStatistics(this.data);
   final AuditData data;
 
@@ -720,12 +745,135 @@ class FakeSettings implements SettingsRepository {
   ) async => WorkspaceSettings(name, currency);
 }
 
-void main() {
+// Espacios, respaldos y seguridad: lo que la app real conecta y aparece en «Más».
+class FakeWorkspaces implements WorkspaceRepository {
+  @override
+  Future<Workspace> create(
+    String operation,
+    String name,
+    String currency,
+    bool defaults,
+  ) async => Workspace(
+    id: 'ws-new',
+    name: name,
+    currency: currency,
+    role: 'owner',
+  );
+  @override
+  Future<void> update(String id, String name, String currency) async {}
+}
+
+class FakeBackups implements BackupRepository {
+  @override
+  Future<BackupPreview> preview(
+    String workspace,
+    BackupFile file,
+    String offset,
+  ) async => BackupPreview({
+    'previewId': 'p-1',
+    'expiresAt': DateTime.now()
+        .add(const Duration(minutes: 30))
+        .toUtc()
+        .toIso8601String(),
+    'accounts': [
+      {
+        'id': 'a1',
+        'name': 'Efectivo',
+        'currency': 'HNL',
+        'expectedMinor': '350000',
+      },
+      {
+        'id': 'a2',
+        'name': 'Banco Atlántida',
+        'currency': 'HNL',
+        'expectedMinor': '4200000',
+      },
+      {
+        'id': 'a3',
+        'name': 'Ahorros USD',
+        'currency': 'USD',
+        'expectedMinor': '120000',
+        'archived': true,
+      },
+    ],
+    'categories': [
+      {'name': 'Alimentación', 'kind': 'expense'},
+      {'name': 'Transporte', 'kind': 'expense'},
+      {'name': 'Salario', 'kind': 'income'},
+    ],
+    'samples': [
+      {
+        'kind': 'expense',
+        'accountId': 'a1',
+        'amountMinor': '-18200',
+        'occurredAt': '2026-10-03T12:00:00Z',
+        'note': 'Taxi',
+      },
+      {
+        'kind': 'income',
+        'accountId': 'a2',
+        'amountMinor': '2500000',
+        'occurredAt': '2026-10-01T12:00:00Z',
+        'note': 'Sueldo',
+      },
+    ],
+    'warnings': [
+      'Fotos, recordatorios, presupuestos, etiquetas y datos de sincronización/perfil no se importan.',
+      'Las cuentas se crean como «Otra» y los iconos de categorías como «General»; puedes editarlos después.',
+    ],
+    'movementCount': 1324,
+  });
+  @override
+  Future<String> confirm(String workspace, String preview, String name) async =>
+      'ws-imported';
+  @override
+  Future<Uint8List> export(String workspace) async => Uint8List(8);
+}
+
+class FakeBackupFiles implements BackupFiles {
+  @override
+  Future<BackupFile?> pick() async =>
+      BackupFile('mis-gastos.mmbackup', Uint8List.fromList([1, 2, 3]));
+  @override
+  Future<bool> save(String name, Uint8List bytes) async => true;
+}
+
+class _Allowed implements BiometricGateway {
+  @override
+  Future<bool> available() async => true;
+  @override
+  Future<bool> authenticate() async => true;
+}
+
+class _MemoryBiometric implements BiometricPreferences {
+  final _values = <String, bool>{};
+  @override
+  Future<bool> read(String user) async => _values[user] ?? false;
+  @override
+  Future<void> write(String user, bool value) async => _values[user] = value;
+}
+
+class _MemoryProtection implements WorkspaceProtectionPreferences {
+  final _values = <String, bool>{};
+  @override
+  Future<bool> read(String user, String workspace) async =>
+      _values['$user|$workspace'] ?? false;
+  @override
+  Future<void> write(String user, String workspace, bool protected) async =>
+      _values['$user|$workspace'] = protected;
+}
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SemanticsBinding.instance.ensureSemantics();
   final q = Uri.base.queryParameters;
   final data = AuditData(q['data'] ?? 'normal');
   final auth = FakeAuth(q['in'] == '1' ? 'u-1' : null);
+  final biometricLock = BiometricLock(
+    gateway: _Allowed(),
+    preferences: _MemoryBiometric(),
+  );
+  await biometricLock.bind(auth.userId);
   // ?screen=recovery imita abrir el enlace del correo de restablecimiento.
   if (q['screen'] == 'recovery') {
     Future<void>.delayed(
@@ -740,6 +888,14 @@ void main() {
       movements: FakeMovements(data),
       statistics: FakeStatistics(data),
       settings: FakeSettings(),
+      workspaces: FakeWorkspaces(),
+      backups: FakeBackups(),
+      backupFiles: FakeBackupFiles(),
+      biometricLock: biometricLock,
+      workspaceProtection: WorkspaceProtection(
+        gateway: _Allowed(),
+        preferences: _MemoryProtection(),
+      ),
       theme: ThemeController(
         initial: q['theme'] == 'dark' ? ThemeMode.dark : ThemeMode.light,
         persist: false,

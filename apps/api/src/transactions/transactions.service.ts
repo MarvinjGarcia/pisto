@@ -11,7 +11,15 @@ import type {
   CreateMovementDto,
   MovementDto,
   MovementQueryDto,
+  NoteSuggestionsQueryDto,
 } from './transactions.dto.js';
+
+/**
+ * Una nota más larga es una frase, no un detalle que se repita («Netflix»,
+ * «Uber»): no se sugiere. La app móvil aplica la misma regla en
+ * `note_suggestions.dart` cuando no puede consultar al servidor.
+ */
+export const MAX_SUGGESTED_NOTE_LENGTH = 24;
 
 export interface Movement {
   id: string;
@@ -39,7 +47,7 @@ const selectMovement = `SELECT t.id,t.kind,t.category_id,c.name AS category_name
 // con independencia de la configuración regional de PostgreSQL.
 const accentFrom = 'áàäâãéèëêíìïîóòöôõúùüûñçÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ';
 const accentTo = 'aaaaaeeeeiiiiooooouuuuncaaaaaeeeeiiiiooooouuuunc';
-const fold = (sql: string) =>
+export const fold = (sql: string) =>
   `translate(lower(${sql}),'${accentFrom}','${accentTo}')`;
 export function foldSearchText(value: string): string {
   let folded = '';
@@ -113,6 +121,57 @@ export class TransactionsService {
           limit: query.limit,
           offset: query.offset,
         };
+      },
+      true,
+    );
+  }
+  /**
+   * Notas que ya se escribieron en movimientos activos del mismo tipo y
+   * categoría, agrupadas sin mayúsculas ni tildes: las más usadas primero y, a
+   * igualdad, las más recientes. Cada grupo se muestra con su grafía más
+   * reciente. Solo se ofrecen notas cortas: una frase no se repite. Es lectura
+   * pura (sin migración); la base de datos aplica los permisos del usuario.
+   */
+  async noteSuggestions(
+    userId: string,
+    workspaceId: string,
+    query: NoteSuggestionsQueryDto,
+  ) {
+    if (query.kind !== 'transfer' && !query.categoryId)
+      throw new BadRequestException(
+        'categoryId is required for income and expense',
+      );
+    return this.database.withUser(
+      userId,
+      async (client) => {
+        await this.workspace(client, workspaceId);
+        const rows = await client.query<{
+          note: string;
+          uses: number;
+          last_used_at: Date;
+        }>(
+          `WITH tidy AS (
+            SELECT regexp_replace(btrim(t.note),'\\s+',' ','g') AS note, t.occurred_at
+            FROM public.financial_transactions t
+            WHERE t.workspace_id=$1 AND t.deleted_at IS NULL AND t.kind=$2
+              AND t.category_id IS NOT DISTINCT FROM $3::uuid
+          ), usable AS (
+            SELECT note, occurred_at, ${fold('note')} AS folded FROM tidy
+            WHERE note<>'' AND char_length(note)<=$4
+          )
+          SELECT (array_agg(note ORDER BY occurred_at DESC))[1] AS note,
+            count(*)::int AS uses, max(occurred_at) AS last_used_at
+          FROM usable GROUP BY folded
+          ORDER BY uses DESC, last_used_at DESC, folded LIMIT $5`,
+          [
+            workspaceId,
+            query.kind,
+            query.kind === 'transfer' ? null : query.categoryId,
+            MAX_SUGGESTED_NOTE_LENGTH,
+            query.limit,
+          ],
+        );
+        return { items: rows.rows };
       },
       true,
     );

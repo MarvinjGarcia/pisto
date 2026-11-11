@@ -24,8 +24,13 @@
 - `lib/features/auth`: ingreso con correo/contraseña y botón de ojo.
 - `lib/features/workspaces`: modelos, repositorio y contenedor principal (`WorkspaceShell`). Barra
   inferior (`core/widgets/pisto_nav_bar.dart`) con Inicio, Movimientos, Estadísticas y Más, y botón
-  flotante «+» para registrar un movimiento. «Más» abre Cuentas, Categorías y Configuración a
-  pantalla completa. La hoja de cuenta (avatar) ofrece espacio (si hay varios), tema y cerrar
+  flotante «+» para registrar un movimiento. «Más» (`more_screen.dart`) abre sus módulos a
+  pantalla completa, **agrupados** bajo un título discreto (frase corta, nunca etiquetas en
+  mayúsculas): «Tu dinero» (Cuentas, Categorías), «Espacios y respaldos» (Espacios, Exportar e
+  Importar respaldo; solo si están conectados) y «La app» (Configuración, Acerca de Pisto). Cada
+  `MoreEntry` lleva su `group`; se agrupan las entradas **consecutivas** (quien arma la lista
+  ordena) y la línea fina solo separa filas del mismo grupo. Un grupo sin entradas no pinta título.
+  La hoja de cuenta (avatar) ofrece espacio (si hay varios), tema y cerrar
   sesión. Atrás vuelve a Inicio desde cualquier pestaña. «+» abre el alta rápida a pantalla completa
   (`features/movements/quick_add_sheet.dart`). **El importe es un campo de texto que usa el teclado
   numérico del dispositivo** (`TextInputType.numberWithOptions(decimal: true)`, `autofocus` al
@@ -53,6 +58,28 @@
   ignora tildes y encuentra categorías en grupos cerrados. Las categorías sin icono pueden usar
   la sugerencia local existente para presentarse; esto no modifica los datos guardados. La edición
   mantiene el formulario completo y los reintentos mantienen exactamente el mismo payload.
+  **Notas sugeridas** (`note_suggestions.dart`): en el último paso, encima de la nota, una fila
+  «Anotado antes» ofrece las notas que ya se escribieron en esa categoría (en transferencias, las de
+  otras transferencias). Es lo más cercano a una subcategoría sin cambiar el modelo: «Streaming» →
+  «Netflix», «Spotify»… porque así se anotaron. **Fuente**: el servidor, sobre todo el historial
+  (`GET /workspaces/:id/transactions/note-suggestions?kind=&categoryId=`, solo lectura, sin
+  migración; `ApiMovementRepository.noteSuggestions`). La hoja pregunta una vez por tipo y
+  categoría en cuanto se elige la categoría (y al llegar al último paso por si falló o es una
+  transferencia), y lo guarda; tras «Guardar y añadir otro» olvida esa respuesta para volver a
+  preguntar con lo recién anotado. **Respaldo**: mientras llega la respuesta, o si no llega (sin
+  conexión, API antigua que responde 404), se calculan en el móvil con los últimos 100 movimientos que
+  la hoja ya descarga para ordenar las categorías, así que siempre hay algo que ofrecer y al instante;
+  una respuesta del servidor, aunque venga vacía, manda sobre la local. Las dos fuentes aplican las
+  mismas reglas (`note_suggestions.dart` y `TransactionsService.noteSuggestions`, constante
+  `MAX_SUGGESTED_NOTE_LENGTH`): solo notas de hasta 24 caracteres (una frase no se repite), sin
+  anulados, «netflix» y «Netflix » cuentan como una (grafía más reciente), orden por veces usada y
+  luego recencia, máximo 6, una sola línea desplazable. Un toque rellena la nota (se puede editar), otro sobre la misma la
+  quita, y otra sugerencia la reemplaza. A medio escribir la fila se estrecha como un autocompletado
+  y desaparece si lo escrito no coincide con ninguna, así una nota propia nunca se pisa. Va ENCIMA de
+  la nota y no debajo: con el campo abierto o el teclado levantado, lo de abajo queda tapado por los
+  botones fijos. Solo en la creación; la hoja de corrección no la lleva. **Despliegue**: no hay
+  migración. Conviene desplegar la API antes que la app, aunque no es obligatorio: contra una API
+  antigua la app sigue ofreciendo las sugerencias de los últimos 100 movimientos.
   **Pestañas vivas**: cada pestaña se construye la primera vez que se abre y después se mantiene
   (`Offstage` + `TickerMode`: oculta no se pinta ni anima), así que conserva posición, filtros y
   periodo al volver. Los datos se actualizan **en segundo plano** (sin vaciar la pantalla y
@@ -190,8 +217,10 @@ Radios: solo los de `PistoTokens` (`radiusSm` 8, `radiusMd` 12, `radiusLg` 16, `
 las barras de 2–6 px, los `CircleAvatar`, la celebración, la carga de marca y los iconos en
 cuadrado de radio proporcional (`CategoryDot`). Cifras: el tema activa cifras tabulares
 (`FontFeature.tabularFigures`) en cuerpo, títulos y etiquetas, para que los importes de una lista
-se alineen dígito a dígito; los titulares grandes quedan proporcionales. Cabecera: logo y avatar;
-el selector de espacio (texto discreto junto al logo) solo aparece con más de un espacio.
+se alineen dígito a dígito; los titulares grandes quedan proporcionales. Cabecera: logo de 28 px
+y avatar, con el nombre del espacio activo debajo del logo (candado si está protegido), también
+cuando solo hay un espacio. En el perfil, «Cambiar espacio» abre la lista con el activo marcado,
+los candados y las opciones de crear y gestionar espacios, antes del tema y de cerrar sesión.
 Movimientos (`movements_screen.dart`): la búsqueda y el botón de filtros comparten fila (el botón,
 del alto del campo, se llena de tinta y cuenta los filtros puestos; su nombre «Filtros · N» es el
 tooltip y la etiqueta de accesibilidad) y la fila de chips queda solo para el tipo. El saldo es un
@@ -377,7 +406,14 @@ gráfica separados (`core/charts` para lo genérico; `flow_bars`, `category_brea
 `stat_trio` en `features/statistics`). Periodos rápidos o rango propio con tramo automático
 (diario hasta un mes, semanal hasta ~4 meses, mensual después), comparación con el periodo
 anterior (`compare=previous`), barras de ingresos y gastos, tabla equivalente y reparto por
-categoría que abre Movimientos ya filtrado (`MovementsPreset`). Importes BigInt; solo las
+categoría. **Tocar una categoría abre su detalle por nota** (`category_notes_sheet.dart`, hoja
+inferior): cuánto fue a «Netflix», «Spotify»… dentro de «Streaming», con importe exacto, parte y
+veces; lo que no cabe en la lista sale como «Otros» y las notas vacías o largas como «Sin detalle»
+(`GET …/statistics/category-notes`, ver `docs/statistics-settings.md`). Pide los datos al abrirse,
+con el mismo periodo, cuenta y moneda que se ven, y ofrece reintentar si falla. Su botón principal,
+«Ver los N movimientos», lleva a Movimientos ya filtrado (`MovementsPreset`); sin Movimientos
+disponible no hay botón. Contra una API anterior a este endpoint la hoja muestra el error y el
+botón sigue funcionando. Importes BigInt; solo las
 coordenadas de dibujo pasan a double. Fechas civiles inclusivas, cuenta (también archivada);
 la moneda se elige en el cliente (una a la vez) y la API usa la zona horaria del perfil. Al
 cambiar de periodo se conserva el dibujo anterior atenuado y se ignoran las respuestas
@@ -386,11 +422,15 @@ atrasadas o de espacios abandonados. Acceso viewer.
 Inicio (`features/home`) reúne en paralelo cuentas, categorías, estadísticas del mes con
 comparación, gasto de 30 días, serie de saldo de 30 días y los últimos cinco movimientos.
 Solo el saldo va en tarjeta (papel tonal, sin borde; el ojo de «Ocultar saldos» vive en su
-esquina). Lo demás va plano sobre el papel: «Este mes» (`home_month_summary.dart`: ingresos y
-gastos como dos cifras, una línea fina y el balance con su variación), las tres principales
-categorías, los últimos movimientos y las cuentas como una lista agrupada. La comparación
-(«vs. 24 oct – 31 oct») vive en la ayuda de la píldora de variación y solo se escribe como texto
-cuando no hay píldora.
+esquina). Lo demás va plano sobre el papel: «Este mes» (`home_month_summary.dart`: primero el
+**neto** del mes como cifra principal, con su variación, y bajo una línea fina sus componentes,
+ingresos y gastos, más pequeños; se llama «Neto» como en Estadísticas, no «Balance», que se
+confundía con el «Saldo total»), las tres principales categorías, los últimos movimientos y las
+cuentas como una lista agrupada. La comparación se escribe en una frase («↑ L 17,162.00 más que
+el período anterior (22 oct – 31 oct)») que vive en la ayuda de la píldora de variación y solo se
+escribe como texto cuando no hay píldora. Jerarquía tipográfica: el saludo va en voz baja (gris,
+cuerpo) para que el saldo sea lo primero que pesa; los títulos de sección (18 px, peso 700) pesan
+más que el texto de las filas que encabezan.
 `home_spending.dart` alterna «Por categoría» (mes actual, barras con icono, importe y porcentaje)
 y «Por día» (últimos 30 días) sin nuevas peticiones. Muestra cinco categorías inicialmente y
 permite desplegar las restantes. Los enlaces por categoría conservan el filtro del mes.

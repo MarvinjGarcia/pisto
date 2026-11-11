@@ -1,0 +1,370 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/app.dart';
+import 'package:money_manager/core/auth/biometric_lock.dart';
+import 'package:money_manager/core/auth/session_controller.dart';
+import 'package:money_manager/core/auth/workspace_protection.dart';
+import 'package:money_manager/core/privacy.dart';
+import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/core/usage_store.dart';
+import 'package:money_manager/core/shortcuts/app_shortcuts.dart';
+import 'package:money_manager/features/home/home_screen.dart';
+import 'package:money_manager/features/workspaces/workspace_selection.dart';
+
+import 'widget_test.dart' show FakeAuth, FakeFinance;
+import 'workspaces_test.dart' show Spaces, press, openWorkspacePicker;
+import 'movements_test.dart' show FakeMovements;
+import 'shell_tabs_test.dart' show ColdStartShortcuts;
+
+class ProtectionPreferences implements WorkspaceProtectionPreferences {
+  final values = <(String, String), bool>{};
+  bool failRead = false, failWrite = false;
+  @override
+  Future<bool> read(String user, String workspace) async {
+    if (failRead) throw StateError('Read failed');
+    return values[(user, workspace)] ?? false;
+  }
+
+  @override
+  Future<void> write(String user, String workspace, bool protected) async {
+    if (failWrite) throw StateError('Write failed');
+    values[(user, workspace)] = protected;
+  }
+}
+
+class DeviceAuthentication implements BiometricGateway {
+  bool supported = true, accepted = true, fail = false;
+  int calls = 0;
+  Completer<bool>? pending;
+  @override
+  Future<bool> available() async => supported;
+  @override
+  Future<bool> authenticate() async {
+    calls++;
+    if (fail) throw StateError('Authentication failed');
+    return pending == null ? accepted : await pending!.future;
+  }
+}
+
+void main() {
+  late DeviceAuthentication device;
+  late ProtectionPreferences prefs;
+  late WorkspaceProtection protection;
+  const catalog = {'one': 'Personal', 'two': 'Respaldo'};
+  setUp(() {
+    device = DeviceAuthentication();
+    prefs = ProtectionPreferences();
+    protection = WorkspaceProtection(gateway: device, preferences: prefs);
+    protection.bind('user');
+  });
+  tearDown(() => protection.dispose());
+
+  test(
+    'protected entries require fresh verification after leaving or restoring',
+    () async {
+      prefs.values[('user', 'one')] = true;
+      await protection.load(catalog);
+      protection.restore('one');
+      expect(protection.blocked, true);
+      expect(await protection.enter('one'), true);
+      expect(await protection.enter('one'), true);
+      expect(device.calls, 1);
+      expect(await protection.enter('two'), true);
+      expect(await protection.enter('one'), true);
+      expect(device.calls, 2);
+      protection.restore('one');
+      expect(protection.blocked, true);
+      expect(await protection.enter('one'), true);
+      expect(device.calls, 3);
+    },
+  );
+
+  for (final failure in ['cancel', 'unavailable', 'exception']) {
+    test(
+      '$failure preserves the active space and denies protected entry',
+      () async {
+        prefs.values[('user', 'two')] = true;
+        await protection.load(catalog);
+        protection.restore('one');
+        device.accepted = failure != 'cancel';
+        device.supported = failure != 'unavailable';
+        device.fail = failure == 'exception';
+        expect(await protection.enter('two'), false);
+        expect(protection.active, 'one');
+        expect(protection.allows('one'), true);
+        expect(protection.allows('two'), false);
+      },
+    );
+  }
+
+  test('both protection changes authenticate and failed writes preserve the setting', () async {
+    await protection.load(catalog);
+    protection.restore('one');
+    await protection.setProtected('one', true);
+    expect(protection.isProtected('one'), true);
+    expect(device.calls, 1);
+    device.accepted = false;
+    await protection.setProtected('one', false);
+    expect(protection.isProtected('one'), true);
+    device.accepted = true;
+    prefs.failWrite = true;
+    await protection.setProtected('one', false);
+    expect(protection.isProtected('one'), true);
+    prefs.failWrite = false;
+    await protection.setProtected('one', false);
+    expect(protection.isProtected('one'), false);
+    expect(device.calls, 4);
+  });
+
+  test('settings are separate by user and a pending old-user authentication is discarded', () async {
+    prefs.values[('user', 'two')] = true;
+    await protection.load(catalog);
+    protection.restore('one');
+    device.pending = Completer<bool>();
+    final entering = protection.enter('two');
+    await Future<void>.delayed(Duration.zero);
+    expect(await protection.enter('two'), false); // No parallel prompts.
+    protection.bind('other');
+    await protection.load(catalog);
+    device.pending!.complete(true);
+    expect(await entering, false);
+    expect(protection.active, isNull);
+    expect(protection.isProtected('two'), false);
+    protection.bind('user');
+    await protection.load(catalog);
+    expect(protection.isProtected('two'), true);
+  });
+
+  test('storage errors never default to unprotected access', () async {
+    prefs.failRead = true;
+    await expectLater(protection.load(catalog), throwsStateError);
+    expect(protection.ready, false);
+    expect(await protection.enter('one'), false);
+    expect(protection.isProtected('one'), true);
+  });
+
+  test(
+    'backgrounding revokes the active grant and rejects background results',
+    () async {
+      prefs.values[('user', 'one')] = true;
+      await protection.load(catalog);
+      protection.restore('one');
+      await protection.enter('one');
+      protection.lock();
+      expect(protection.blocked, true);
+      protection.resume();
+      device.pending = Completer<bool>();
+      final entering = protection.enter('one');
+      await Future<void>.delayed(Duration.zero);
+      protection.lock();
+      device.pending!.complete(true);
+      expect(await entering, false);
+      expect(protection.blocked, true);
+    },
+  );
+
+  group('in the app', () {
+    late FakeAuth auth;
+    late SessionController session;
+    late ThemeController theme;
+    late FakeFinance finance;
+    late MemoryWorkspaceSelection selection;
+    late MemoryUsageStore usage;
+    late PrivacyController privacy;
+
+    Future<void> render(
+      WidgetTester tester, {
+      bool management = false,
+      AppShortcuts? shortcuts,
+    }) async {
+      auth = FakeAuth('user');
+      session = SessionController(auth);
+      theme = ThemeController(persist: false);
+      finance = management ? Spaces() : FakeFinance();
+      selection = MemoryWorkspaceSelection();
+      usage = MemoryUsageStore();
+      privacy = PrivacyController(usage);
+      await tester.pumpWidget(
+        MoneyManagerApp(
+          session: session,
+          repository: finance,
+          theme: theme,
+          workspaceProtection: protection,
+          workspaceSelection: selection,
+          workspaces: management ? finance as Spaces : null,
+          usage: usage,
+          privacy: privacy,
+          shortcuts: shortcuts,
+          movements: shortcuts == null ? null : FakeMovements(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    tearDown(() async {
+      session.dispose();
+      theme.dispose();
+      privacy.dispose();
+      await auth.events.close();
+      await auth.recoveryEvents.close();
+    });
+
+    testWidgets(
+      'cold protected space never builds financial content before unlock',
+      (tester) async {
+        prefs.values[('user', 'one')] = true;
+        await render(tester);
+        expect(find.text('Espacio protegido'), findsOneWidget);
+        expect(find.byType(HomeScreen), findsNothing);
+        expect(finance.calls, isEmpty);
+        device.accepted = false;
+        await press(tester, 'Desbloquear espacio');
+        expect(finance.calls, isEmpty);
+        device.accepted = true;
+        await press(tester, 'Desbloquear espacio');
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(finance.calls, contains('one'));
+      },
+    );
+
+    testWidgets(
+      'cancelled switching keeps the active selection; success enters and relocks on return',
+      (tester) async {
+        prefs.values[('user', 'two')] = true;
+        await render(tester);
+        device.accepted = false;
+        await openWorkspacePicker(tester);
+        await press(tester, 'Respaldo');
+        expect(
+          tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
+          'one',
+        );
+        expect(await selection.read('user'), 'one');
+        expect(finance.calls, isNot(contains('two')));
+        device.accepted = true;
+        await openWorkspacePicker(tester);
+        await press(tester, 'Respaldo');
+        expect(
+          tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
+          'two',
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        expect(protection.blocked, true);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Espacio protegido'), findsOneWidget);
+        expect(find.byType(HomeScreen), findsNothing);
+        await press(tester, 'Desbloquear espacio');
+        expect(find.byType(HomeScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'cold lock offers another space and privacy follows each selection',
+      (tester) async {
+        prefs.values[('user', 'one')] = true;
+        await render(tester);
+        await press(tester, 'Usar Respaldo');
+        expect(
+          tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
+          'two',
+        );
+        privacy.setHideTotals(true);
+        privacy.setHideAmounts(true);
+        await tester.pumpAndSettle();
+        await openWorkspacePicker(tester);
+        await press(tester, 'Personal');
+        expect(privacy.hideTotals, false);
+        expect(privacy.hideAmounts, false);
+        await openWorkspacePicker(tester);
+        await press(tester, 'Respaldo');
+        expect(privacy.hideTotals, true);
+        expect(privacy.hideAmounts, true);
+        expect(
+          await usage.hideBalances(
+            scope: PrivacyController.scopeKey('user', 'two'),
+          ),
+          true,
+        );
+        expect(
+          await usage.hideBalances(
+            scope: PrivacyController.scopeKey('user', 'one'),
+          ),
+          false,
+        );
+      },
+    );
+
+    testWidgets('cold shortcuts wait for workspace verification', (
+      tester,
+    ) async {
+      prefs.values[('user', 'one')] = true;
+      await render(tester, shortcuts: ColdStartShortcuts());
+      expect(find.text('Espacio protegido'), findsOneWidget);
+      expect(find.text('Nuevo movimiento'), findsNothing);
+      expect(finance.calls, isEmpty);
+      await press(tester, 'Desbloquear espacio');
+      expect(find.text('Nuevo movimiento'), findsOneWidget);
+    });
+
+    testWidgets(
+      'background locking preserves routes until the active space is verified',
+      (tester) async {
+        prefs.values[('user', 'one')] = true;
+        await render(tester, management: true);
+        await press(tester, 'Desbloquear espacio');
+        await openWorkspacePicker(tester);
+        await press(tester, 'Gestionar espacios');
+        expect(find.text('Espacios'), findsOneWidget);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Espacio protegido'), findsOneWidget);
+        expect(find.text('Usar Compartido'), findsNothing);
+        expect(find.text('Espacios'), findsNothing);
+        await press(tester, 'Desbloquear espacio');
+        expect(find.text('Espacios'), findsOneWidget);
+        await press(tester, 'Abrir espacio');
+        expect(
+          tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
+          'two',
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Espacios'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'management exposes independent protection toggles including viewer spaces',
+      (tester) async {
+        await render(tester, management: true);
+        await openWorkspacePicker(tester);
+        await press(tester, 'Gestionar espacios');
+        expect(find.text('Proteger este espacio'), findsNWidgets(2));
+        final toggles = find.byType(SwitchListTile);
+        await tester.ensureVisible(toggles.first);
+        await tester.tap(toggles.first);
+        await tester.pumpAndSettle();
+        expect(protection.isProtected('one'), true);
+        expect(protection.isProtected('two'), false);
+        device.accepted = false;
+        await tester.tap(toggles.first);
+        await tester.pumpAndSettle();
+        expect(protection.isProtected('one'), true);
+        expect(find.text('Espacio protegido'), findsNothing);
+        expect(find.text('Proteger este espacio'), findsNWidgets(2));
+        expect(Navigator.of(tester.element(toggles.first)).canPop(), true);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(HomeScreen), findsOneWidget);
+      },
+    );
+  });
+}

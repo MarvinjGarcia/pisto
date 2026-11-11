@@ -3,6 +3,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/brand/pisto_logo.dart';
 import '../../core/brand/tagline.dart';
+import '../../core/widgets/screen_title.dart';
 
 /// «Acerca de Pisto»: el logotipo, el lema y la versión instalada (útil para saber
 /// qué compilación hay en el teléfono). No muestra ni guarda datos financieros.
@@ -22,8 +23,10 @@ class AboutScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 32, 24, 32),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
       children: [
+        const ScreenTitle('Acerca de Pisto'),
+        const SizedBox(height: 32),
         const Center(child: PistoLogo(height: 44)),
         const SizedBox(height: 12),
         Text(

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/operation_id.dart';
+import '../../core/auth/workspace_protection.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/screen_title.dart';
 import 'finance_repository.dart';
 import 'workspace_repository.dart';
 
@@ -13,11 +15,13 @@ class WorkspacesScreen extends StatefulWidget {
     required this.repository,
     required this.active,
     this.createInitially = false,
+    this.protection,
   });
   final FinanceRepository finance;
   final WorkspaceRepository repository;
   final String? active;
   final bool createInitially;
+  final WorkspaceProtection? protection;
   @override
   State<WorkspacesScreen> createState() => _WorkspacesScreenState();
 }
@@ -29,12 +33,23 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
   @override
   void initState() {
     super.initState();
+    widget.protection?.addListener(_protectionChanged);
     _load();
     if (widget.createInitially) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _edit();
       });
     }
+  }
+
+  void _protectionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.protection?.removeListener(_protectionChanged);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -70,7 +85,6 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -79,31 +93,14 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
           children: [
             // Título a la izquierda y «+» redondo a la derecha, como en Cuentas y
             // Categorías, en lugar de una barra amarilla de ancho completo.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Espacios', style: theme.textTheme.headlineMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Cada espacio mantiene sus cuentas, categorías y movimientos separados.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  tooltip: 'Crear espacio',
-                  onPressed: () => _edit(),
-                  icon: const Icon(Icons.add),
-                ),
-              ],
+            ScreenTitle(
+              'Espacios',
+              subtitle: 'Cada espacio mantiene sus cuentas, categorías y movimientos separados.',
+              trailing: IconButton.filled(
+                tooltip: 'Crear espacio',
+                onPressed: () => _edit(),
+                icon: const Icon(Icons.add),
+              ),
             ),
             const SizedBox(height: 20),
             if (_loading) const LinearProgressIndicator(),
@@ -118,8 +115,28 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
                 active: space.id == widget.active,
                 onOpen: () => Navigator.pop(context, space.id),
                 onEdit: () => _edit(space),
+                protected: widget.protection?.isProtected(space.id) ?? false,
               ),
+              if (widget.protection != null)
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.only(left: 56),
+                  title: const Text('Proteger este espacio'),
+                  subtitle: const Text(
+                    'Pide huella o bloqueo del teléfono al entrar. Solo para tu usuario en este dispositivo.',
+                  ),
+                  value: widget.protection!.isProtected(space.id),
+                  onChanged:
+                      !widget.protection!.ready || widget.protection!.busy
+                      ? null
+                      : (value) =>
+                            widget.protection!.setProtected(space.id, value),
+                ),
             ],
+            if (widget.protection?.message != null)
+              Text(
+                widget.protection!.message!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             if (!_loading && _error == null && _spaces.isEmpty)
               const _SpaceNote(
                 icon: Icons.layers_outlined,
@@ -141,9 +158,11 @@ class _SpaceRow extends StatelessWidget {
     required this.active,
     required this.onOpen,
     required this.onEdit,
+    this.protected = false,
   });
   final Workspace space;
   final bool active;
+  final bool protected;
   final VoidCallback onOpen, onEdit;
   @override
   Widget build(BuildContext context) {
@@ -179,7 +198,7 @@ class _SpaceRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
                 ),
                 child: Icon(
-                  Icons.layers_outlined,
+                  protected ? Icons.lock_outline : Icons.layers_outlined,
                   color: active ? colors.surface : colors.onSurfaceVariant,
                 ),
               ),

@@ -52,6 +52,27 @@ export class CreateMovementDto extends MovementDto {
   @IsUUID('4')
   operationId: string;
 }
+export class NoteSuggestionsQueryDto {
+  @ApiProperty({ enum: ['income', 'expense', 'transfer'] })
+  @IsIn(['income', 'expense', 'transfer'])
+  kind: 'income' | 'expense' | 'transfer';
+  @ApiPropertyOptional({
+    description:
+      'Category whose notes are offered. Required for income and expense; a transfer has none.',
+  })
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string;
+  @ApiPropertyOptional({ default: 6, minimum: 1, maximum: 20 })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? Number(value) : value,
+  )
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  limit = 6;
+}
 export class MovementQueryDto {
   @IsOptional()
   @IsIn(['income', 'expense', 'transfer', 'opening_balance'])

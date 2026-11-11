@@ -9,10 +9,13 @@ import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_panel.dart';
+import '../../core/widgets/screen_title.dart';
 import '../categories/category.dart';
+import '../categories/category_presentation.dart';
 import '../movements/movements_preset.dart';
 import '../workspaces/finance_repository.dart';
 import 'category_breakdown.dart';
+import 'category_notes_sheet.dart';
 import 'flow_bars.dart';
 import 'stat_trio.dart';
 import 'statistics_period.dart';
@@ -191,13 +194,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   @override
   Widget build(BuildContext context) {
     final report = _report;
-    // Sin título grande: la barra de abajo ya dice dónde estás.
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
         children: [
+          const ScreenTitle('Estadísticas'),
+          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -539,21 +543,67 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               hidden: hidden,
               previous: previousCategories,
               categories: _categories,
-              onSelect: widget.onOpenMovements == null
-                  ? null
-                  : (row) => widget.onOpenMovements!(
-                      MovementsPreset(
-                        kind: kind,
-                        categoryId: row.id,
-                        accountId: _account,
-                        from: range.from,
-                        to: range.to,
-                      ),
-                    ),
+              // Tocar una categoría abre su detalle por nota; desde ahí se va a
+              // sus movimientos.
+              onDetail: (row, color) => _openCategoryNotes(
+                row: row,
+                color: color,
+                kind: kind,
+                currency: currency,
+                range: range,
+              ),
             );
           },
         ),
       ],
+    );
+  }
+
+  /// La hoja con el reparto de una categoría por nota, con el mismo periodo,
+  /// cuenta y moneda que se están viendo.
+  void _openCategoryNotes({
+    required CategoryTotal row,
+    required Color color,
+    required String kind,
+    required String currency,
+    required StatsRange range,
+  }) {
+    final id = row.id;
+    if (id == null) return;
+    final category = _categories.where((c) => c.id == id).firstOrNull;
+    showCategoryNotes(
+      context,
+      repository: widget.repository,
+      workspace: widget.workspace.id,
+      row: row,
+      category: presentedCategory(
+        category: category,
+        name: row.name,
+        kind: kind,
+        id: id,
+      ),
+      color: color,
+      filters: {
+        'from': apiDate(range.from),
+        'to': apiDate(range.to),
+        'kind': kind,
+        'categoryId': id,
+        'currency': currency,
+        'accountId': ?_account,
+      },
+      period: formatRange(range.from, range.to),
+      hidden: PrivacyScope.of(context).hideTotals,
+      onOpenMovements: widget.onOpenMovements == null
+          ? null
+          : () => widget.onOpenMovements!(
+              MovementsPreset(
+                kind: kind,
+                categoryId: id,
+                accountId: _account,
+                from: range.from,
+                to: range.to,
+              ),
+            ),
     );
   }
 

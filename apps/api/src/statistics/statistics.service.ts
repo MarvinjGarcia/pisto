@@ -5,7 +5,15 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service.js';
-import { BalanceSeriesQueryDto, StatisticsQueryDto } from './statistics.dto.js';
+import {
+  MAX_SUGGESTED_NOTE_LENGTH,
+  fold,
+} from '../transactions/transactions.service.js';
+import {
+  BalanceSeriesQueryDto,
+  CategoryNotesQueryDto,
+  StatisticsQueryDto,
+} from './statistics.dto.js';
 import {
   type Granularity,
   MAX_POINTS,
@@ -45,11 +53,15 @@ const flows = <T extends { income: bigint; expense: bigint }>(value: T) => ({
   net: (value.income - value.expense).toString(),
 });
 
-/** Validates the range and returns the period starts that will be reported. */
-function plan(from: string, to: string, granularity: Granularity): string[] {
+function checkRange(from: string, to: string) {
   const days = inclusiveDays(from, to);
   if (!Number.isFinite(days) || days < 1 || days - 1 > MAX_RANGE_DAYS)
     throw new BadRequestException('Invalid date range');
+}
+
+/** Validates the range and returns the period starts that will be reported. */
+function plan(from: string, to: string, granularity: Granularity): string[] {
+  checkRange(from, to);
   const starts = periodStarts(from, to, granularity);
   if (starts.length > MAX_POINTS)
     throw new BadRequestException(
@@ -140,6 +152,104 @@ export class StatisticsService {
           series: this.fill(rows, currencies, starts),
           categories: current.categories,
           ...(previous ? { previous } : {}),
+        };
+      },
+      true,
+    );
+  }
+
+  /**
+   * Cómo se reparte una categoría entre las notas con que se anotó («Netflix»,
+   * «Spotify»…), con los mismos filtros y las mismas cuentas que `report`, así
+   * que `total` coincide con el importe de la categoría en ese informe.
+   *
+   * Las notas se agrupan sin mayúsculas ni tildes y se muestran con su grafía más
+   * reciente. Solo cuentan como detalle las cortas (hasta
+   * `MAX_SUGGESTED_NOTE_LENGTH`): las vacías y las frases largas se juntan en
+   * `unnamed`, y las notas con nombre que no caben en `limit` en `rest`. Los
+   * importes van como texto (enteros en unidades menores) para no perder
+   * precisión.
+   */
+  async categoryNotes(
+    userId: string,
+    workspaceId: string,
+    query: CategoryNotesQueryDto,
+  ) {
+    checkRange(query.from, query.to);
+    return this.database.withUser(
+      userId,
+      async (client) => {
+        const timezone = await this.timezone(client, userId, workspaceId);
+        const result = await client.query<{
+          folded: string | null;
+          note: string;
+          amount: string;
+          count: number;
+        }>(
+          `WITH spent AS (
+            SELECT regexp_replace(btrim(t.note),'\\s+',' ','g') AS note, t.occurred_at,
+              abs(e.amount_minor::numeric) AS amount
+            FROM public.financial_transactions t
+            JOIN public.transaction_entries e ON e.transaction_id=t.id
+            JOIN public.accounts a ON a.id=e.account_id
+            WHERE t.workspace_id=$1 AND t.deleted_at IS NULL AND t.kind=$2
+            AND t.category_id=$3::uuid
+            AND t.occurred_at >= ($4::date::timestamp AT TIME ZONE $6)
+            AND t.occurred_at < (($5::date + 1)::timestamp AT TIME ZONE $6)
+            AND ($7::uuid IS NULL OR a.id=$7::uuid) AND a.currency=$8
+          ), tagged AS (
+            SELECT note, occurred_at, amount,
+              CASE WHEN note<>'' AND char_length(note)<=$9 THEN ${fold('note')} END AS folded
+            FROM spent
+          )
+          SELECT folded, (array_agg(note ORDER BY occurred_at DESC))[1] AS note,
+            sum(amount)::text AS amount, count(*)::int AS count
+          FROM tagged GROUP BY folded`,
+          [
+            workspaceId,
+            query.kind,
+            query.categoryId,
+            query.from,
+            query.to,
+            timezone,
+            query.accountId ?? null,
+            query.currency,
+            MAX_SUGGESTED_NOTE_LENGTH,
+          ],
+        );
+        const bucket = (rows: { amount: bigint; count: number }[]) => ({
+          amount: rows.reduce((sum, row) => sum + row.amount, 0n).toString(),
+          count: rows.reduce((sum, row) => sum + row.count, 0),
+        });
+        const rows = result.rows.map((row) => ({
+          folded: row.folded,
+          note: row.note,
+          amount: BigInt(row.amount),
+          count: row.count,
+        }));
+        const named = rows
+          .filter((row) => row.folded !== null)
+          .sort(
+            (a, b) =>
+              (a.amount === b.amount ? 0 : a.amount > b.amount ? -1 : 1) ||
+              b.count - a.count ||
+              (a.folded! < b.folded! ? -1 : 1),
+          );
+        return {
+          timezone,
+          from: query.from,
+          to: query.to,
+          kind: query.kind,
+          categoryId: query.categoryId,
+          currency: query.currency,
+          items: named.slice(0, query.limit).map((row) => ({
+            note: row.note,
+            amount: row.amount.toString(),
+            count: row.count,
+          })),
+          unnamed: bucket(rows.filter((row) => row.folded === null)),
+          rest: bucket(named.slice(query.limit)),
+          total: bucket(rows),
         };
       },
       true,

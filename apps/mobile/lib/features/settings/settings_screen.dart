@@ -5,6 +5,7 @@ import '../../core/catalogs/currencies.dart';
 import '../../core/catalogs/timezones.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/picker_field.dart';
+import '../../core/widgets/screen_title.dart';
 import '../../core/widgets/searchable_picker.dart';
 import '../workspaces/finance_repository.dart';
 import 'privacy_section.dart';
@@ -166,10 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text(
-          'Configuración',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
+        const ScreenTitle('Configuración'),
         if (_error != null)
           Text(
             _error!,

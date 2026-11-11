@@ -90,11 +90,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('has no big title; search and the type chips come first', (
+    testWidgets('names the module, then search and the type chips', (
       tester,
     ) async {
       await open(tester);
-      expect(find.text('Movimientos'), findsNothing);
+      expect(find.text('Movimientos'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
       expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
     });

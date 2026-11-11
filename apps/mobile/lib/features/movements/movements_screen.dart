@@ -18,6 +18,7 @@ import 'movement_groups.dart';
 import 'movement_repository.dart';
 import 'quick_add_sheet.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/screen_title.dart';
 import 'movement_row.dart';
 import 'movements_preset.dart';
 import '../../core/theme/tokens.g.dart';
@@ -545,7 +546,8 @@ class _MovementsScreenState extends State<MovementsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Sin título grande: la barra de abajo ya dice dónde estás.
+        const ScreenTitle('Movimientos'),
+        const SizedBox(height: 16),
         if (widget.workspace.canWrite && widget.showCreateButton)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),

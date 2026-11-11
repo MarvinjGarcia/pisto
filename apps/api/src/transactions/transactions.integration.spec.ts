@@ -8,6 +8,7 @@ import { AccountsService } from '../accounts/accounts.service.js';
 import { CategoriesService } from '../categories/categories.service.js';
 import {
   MovementQueryDto,
+  NoteSuggestionsQueryDto,
   type CreateMovementDto,
 } from './transactions.dto.js';
 
@@ -603,5 +604,131 @@ describe('TransactionsService with real PostgreSQL semantics', () => {
         before.summary.find((row) => row.currency === 'HNL')!.expense_minor,
       ) + 1324n,
     );
+  });
+  it('suggests the short notes already used in a category, grouped and ranked', async () => {
+    const streaming = randomUUID();
+    await new CategoriesService({
+      withUser,
+    } as unknown as DatabaseService).create(alice, wa, {
+      operationId: streaming,
+      name: 'Streaming',
+      kind: 'expense',
+      color: '#18864b',
+      icon: 'tag',
+    });
+    const add = (note: string, day: string, changes = {}) =>
+      service.create(
+        alice,
+        wa,
+        request({
+          categoryId: streaming,
+          note,
+          occurredAt: `${day}T12:00:00-06:00`,
+          ...changes,
+        }),
+      );
+    // «netflix» en tres grafías cuenta como una sola, y se muestra como se
+    // escribió la última vez (sin los espacios de los extremos).
+    await add('Netflix', '2026-08-05');
+    await add('NETFLIX', '2026-09-05');
+    await add('  netflix  ', '2026-10-10');
+    await add('Spotify', '2026-09-20');
+    await add('Spotify', '2026-10-20');
+    // Las tildes y las mayúsculas tampoco separan.
+    await add('Música', '2026-10-03');
+    await add('MUSICA', '2026-10-04');
+    await add('Max', '2026-10-25');
+    await add('Disney+', '2026-11-01');
+    // Fuera: vacías, frases largas y anuladas.
+    await add('', '2026-10-01');
+    await add('Suscripción anual del plan familiar', '2026-10-02');
+    const ghost = await add('Fantasma', '2026-10-05');
+    await service.cancel(alice, wa, ghost.id);
+    // Otro tipo y otra categoría no se mezclan.
+    await service.create(
+      alice,
+      wa,
+      request({ kind: 'income', categoryId: salary, note: 'Sueldo' }),
+    );
+    await service.create(
+      alice,
+      wa,
+      request({
+        kind: 'transfer',
+        categoryId: undefined,
+        destinationAccountId: bank,
+        note: 'Pago de tarjeta',
+      }),
+    );
+    const suggest = async (
+      changes: Partial<NoteSuggestionsQueryDto> = {},
+      user = alice,
+      workspace = wa,
+    ) =>
+      (
+        await service.noteSuggestions(
+          user,
+          workspace,
+          Object.assign(new NoteSuggestionsQueryDto(), {
+            kind: 'expense',
+            categoryId: streaming,
+            ...changes,
+          }),
+        )
+      ).items;
+    const found = await suggest();
+    // Más usadas primero; a igualdad, la más reciente: Netflix (3), Spotify (2,
+    // 20 oct), MUSICA (2, 4 oct), y luego las de una vez, Disney+ (1 nov) y
+    // Max (25 oct).
+    expect(found.map((item) => item.note)).toEqual([
+      'netflix',
+      'Spotify',
+      'MUSICA',
+      'Disney+',
+      'Max',
+    ]);
+    expect(found.map((item) => item.uses)).toEqual([3, 2, 2, 1, 1]);
+    expect(new Date(found[0].last_used_at).toISOString()).toBe(
+      '2026-10-10T18:00:00.000Z',
+    );
+    // El límite recorta por el final.
+    expect((await suggest({ limit: 2 })).map((item) => item.note)).toEqual([
+      'netflix',
+      'Spotify',
+    ]);
+    // Una transferencia no tiene categoría: salen las notas de transferencias.
+    const transfers = (
+      await suggest({ kind: 'transfer', categoryId: undefined })
+    ).map((item) => item.note);
+    expect(transfers).toContain('Pago de tarjeta');
+    expect(transfers).not.toContain('Netflix');
+    // Ingreso y gasto exigen categoría.
+    await expect(
+      service.noteSuggestions(
+        alice,
+        wa,
+        Object.assign(new NoteSuggestionsQueryDto(), { kind: 'expense' }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    // Una categoría ajena o sin notas devuelve una lista vacía, no un error.
+    expect(await suggest({ categoryId: randomUUID() })).toEqual([]);
+    // Quien solo puede leer el espacio también las ve; quien no es miembro
+    // ni siquiera sabe que existe.
+    expect((await suggest({}, bob)).map((item) => item.note)).toEqual(
+      found.map((item) => item.note),
+    );
+    await expect(suggest({}, alice, wb)).rejects.toMatchObject({ status: 404 });
+    // Una nota que se anula deja de sugerirse, y al restaurarla vuelve.
+    const max = (
+      await service.list(
+        alice,
+        wa,
+        Object.assign(new MovementQueryDto(), { q: 'Max' }),
+      )
+    ).items.find((item) => item.note === 'Max')!;
+    await service.cancel(alice, wa, max.id);
+    expect((await suggest()).map((item) => item.note)).not.toContain('Max');
+    await service.restore(alice, wa, max.id);
+    expect((await suggest()).map((item) => item.note)).toContain('Max');
   });
 });

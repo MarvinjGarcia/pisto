@@ -45,6 +45,15 @@ abstract interface class MovementRepository {
   /// Repetirlo no hace nada (es seguro reintentar tras una respuesta incierta).
   Future<void> restoreMovement(String workspace, String id);
   Future<List<Map<String, dynamic>>> revisions(String workspace, String id);
+
+  /// Notas cortas ya escritas en movimientos activos de ese tipo y categoría, las
+  /// más usadas primero. El servidor las calcula sobre todo el historial. En una
+  /// transferencia no hay categoría: [categoryId] va vacío.
+  Future<List<String>> noteSuggestions(
+    String workspace, {
+    required String kind,
+    String? categoryId,
+  });
 }
 
 class ApiMovementRepository implements MovementRepository {
@@ -97,4 +106,22 @@ class ApiMovementRepository implements MovementRepository {
   ) async => (await api.get(
     '${path(workspace)}/${Uri.encodeComponent(id)}/revisions',
   ) as List).cast<Map<String, dynamic>>();
+
+  @override
+  Future<List<String>> noteSuggestions(
+    String workspace, {
+    required String kind,
+    String? categoryId,
+  }) async {
+    final query = Uri(
+      queryParameters: {'kind': kind, 'categoryId': ?categoryId},
+    ).query;
+    final data =
+        await api.get('${path(workspace)}/note-suggestions?$query')
+            as Map<String, dynamic>;
+    return [
+      for (final item in data['items'] as List)
+        (item as Map<String, dynamic>)['note'] as String,
+    ];
+  }
 }

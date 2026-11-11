@@ -272,15 +272,17 @@ class _HomeScreenState extends State<HomeScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
         children: [
-          // Solo el saludo, discreto: el protagonista es el saldo. El espacio ya
-          // se ve arriba y el ojo vive en la tarjeta de saldo.
+          // Solo el saludo, y en voz baja: el protagonista es el saldo. El espacio
+          // ya se ve arriba y el ojo vive en la tarjeta de saldo.
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Text(
                   greeting,
-                  style: theme.textTheme.titleMedium,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -288,7 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text('Solo lectura', style: muted),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           if (currency == null)
             StaggeredEntry(
               key: const ValueKey('home-none'),
@@ -509,7 +511,16 @@ class _SectionTitle extends StatelessWidget {
         Flexible(
           child: Semantics(
             header: true,
-            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            // Más peso y un punto más de tamaño que el texto de las filas que
+            // encabeza: antes «Tus gastos» se leía igual que «Hogar».
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.2,
+              ),
+            ),
           ),
         ),
         if (trailing != null) Flexible(child: trailing!),

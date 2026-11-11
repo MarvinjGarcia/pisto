@@ -197,7 +197,15 @@ void main() {
     expect(typedInAmount(tester), '25');
     await nextMovementStep(tester);
     await nextMovementStep(tester);
-    expect(find.text('Almuerzo'), findsOneWidget);
+    // La nota sigue escrita en su campo (el historial del servidor también la
+    // ofrece como sugerencia, de ahí que se busque en el campo y no en todo).
+    expect(
+      tester
+          .widget<TextField>(find.widgetWithText(TextField, 'Nota'))
+          .controller!
+          .text,
+      'Almuerzo',
+    );
     expect(
       tester
           .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Ayer'))

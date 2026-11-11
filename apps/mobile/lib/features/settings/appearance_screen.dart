@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/screen_title.dart';
 import 'privacy_section.dart';
 
 class AppearanceScreen extends StatelessWidget {
@@ -10,7 +11,7 @@ class AppearanceScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(20),
     children: [
-      Text('Apariencia', style: Theme.of(context).textTheme.headlineMedium),
+      const ScreenTitle('Apariencia'),
       const SizedBox(height: 16),
       const Text('La preferencia se guarda en este dispositivo.'),
       const SizedBox(height: 20),

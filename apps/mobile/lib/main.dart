@@ -9,6 +9,7 @@ import 'core/config.dart';
 import 'core/auth/session_controller.dart';
 import 'core/auth/secure_session_storage.dart';
 import 'core/auth/biometric_lock.dart';
+import 'core/auth/workspace_protection.dart';
 import 'core/api/api_client.dart';
 import 'core/brand/pisto_logo.dart';
 import 'core/brand/pisto_loading.dart';
@@ -71,6 +72,10 @@ Future<void> main() async {
       MoneyManagerApp(
         session: SessionController(auth),
         biometricLock: biometricLock,
+        workspaceProtection: WorkspaceProtection(
+          gateway: WorkspaceDeviceAuthentication(),
+          preferences: const SecureWorkspaceProtectionPreferences(),
+        ),
         repository: ApiFinanceRepository(api),
         movements: ApiMovementRepository(api),
         statistics: ApiStatisticsRepository(api),

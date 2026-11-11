@@ -40,6 +40,26 @@ class FakeMovements implements MovementRepository {
   bool fail = false;
   int cancellations = 0, restores = 0;
   String? edited;
+
+  /// Lo que el «servidor» sugiere por «tipo|categoría» (en una transferencia
+  /// la categoría va vacía). Sin dato, responde como un servidor antiguo (404)
+  /// y la hoja recurre a los movimientos recientes.
+  Map<String, List<String>>? serverNotes;
+  final suggestionCalls = <(String kind, String? categoryId)>[];
+  @override
+  Future<List<String>> noteSuggestions(
+    String workspace, {
+    required String kind,
+    String? categoryId,
+  }) async {
+    suggestionCalls.add((kind, categoryId));
+    final notes = serverNotes;
+    if (notes == null) {
+      throw const ApiException('No encontrado', status: 404);
+    }
+    return notes['$kind|${categoryId ?? ''}'] ?? const [];
+  }
+
   @override
   Future<void> saveMovement(
     String workspace,
@@ -188,6 +208,43 @@ void main() {
       await auth.events.close();
     },
   );
+
+  test('note suggestions HTTP contract sends the kind and category', () async {
+    final auth = FakeAuth('user');
+    final requests = <http.Request>[];
+    final api = ApiClient(
+      baseUrl: 'http://localhost/api/v1',
+      auth: auth,
+      transport: MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {'note': 'Netflix', 'uses': 3, 'last_used_at': '2026-10-10'},
+              {'note': 'Spotify', 'uses': 2, 'last_used_at': '2026-10-20'},
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final repository = ApiMovementRepository(api);
+    expect(
+      await repository.noteSuggestions('ws', kind: 'expense', categoryId: 'c1'),
+      ['Netflix', 'Spotify'],
+    );
+    expect(requests.single.method, 'GET');
+    expect(requests.single.url.path, endsWith('/ws/transactions/note-suggestions'));
+    expect(requests.single.url.queryParameters, {
+      'kind': 'expense',
+      'categoryId': 'c1',
+    });
+    // Una transferencia no manda categoría.
+    await repository.noteSuggestions('ws', kind: 'transfer');
+    expect(requests.last.url.queryParameters, {'kind': 'transfer'});
+    api.dispose();
+    await auth.events.close();
+  });
 
   testWidgets(
     'viewer can read, keeps loading pages while the list is short, and cannot write',

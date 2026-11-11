@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'money_format.dart';
@@ -16,12 +18,29 @@ const maskedAmount = '••••';
 ///   revisiones y el neto de cada día. Va aparte porque sin importes la lista
 ///   pierde casi todo su uso; es para cuando la pantalla se va a ver de lado.
 ///
-/// Se guardan en el dispositivo y se recuerdan entre sesiones.
+/// Se guardan por usuario y espacio en el dispositivo, entre sesiones.
 class PrivacyController extends ChangeNotifier {
   PrivacyController([this._store]);
 
   final UsageStore? _store;
   bool _hideTotals = false, _hideAmounts = false;
+  String? _scope;
+  int _epoch = 0;
+  bool _disposed = false;
+  final _memory = <String?, (bool, bool)>{};
+
+  static String scopeKey(String user, String workspace) =>
+      jsonEncode([user, workspace]);
+
+  Future<void> useWorkspace(String user, String workspace) async {
+    final scope = scopeKey(user, workspace);
+    if (_scope == scope) return;
+    _scope = scope;
+    // Mask while loading; never show the previous space's preference briefly.
+    _hideTotals = _hideAmounts = true;
+    notifyListeners();
+    await load();
+  }
 
   bool get hideTotals => _hideTotals;
   bool get hideAmounts => _hideAmounts;
@@ -30,12 +49,18 @@ class PrivacyController extends ChangeNotifier {
   /// suelta no hay controlador y no se ofrece el ojo ni los interruptores).
   bool get enabled => true;
 
-  /// Lee lo guardado. Si falla, todo se muestra.
+  /// Lee las preferencias del espacio actual; ignora lecturas de otro espacio.
   Future<void> load() async {
+    final epoch = ++_epoch, scope = _scope;
     final store = _store;
-    if (store == null) return;
-    final totals = await store.hideBalances();
-    final amounts = await store.hideAmounts();
+    final saved = _memory[scope] ?? (false, false);
+    final totals = store == null
+        ? saved.$1
+        : await store.hideBalances(scope: scope);
+    final amounts = store == null
+        ? saved.$2
+        : await store.hideAmounts(scope: scope);
+    if (_disposed || epoch != _epoch) return;
     if (totals == _hideTotals && amounts == _hideAmounts) return;
     _hideTotals = totals;
     _hideAmounts = amounts;
@@ -45,18 +70,29 @@ class PrivacyController extends ChangeNotifier {
   void setHideTotals(bool value) {
     if (value == _hideTotals) return;
     _hideTotals = value;
+    _epoch++;
+    _memory[_scope] = (_hideTotals, _hideAmounts);
     notifyListeners();
-    _store?.saveHideBalances(value);
+    _store?.saveHideBalances(value, scope: _scope);
   }
 
   void setHideAmounts(bool value) {
     if (value == _hideAmounts) return;
     _hideAmounts = value;
+    _epoch++;
+    _memory[_scope] = (_hideTotals, _hideAmounts);
     notifyListeners();
-    _store?.saveHideAmounts(value);
+    _store?.saveHideAmounts(value, scope: _scope);
   }
 
   void toggleTotals() => setHideTotals(!_hideTotals);
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _epoch++;
+    super.dispose();
+  }
 
   /// Un saldo o un total: «••••» si están ocultos.
   String total(BigInt value, String currency, {bool signed = false}) =>

@@ -5,24 +5,24 @@ import '../../core/theme/theme_controller.dart';
 import '../settings/settings_repository.dart';
 import 'finance_repository.dart';
 
-/// Hoja de cuenta: identidad, espacio (si hay varios), tema y cierre de sesión.
+/// Hoja de cuenta: identidad, cambio de espacio, tema y cierre de sesión.
 class ProfileSheet extends StatelessWidget {
   const ProfileSheet({
     super.key,
     required this.auth,
     required this.settings,
     required this.theme,
-    required this.spaces,
-    required this.selected,
-    required this.onSelected,
+    required this.workspace,
+    this.onChangeSpace,
+    this.protected = false,
     required this.onSignOut,
   });
   final AuthGateway auth;
   final SettingsRepository? settings;
   final ThemeController theme;
-  final List<Workspace> spaces;
-  final String? selected;
-  final ValueChanged<String?> onSelected;
+  final Workspace? workspace;
+  final VoidCallback? onChangeSpace;
+  final bool protected;
   final VoidCallback onSignOut;
 
   @override
@@ -71,30 +71,23 @@ class ProfileSheet extends StatelessWidget {
                 );
               },
             ),
-            if (spaces.length > 1) ...[
+            if (onChangeSpace != null) ...[
               const SizedBox(height: 20),
-              DropdownButtonFormField<String>(
-                key: ValueKey(selected),
-                initialValue: selected,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Espacio financiero',
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  protected ? Icons.lock_outline : Icons.layers_outlined,
                 ),
-                items: spaces
-                    .map(
-                      (space) => DropdownMenuItem(
-                        value: space.id,
-                        child: Text(
-                          '${space.name} · ${space.currency}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                title: const Text('Cambiar espacio'),
+                subtitle: workspace == null
+                    ? null
+                    : Text(
+                        '${workspace!.name} · ${workspace!.currency}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  Navigator.pop(context);
-                  onSelected(value);
-                },
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onChangeSpace,
               ),
             ],
             const SizedBox(height: 20),

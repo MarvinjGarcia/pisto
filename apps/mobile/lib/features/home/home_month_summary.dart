@@ -6,9 +6,10 @@ import '../../core/theme/semantic_colors.dart';
 import '../../core/theme/tokens.g.dart';
 import '../statistics/statistics_repository.dart';
 
-/// Resumen mensual, sin caja: ingresos y gastos como dos cifras y, debajo de una
-/// línea fina, el balance del mes con su variación. Es de lo que se habla en
-/// Inicio, así que va directo sobre el papel en lugar de dentro de otra tarjeta.
+/// Resumen mensual, sin caja: primero el neto del mes (lo que quedó, con su
+/// variación) y, debajo de una línea fina, lo que lo compone: ingresos y gastos.
+/// El neto es la respuesta y lo demás su desglose, así que no compiten en
+/// tamaño. Va directo sobre el papel en lugar de dentro de otra tarjeta.
 class HomeMonthSummary extends StatelessWidget {
   const HomeMonthSummary({
     super.key,
@@ -64,9 +65,10 @@ class HomeMonthSummary extends StatelessWidget {
           child: Text(
             money(amount),
             maxLines: 1,
-            style: theme.textTheme.titleLarge?.copyWith(
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontSize: 18,
               fontWeight: FontWeight.w700,
-              letterSpacing: -.3,
+              letterSpacing: -.2,
             ),
           ),
         ),
@@ -82,15 +84,15 @@ class HomeMonthSummary extends StatelessWidget {
         ? PistoColors.of(context).income
         : PistoColors.of(context).negative;
     final showChip = netVariation != null && netVariation != 0;
-    // Con qué se compara y por cuánto. Con píldora vive en su ayuda (pulsación
-    // prolongada y lector de pantalla); sin ella se escribe bajo el balance.
+    // Con qué se compara y por cuánto, en una frase: «↑ L 17,162.00 más que el
+    // período anterior (22 oct – 31 oct)». Con píldora vive en su ayuda
+    // (pulsación prolongada y lector de pantalla); sin ella se escribe bajo el
+    // neto.
     final comparison = netDifference == null
         ? null
         : hidden || netDifference == BigInt.zero
         ? 'Comparado con ${previousRange ?? 'el período anterior'}'
-        : previousRange == null
-        ? '${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} que el período anterior'
-        : '${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} · vs. $previousRange';
+        : '${netDifference > BigInt.zero ? '↑' : '↓'} ${money(netDifference.abs())} ${netDifference > BigInt.zero ? 'más' : 'menos'} que el período anterior${previousRange == null ? '' : ' ($previousRange)'}';
 
     Widget chip() {
       final pill = Container(
@@ -119,6 +121,35 @@ class HomeMonthSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text('Neto', style: muted),
+          const SizedBox(height: 4),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              Text(
+                money(totals.net),
+                maxLines: 1,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.4,
+                  color: !hidden && totals.net.isNegative
+                      ? PistoColors.of(context).negative
+                      : theme.colorScheme.onSurface,
+                ),
+              ),
+              if (showChip) chip(),
+            ],
+          ),
+          if (!showChip && comparison != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(comparison, style: muted),
+            ),
+          const SizedBox(height: 16),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
+          const SizedBox(height: 16),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -140,42 +171,6 @@ class HomeMonthSummary extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          Divider(height: 1, color: theme.colorScheme.outlineVariant),
-          const SizedBox(height: 14),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 6,
-            children: [
-              Text('Balance', style: muted),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 10,
-                runSpacing: 6,
-                children: [
-                  Text(
-                    money(totals.net),
-                    maxLines: 1,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -.3,
-                      color: !hidden && totals.net.isNegative
-                          ? PistoColors.of(context).negative
-                          : theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  if (showChip) chip(),
-                ],
-              ),
-            ],
-          ),
-          if (!showChip && comparison != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(comparison, style: muted),
-            ),
         ],
       ),
     );

@@ -13,7 +13,11 @@ import { TransactionsService } from '../src/transactions/transactions.service.js
 import { ImportsService } from '../src/imports/imports.service.js';
 import { StatisticsService } from '../src/statistics/statistics.service.js';
 import { SettingsService } from '../src/settings/settings.service.js';
-const statistics = { report: vi.fn(), balanceSeries: vi.fn() };
+const statistics = {
+  report: vi.fn(),
+  balanceSeries: vi.fn(),
+  categoryNotes: vi.fn(),
+};
 const settings = { updateProfile: vi.fn(), updateWorkspace: vi.fn() };
 const imports = { preview: vi.fn(), confirm: vi.fn() };
 
@@ -31,6 +35,7 @@ const categories = {
 };
 const transactions = {
   list: vi.fn(),
+  noteSuggestions: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   cancel: vi.fn(),
@@ -118,6 +123,66 @@ describe('AppController (e2e)', () => {
         currency: 'HNL',
       }),
     );
+  });
+
+  it('serves the notes of a category with safe defaults and rejects malformed filters', async () => {
+    const headers = { authorization: 'Bearer valid-test-token' };
+    const base = `/api/v1/workspaces/${workspaceId}/statistics/category-notes`;
+    const category = '00000000-0000-4000-8000-000000000070';
+    const valid = `from=2026-10-01&to=2026-10-31&kind=expense&categoryId=${category}&currency=HNL`;
+    const get = (query: string, withAuth = true) =>
+      app.inject({
+        method: 'GET',
+        url: `${base}?${query}`,
+        headers: withAuth ? headers : {},
+      });
+    expect((await get(valid, false)).statusCode).toBe(401);
+    for (const bad of [
+      '',
+      'from=2026-10-01&to=2026-10-31',
+      `from=2026-10-01&to=invalid&kind=expense&categoryId=${category}&currency=HNL`,
+      `from=2026-10-01&to=2026-10-31&kind=transfer&categoryId=${category}&currency=HNL`,
+      `from=2026-10-01&to=2026-10-31&kind=expense&categoryId=nope&currency=HNL`,
+      // La moneda es obligatoria y en mayúsculas: no se mezclan monedas.
+      `from=2026-10-01&to=2026-10-31&kind=expense&categoryId=${category}`,
+      `from=2026-10-01&to=2026-10-31&kind=expense&categoryId=${category}&currency=hnl`,
+      `${valid}&accountId=nope`,
+      `${valid}&limit=0`,
+      `${valid}&limit=21`,
+      `${valid}&limit=abc`,
+      `${valid}&unknown=1`,
+    ]) {
+      expect((await get(bad)).statusCode, bad).toBe(400);
+    }
+    expect(statistics.categoryNotes).not.toHaveBeenCalled();
+    statistics.categoryNotes.mockResolvedValue({
+      items: [{ note: 'Netflix', amount: '14900', count: 2 }],
+    });
+    const response = await get(valid);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      items: [{ note: 'Netflix', amount: '14900', count: 2 }],
+    });
+    // La identidad sale del token; el límite por omisión es 8.
+    expect(statistics.categoryNotes).toHaveBeenLastCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      expect.objectContaining({
+        kind: 'expense',
+        categoryId: category,
+        currency: 'HNL',
+        limit: 8,
+      }),
+    );
+    expect(
+      (await get(`${valid}&accountId=${accountId}&limit=5`)).statusCode,
+    ).toBe(200);
+    expect(statistics.categoryNotes).toHaveBeenLastCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      expect.objectContaining({ accountId, limit: 5 }),
+    );
+    expect(statistics.categoryNotes).toHaveBeenCalledTimes(2);
   });
 
   it('authenticates and validates statistics and settings routes', async () => {
@@ -345,6 +410,7 @@ describe('AppController (e2e)', () => {
       limit: 25,
       offset: 0,
     });
+    transactions.noteSuggestions.mockResolvedValue({ items: [] });
     transactions.create.mockResolvedValue({ id: movementData.operationId });
     transactions.update.mockResolvedValue({ id: movementData.operationId });
     transactions.cancel.mockResolvedValue({
@@ -432,6 +498,7 @@ describe('AppController (e2e)', () => {
   it('requires authentication for creation, history, edits, cancellation and audit', async () => {
     for (const [method, suffix] of [
       ['GET', ''],
+      ['GET', '/note-suggestions?kind=transfer'],
       ['POST', ''],
       ['PATCH', `/${movementData.operationId}`],
       ['POST', `/${movementData.operationId}/cancel`],
@@ -450,6 +517,79 @@ describe('AppController (e2e)', () => {
     expect(transactions.create).not.toHaveBeenCalled();
     expect(transactions.cancel).not.toHaveBeenCalled();
     expect(transactions.restore).not.toHaveBeenCalled();
+    expect(transactions.noteSuggestions).not.toHaveBeenCalled();
+  });
+  it('serves note suggestions with safe defaults and rejects malformed filters', async () => {
+    const headers = { authorization: 'Bearer valid-test-token' },
+      url = `/api/v1/workspaces/${workspaceId}/transactions/note-suggestions`,
+      category = '00000000-0000-4000-8000-000000000060';
+    transactions.noteSuggestions.mockResolvedValue({
+      items: [
+        { note: 'Netflix', uses: 3, last_used_at: '2026-10-10T18:00:00Z' },
+      ],
+    });
+    const response = await app.inject({
+      method: 'GET',
+      url: `${url}?kind=expense&categoryId=${category}`,
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      items: [
+        { note: 'Netflix', uses: 3, last_used_at: '2026-10-10T18:00:00Z' },
+      ],
+    });
+    // La identidad sale del token y el límite por omisión es 6.
+    expect(transactions.noteSuggestions).toHaveBeenLastCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      expect.objectContaining({
+        kind: 'expense',
+        categoryId: category,
+        limit: 6,
+      }),
+    );
+    // Una transferencia no lleva categoría; el límite llega como número.
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `${url}?kind=transfer&limit=3`,
+          headers,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(transactions.noteSuggestions).toHaveBeenLastCalledWith(
+      '00000000-0000-0000-0000-000000000001',
+      workspaceId,
+      expect.objectContaining({ kind: 'transfer', limit: 3 }),
+    );
+    expect(transactions.noteSuggestions).toHaveBeenCalledTimes(2);
+    // Sin tipo, tipo desconocido, categoría que no es UUID, y límites absurdos.
+    for (const query of [
+      '',
+      'kind=opening_balance',
+      'kind=expense&categoryId=not-a-uuid',
+      `kind=expense&categoryId=${category}&limit=0`,
+      `kind=expense&categoryId=${category}&limit=21`,
+      `kind=expense&categoryId=${category}&limit=abc`,
+    ]) {
+      expect(
+        (await app.inject({ method: 'GET', url: `${url}?${query}`, headers }))
+          .statusCode,
+        query,
+      ).toBe(400);
+    }
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/workspaces/not-a-uuid/transactions/note-suggestions?kind=transfer`,
+          headers,
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(transactions.noteSuggestions).toHaveBeenCalledTimes(2);
   });
   it('creates, edits and cancels movements with a verified identity', async () => {
     const headers = { authorization: 'Bearer valid-test-token' },

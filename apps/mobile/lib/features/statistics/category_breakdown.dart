@@ -24,6 +24,7 @@ class CategoryBreakdown extends StatefulWidget {
     this.hidden = false,
     this.compact = false,
     this.onSelect,
+    this.onDetail,
   });
 
   /// Categorías de una moneda y tipo, de mayor a menor importe.
@@ -41,6 +42,10 @@ class CategoryBreakdown extends StatefulWidget {
   /// Solo dona y leyenda, sin la lista completa (para Inicio).
   final bool compact;
   final ValueChanged<CategoryTotal>? onSelect;
+
+  /// Al tocar una fila de la lista: abre el detalle de esa categoría, con el color
+  /// con que se dibuja aquí. Sin él, la fila hace lo que diga [onSelect].
+  final void Function(CategoryTotal row, Color color)? onDetail;
   @override
   State<CategoryBreakdown> createState() => _CategoryBreakdownState();
 }
@@ -213,7 +218,14 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
               previous: _previousOf(row),
               kind: widget.kind,
               hidden: widget.hidden,
-              onTap: widget.onSelect != null && row.id != null
+              onTap: row.id == null
+                  ? null
+                  : widget.onDetail != null
+                  ? () => widget.onDetail!(
+                      row,
+                      colorOf(index < ChartColors.slots ? index : null),
+                    )
+                  : widget.onSelect != null
                   ? () => widget.onSelect!(row)
                   : null,
             ),

@@ -95,9 +95,9 @@ void main() {
   BarChartData chart(WidgetTester tester) =>
       tester.widget<BarChart>(find.byType(BarChart)).data;
 
-  testWidgets('has no big title: the periods come first', (tester) async {
+  testWidgets('names the module, then the periods', (tester) async {
     await open(tester);
-    expect(find.text('Estadísticas'), findsNothing);
+    expect(find.text('Estadísticas'), findsOneWidget);
     final chip = tester.widget<ChoiceChip>(
       find.widgetWithText(ChoiceChip, '30 días'),
     );

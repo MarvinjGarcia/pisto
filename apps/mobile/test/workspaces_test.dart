@@ -87,6 +87,12 @@ Future<void> press(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> openWorkspacePicker(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Mi cuenta'));
+  await tester.pumpAndSettle();
+  await press(tester, 'Cambiar espacio');
+}
+
 void main() {
   for (final brightness in Brightness.values) {
     testWidgets('spaces and form fit at 200% text in ${brightness.name}', (
@@ -179,7 +185,7 @@ void main() {
     });
   });
   testWidgets(
-    'header selector is available, remembers selection and exposes creation independently of account',
+    'profile selector remembers selection and exposes workspace creation',
     (tester) async {
       final auth = FakeAuth('user');
       final session = SessionController(auth),
@@ -201,7 +207,7 @@ void main() {
         tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
         'two',
       );
-      await press(tester, 'Compartido · USD');
+      await openWorkspacePicker(tester);
       expect(find.text('Crear espacio'), findsOneWidget);
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
       await press(tester, 'Personal');
@@ -210,7 +216,7 @@ void main() {
         'one',
       );
       expect(await store.read('user'), 'one');
-      await press(tester, 'Personal · HNL');
+      await openWorkspacePicker(tester);
       await press(tester, 'Crear espacio');
       await tester.enterText(find.byType(TextFormField), 'Viaje');
       await press(tester, 'Guardar espacio');

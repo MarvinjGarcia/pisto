@@ -19,6 +19,7 @@ import 'movement_flow.dart';
 import 'movement_category_picker.dart';
 import 'movement_type_selector.dart';
 import 'movement_account_picker.dart';
+import 'note_suggestions.dart';
 import '../../core/theme/tokens.g.dart';
 
 /// Abre el alta rápida a pantalla completa. Devuelve `true` si se guardó algo.
@@ -436,6 +437,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       }
       if (!mounted) return;
       if (another) {
+        // Lo recién anotado ya cuenta en el historial: la próxima vez que se
+        // elija esta categoría se le pregunta de nuevo al servidor.
+        _serverNotes.remove(_notesKey);
+        _notesAsked.remove(_notesKey);
         setState(() {
           _attempt = null;
           _operation = operationId();
@@ -495,6 +500,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       _step = step;
       _error = null;
     });
+    if (step == 2) _fetchNoteSuggestions();
   }
 
   Widget _buildCreation(BuildContext context) {
@@ -638,7 +644,14 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               movement.data['category_id'] as String,
         },
         selected: _category,
-        onSelected: _locked ? null : (id) => setState(() => _category = id),
+        onSelected: _locked
+            ? null
+            : (id) {
+                setState(() => _category = id);
+                // Con la categoría elegida ya se puede ir a por sus notas: al
+                // llegar al último paso suelen estar listas.
+                _fetchNoteSuggestions();
+              },
       );
     }
     return Column(
@@ -770,6 +783,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       const SizedBox(height: 8),
       _dateChoices(),
       const Divider(height: 24),
+      // Encima de la nota y no debajo: con el campo abierto o el teclado
+      // levantado, lo de abajo queda tapado por los botones.
+      NoteSuggestionChips(
+        suggestions: _noteChips,
+        note: _note.text,
+        onChanged: _locked ? null : _pickNote,
+      ),
       if (_noteOpen)
         TextField(
           controller: _note,
@@ -778,6 +798,8 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           minLines: 1,
           maxLines: 3,
           textCapitalization: TextCapitalization.sentences,
+          // Las sugerencias se ajustan a lo que se va escribiendo.
+          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             labelText: 'Nota',
             hintText: 'Un detalle para recordarlo',
@@ -812,6 +834,58 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         ),
     ],
   );
+
+  /// Lo que el servidor sugiere por «tipo|categoría», ya respondido. Ver
+  /// [_fetchNoteSuggestions].
+  final Map<String, List<String>> _serverNotes = {};
+  final Set<String> _notesAsked = {};
+
+  String get _notesKey => '$_kind|${_kind == 'transfer' ? '' : _category ?? ''}';
+
+  /// Lo que ya anotaste en esta categoría (o en otras transferencias). Si el
+  /// servidor ya respondió, sale de todo el historial; mientras tanto, o si no
+  /// pudo responder, de los últimos movimientos que la hoja descarga para ordenar
+  /// las categorías (así siempre hay algo que ofrecer, y al instante).
+  List<String> get _noteChips =>
+      _serverNotes[_notesKey]?.take(maxNoteSuggestions).toList() ??
+      noteSuggestions(
+        _recent,
+        kind: _kind,
+        categoryId: _kind == 'transfer' ? null : _category,
+      );
+
+  /// Pregunta al servidor por las notas de la categoría elegida (una sola vez
+  /// por categoría y tipo). Se llama al elegir categoría, y al llegar al último
+  /// paso por si no la hay (transferencias) o falló antes. Sin respuesta no
+  /// pasa nada: se siguen ofreciendo las de los movimientos recientes.
+  Future<void> _fetchNoteSuggestions() async {
+    if (_editing) return;
+    final category = _kind == 'transfer' ? null : _category;
+    if (_kind != 'transfer' && category == null) return;
+    final key = _notesKey, kind = _kind;
+    if (!_notesAsked.add(key)) return;
+    try {
+      final notes = await widget.repository.noteSuggestions(
+        widget.workspace.id,
+        kind: kind,
+        categoryId: category,
+      );
+      if (mounted) setState(() => _serverNotes[key] = notes);
+    } catch (_) {
+      _notesAsked.remove(key); // La próxima vez se vuelve a intentar.
+    }
+  }
+
+  /// Un toque en una sugerencia la pone en la nota (que se abre para poder
+  /// ajustarla); otro toque sobre la misma la quita.
+  void _pickNote(String? text) {
+    Haptics.selection();
+    setState(() {
+      _note.text = text ?? '';
+      _note.selection = TextSelection.collapsed(offset: _note.text.length);
+      _noteOpen = true;
+    });
+  }
 
   Widget _buildEditing(BuildContext context) {
     final theme = Theme.of(context);

@@ -42,6 +42,26 @@
 - Es un acumulado exacto con enteros (`BigInt`): el último punto coincide con la suma de
   `account_balances` de esas cuentas (lo comprueba una prueba).
 
+### Reparto de una categoría por nota
+
+`GET /api/v1/workspaces/:id/statistics/category-notes?from=&to=&kind=&categoryId=&currency=`
+(opcionales `accountId` y `limit`, 1–20, por defecto 8). Es el desglose de **una** categoría de
+las de `categories`, con los mismos filtros, la misma zona horaria y las mismas reglas que el
+informe (excluye anulados; cuenta archivada incluida). `kind` es `income` o `expense`; la moneda
+es obligatoria (no se mezclan monedas). Solo lectura, sin migración.
+
+- Las notas se agrupan sin mayúsculas, tildes ni espacios de más y se muestran con la grafía más
+  reciente («netflix», «NETFLIX » y «Netflix» son una). Solo son un detalle las notas **de hasta
+  24 caracteres** (`MAX_SUGGESTED_NOTE_LENGTH`, la misma regla que las sugerencias al registrar un
+  movimiento): las vacías y las frases largas se juntan en `unnamed`.
+- Respuesta: `items` (las `limit` notas de mayor importe: `note`, `amount`, `count`; a igualdad,
+  más veces y luego por nota), `rest` (lo que no cupo en `items`), `unnamed` y `total`, los tres
+  con `amount` (unidades menores, texto) y `count`. `items` + `rest` + `unnamed` = `total`, y
+  `total` coincide con el importe y el número de movimientos de esa categoría en el informe
+  (lo comprueba una prueba).
+- Una categoría sin movimientos en el rango, de otro tipo o ajena devuelve todo a cero y `items`
+  vacío; un espacio ajeno, 404; un rango imposible, 400.
+
 ### Rendimiento (referencia)
 
 Con 1,324 movimientos y 47 categorías repartidos en un año, medido en PGlite (PostgreSQL en

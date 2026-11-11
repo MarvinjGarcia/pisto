@@ -212,10 +212,20 @@ void main() {
   testWidgets('large text fits on a narrow phone', (tester) async {
     await open(tester, Brightness.light, scale: 2);
     expect(tester.takeException(), isNull);
+    // Con texto al 200 % el encabezado (título, búsqueda, chips, totales)
+    // llena la pantalla: se baja hasta la primera fila, como haría la persona.
+    await tester.scrollUntilVisible(
+      find.text('Taxi'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Taxi'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.tapAt(const Offset(10, 60));
+    await tester.pumpAndSettle();
+    // Los filtros están arriba del todo: se vuelve a subir.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Filtros'));
     await tester.pumpAndSettle();

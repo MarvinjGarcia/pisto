@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/widgets/screen_title.dart';
 import '../workspaces/finance_repository.dart';
 import 'backup_files.dart';
 import 'backup_repository.dart';
@@ -62,10 +63,7 @@ class _ExportBackupScreenState extends State<ExportBackupScreen> {
     child: ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text(
-          'Exportar respaldo',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
+        const ScreenTitle('Exportar respaldo'),
         const SizedBox(height: 16),
         Text(
           'Espacio: ${widget.workspace.name}',

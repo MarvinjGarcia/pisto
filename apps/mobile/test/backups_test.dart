@@ -155,6 +155,12 @@ void main() {
         find.text('Importar respaldo'),
         viewer ? findsNothing : findsOneWidget,
       );
+      // Los respaldos viven bajo su propio título, tras Cuentas y Categorías.
+      expect(find.text('Espacios y respaldos'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Cuentas')).dy,
+        lessThan(tester.getTopLeft(find.text('Exportar respaldo')).dy),
+      );
       if (!viewer) {
         await tap(tester, 'Importar respaldo');
         await tap(tester, 'Seleccionar archivo');

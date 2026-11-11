@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/money_format.dart';
+import '../../core/widgets/screen_title.dart';
 import '../movements/movement_repository.dart' show movementNames;
 import '../workspaces/finance_repository.dart';
 import 'backup_files.dart';
@@ -165,10 +166,7 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            'Importar respaldo',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
+          const ScreenTitle('Importar respaldo'),
           const SizedBox(height: 12),
           const Text(
             'Acepta .mmbackup de Money Manager y .pisto.json de Pisto, hasta 8 MB. Primero analiza y revisa los saldos. La importación no sobrescribe tus espacios actuales.',

@@ -10,13 +10,14 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard.js';
 import { TransactionsService } from './transactions.service.js';
 import {
   CreateMovementDto,
   MovementDto,
   MovementQueryDto,
+  NoteSuggestionsQueryDto,
 } from './transactions.dto.js';
 
 @ApiTags('transactions')
@@ -32,6 +33,19 @@ export class TransactionsController {
     @Query() query: MovementQueryDto,
   ) {
     return this.transactions.list(req.user.id, ws, query);
+  }
+  @ApiOperation({
+    summary: 'Notes already used for a kind of movement and category',
+    description:
+      'Read-only. The short notes (up to 24 characters) written on active movements of this category, grouped ignoring case and accents, most used first. Clients offer them as one-tap suggestions when writing a note.',
+  })
+  @Get('note-suggestions')
+  noteSuggestions(
+    @Req() req: AuthenticatedRequest,
+    @Param('workspaceId', new ParseUUIDPipe()) ws: string,
+    @Query() query: NoteSuggestionsQueryDto,
+  ) {
+    return this.transactions.noteSuggestions(req.user.id, ws, query);
   }
   @Post()
   create(

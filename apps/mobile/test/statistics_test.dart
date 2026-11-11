@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/features/movements/movements_preset.dart';
+import 'package:money_manager/features/statistics/category_notes_sheet.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 import 'package:money_manager/core/motion/skeleton.dart';
 import 'package:money_manager/features/statistics/statistics_screen.dart';
@@ -121,9 +122,36 @@ Map<String, dynamic> reportJson(
   };
 }
 
+/// Respuesta del reparto por nota de una categoría sin ninguna nota con nombre.
+Map<String, dynamic> emptyNotes() => {
+  'items': <Map<String, dynamic>>[],
+  'unnamed': {'amount': '0', 'count': 0},
+  'rest': {'amount': '0', 'count': 0},
+  'total': {'amount': '0', 'count': 0},
+};
+
 class FakeStatistics implements StatisticsRepository {
   final requests = <Map<String, String>>[];
   final balanceRequests = <Map<String, String>>[];
+
+  /// Peticiones del reparto por nota y lo que responde (por omisión, una
+  /// categoría sin ninguna nota con nombre); `failNotes` simula un error.
+  final noteRequests = <Map<String, String>>[];
+  Map<String, dynamic> notesResponse = emptyNotes();
+  bool failNotes = false;
+  Completer<CategoryNotes>? notesGate;
+  @override
+  Future<CategoryNotes> categoryNotes(
+    String workspace,
+    Map<String, String> filters,
+  ) async {
+    noteRequests.add(Map.of(filters));
+    final gate = notesGate;
+    if (gate != null) return gate.future;
+    if (failNotes) throw Exception('private error');
+    return CategoryNotes(notesResponse);
+  }
+
 
   /// Respuestas manuales, en el orden en que se pidan.
   final queue = <Completer<Statistics>>[];
@@ -367,6 +395,12 @@ void main() {
       opened.clear();
     });
 
+    /// El botón de la hoja de detalle que lleva a los movimientos.
+    final detailButton = find.descendant(
+      of: find.byType(CategoryNotesSheet),
+      matching: find.byType(FilledButton),
+    );
+
     testWidgets(
       'starts with the last 30 days, daily, compared with the previous period',
       (tester) async {
@@ -528,12 +562,25 @@ void main() {
     });
 
     testWidgets(
-      'categories list shares, counts and opens Movimientos with the filters',
+      'a category opens its detail, which leads to Movimientos with the filters',
       (tester) async {
         await render(tester);
         expect(find.textContaining('100.0 %'), findsWidgets);
         await tester.tap(find.byIcon(Icons.chevron_right).first);
         await tester.pumpAndSettle();
+        // Tocar la categoría abre su detalle; todavía no se sale de Estadísticas.
+        expect(find.byType(CategoryNotesSheet), findsOneWidget);
+        expect(opened, isEmpty);
+        expect(repository.noteRequests.single, {
+          'from': '2026-09-11',
+          'to': '2026-10-10',
+          'kind': 'expense',
+          'categoryId': 'food',
+          'currency': 'HNL',
+        });
+        await tester.tap(detailButton);
+        await tester.pumpAndSettle();
+        expect(find.byType(CategoryNotesSheet), findsNothing);
         final preset = opened.single;
         expect(preset.kind, 'expense');
         expect(preset.categoryId, 'food');
@@ -542,6 +589,173 @@ void main() {
         expect(preset.to, DateTime(2026, 10, 10));
       },
     );
+
+    group('category detail', () {
+      final inSheet = find.byType(CategoryNotesSheet);
+      Future<void> openFirst(WidgetTester tester) async {
+        await tester.tap(find.byIcon(Icons.chevron_right).first);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('splits the category by note, with what is left over', (
+        tester,
+      ) async {
+        repository.notesResponse = {
+          'items': [
+            {'note': 'Netflix', 'amount': '29800', 'count': 2},
+            {'note': 'Spotify', 'amount': '9900', 'count': 1},
+          ],
+          'unnamed': {'amount': '1200', 'count': 2},
+          'rest': {'amount': '8000', 'count': 1},
+          'total': {'amount': '48900', 'count': 6},
+        };
+        await render(tester);
+        await openFirst(tester);
+        Finder text(String value) =>
+            find.descendant(of: inSheet, matching: find.text(value));
+        // Cabecera: la categoría, lo gastado, el rango y los movimientos.
+        expect(text('Comida'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: inSheet,
+            matching: find.textContaining('L 12.50 · '),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: inSheet,
+            matching: find.textContaining(' · 1 movimiento'),
+          ),
+          findsOneWidget,
+        );
+        // Cada nota con su importe exacto, su parte y cuántas veces salió; lo
+        // que junta varias, al final.
+        expect(text('Netflix'), findsOneWidget);
+        expect(text('L 298.00'), findsOneWidget);
+        expect(text('60.9 % · 2 veces'), findsOneWidget);
+        expect(text('Spotify'), findsOneWidget);
+        expect(text('L 99.00'), findsOneWidget);
+        expect(text('20.2 % · 1 vez'), findsOneWidget);
+        expect(text('Otros'), findsOneWidget);
+        expect(text('16.4 % · 1 vez'), findsOneWidget);
+        expect(text('Sin detalle'), findsOneWidget);
+        expect(text('2.5 % · 2 veces'), findsOneWidget);
+        final order = [
+          for (final label in ['Netflix', 'Spotify', 'Otros', 'Sin detalle'])
+            tester.getTopLeft(text(label)).dy,
+        ];
+        expect(order, [...order]..sort());
+      });
+
+      testWidgets('without named notes it says how to get a detail', (
+        tester,
+      ) async {
+        await render(tester);
+        await openFirst(tester);
+        expect(find.textContaining('Todavía no hay detalles'), findsOneWidget);
+        expect(find.text('Otros'), findsNothing);
+        // El camino a los movimientos sigue ahí.
+        expect(detailButton, findsOneWidget);
+      });
+
+      testWidgets('a failure is generic and can be retried', (tester) async {
+        repository.failNotes = true;
+        await render(tester);
+        await openFirst(tester);
+        expect(find.text('No pudimos cargar el detalle.'), findsOneWidget);
+        expect(find.textContaining('private error'), findsNothing);
+        // También con error se puede ir a los movimientos.
+        expect(
+          find.widgetWithText(FilledButton, 'Ver el movimiento'),
+          findsOneWidget,
+        );
+        repository.failNotes = false;
+        repository.notesResponse = {
+          'items': [
+            {'note': 'Pupusas', 'amount': '1250', 'count': 1},
+          ],
+          'unnamed': {'amount': '0', 'count': 0},
+          'rest': {'amount': '0', 'count': 0},
+          'total': {'amount': '1250', 'count': 1},
+        };
+        await tester.tap(
+          find.descendant(
+            of: inSheet,
+            matching: find.widgetWithText(FilledButton, 'Reintentar'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Pupusas'), findsOneWidget);
+        expect(find.text('No pudimos cargar el detalle.'), findsNothing);
+        expect(repository.noteRequests, hasLength(2));
+      });
+
+      testWidgets('shows progress while it loads', (tester) async {
+        final gate = repository.notesGate = Completer<CategoryNotes>();
+        await render(tester);
+        await tester.tap(find.byIcon(Icons.chevron_right).first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          find.descendant(
+            of: inSheet,
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+        gate.complete(CategoryNotes(emptyNotes()));
+        await tester.pumpAndSettle();
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+      });
+
+      testWidgets('follows the account being viewed', (tester) async {
+        await render(tester, finance: MultiFinance());
+        await tester.tap(find.byTooltip('Filtrar por cuenta'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('bank · HNL'));
+        await tester.pumpAndSettle();
+        await openFirst(tester);
+        expect(repository.noteRequests.single['accountId'], 'bank');
+        await tester.tap(detailButton);
+        await tester.pumpAndSettle();
+        expect(opened.single.accountId, 'bank');
+      });
+
+      testWidgets('income categories ask for income', (tester) async {
+        await render(tester);
+        await tester.tap(find.text('Ingresos'));
+        await tester.pumpAndSettle();
+        await openFirst(tester);
+        expect(repository.noteRequests.single['kind'], 'income');
+        expect(repository.noteRequests.single['categoryId'], 'salary');
+      });
+
+      testWidgets('is not offered when the module cannot open movements', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(900, 3600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatisticsScreen(
+                workspace: space,
+                finance: FakeFinance(),
+                repository: repository,
+                clock: () => today,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await openFirst(tester);
+        // Sin Movimientos adonde ir, el detalle se muestra sin el botón.
+        expect(inSheet, findsOneWidget);
+        expect(detailButton, findsNothing);
+      });
+    });
 
     testWidgets('income can be broken down too', (tester) async {
       await render(tester);

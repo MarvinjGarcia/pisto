@@ -194,11 +194,16 @@ void main() {
       tester,
     ) async {
       await render(tester);
+      // Una frase, con la dirección, la diferencia y el tramo: «↑ L 3.00 más que
+      // el período anterior (21 sep – 30 sep)».
       expect(
-        find.textContaining(RegExp(r'más · vs\. 21 sep\w* – 30 sep\w*')),
+        find.textContaining(
+          RegExp(r'^[↑↓] .+ (más|menos) que el período anterior \(21 sep\w* – 30 sep\w*\)$'),
+        ),
         findsOneWidget,
       );
-      expect(find.textContaining('que el período anterior'), findsNothing);
+      // El viejo «más · vs.» ya no se escribe.
+      expect(find.textContaining('· vs.'), findsNothing);
     });
 
     testWidgets(
@@ -209,11 +214,12 @@ void main() {
         expect(find.textContaining('24.2'), findsOneWidget);
         final tip = find.byWidgetPredicate(
           (widget) =>
-              widget is Tooltip && (widget.message ?? '').contains('vs.'),
+              widget is Tooltip &&
+              (widget.message ?? '').contains('que el período anterior'),
         );
         expect(tip, findsOneWidget);
-        // La comparación ya no ocupa una línea bajo el balance.
-        expect(find.textContaining('vs.'), findsNothing);
+        // La comparación ya no ocupa una línea bajo el neto.
+        expect(find.textContaining('que el período anterior'), findsNothing);
       },
     );
 

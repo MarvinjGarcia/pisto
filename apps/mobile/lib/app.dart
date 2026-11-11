@@ -4,6 +4,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/auth/session_controller.dart';
 import 'core/auth/biometric_lock.dart';
 import 'core/auth/biometric_gate.dart';
+import 'core/auth/workspace_protection.dart';
+import 'core/auth/workspace_protection_gate.dart';
 import 'core/format.dart';
 import 'core/privacy.dart';
 import 'core/shortcuts/app_shortcuts.dart';
@@ -40,6 +42,7 @@ class MoneyManagerApp extends StatefulWidget {
     this.backupFiles,
     this.workspaces,
     this.workspaceSelection,
+    this.workspaceProtection,
   });
   final SessionController session;
   final FinanceRepository repository;
@@ -62,6 +65,7 @@ class MoneyManagerApp extends StatefulWidget {
   final BackupFiles? backupFiles;
   final WorkspaceRepository? workspaces;
   final WorkspaceSelection? workspaceSelection;
+  final WorkspaceProtection? workspaceProtection;
   @override
   State<MoneyManagerApp> createState() => _MoneyManagerAppState();
 }
@@ -83,6 +87,7 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
     if (lock != null && lock.user != widget.session.userId) {
       lock.bind(widget.session.userId);
     }
+    widget.workspaceProtection?.bind(widget.session.userId);
   }
 
   @override
@@ -110,15 +115,20 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
       darkTheme: pistoTheme(Brightness.dark),
       themeMode: widget.theme.mode,
       // Por encima del navegador: llega también a las hojas y los diálogos.
-      builder: (context, child) => PrivacyScope(
-        controller: _privacy,
-        child: widget.biometricLock == null
-            ? child!
-            : BiometricGate(
-                lock: widget.biometricLock!,
-                session: widget.session,
-                child: child!,
-              ),
+      builder: (context, child) => ColoredBox(
+        // El eje compartido desvanece ambas rutas. El fondo del navegador
+        // debe seguir el tema para que no asome blanco entre pantallas.
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: PrivacyScope(
+          controller: _privacy,
+          child: widget.biometricLock == null
+              ? _protectWorkspaces(child!)
+              : BiometricGate(
+                  lock: widget.biometricLock!,
+                  session: widget.session,
+                  child: _protectWorkspaces(child!),
+                ),
+        ),
       ),
       home: widget.session.userId == null
           ? LoginScreen(
@@ -148,10 +158,20 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
               backupFiles: widget.backupFiles,
               workspaces: widget.workspaces,
               workspaceSelection: widget.workspaceSelection,
+              protection: widget.workspaceProtection,
+              privacy: _privacy,
               usage: widget.usage,
               shortcuts: widget.shortcuts,
               clock: widget.clock,
             ),
     ),
   );
+
+  Widget _protectWorkspaces(Widget child) => widget.workspaceProtection == null
+      ? child
+      : WorkspaceProtectionGate(
+          controller: widget.workspaceProtection!,
+          session: widget.session,
+          child: child,
+        );
 }

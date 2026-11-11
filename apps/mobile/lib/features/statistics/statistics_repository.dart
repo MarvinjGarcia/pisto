@@ -52,6 +52,36 @@ class CategoryTotal {
   final int count;
 }
 
+/// Lo gastado (o ingresado) con una misma nota, p. ej. «Netflix». La nota es
+/// `null` en los renglones que juntan varias («sin detalle», «otros»).
+class NoteTotal {
+  NoteTotal(Map<String, dynamic> data)
+    : note = data['note'] as String?,
+      amount = _big(data['amount']),
+      count = data['count'] as int;
+  final String? note;
+  final BigInt amount;
+  final int count;
+}
+
+/// Cómo se reparte una categoría entre las notas con que se anotó: las de mayor
+/// importe con nombre, lo que no cabe en esa lista (`rest`) y lo que no tiene un
+/// detalle que se repita, es decir, notas vacías o frases largas (`unnamed`).
+class CategoryNotes {
+  CategoryNotes(Map<String, dynamic> data)
+    : items = (data['items'] as List)
+          .map((item) => NoteTotal(item as Map<String, dynamic>))
+          .toList(),
+      unnamed = NoteTotal(data['unnamed'] as Map<String, dynamic>),
+      rest = NoteTotal(data['rest'] as Map<String, dynamic>),
+      total = NoteTotal(data['total'] as Map<String, dynamic>);
+  final List<NoteTotal> items;
+  final NoteTotal unnamed, rest, total;
+
+  /// Hay al menos una nota con nombre que mostrar.
+  bool get hasDetail => items.isNotEmpty || rest.count > 0;
+}
+
 /// Periodo de igual duración inmediatamente anterior, para comparar.
 class PreviousPeriod {
   PreviousPeriod(Map<String, dynamic> data)
@@ -161,6 +191,13 @@ abstract interface class StatisticsRepository {
     String workspace,
     Map<String, String> filters,
   );
+
+  /// El reparto por nota de una categoría. Filtros: `from`, `to`, `kind`,
+  /// `categoryId` y `currency` (los cinco obligatorios) y, opcional, `accountId`.
+  Future<CategoryNotes> categoryNotes(
+    String workspace,
+    Map<String, String> filters,
+  );
 }
 
 class ApiStatisticsRepository implements StatisticsRepository {
@@ -182,6 +219,14 @@ class ApiStatisticsRepository implements StatisticsRepository {
     Map<String, String> filters,
   ) async => BalanceSeries(
     await api.get(_path(workspace, 'balance-series', filters))
+        as Map<String, dynamic>,
+  );
+  @override
+  Future<CategoryNotes> categoryNotes(
+    String workspace,
+    Map<String, String> filters,
+  ) async => CategoryNotes(
+    await api.get(_path(workspace, 'statistics/category-notes', filters))
         as Map<String, dynamic>,
   );
 }

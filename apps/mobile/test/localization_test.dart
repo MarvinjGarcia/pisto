@@ -56,21 +56,22 @@ void main() {
     expect(find.text('Money Manager'), findsNothing);
   });
 
-  testWidgets('the workspace selector only appears when there are several', (
-    tester,
-  ) async {
-    await render(tester, FakeFinance());
-    await tester.tap(find.byTooltip('Mi cuenta'));
-    await tester.pumpAndSettle();
-    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-    session.dispose();
-    theme.dispose();
-    await auth.events.close();
-    await render(tester, SingleWorkspaceFinance());
-    await tester.tap(find.byTooltip('Mi cuenta'));
-    await tester.pumpAndSettle();
-    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
-    expect(find.text('Cerrar sesión'), findsOneWidget);
-  });
+  testWidgets(
+    'the profile provides workspace access with one or several spaces',
+    (tester) async {
+      await render(tester, FakeFinance());
+      await tester.tap(find.byTooltip('Mi cuenta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cambiar espacio'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      session.dispose();
+      theme.dispose();
+      await auth.events.close();
+      await render(tester, SingleWorkspaceFinance());
+      await tester.tap(find.byTooltip('Mi cuenta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cambiar espacio'), findsOneWidget);
+      expect(find.text('Cerrar sesión'), findsOneWidget);
+    },
+  );
 }

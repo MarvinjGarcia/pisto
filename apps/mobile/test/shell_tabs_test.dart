@@ -304,9 +304,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Mi cuenta'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.text('Cambiar espacio'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Respaldo · USD').last);
+      await tester.tap(find.text('Respaldo').last);
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(10, 10)); // Cierra la hoja.
       await tester.pumpAndSettle();
@@ -398,9 +398,9 @@ void main() {
       expect(shortcuts.available.last, isTrue);
       await tester.tap(find.byTooltip('Mi cuenta'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.text('Cambiar espacio'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Respaldo · USD').last);
+      await tester.tap(find.text('Respaldo').last);
       await tester.pumpAndSettle();
       expect(shortcuts.available.last, isFalse);
     });

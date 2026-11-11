@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/privacy.dart';
 
 /// «Privacidad»: qué importes se ocultan para mirar la app sin enseñar el dinero.
-/// Son preferencias de este dispositivo, no de la cuenta. Sin controlador (una
+/// Son preferencias por usuario y espacio en este dispositivo. Sin controlador (una
 /// pantalla suelta en una prueba) no se muestra.
 class PrivacySection extends StatelessWidget {
   const PrivacySection({super.key});
@@ -21,7 +21,7 @@ class PrivacySection extends StatelessWidget {
         Text('Privacidad', style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          'Para mirar la app sin enseñar tu dinero. Se guarda en este dispositivo.',
+          'Para mirar la app sin enseñar tu dinero. Se guarda solo para este espacio y tu usuario en este dispositivo.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),

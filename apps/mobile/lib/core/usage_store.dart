@@ -7,26 +7,50 @@ abstract interface class UsageStore {
   Future<String?> lastAccount(String workspaceId);
   Future<void> saveLastAccount(String workspaceId, String accountId);
 
-  /// Ocultar saldos y totales.
-  Future<bool> hideBalances();
-  Future<void> saveHideBalances(bool hidden);
+  /// Ocultar saldos y totales. [scope] identifica usuario y espacio; null solo
+  /// se conserva para migrar la preferencia global de versiones anteriores.
+  Future<bool> hideBalances({String? scope});
+  Future<void> saveHideBalances(bool hidden, {String? scope});
 
   /// Ocultar los importes de cada movimiento.
-  Future<bool> hideAmounts();
-  Future<void> saveHideAmounts(bool hidden);
+  Future<bool> hideAmounts({String? scope});
+  Future<void> saveHideAmounts(bool hidden, {String? scope});
 }
 
 class MemoryUsageStore implements UsageStore {
   final _accounts = <String, String>{};
   bool _hidden = false, _hiddenAmounts = false;
+  String? _legacyScope;
+  final _totals = <String, bool>{}, _amounts = <String, bool>{};
   @override
-  Future<bool> hideBalances() async => _hidden;
+  Future<bool> hideBalances({String? scope}) async => scope == null
+      ? _hidden
+      : _totals[scope] ?? ((_legacyScope ??= scope) == scope && _hidden);
   @override
-  Future<void> saveHideBalances(bool hidden) async => _hidden = hidden;
+  Future<void> saveHideBalances(bool hidden, {String? scope}) async {
+    if (scope == null) {
+      _hidden = hidden;
+    } else {
+      _legacyScope ??= scope;
+      _totals[scope] = hidden;
+    }
+  }
+
   @override
-  Future<bool> hideAmounts() async => _hiddenAmounts;
+  Future<bool> hideAmounts({String? scope}) async => scope == null
+      ? _hiddenAmounts
+      : _amounts[scope] ??
+            ((_legacyScope ??= scope) == scope && _hiddenAmounts);
   @override
-  Future<void> saveHideAmounts(bool hidden) async => _hiddenAmounts = hidden;
+  Future<void> saveHideAmounts(bool hidden, {String? scope}) async {
+    if (scope == null) {
+      _hiddenAmounts = hidden;
+    } else {
+      _legacyScope ??= scope;
+      _amounts[scope] = hidden;
+    }
+  }
+
   @override
   Future<String?> lastAccount(String workspaceId) async =>
       _accounts[workspaceId];
@@ -58,19 +82,43 @@ class PrefsUsageStore implements UsageStore {
   }
 
   static const _hiddenKey = 'pisto.hideBalances';
+  static const _legacyScopeKey = 'pisto.privacy.legacyScope';
+
+  Future<bool> _readPrivacy(String key, String? scope) async {
+    if (scope == null) return await _preferences.getBool(key) ?? false;
+    final scoped = await _preferences.getBool('$key.$scope');
+    if (scoped != null) return scoped;
+    // Preserve the old global choice only for the first space opened after
+    // upgrading. Other spaces start with independent, visible balances.
+    var legacyScope = await _preferences.getString(_legacyScopeKey);
+    if (legacyScope == null) {
+      legacyScope = scope;
+      await _preferences.setString(_legacyScopeKey, scope);
+    }
+    final value = legacyScope == scope
+        ? await _preferences.getBool(key) ?? false
+        : false;
+    await _preferences.setBool('$key.$scope', value);
+    return value;
+  }
+
+  Future<void> _writePrivacy(String key, bool hidden, String? scope) async {
+    await _preferences.setBool(scope == null ? key : '$key.$scope', hidden);
+  }
+
   @override
-  Future<bool> hideBalances() async {
+  Future<bool> hideBalances({String? scope}) async {
     try {
-      return await _preferences.getBool(_hiddenKey) ?? false;
+      return await _readPrivacy(_hiddenKey, scope);
     } catch (_) {
-      return false; // Sin preferencia, los importes se muestran.
+      return scope != null; // Ante un fallo de lectura, no revelar el espacio.
     }
   }
 
   @override
-  Future<void> saveHideBalances(bool hidden) async {
+  Future<void> saveHideBalances(bool hidden, {String? scope}) async {
     try {
-      await _preferences.setBool(_hiddenKey, hidden);
+      await _writePrivacy(_hiddenKey, hidden, scope);
     } catch (_) {
       /* Es una comodidad: nunca bloquea nada. */
     }
@@ -78,18 +126,18 @@ class PrefsUsageStore implements UsageStore {
 
   static const _amountsKey = 'pisto.hideAmounts';
   @override
-  Future<bool> hideAmounts() async {
+  Future<bool> hideAmounts({String? scope}) async {
     try {
-      return await _preferences.getBool(_amountsKey) ?? false;
+      return await _readPrivacy(_amountsKey, scope);
     } catch (_) {
-      return false; // Sin preferencia, los importes se muestran.
+      return scope != null; // Ante un fallo de lectura, no revelar el espacio.
     }
   }
 
   @override
-  Future<void> saveHideAmounts(bool hidden) async {
+  Future<void> saveHideAmounts(bool hidden, {String? scope}) async {
     try {
-      await _preferences.setBool(_amountsKey, hidden);
+      await _writePrivacy(_amountsKey, hidden, scope);
     } catch (_) {
       /* Es una comodidad: nunca bloquea nada. */
     }

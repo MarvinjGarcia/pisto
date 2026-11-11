@@ -177,9 +177,9 @@ void main() {
       await render(tester, signedIn: true);
       await tester.tap(find.byTooltip('Mi cuenta'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.text('Cambiar espacio'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Respaldo · USD').last);
+      await tester.tap(find.text('Respaldo').last);
       await tester.pumpAndSettle();
       expect(find.text(r'$7.00'), findsWidgets);
       expect(find.text('L 25.00'), findsNothing);
@@ -216,10 +216,10 @@ void main() {
       await tester.tap(find.byTooltip('Mi cuenta'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.text('Cambiar espacio'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.text('Respaldo · USD').last);
+      await tester.tap(find.text('Respaldo').last);
       await tester.pumpAndSettle();
       pending.complete([]);
       await tester.pumpAndSettle();

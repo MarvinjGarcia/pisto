@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/app.dart';
@@ -11,11 +13,66 @@ import 'movements_test.dart' show FakeMovements;
 import 'statistics_test.dart' show FakeStatistics;
 import 'widget_test.dart' show FakeAuth, FakeFinance;
 
+class DelayedPrivacyStore extends MemoryUsageStore {
+  final pending = <String, Completer<bool>>{};
+  @override
+  Future<bool> hideBalances({String? scope}) =>
+      pending[scope]?.future ?? super.hideBalances(scope: scope);
+}
+
 /// Qué se oculta con «Ocultar saldos y totales» y con «Ocultar importes de
 /// movimientos»: se prueba con la app entera, porque el ámbito de privacidad
 /// cuelga de ella y llega a todas las pantallas.
 void main() {
   group('the controller', () {
+    test('spaces and users retain separate choices after reopening', () async {
+      final store = MemoryUsageStore();
+      final privacy = PrivacyController(store);
+      await privacy.useWorkspace('alice', 'one');
+      privacy.setHideTotals(true);
+      privacy.setHideAmounts(true);
+      await privacy.useWorkspace('alice', 'two');
+      expect([privacy.hideTotals, privacy.hideAmounts], [false, false]);
+      await privacy.useWorkspace('bob', 'one');
+      expect([privacy.hideTotals, privacy.hideAmounts], [false, false]);
+      final reopened = PrivacyController(store);
+      await reopened.useWorkspace('alice', 'one');
+      expect([reopened.hideTotals, reopened.hideAmounts], [true, true]);
+      await reopened.useWorkspace('alice', 'two');
+      expect([reopened.hideTotals, reopened.hideAmounts], [false, false]);
+      privacy.dispose();
+      reopened.dispose();
+    });
+
+    test('legacy hidden choices migrate only to the first space', () async {
+      final store = MemoryUsageStore();
+      await store.saveHideBalances(true);
+      await store.saveHideAmounts(true);
+      final privacy = PrivacyController(store);
+      await privacy.useWorkspace('alice', 'one');
+      expect([privacy.hideTotals, privacy.hideAmounts], [true, true]);
+      await privacy.useWorkspace('alice', 'two');
+      expect([privacy.hideTotals, privacy.hideAmounts], [false, false]);
+      await privacy.useWorkspace('alice', 'one');
+      expect([privacy.hideTotals, privacy.hideAmounts], [true, true]);
+      privacy.dispose();
+    });
+
+    test('delayed reads cannot overwrite the newly selected space', () async {
+      final store = DelayedPrivacyStore();
+      final pending = Completer<bool>();
+      store.pending[PrivacyController.scopeKey('alice', 'one')] = pending;
+      final privacy = PrivacyController(store);
+      final first = privacy.useWorkspace('alice', 'one');
+      expect([privacy.hideTotals, privacy.hideAmounts], [true, true]);
+      await privacy.useWorkspace('alice', 'two');
+      expect([privacy.hideTotals, privacy.hideAmounts], [false, false]);
+      pending.complete(true);
+      await first;
+      expect([privacy.hideTotals, privacy.hideAmounts], [false, false]);
+      privacy.dispose();
+    });
+
     test('remembers both choices in the store and restores them', () async {
       final store = MemoryUsageStore();
       final privacy = PrivacyController(store);
@@ -175,7 +232,12 @@ void main() {
         await tester.tap(find.byTooltip('Ocultar saldos'));
         await tester.pumpAndSettle();
         expect(privacy.hideTotals, isTrue);
-        expect(await usage.hideBalances(), isTrue);
+        expect(
+          await usage.hideBalances(
+            scope: PrivacyController.scopeKey('user', 'one'),
+          ),
+          isTrue,
+        );
 
         await go(tester, 'Más');
         await tester.tap(find.text('Apariencia'));
@@ -189,7 +251,12 @@ void main() {
         await tester.tap(totals);
         await tester.pumpAndSettle();
         expect(privacy.hideTotals, isFalse);
-        expect(await usage.hideBalances(), isFalse);
+        expect(
+          await usage.hideBalances(
+            scope: PrivacyController.scopeKey('user', 'one'),
+          ),
+          isFalse,
+        );
 
         final amounts = find.widgetWithText(
           SwitchListTile,
@@ -199,7 +266,12 @@ void main() {
         await tester.tap(amounts);
         await tester.pumpAndSettle();
         expect(privacy.hideAmounts, isTrue);
-        expect(await usage.hideAmounts(), isTrue);
+        expect(
+          await usage.hideAmounts(
+            scope: PrivacyController.scopeKey('user', 'one'),
+          ),
+          isTrue,
+        );
       },
     );
 

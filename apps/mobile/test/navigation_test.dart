@@ -1,9 +1,15 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
+import 'package:money_manager/core/brand/pisto_logo.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
+import 'package:money_manager/features/statistics/category_notes_sheet.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'movements_test.dart' show FakeMovements;
@@ -14,6 +20,19 @@ class ViewerFinance extends FakeFinance {
   @override
   Future<List<Workspace>> workspaces() async => const [
     Workspace(id: 'one', name: 'Personal', currency: 'HNL', role: 'viewer'),
+  ];
+}
+
+class LongWorkspaceFinance extends FakeFinance {
+  @override
+  Future<List<Workspace>> workspaces() async => const [
+    Workspace(
+      id: 'one',
+      name: 'Personal y gastos compartidos de la casa',
+      currency: 'HNL',
+      role: 'owner',
+    ),
+    Workspace(id: 'two', name: 'Respaldo', currency: 'USD', role: 'owner'),
   ];
 }
 
@@ -28,6 +47,7 @@ void main() {
   late ThemeController theme;
   late FakeMovements movements;
   late FakeStatistics statistics;
+  final captureKey = GlobalKey();
 
   Future<void> render(
     WidgetTester tester, {
@@ -41,12 +61,15 @@ void main() {
     movements = FakeMovements();
     statistics = FakeStatistics();
     await tester.pumpWidget(
-      MoneyManagerApp(
-        session: session,
-        repository: finance,
-        theme: theme,
-        movements: full ? movements : null,
-        statistics: full ? statistics : null,
+      RepaintBoundary(
+        key: captureKey,
+        child: MoneyManagerApp(
+          session: session,
+          repository: finance,
+          theme: theme,
+          movements: full ? movements : null,
+          statistics: full ? statistics : null,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -57,6 +80,61 @@ void main() {
     theme.dispose();
     await auth.events.close();
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'header and profile fit a small phone at 200% text in $brightness',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 800);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await render(tester, repository: LongWorkspaceFinance(), full: false);
+        await theme.setMode(
+          brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+        );
+        await tester.pumpAndSettle();
+        final label = find.byKey(const ValueKey('active-workspace-label'));
+        expect(label, findsOneWidget);
+        expect(
+          tester.getRect(label).top,
+          greaterThan(tester.getRect(find.byType(PistoLogo)).bottom),
+        );
+        expect(
+          find.ancestor(of: label, matching: find.byType(TextButton)),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byTooltip('Mi cuenta'));
+        await tester.pumpAndSettle();
+        expect(find.text('Cambiar espacio'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.ensureVisible(find.text('Oscuro'));
+        await tester.tap(find.text('Oscuro'));
+        await tester.pumpAndSettle();
+        expect(theme.mode, ThemeMode.dark);
+        await tester.ensureVisible(find.text('Cambiar espacio'));
+        await tester.tap(find.text('Cambiar espacio'));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.check_circle), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Respaldo'),
+          140,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView).last,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.tap(find.text('Respaldo').last);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(label).data, 'Respaldo');
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('the bottom bar reaches every main section in one tap', (
     tester,
@@ -80,6 +158,19 @@ void main() {
     expect(find.text('Categorías'), findsOneWidget);
     expect(find.text('Apariencia'), findsOneWidget);
     expect(find.text('Acerca de Pisto'), findsOneWidget);
+    // Agrupado: el dinero primero y la app al final. Sin espacios ni respaldos
+    // conectados no hay un grupo vacío con título.
+    expect(find.text('Tu dinero'), findsOneWidget);
+    expect(find.text('La app'), findsOneWidget);
+    expect(find.text('Espacios y respaldos'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Categorías')).dy,
+      lessThan(tester.getTopLeft(find.text('La app')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('La app')).dy,
+      lessThan(tester.getTopLeft(find.text('Apariencia')).dy),
+    );
   });
 
   testWidgets('without optional modules the bar only shows what exists', (
@@ -119,6 +210,78 @@ void main() {
     expect(find.text('Categorías'), findsOneWidget);
   });
 
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'Más keeps an opaque $brightness background during navigation',
+      (tester) async {
+        await render(tester);
+        await theme.setMode(
+          brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(tab('Más'));
+        await tester.pumpAndSettle();
+        final background = pistoTheme(brightness).scaffoldBackgroundColor;
+
+        Future<void> checkFrames(String direction) async {
+          for (var frame = 0; frame < 8; frame++) {
+            await tester.pump(const Duration(milliseconds: 40));
+            final boundary =
+                captureKey.currentContext!.findRenderObject()
+                    as RenderRepaintBoundary;
+            final pixel = await tester.runAsync(() async {
+              final image = await boundary.toImage(pixelRatio: 1);
+              final bytes = (await image.toByteData(
+                format: ui.ImageByteFormat.rawRgba,
+              ))!;
+              // Borde vacío: detecta incluso un fondo transparente que en el
+              // dispositivo deja ver el blanco de la superficie nativa.
+              final offset = (200 * image.width) * 4;
+              final color = Color.fromARGB(
+                bytes.getUint8(offset + 3),
+                bytes.getUint8(offset),
+                bytes.getUint8(offset + 1),
+                bytes.getUint8(offset + 2),
+              );
+              image.dispose();
+              return color;
+            });
+            final reason = '$direction, frame $frame';
+            expect(pixel!.a, 1, reason: reason);
+            // El fundido puede redondear cada canal un nivel de 8 bits.
+            for (final (actual, expected) in [
+              (pixel.r, background.r),
+              (pixel.g, background.g),
+              (pixel.b, background.b),
+            ]) {
+              expect(
+                actual,
+                closeTo(expected, 1 / 255 + .00001),
+                reason: reason,
+              );
+            }
+          }
+          await tester.pumpAndSettle();
+        }
+
+        for (final module in [
+          'Cuentas',
+          'Categorías',
+          'Apariencia',
+          'Acerca de Pisto',
+        ]) {
+          await tester.ensureVisible(find.text(module));
+          await tester.tap(find.text(module));
+          await tester.pump();
+          await checkFrames('Abrir $module');
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+          await checkFrames('Volver de $module');
+        }
+      },
+    );
+  }
+
   testWidgets(
     'a category from Estadísticas opens Movimientos already filtered',
     (tester) async {
@@ -129,6 +292,14 @@ void main() {
       await tester.tap(tab('Estadísticas'));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.chevron_right).first);
+      await tester.pumpAndSettle();
+      // La categoría abre su detalle por nota; de ahí se va a sus movimientos.
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CategoryNotesSheet),
+          matching: find.byType(FilledButton),
+        ),
+      );
       await tester.pumpAndSettle();
       // Ya estamos en Movimientos: categoría, fechas y tipo aplicados.
       expect(find.byTooltip('Filtros · 3'), findsOneWidget);

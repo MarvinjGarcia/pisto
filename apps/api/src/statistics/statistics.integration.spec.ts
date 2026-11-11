@@ -540,4 +540,164 @@ describe('Statistics and settings with tenant PostgreSQL policies', () => {
     expect(balance.series[0]!.points.at(-1)!.balance).toBe(total);
     expect(done - started).toBeLessThan(3000);
   }, 60000);
+  it('splits one category by the notes it was written with, consistently with the report', async () => {
+    const chef = randomUUID();
+    await db.query('INSERT INTO auth.users VALUES($1)', [chef]);
+    const space = (
+      await db.query<{ workspace_id: string }>(
+        'SELECT workspace_id FROM public.workspace_members WHERE user_id=$1',
+        [chef],
+      )
+    ).rows[0]!.workspace_id;
+    const [hnl, bankHnl, dollars] = [randomUUID(), randomUUID(), randomUUID()];
+    const [streaming, other, pay] = [randomUUID(), randomUUID(), randomUUID()];
+    await db.query(
+      "INSERT INTO public.accounts(id,workspace_id,name,currency) VALUES($1,$4,'Cash','HNL'),($2,$4,'Bank','HNL'),($3,$4,'Dollars','USD')",
+      [hnl, bankHnl, dollars, space],
+    );
+    await db.query(
+      "INSERT INTO public.categories(id,workspace_id,name,kind) VALUES($1,$4,'Streaming','expense'),($2,$4,'Other','expense'),($3,$4,'Pay','income')",
+      [streaming, other, pay, space],
+    );
+    const add = (
+      note: string,
+      amountMinor: string,
+      occurredAt: string,
+      changes: {
+        accountId?: string;
+        categoryId?: string;
+        kind?: 'income' | 'expense';
+      } = {},
+    ) =>
+      transactions.create(chef, space, {
+        operationId: randomUUID(),
+        kind: changes.kind ?? 'expense',
+        accountId: changes.accountId ?? hnl,
+        categoryId: changes.categoryId ?? streaming,
+        amountMinor,
+        occurredAt,
+        note,
+      });
+    // Dentro de octubre (hora de Tegucigalpa), en lempiras y en «Streaming».
+    await add('Netflix', '14900', '2026-10-05T12:00:00-06:00');
+    await add('NETFLIX ', '14900', '2026-10-20T12:00:00-06:00', {
+      accountId: bankHnl,
+    });
+    await add('Spotify', '9900', '2026-10-06T12:00:00-06:00');
+    await add('Disney+', '12000', '2026-10-07T12:00:00-06:00');
+    await add('Max', '8000', '2026-10-08T12:00:00-06:00');
+    await add('Zeta', '8000', '2026-10-08T12:00:00-06:00');
+    await add('Café', '400', '2026-10-12T12:00:00-06:00');
+    await add('CAFE', '600', '2026-10-13T12:00:00-06:00');
+    // Último instante de octubre en Tegucigalpa: todavía cuenta.
+    await add('Boundary', '100', '2026-11-01T05:59:59Z');
+    await add('', '500', '2026-10-09T12:00:00-06:00');
+    await add(
+      'Suscripción anual del plan familiar',
+      '700',
+      '2026-10-10T12:00:00-06:00',
+    );
+    // Fuera: anulada, fuera de fechas, otra moneda, otra categoría, otro tipo.
+    const ghost = await add('Fantasma', '99999', '2026-10-11T12:00:00-06:00');
+    await transactions.cancel(chef, space, ghost.id);
+    await add('Late', '200', '2026-11-01T06:00:00Z');
+    await add('Netflix', '777', '2026-09-30T12:00:00-06:00');
+    await add('Netflix', '1000', '2026-10-05T12:00:00-06:00', {
+      accountId: dollars,
+    });
+    await add('Netflix', '5555', '2026-10-05T12:00:00-06:00', {
+      categoryId: other,
+    });
+    await add('Sueldo', '25000', '2026-10-05T12:00:00-06:00', {
+      kind: 'income',
+      categoryId: pay,
+    });
+    const range = { from: '2026-10-01', to: '2026-10-31' };
+    const notes = (
+      changes: Partial<Parameters<StatisticsService['categoryNotes']>[2]> = {},
+    ) =>
+      statistics.categoryNotes(chef, space, {
+        ...range,
+        kind: 'expense',
+        categoryId: streaming,
+        currency: 'HNL',
+        limit: 20,
+        ...changes,
+      });
+    const full = await notes();
+    // Por importe, de mayor a menor; a igualdad, por veces y por nota (Max antes
+    // que Zeta). «Netflix» en tres grafías es una sola, con la más reciente.
+    expect(full.items).toEqual([
+      { note: 'NETFLIX', amount: '29800', count: 2 },
+      { note: 'Disney+', amount: '12000', count: 1 },
+      { note: 'Spotify', amount: '9900', count: 1 },
+      { note: 'Max', amount: '8000', count: 1 },
+      { note: 'Zeta', amount: '8000', count: 1 },
+      { note: 'CAFE', amount: '1000', count: 2 },
+      { note: 'Boundary', amount: '100', count: 1 },
+    ]);
+    // Las vacías y las frases largas no son un detalle: van juntas.
+    expect(full.unnamed).toEqual({ amount: '1200', count: 2 });
+    expect(full.rest).toEqual({ amount: '0', count: 0 });
+    expect(full.total).toEqual({ amount: '70000', count: 11 });
+    expect(full).toMatchObject({
+      kind: 'expense',
+      categoryId: streaming,
+      currency: 'HNL',
+      from: range.from,
+      to: range.to,
+    });
+    // Lo que no cabe en el límite se resume en «rest»; el total no cambia.
+    const top = await notes({ limit: 3 });
+    expect(top.items.map((item) => item.note)).toEqual([
+      'NETFLIX',
+      'Disney+',
+      'Spotify',
+    ]);
+    expect(top.rest).toEqual({ amount: '17100', count: 5 });
+    expect(top.total).toEqual(full.total);
+    // Mismo importe y número de movimientos que la categoría en el reporte.
+    const report = await statistics.report(chef, space, {
+      ...range,
+      currency: 'HNL',
+    });
+    expect(report.categories.find((row) => row.id === streaming)).toMatchObject(
+      { amount: full.total.amount, count: full.total.count },
+    );
+    // Cuenta, moneda y tipo acotan.
+    expect(await notes({ accountId: bankHnl })).toMatchObject({
+      items: [{ note: 'NETFLIX', amount: '14900', count: 1 }],
+      total: { amount: '14900', count: 1 },
+    });
+    expect((await notes({ currency: 'USD' })).items).toEqual([
+      { note: 'Netflix', amount: '1000', count: 1 },
+    ]);
+    expect((await notes({ kind: 'income', categoryId: pay })).items).toEqual([
+      { note: 'Sueldo', amount: '25000', count: 1 },
+    ]);
+    // Una categoría de otro tipo, sin movimientos o ajena: lista vacía.
+    for (const changes of [
+      { kind: 'income' as const },
+      { categoryId: randomUUID() },
+    ]) {
+      expect(await notes(changes)).toMatchObject({
+        items: [],
+        unnamed: { amount: '0', count: 0 },
+        total: { amount: '0', count: 0 },
+      });
+    }
+    // Rangos imposibles y espacios ajenos se rechazan como en el reporte.
+    await expect(
+      notes({ from: '2026-10-31', to: '2026-10-01' }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      statistics.categoryNotes(outsider, space, {
+        ...range,
+        kind: 'expense',
+        categoryId: streaming,
+        currency: 'HNL',
+        limit: 8,
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
 });

@@ -169,7 +169,10 @@ void main() {
       expect(month['to'], '2026-10-10');
       expect(month['compare'], 'previous');
       expect(find.text('Este mes'), findsWidgets);
-      expect(find.text('Balance'), findsOneWidget);
+      // El neto del mes se llama como en Estadísticas, no «Balance» (que se
+      // confundía con el «Saldo total» de arriba).
+      expect(find.text('Neto'), findsOneWidget);
+      expect(find.text('Balance'), findsNothing);
       expect(find.text('L 9,007,199,254,740,991.01'), findsOneWidget);
     },
   );
