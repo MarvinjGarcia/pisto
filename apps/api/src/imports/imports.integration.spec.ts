@@ -78,6 +78,8 @@ describe('Money Manager import boundary', () => {
         '20261011000100_pisto_backup.sql',
         '20261017000100_account_styles.sql',
         '20261017000200_account_style_backups.sql',
+        '20261111000100_account_wallet_design.sql',
+        '20261111000200_account_wallet_backups.sql',
       ])
         await db.exec(
           readFileSync(
@@ -164,6 +166,7 @@ describe('Money Manager import boundary', () => {
           "UPDATE public.financial_transactions SET deleted_at='2026-10-11T12:00:00.123456Z',deleted_by=$2,occurred_at='2026-10-04T18:00:00.123456Z' WHERE workspace_id=$1 AND kind='expense'",
           [result.workspaceId, alice],
         );
+        await db.query("UPDATE public.accounts SET card_design='rings' WHERE workspace_id=$1", [result.workspaceId]);
         const exported = await service.exportBackup(alice, result.workspaceId);
         expect(exported.format).toBe('pisto');
         expect(
@@ -207,6 +210,7 @@ describe('Money Manager import boundary', () => {
           exported.accounts.map((a) => a.expectedMinor).sort(),
         );
         expect(roundtrip.movements).toHaveLength(exported.movements.length);
+        expect(roundtrip.accounts.every((account) => account.cardDesign === 'rings')).toBe(true);
         expect(roundtrip.categories.map((c) => c.name).sort()).toEqual(
           exported.categories.map((c) => c.name).sort(),
         );

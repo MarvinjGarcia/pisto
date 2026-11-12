@@ -73,6 +73,7 @@ Future<void> main() async {
         session: SessionController(auth),
         biometricLock: biometricLock,
         workspaceProtection: WorkspaceProtection(
+          biometricLock: biometricLock,
           gateway: WorkspaceDeviceAuthentication(),
           preferences: const SecureWorkspaceProtectionPreferences(),
         ),

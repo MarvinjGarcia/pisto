@@ -40,9 +40,28 @@ class SecureBiometricPreferences implements BiometricPreferences {
 /// Local UI lock, not a replacement for Supabase authentication. Tokens remain
 /// in the existing secure session storage, never in biometric preferences.
 class BiometricLock extends ChangeNotifier {
-  BiometricLock({required this.gateway, required this.preferences});
+  BiometricLock({
+    required this.gateway,
+    required this.preferences,
+    this.now = DateTime.now,
+  });
   final BiometricGateway gateway;
   final BiometricPreferences preferences;
+  final DateTime Function() now;
+  DateTime? _workspaceUnlockAt;
+
+  /// One protected entry may reuse the app unlock, never a settings check.
+  bool consumeWorkspaceUnlock(String? id) {
+    final verifiedAt = _workspaceUnlockAt;
+    if (id == null || id != user || !unlocked || busy || verifiedAt == null) {
+      return false;
+    }
+    _workspaceUnlockAt = null;
+    final age = now().difference(verifiedAt);
+    return age >= Duration.zero && age < const Duration(seconds: 30);
+  }
+
+  void discardWorkspaceUnlock() => _workspaceUnlockAt = null;
   String? user;
   bool ready = false, enabled = false, unlocked = false, busy = false;
   String? message;
@@ -56,6 +75,7 @@ class BiometricLock extends ChangeNotifier {
 
   Future<void> bind(String? id, {bool authenticated = false}) async {
     final epoch = ++_epoch;
+    discardWorkspaceUnlock();
     _wasUnlockedBeforeBackground = false;
     user = id;
     ready = id == null;
@@ -78,6 +98,7 @@ class BiometricLock extends ChangeNotifier {
   }
 
   void lock({bool rememberBackgroundSession = false}) {
+    discardWorkspaceUnlock();
     if (rememberBackgroundSession) {
       _wasUnlockedBeforeBackground =
           user != null && ready && enabled && unlocked && !busy;
@@ -148,6 +169,7 @@ class BiometricLock extends ChangeNotifier {
         }
       }
       unlocked = true;
+      if (value == null) _workspaceUnlockAt = now();
     } catch (_) {
       if (epoch == _epoch) message = 'No pudimos verificar la biometría. Reintenta o vuelve a iniciar sesión.';
     } finally {

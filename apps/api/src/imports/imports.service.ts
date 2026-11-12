@@ -276,7 +276,7 @@ export class ImportsService implements OnApplicationShutdown {
         const accounts = await client.query<{
           data: PistoBackup['accounts'][number];
         }>(
-          `SELECT json_build_object('id',a.id,'name',a.name,'currency',a.currency,'kind',a.kind,'color',a.color,'icon',a.icon,'includeInTotal',a.include_in_total,'archivedAt',a.archived_at,'createdAt',a.created_at,'expectedMinor',a.balance_minor) data
+          `SELECT json_build_object('id',a.id,'name',a.name,'currency',a.currency,'kind',a.kind,'color',a.color,'icon',a.icon,'cardDesign',a.card_design,'includeInTotal',a.include_in_total,'archivedAt',a.archived_at,'createdAt',a.created_at,'expectedMinor',a.balance_minor) data
         FROM (${accountQuery}) a ORDER BY a.id LIMIT 101`,
           [workspace],
         );

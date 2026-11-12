@@ -14,6 +14,7 @@ import '../categories/category_icons.dart';
 import '../categories/category_palette.dart';
 import '../categories/category_swatches.dart';
 import 'account_style.dart';
+import 'account_wallet.dart';
 
 class AccountForm extends StatefulWidget {
   const AccountForm({
@@ -42,6 +43,7 @@ class _AccountFormState extends State<AccountForm> {
         : '${widget.account!.balance.isNegative ? '-' : ''}${widget.account!.balance.abs() ~/ BigInt.from(100)}.${(widget.account!.balance.abs() % BigInt.from(100)).toString().padLeft(2, '0')}',
   );
   late String _kind = widget.account?.kind ?? 'cash';
+  late String _cardDesign = widget.account?.cardDesign ?? 'plain';
   late String _icon =
       widget.account?.icon ??
       accountDefaultIcon(widget.account?.kind ?? 'cash');
@@ -77,6 +79,7 @@ class _AccountFormState extends State<AccountForm> {
           'kind': _kind,
           'icon': _icon,
           'color': _color,
+          'cardDesign': _cardDesign,
           'includeInTotal': _included,
           if (widget.account == null) ...{
             'operationId': _operation,
@@ -202,7 +205,10 @@ class _AccountFormState extends State<AccountForm> {
                   labelText: 'Nombre',
                   counterText: '',
                 ),
-                onChanged: (_) => _suggestKind(),
+                onChanged: (_) {
+                  _suggestKind();
+                  setState(() {});
+                },
                 validator: (value) =>
                     value == null ||
                         value.trim().isEmpty ||
@@ -261,6 +267,32 @@ class _AccountFormState extends State<AccountForm> {
                 ),
               ),
               const SizedBox(height: 8),
+              SizedBox(
+                height:
+                    190 +
+                    (MediaQuery.textScalerOf(context).scale(16) - 16).clamp(
+                          0,
+                          100,
+                        ) *
+                        6,
+                child: AccountWalletCard(
+                  account: Account(
+                    id: widget.account?.id ?? 'preview',
+                    name: _name.text.trim().isEmpty
+                        ? 'Tu cuenta'
+                        : _name.text.trim(),
+                    currency: _currency,
+                    balance: widget.account?.balance ?? BigInt.zero,
+                    included: _included,
+                    archived: false,
+                    kind: _kind,
+                    icon: _icon,
+                    color: _color,
+                    cardDesign: _cardDesign,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
               PickerField(
                 label: 'Icono',
                 value: categoryIconFor(_icon).label,
@@ -288,6 +320,27 @@ class _AccountFormState extends State<AccountForm> {
                   _color = color;
                   _styleChosen = true;
                 }),
+              ),
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Fondo de la tarjeta',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final design in accountCardDesigns.entries)
+                    ChoiceChip(
+                      label: Text(design.value),
+                      selected: _cardDesign == design.key,
+                      onSelected: _locked
+                          ? null
+                          : (_) => setState(() => _cardDesign = design.key),
+                    ),
+                ],
               ),
               const SizedBox(height: 16),
               if (widget.account == null) ...[
@@ -339,6 +392,29 @@ class _AccountFormState extends State<AccountForm> {
                   },
                 ),
               ],
+              TextFormField(
+                key: ValueKey('custom-color-$_color'),
+                initialValue: _color,
+                enabled: !_locked,
+                maxLength: 7,
+                decoration: const InputDecoration(
+                  labelText: 'Color personalizado',
+                  helperText: 'Código hexadecimal, por ejemplo #35483C',
+                  counterText: '',
+                ),
+                validator: (value) =>
+                    RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value ?? '')
+                    ? null
+                    : 'Usa un color como #35483C.',
+                onChanged: (value) {
+                  if (RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value)) {
+                    setState(() {
+                      _color = value;
+                      _styleChosen = true;
+                    });
+                  }
+                },
+              ),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Incluir en el saldo total'),

@@ -74,6 +74,7 @@ class CatalogFake extends FakeFinance {
       archived: false,
       color: data['color'] as String? ?? old?.color,
       icon: data['icon'] as String? ?? old?.icon,
+      cardDesign: data['cardDesign'] as String? ?? old?.cardDesign ?? 'plain',
     );
     accountRows.removeWhere((a) => a.id == key);
     accountRows.add(account);
@@ -281,7 +282,7 @@ void main() {
           account: account,
         ),
       );
-      expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(find.byType(TextFormField), findsNWidgets(3));
       await tester.enterText(find.byType(TextFormField).first, 'Renamed');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
@@ -291,6 +292,7 @@ void main() {
         'kind',
         'icon',
         'color',
+        'cardDesign',
         'includeInTotal',
       });
       expect(repository.accountRows.single.currency, 'USD');
@@ -342,15 +344,15 @@ void main() {
       await tester.pumpAndSettle();
       // El saldo se lee con símbolo y la cuenta ofrece Editar y Archivar.
       expect(find.text('L 25.00'), findsOneWidget);
-      await openMenu(tester, 'Cash');
-      expect(find.text('Editar'), findsOneWidget);
-      await tester.tap(find.text('Archivar'));
+      await tester.scrollUntilVisible(find.text('Archivar cuenta'), 200);
+      expect(find.text('Editar cuenta'), findsOneWidget);
+      await tester.tap(find.text('Archivar cuenta'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(repository.archives, 0);
-      await openMenu(tester, 'Cash');
-      await tester.tap(find.text('Archivar'));
+      await tester.scrollUntilVisible(find.text('Archivar cuenta'), 200);
+      await tester.tap(find.text('Archivar cuenta'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Archivar'));
       await tester.pumpAndSettle();

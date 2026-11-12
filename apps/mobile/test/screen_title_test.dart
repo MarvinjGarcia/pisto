@@ -23,6 +23,15 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('the title is 24 px: it says where you are without shouting', (
+    tester,
+  ) async {
+    await render(tester, const ScreenTitle('Movimientos'));
+    final style = tester.widget<Text>(find.text('Movimientos')).style!;
+    expect(style.fontSize, 24);
+    expect(style.fontWeight, FontWeight.w700);
+  });
+
   testWidgets('without subtitle or action it is just the title', (
     tester,
   ) async {

@@ -419,25 +419,27 @@ la moneda se elige en el cliente (una a la vez) y la API usa la zona horaria del
 cambiar de periodo se conserva el dibujo anterior atenuado y se ignoran las respuestas
 atrasadas o de espacios abandonados. Acceso viewer.
 
-Inicio (`features/home`) reúne en paralelo cuentas, categorías, estadísticas del mes con
-comparación, gasto de 30 días, serie de saldo de 30 días y los últimos cinco movimientos.
-Solo el saldo va en tarjeta (papel tonal, sin borde; el ojo de «Ocultar saldos» vive en su
-esquina). Lo demás va plano sobre el papel: «Este mes» (`home_month_summary.dart`: primero el
-**neto** del mes como cifra principal, con su variación, y bajo una línea fina sus componentes,
-ingresos y gastos, más pequeños; se llama «Neto» como en Estadísticas, no «Balance», que se
-confundía con el «Saldo total»), las tres principales categorías, los últimos movimientos y las
-cuentas como una lista agrupada. La comparación se escribe en una frase («↑ L 17,162.00 más que
-el período anterior (22 oct – 31 oct)») que vive en la ayuda de la píldora de variación y solo se
-escribe como texto cuando no hay píldora. Jerarquía tipográfica: el saludo va en voz baja (gris,
-cuerpo) para que el saldo sea lo primero que pesa; los títulos de sección (18 px, peso 700) pesan
-más que el texto de las filas que encabezan.
-`home_spending.dart` alterna «Por categoría» (mes actual, barras con icono, importe y porcentaje)
-y «Por día» (últimos 30 días) sin nuevas peticiones. Muestra cinco categorías inicialmente y
-permite desplegar las restantes. Los enlaces por categoría conservan el filtro del mes.
-Solo las cuentas son imprescindibles: si una gráfica falla se muestra el resto con
-«Reintentar». «Ocultar saldos» enmascara todos los importes de la pantalla y se guarda en
-`UsageStore`. Requiere la API con `granularity`, `compare` y `balance-series`; el modelo
-tolera respuestas sin `series` (usa `monthly`), pero la API anterior rechaza los parámetros nuevos.
+Inicio (`features/home`) es el saldo, cómo va el mes y lo último que anotaste, sin tarjetas:
+1. **Saldo total** (`home_balance.dart`), directo sobre el papel, con el selector de moneda (solo
+   si hay más de una) y el ojo de «Ocultar saldos». Tocarlo abre Cuentas: las cuentas ya no se
+   listan en Inicio.
+2. **Balance del mes** (`home_month.dart`): el neto del mes como cifra principal, bajo él ingresos y
+   gastos en una línea, y **una sola gráfica**, el ritmo de gasto: el gasto acumulado de este mes
+   (línea continua en tinta, con un punto en hoy) contra el del mes anterior (discontinua, hasta el
+   final del mes). Una frase la resume: «↓ L 2,140.00 menos que septiembre a esta altura». Se
+   compara el mismo día de los dos meses, no un tramo de igual duración. Tocar la gráfica abre
+   Estadísticas. Sin gasto el mes anterior no hay línea ni frase; sin gasto alguno se dice en texto.
+3. **Últimos movimientos** (cinco, con «Ver todos»); cada fila dice qué fue y su categoría, la
+   cuenta se ve al abrirla (`MovementRow.showAccount`).
+
+El cálculo vive en `month_pace.dart` (`MonthPace`, Dart puro y probado) y el dibujo en
+`core/charts/pace_chart.dart`. Se piden dos veces `GET …/statistics` con `granularity=day`: del día
+1 a hoy y el mes anterior completo (el acumulado se arma con el gasto de cada día; los días sin
+gasto suman cero, vengan o no en la serie). Ya no se piden la serie de saldo ni las categorías: el
+desglose vive en Estadísticas. Solo las cuentas son imprescindibles: si una petición de estadísticas
+falla se muestra el resto con «Reintentar» (sin el mes anterior, se dibuja solo este mes).
+«Ocultar saldos» enmascara los importes (la forma de la gráfica se conserva) y se guarda en
+`UsageStore`. Requiere la API con `granularity`; la API anterior la rechaza.
 
 Configuración integra perfil (nombre visible/zona IANA validada por API), datos
 del espacio (nombre/moneda base, solo owner/admin) y tema local. El perfil es

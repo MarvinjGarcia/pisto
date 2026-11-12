@@ -35,7 +35,11 @@ String movementTitle(Movement movement) {
 
 /// Segunda línea: categoría (si el título es la nota) y cuenta; en una
 /// transferencia, el recorrido «origen → destino».
-String movementSubtitle(Movement movement) {
+///
+/// Con [showAccount] en falso (listas compactas como Inicio) la cuenta se omite
+/// cuando la categoría ya ocupa la línea; si no hay otra cosa que decir, se
+/// muestra igual.
+String movementSubtitle(Movement movement, {bool showAccount = true}) {
   final entries = movement.entries;
   if (movement.kind == 'transfer' && entries.length > 1) {
     final from = entries.firstWhere(
@@ -51,9 +55,10 @@ String movementSubtitle(Movement movement) {
   final account = entries.isEmpty ? null : entries.first['account_name'];
   final category = movement.data['category_name'] as String?;
   final noteIsTitle = movement.note.trim().isNotEmpty;
+  final showsCategory = noteIsTitle && category != null;
   return [
-    if (noteIsTitle && category != null) category,
-    ?account,
+    if (showsCategory) category,
+    if (showAccount || !showsCategory) ?account,
     if (movement.cancelled) 'Anulado',
   ].join(' · ');
 }
@@ -134,6 +139,7 @@ class MovementRow extends StatelessWidget {
     required this.category,
     required this.onTap,
     this.hideAmount = false,
+    this.showAccount = true,
   });
   final Movement movement;
   final Category? category;
@@ -142,6 +148,10 @@ class MovementRow extends StatelessWidget {
   /// Oculta el importe («••••») aunque la preferencia general no lo oculte: lo usa
   /// Inicio cuando están ocultos los saldos y totales.
   final bool hideAmount;
+
+  /// Escribe la cuenta en la segunda línea; Inicio la omite (la ve quien abre el
+  /// movimiento) para que cada fila diga solo qué fue y de qué categoría.
+  final bool showAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -200,7 +210,7 @@ class MovementRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    movementSubtitle(movement),
+                    movementSubtitle(movement, showAccount: showAccount),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(color: muted),

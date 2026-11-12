@@ -650,7 +650,6 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         finance: widget.repository,
         statistics: widget.statistics,
         movements: widget.movements,
-        greeting: _name?.trim().split(RegExp(r'\s+')).first,
         onOpenMovements: widget.movements == null
             ? null
             : () => _select(_Tab.movements),
@@ -664,7 +663,6 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             repository: widget.repository,
           ),
         ),
-        onOpenPreset: widget.movements == null ? null : _openPreset,
       ),
       _Tab.movements => MovementsScreen(
         key: ValueKey('$scope:movements:$_presetSerial'),

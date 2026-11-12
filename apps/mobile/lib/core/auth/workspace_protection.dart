@@ -45,9 +45,34 @@ class SecureWorkspaceProtectionPreferences
 }
 
 class WorkspaceProtection extends ChangeNotifier {
-  WorkspaceProtection({required this.gateway, required this.preferences});
+  WorkspaceProtection({
+    required this.gateway,
+    required this.preferences,
+    this.biometricLock,
+  }) {
+    biometricLock?.addListener(_reuseAppUnlock);
+  }
   final BiometricGateway gateway;
   final WorkspaceProtectionPreferences preferences;
+  final BiometricLock? biometricLock;
+
+  void _reuseAppUnlock() {
+    if (_disposed ||
+        !ready ||
+        busy ||
+        !_foreground ||
+        active == null ||
+        _unlocked ||
+        !isProtected(active!)) {
+      return;
+    }
+    if (biometricLock?.consumeWorkspaceUnlock(user) ?? false) {
+      _unlocked = true;
+      message = null;
+      _notify();
+    }
+  }
+
   String? user, active, message;
   Map<String, String> spaces = {};
   final Map<String, bool> _protected = {};
@@ -104,16 +129,20 @@ class WorkspaceProtection extends ChangeNotifier {
     _notify();
   }
 
-  /// Restoring a session never restores an in-memory authentication grant.
+  /// Only a new app biometric unlock can grant access to a protected restore.
   void restore(String workspace) {
     _epoch++;
     active = workspace;
     _unlocked = ready && !isProtected(workspace);
+    if (ready && !_unlocked && _foreground) {
+      _unlocked = biometricLock?.consumeWorkspaceUnlock(user) ?? false;
+    }
     message = null;
     _notify();
   }
 
   void lock() {
+    biometricLock?.discardWorkspaceUnlock();
     _foreground = false;
     // A device-credential prompt can itself background the activity. During
     // that prompt there is no new grant to revoke; local_auth handles cancel.
@@ -154,7 +183,11 @@ class WorkspaceProtection extends ChangeNotifier {
     final epoch = _epoch;
     _notify();
     try {
-      if (isProtected(workspace) && !await _verify(epoch)) return false;
+      if (isProtected(workspace) &&
+          !(biometricLock?.consumeWorkspaceUnlock(user) ?? false) &&
+          !await _verify(epoch)) {
+        return false;
+      }
       if (_disposed || epoch != _epoch || !_foreground) return false;
       active = workspace;
       _unlocked = true;
@@ -205,6 +238,7 @@ class WorkspaceProtection extends ChangeNotifier {
 
   @override
   void dispose() {
+    biometricLock?.removeListener(_reuseAppUnlock);
     _disposed = true;
     _epoch++;
     super.dispose();

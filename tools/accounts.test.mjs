@@ -13,7 +13,7 @@ test('account operations are atomic, idempotent and enforce workspace write role
         $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       GRANT USAGE ON SCHEMA auth TO authenticated;
       GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;`);
-    for (const file of ['20261009000100_financial_foundation.sql','20261009000200_account_operations.sql','20261017000100_account_styles.sql']) {
+    for (const file of ['20261009000100_financial_foundation.sql','20261009000200_account_operations.sql','20261017000100_account_styles.sql','20261111000100_account_wallet_design.sql']) {
       await db.exec(readFileSync(new URL(`../supabase/migrations/${file}`,import.meta.url),'utf8'));
     }
     const alice = randomUUID(), bob = randomUUID();
@@ -53,9 +53,18 @@ test('account operations are atomic, idempotent and enforce workspace write role
     await assert.rejects(asUser(alice, () => create(wa,randomUUID(),'   ','10')), error => error.code==='22023');
     await asUser(alice, () => db.query('SELECT private.update_account($1,$2,$3,$4,$5)',[wa,aid,'Banco','bank',false]));
     assert.equal((await db.query('SELECT name FROM public.accounts WHERE id=$1',[aid])).rows[0].name,'Banco');
+    await asUser(alice, () => db.query('SELECT private.set_account_card_design($1,$2,$3)', [wa,aid,'rings']));
+    assert.equal((await db.query('SELECT card_design FROM public.accounts WHERE id=$1',[aid])).rows[0].card_design,'rings');
+    await assert.rejects(asUser(alice, () => db.query('SELECT private.set_account_card_design($1,$2,$3)', [wa,aid,'invalid'])), error => error.code==='22023');
+    await assert.rejects(asUser(bob, () => db.query('SELECT private.set_account_card_design($1,$2,$3)', [wa,aid,'plain'])), error => error.code==='42501');
     assert.equal(String((await db.query('SELECT balance_minor FROM public.account_balances WHERE account_id=$1',[aid])).rows[0].balance_minor),'12345');
     const zero = randomUUID(), negative = randomUUID();
-    await asUser(alice, () => create(wa,zero,'Empty','0'));
+    const designed = [wa,zero,'Empty','cash','HNL','0',true,null,null,'gradient'];
+    const createDesigned = (args) => db.query('SELECT private.create_account_with_design($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',args);
+    await asUser(alice, () => createDesigned(designed));
+    await asUser(alice, () => createDesigned(designed));
+    await assert.rejects(asUser(alice, () => createDesigned([...designed.slice(0,9),'rings'])), error => error.code==='23505');
+    assert.equal((await db.query('SELECT card_design FROM public.accounts WHERE id=$1',[zero])).rows[0].card_design,'gradient');
     await asUser(alice, () => create(wa,negative,'Debt','-50000','USD'));
     assert.equal((await db.query('SELECT count(*)::int AS n FROM public.financial_transactions')).rows[0].n,2);
     assert.equal(String((await db.query('SELECT balance_minor FROM public.account_balances WHERE account_id=$1',[negative])).rows[0].balance_minor),'-50000');

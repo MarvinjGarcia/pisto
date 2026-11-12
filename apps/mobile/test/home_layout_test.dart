@@ -5,14 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/core/charts/daily_bars.dart';
+import 'package:money_manager/core/charts/pace_chart.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/home/home_screen.dart';
-import 'package:money_manager/features/home/home_spending.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 
 import 'home_test.dart' show HomeFinance, account, owner;
@@ -62,8 +61,8 @@ class PreviewStatistics extends FakeStatistics {
       {
         'currency': 'HNL',
         'income': '3500000',
-        'expense': '1265000',
-        'net': '2235000',
+        'expense': '1234000',
+        'net': '2266000',
         'count': 45,
       },
     ];
@@ -90,6 +89,14 @@ class PreviewStatistics extends FakeStatistics {
       ];
     }
     final from = DateTime.parse(filters['from']!);
+    // Un pago grande el día 3 (la renta) y gasto menudo el resto; el mes
+    // anterior fue un cuarto más caro, para que la comparación diga algo.
+    final previous = from.month == 9;
+    int expense(int i) {
+      final small = (i % 5 + 1) * 14000;
+      return (i == 2 ? 800000 : 0) + (previous ? small * 5 ~/ 4 : small);
+    }
+
     data['series'] = [
       for (var i = 0; i < 30; i++)
         {
@@ -99,8 +106,8 @@ class PreviewStatistics extends FakeStatistics {
               .substring(0, 10),
           'currency': 'HNL',
           'income': '0',
-          'expense': '${(i % 5 + 1) * 14000}',
-          'net': '-${(i % 5 + 1) * 14000}',
+          'expense': '${expense(i)}',
+          'net': '-${expense(i)}',
         },
     ];
     return Statistics(data);
@@ -164,12 +171,10 @@ void main() {
                 record(),
                 record()..['note'] = 'Café de la tarde',
               ]),
-              greeting: 'Marvin',
               clock: () => DateTime(2026, 10, 11),
               onOpenAccounts: () {},
               onOpenMovements: () {},
               onOpenStatistics: () {},
-              onOpenPreset: (_) {},
             ),
             floatingActionButton: FloatingActionButton(
               onPressed: () {},
@@ -226,60 +231,46 @@ void main() {
     });
   }
 
-  Future<void> analysis(WidgetTester tester) async {
-    await tester.scrollUntilVisible(
-      find.byType(HomeSpending),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.byKey(const ValueKey('home-spending')));
+  Future<void> bottom(WidgetTester tester) async {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
     await tester.pumpAndSettle();
   }
 
   for (final brightness in Brightness.values) {
     testWidgets(
-      'home hierarchy and compact spending preview in ${brightness.name}',
+      'home is a balance, a month with one chart and the latest movements in ${brightness.name}',
       (tester) async {
         await open(tester, brightness);
         await capture(tester, '${brightness.name}-overview');
-        await analysis(tester);
-        expect(find.text('Comida'), findsWidgets);
-        expect(find.byType(DailyBars), findsNothing);
-        await capture(tester, '${brightness.name}-categories');
-        expect(find.text('Tus gastos'), findsOneWidget);
-        expect(find.text('Ver análisis'), findsOneWidget);
-        expect(find.text('Café'), findsNothing);
-        // El análisis del mes va pegado al resumen; los movimientos y las
-        // cuentas, después.
-        final spending = tester.getTopLeft(find.text('Tus gastos')).dy;
-        final recent = tester.getTopLeft(find.text('Últimos movimientos')).dy;
-        final accounts = tester.getTopLeft(find.text('Cuentas')).dy;
-        expect(spending, lessThan(recent));
-        expect(recent, lessThan(accounts));
-        await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
-        await tester.pumpAndSettle();
-        await capture(tester, '${brightness.name}-accounts');
+        expect(find.text('Saldo total'), findsOneWidget);
+        expect(find.text('Balance de octubre'), findsOneWidget);
+        expect(find.byType(PaceChart), findsOneWidget);
+        expect(find.text('Últimos movimientos'), findsOneWidget);
+        // Lo que ya no está: categorías y cuentas viven en Estadísticas y Cuentas.
+        expect(find.text('Tus gastos'), findsNothing);
+        expect(find.text('Cuentas'), findsNothing);
+        await bottom(tester);
+        await capture(tester, '${brightness.name}-movements');
         expect(tester.takeException(), isNull);
       },
     );
   }
 
-  testWidgets('hidden amounts stay masked in the spending preview', (
-    tester,
-  ) async {
+  testWidgets('hidden amounts stay masked in the month', (tester) async {
     await open(tester, Brightness.light);
     await tester.tap(find.byTooltip('Ocultar saldos'));
     await tester.pumpAndSettle();
-    await analysis(tester);
-    expect(find.text('L 4,500.00'), findsNothing);
+    // Ningún importe con decimales a la vista: solo «••••».
+    expect(find.textContaining(RegExp(r'\d[\d,]*\.\d\d')), findsNothing);
     expect(find.text('••••'), findsWidgets);
-    expect(find.text('Tus gastos'), findsOneWidget);
+    expect(find.text('Balance de octubre'), findsOneWidget);
+    expect(find.byType(PaceChart), findsOneWidget);
   });
 
   testWidgets('large text fits on a narrow phone', (tester) async {
     await open(tester, Brightness.light, scale: 2);
     expect(tester.takeException(), isNull);
-    await analysis(tester);
+    await bottom(tester);
     expect(tester.takeException(), isNull);
   });
 }

@@ -18,6 +18,7 @@ export interface Account {
   currency: string;
   color: string | null;
   icon: string | null;
+  card_design: string;
   include_in_total: boolean;
   balance_minor: string;
   archived_at: string | null;
@@ -60,7 +61,9 @@ export class AccountsService {
     return this.database.withUser(userId, async (client) => {
       await this.write(
         client,
-        'SELECT private.create_account($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        data.cardDesign === undefined
+          ? 'SELECT private.create_account($1,$2,$3,$4,$5,$6,$7,$8,$9)'
+          : 'SELECT private.create_account_with_design($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
         [
           workspaceId,
           data.operationId,
@@ -71,6 +74,7 @@ export class AccountsService {
           data.includeInTotal,
           data.color ?? null,
           data.icon ?? null,
+          ...(data.cardDesign === undefined ? [] : [data.cardDesign]),
         ],
       );
       return this.get(client, workspaceId, data.operationId);
@@ -104,6 +108,9 @@ export class AccountsService {
           ...(data.balanceMinor === undefined ? [] : [data.balanceMinor, data.expectedBalanceMinor, data.adjustmentOperationId]),
         ],
       );
+      if (data.cardDesign !== undefined) {
+        await this.write(client, 'SELECT private.set_account_card_design($1,$2,$3)', [workspaceId, accountId, data.cardDesign]);
+      }
       return this.get(client, workspaceId, accountId);
     });
   }

@@ -151,8 +151,8 @@ void main() {
       await tester.tap(find.text('Ingresar'));
       await tester.pumpAndSettle();
       expect(find.text('Saldo total'), findsOneWidget);
-      // El saldo aparece grande y en la tarjeta de la cuenta.
-      expect(find.text('L 25.00'), findsWidgets);
+      // El saldo aparece grande; las cuentas ya no se listan en Inicio.
+      expect(find.text('L 25.00'), findsOneWidget);
     },
   );
   testWidgets(
@@ -181,7 +181,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Respaldo').last);
       await tester.pumpAndSettle();
-      expect(find.text(r'$7.00'), findsWidgets);
+      // El saldo grande separa el símbolo de la cifra.
+      expect(find.text(r'$ 7.00'), findsOneWidget);
       expect(find.text('L 25.00'), findsNothing);
       expect(find.textContaining('Solo lectura'), findsOneWidget);
       await tester.tap(
@@ -223,7 +224,7 @@ void main() {
       await tester.pumpAndSettle();
       pending.complete([]);
       await tester.pumpAndSettle();
-      expect(find.text(r'$7.00'), findsWidgets);
+      expect(find.text(r'$ 7.00'), findsOneWidget);
       expect(find.text('L 25.00'), findsNothing);
     },
   );

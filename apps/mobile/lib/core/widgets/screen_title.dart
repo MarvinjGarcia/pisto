@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 ///
 /// Es un encabezado semántico: los lectores de pantalla pueden saltar de uno a
 /// otro.
+///
+/// Tamaño: 24 px (`headlineSmall`). Con 28 px el título pesaba más que el
+/// contenido de la pantalla; así dice dónde estás sin competir con las cifras.
 class ScreenTitle extends StatelessWidget {
   const ScreenTitle(this.title, {super.key, this.subtitle, this.trailing});
 
@@ -31,7 +34,7 @@ class ScreenTitle extends StatelessWidget {
             children: [
               Semantics(
                 header: true,
-                child: Text(title, style: theme.textTheme.headlineMedium),
+                child: Text(title, style: theme.textTheme.headlineSmall),
               ),
               if (hint != null) ...[
                 const SizedBox(height: 4),

@@ -16,6 +16,15 @@ La pantalla protege también rutas y hojas
 abiertas; no borra formularios ni cierra la sesión al cancelar la biometría.
 El botón Desbloquear invoca el diálogo del sistema; no se relanza sin permiso.
 
+La huella usada para desbloquear Pisto permite también abrir el primer espacio
+protegido durante los siguientes 30 segundos, sin un segundo diálogo. Si ese
+espacio ya estaba seleccionado, se desbloquea junto con la app. La autorización
+se consume una sola vez, vive únicamente en memoria y se descarta al pasar a
+segundo plano o cambiar de sesión. Cambiar después a otro espacio protegido
+requiere una nueva verificación. El acceso con contraseña, el regreso dentro
+de la tolerancia de cinco minutos y las verificaciones de configuración no
+generan esta autorización; cambiar la protección siempre exige verificar de nuevo.
+
 Si no hay biometría disponible o el sistema la bloqueó, «Volver a iniciar sesión»
 cierra la sesión local antes de desactivar esta preferencia. Se requiere después
 la contraseña de Supabase. Si falla el cierre de sesión, no se retira el bloqueo.

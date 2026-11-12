@@ -73,4 +73,11 @@ describe('AccountsService', () => {
       service.list('user', 'another-workspace'),
     ).rejects.toMatchObject({ status: 404 });
   });
+  it('creates a styled card through the idempotent design function', async () => {
+    query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ id: 'operation-id', card_design: 'rings' }] });
+    await expect(service.create('user', 'workspace', { ...data, cardDesign: 'rings' })).resolves.toMatchObject({ card_design: 'rings' });
+    expect(query).toHaveBeenNthCalledWith(1,
+      'SELECT private.create_account_with_design($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      ['workspace','operation-id','Cash','cash','HNL','12345',true,null,null,'rings']);
+  });
 });

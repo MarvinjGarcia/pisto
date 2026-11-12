@@ -29,9 +29,11 @@ class Account {
     this.kind = 'other',
     this.color,
     this.icon,
+    this.cardDesign = 'plain',
   });
   final String id, name, currency;
   final String kind;
+  final String cardDesign;
   final String? color, icon;
   final BigInt balance;
   final bool included, archived;
@@ -45,6 +47,7 @@ class Account {
     kind: value['kind'] as String? ?? 'other',
     color: value['color'] as String?,
     icon: value['icon'] as String?,
+    cardDesign: value['card_design'] as String? ?? 'plain',
   );
 }
 

@@ -14,6 +14,7 @@ import '../workspaces/finance_repository.dart';
 import 'account_classifier.dart';
 import 'account_form.dart';
 import 'account_style.dart';
+import 'account_wallet.dart';
 
 class AccountsScreen extends StatefulWidget {
   const AccountsScreen({
@@ -30,6 +31,7 @@ class AccountsScreen extends StatefulWidget {
 class _AccountsScreenState extends State<AccountsScreen> {
   late final CatalogController<Account> _catalog;
   bool _archived = false, _editing = false;
+  String? _selected;
   bool get _busy => _catalog.loading || _catalog.writing || _editing;
   @override
   void initState() {
@@ -123,6 +125,9 @@ class _AccountsScreenState extends State<AccountsScreen> {
       final canWrite = widget.workspace.canWrite;
       final all = _catalog.items;
       final shown = all.where((a) => a.archived == _archived).toList();
+      final selected =
+          shown.where((a) => a.id == _selected).firstOrNull ??
+          shown.firstOrNull;
       final unclassified = all
           .where((a) => !a.archived && a.kind == 'other')
           .length;
@@ -203,7 +208,38 @@ class _AccountsScreenState extends State<AccountsScreen> {
                   title: 'No hay cuentas archivadas',
                   message: 'Archivar conserva el historial y los saldos; la cuenta deja de ofrecerse en nuevos movimientos.',
                 )
-              else ...[
+              else if (!_archived && selected != null) ...[
+                const SizedBox(height: 12),
+                AccountWalletStack(
+                  accounts: shown,
+                  selected: selected.id,
+                  enabled: !_busy,
+                  onSelected: (id) => setState(() => _selected = id),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Detalles de la cuenta',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                _AccountDetail('Tipo', accountKindStyle(selected.kind).label),
+                _AccountDetail('Moneda', selected.currency),
+                _AccountDetail(
+                  'Incluir en el saldo total',
+                  selected.included ? 'Sí' : 'No',
+                ),
+                if (canWrite) ...[
+                  FilledButton.icon(
+                    onPressed: _busy ? null : () => _edit(selected),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Editar cuenta'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _archive(selected),
+                    icon: const Icon(Icons.archive_outlined),
+                    label: const Text('Archivar cuenta'),
+                  ),
+                ],
+              ] else ...[
                 for (final account in shown)
                   _AccountRow(
                     account: account,
@@ -218,6 +254,27 @@ class _AccountsScreenState extends State<AccountsScreen> {
         ),
       );
     },
+  );
+}
+
+class _AccountDetail extends StatelessWidget {
+  const _AccountDetail(this.label, this.value);
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    child: MediaQuery.textScalerOf(context).scale(1) > 1.3
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [Text(label), const SizedBox(height: 6), Text(value)],
+          )
+        : Row(
+            children: [
+              Expanded(child: Text(label)),
+              const SizedBox(width: 12),
+              Expanded(child: Text(value, textAlign: TextAlign.end)),
+            ],
+          ),
   );
 }
 

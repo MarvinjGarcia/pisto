@@ -14,6 +14,7 @@ import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../statistics/statistics_period.dart' show formatRange;
 import '../workspaces/finance_repository.dart';
+import '../accounts/account_wallet.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
 import 'quick_add_sheet.dart';
@@ -445,6 +446,18 @@ class _MovementsScreenState extends State<MovementsScreen> {
     _load();
   }
 
+  void _selectWalletAccount(String? id) {
+    if (_writing || id == _account) return;
+    setState(() {
+      _account = id;
+      _items = [];
+      _summary = [];
+      _total = 0;
+      _restored.clear();
+    });
+    _load();
+  }
+
   Future<void> _openFilters() async {
     final result = await showModalBottomSheet<_FilterValues>(
       context: context,
@@ -548,6 +561,17 @@ class _MovementsScreenState extends State<MovementsScreen> {
       children: [
         const ScreenTitle('Movimientos'),
         const SizedBox(height: 16),
+        if (_accounts.isNotEmpty) ...[
+          AccountWalletCarousel(
+            accounts: _accounts
+                .where((a) => !a.archived || a.id == _account)
+                .toList(),
+            selected: _account,
+            enabled: !_writing,
+            onSelected: _selectWalletAccount,
+          ),
+          const SizedBox(height: 16),
+        ],
         if (widget.workspace.canWrite && widget.showCreateButton)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -628,7 +652,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
               ],
             ),
           ),
-        if (balances.isNotEmpty)
+        if (balances.isNotEmpty && selectedAccount == null)
           Padding(
             padding: const EdgeInsets.only(top: 16),
             // Etiqueta a la izquierda e importe a la derecha, como un libro de

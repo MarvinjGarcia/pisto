@@ -17,6 +17,7 @@ import 'widget_test.dart' show FakeAuth, FakeFinance;
 import 'workspaces_test.dart' show Spaces, press, openWorkspacePicker;
 import 'movements_test.dart' show FakeMovements;
 import 'shell_tabs_test.dart' show ColdStartShortcuts;
+import 'biometric_test.dart' show FakePreferences;
 
 class ProtectionPreferences implements WorkspaceProtectionPreferences {
   final values = <(String, String), bool>{};
@@ -60,6 +61,110 @@ void main() {
     protection.bind('user');
   });
   tearDown(() => protection.dispose());
+
+  group('reusing the app biometric unlock', () {
+    late BiometricLock lock;
+    late DeviceAuthentication appDevice;
+    late DateTime now;
+    setUp(() async {
+      now = DateTime(2026, 11, 11);
+      appDevice = DeviceAuthentication();
+      lock = BiometricLock(
+        gateway: appDevice,
+        preferences: FakePreferences()..values['user'] = true,
+        now: () => now,
+      );
+      await lock.bind('user');
+      protection.dispose();
+      protection = WorkspaceProtection(
+        gateway: device,
+        preferences: prefs,
+        biometricLock: lock,
+      )..bind('user');
+      prefs.values[('user', 'one')] = true;
+      prefs.values[('user', 'two')] = true;
+      await protection.load(catalog);
+    });
+    tearDown(() => lock.dispose());
+
+    test('unlocks the restored space with a single system prompt', () async {
+      protection.restore('one');
+      await lock.unlock();
+      expect(protection.allows('one'), true);
+      expect(appDevice.calls, 1);
+      expect(device.calls, 0);
+      await protection.enter('two');
+      expect(device.calls, 1);
+    });
+
+    test(
+      'also works when workspace loading finishes after app unlock',
+      () async {
+        await lock.unlock();
+        protection.restore('one');
+        expect(protection.allows('one'), true);
+        expect(device.calls, 0);
+      },
+    );
+
+    test('first protected selection reuses the unlock only once', () async {
+      prefs.values[('user', 'one')] = false;
+      await protection.load(catalog);
+      protection.restore('one');
+      await lock.unlock();
+      expect(await protection.enter('two'), true);
+      expect(device.calls, 0);
+      await protection.enter('one');
+      await protection.enter('two');
+      expect(device.calls, 1);
+    });
+
+    test('an unlock expires after 30 seconds', () async {
+      await lock.unlock();
+      now = now.add(const Duration(seconds: 30));
+      protection.restore('one');
+      expect(protection.blocked, true);
+      await protection.enter('one');
+      expect(device.calls, 1);
+    });
+
+    test(
+      'background and account changes invalidate the pending unlock',
+      () async {
+        await lock.unlock();
+        protection.lock();
+        protection.resume();
+        protection.restore('one');
+        expect(protection.blocked, true);
+        await lock.bind('user');
+        await lock.unlock();
+        await lock.bind('other');
+        protection.restore('one');
+        expect(protection.blocked, true);
+      },
+    );
+
+    test(
+      'password login, cancelled biometrics and settings grant no entry',
+      () async {
+        await lock.bind('user', authenticated: true);
+        protection.restore('one');
+        expect(protection.blocked, true);
+        appDevice.accepted = false;
+        await lock.unlock();
+        expect(protection.blocked, true);
+        appDevice.accepted = true;
+        await lock.setEnabled(true);
+        expect(protection.blocked, true);
+      },
+    );
+
+    test('security settings always require a fresh verification', () async {
+      await lock.unlock();
+      await protection.setProtected('one', false);
+      expect(device.calls, 1);
+    });
+  });
 
   test(
     'protected entries require fresh verification after leaving or restoring',
@@ -178,6 +283,7 @@ void main() {
       WidgetTester tester, {
       bool management = false,
       AppShortcuts? shortcuts,
+      BiometricLock? biometricLock,
     }) async {
       auth = FakeAuth('user');
       session = SessionController(auth);
@@ -192,6 +298,7 @@ void main() {
           repository: finance,
           theme: theme,
           workspaceProtection: protection,
+          biometricLock: biometricLock,
           workspaceSelection: selection,
           workspaces: management ? finance as Spaces : null,
           usage: usage,
@@ -210,6 +317,34 @@ void main() {
       await auth.events.close();
       await auth.recoveryEvents.close();
     });
+
+    testWidgets(
+      'app unlock reveals the protected space without a second prompt',
+      (tester) async {
+        final appDevice = DeviceAuthentication();
+        final lock = BiometricLock(
+          gateway: appDevice,
+          preferences: FakePreferences()..values['user'] = true,
+        );
+        addTearDown(lock.dispose);
+        await lock.bind('user');
+        protection.dispose();
+        protection = WorkspaceProtection(
+          gateway: device,
+          preferences: prefs,
+          biometricLock: lock,
+        );
+        prefs.values[('user', 'one')] = true;
+        await render(tester, biometricLock: lock);
+        expect(find.text('Bienvenido de nuevo'), findsOneWidget);
+        expect(finance.calls, isEmpty);
+        await press(tester, 'Desbloquear');
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(find.text('Espacio protegido'), findsNothing);
+        expect(appDevice.calls, 1);
+        expect(device.calls, 0);
+      },
+    );
 
     testWidgets(
       'cold protected space never builds financial content before unlock',

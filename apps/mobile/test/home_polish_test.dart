@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/charts/chart_colors.dart';
+import 'package:money_manager/core/charts/daily_bars.dart';
+import 'package:money_manager/core/charts/pace_chart.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/theme/semantic_colors.dart';
@@ -10,18 +12,17 @@ import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/categories/category_dot.dart';
 import 'package:money_manager/features/categories/category_icons.dart';
 import 'package:money_manager/features/categories/category_presentation.dart';
-import 'package:money_manager/features/home/home_balance_card.dart';
-import 'package:money_manager/features/home/home_month_summary.dart';
+import 'package:money_manager/features/home/home_balance.dart';
+import 'package:money_manager/features/home/home_month.dart';
 import 'package:money_manager/features/home/home_screen.dart';
-import 'package:money_manager/features/home/home_spending.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/movement_row.dart';
 import 'package:money_manager/features/statistics/category_breakdown.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 
-import 'home_layout_test.dart' show PreviewStatistics;
-import 'home_test.dart' show HomeFinance, account, owner;
+import 'home_test.dart' show HomeFinance, owner;
 import 'movements_test.dart' show record;
+import 'quick_add_test.dart' show ScriptedMovements;
 import 'statistics_test.dart' show FakeStatistics;
 
 Category _category(String id, String name, {String? color, String? icon}) =>
@@ -147,7 +148,7 @@ void main() {
               workspace: owner,
               finance: finance ?? HomeFinance(),
               statistics: statistics,
-              greeting: 'Marvin',
+              movements: ScriptedMovements([record(), record(kind: 'income')]),
               clock: () => DateTime(2026, 10, 10, 15),
             ),
           ),
@@ -156,14 +157,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('the balance is a solid light card, not a gradient', (
+    testWidgets('the balance sits on the paper: no card, no gradient', (
       tester,
     ) async {
       await render(tester);
-      // El papel más hondo del tema: un escalón por debajo de las tarjetas.
-      expect(_box(PistoTokens.light.surfaceMuted), findsOneWidget);
-      // Nada oscuro como fondo de la tarjeta (antes era tinta).
-      expect(_box(PistoTokens.light.text), findsNothing);
+      // Antes el saldo vivía en una tarjeta sobre el papel más hondo del tema.
+      expect(_box(PistoTokens.light.surfaceMuted), findsNothing);
       expect(
         find.byWidgetPredicate(
           (widget) =>
@@ -175,11 +174,10 @@ void main() {
       );
     });
 
-    testWidgets('in dark mode it sits on the same elevated surface', (
-      tester,
-    ) async {
+    testWidgets('in dark mode it is just as flat', (tester) async {
       await render(tester, brightness: Brightness.dark);
-      expect(_box(PistoTokens.dark.surfaceMuted), findsOneWidget);
+      expect(_box(PistoTokens.dark.surfaceMuted), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('the month marks expenses in ink, never in red', (
@@ -190,119 +188,60 @@ void main() {
       expect(_circle(PistoColors.light.negative), findsNothing);
     });
 
-    testWidgets('the month says which period it is compared with', (
-      tester,
-    ) async {
-      await render(tester);
-      // Una frase, con la dirección, la diferencia y el tramo: «↑ L 3.00 más que
-      // el período anterior (21 sep – 30 sep)».
-      expect(
-        find.textContaining(
-          RegExp(r'^[↑↓] .+ (más|menos) que el período anterior \(21 sep\w* – 30 sep\w*\)$'),
-        ),
-        findsOneWidget,
-      );
-      // El viejo «más · vs.» ya no se escribe.
-      expect(find.textContaining('· vs.'), findsNothing);
-    });
-
-    testWidgets(
-      'a rising balance keeps its comparison in the pill, not a caption',
-      (tester) async {
-        statistics = PreviewStatistics();
-        await render(tester);
-        expect(find.textContaining('24.2'), findsOneWidget);
-        final tip = find.byWidgetPredicate(
-          (widget) =>
-              widget is Tooltip &&
-              (widget.message ?? '').contains('que el período anterior'),
-        );
-        expect(tip, findsOneWidget);
-        // La comparación ya no ocupa una línea bajo el neto.
-        expect(find.textContaining('que el período anterior'), findsNothing);
-      },
-    );
-
-    testWidgets('the eye sits in the balance card, not beside the greeting', (
-      tester,
-    ) async {
+    testWidgets('the eye sits with the balance', (tester) async {
       await render(tester);
       expect(
         find.descendant(
-          of: find.byType(HomeBalanceCard),
+          of: find.byType(HomeBalance),
           matching: find.byTooltip('Ocultar saldos'),
         ),
         findsOneWidget,
       );
     });
 
-    testWidgets(
-      'the month and the spending sit on the paper, in no bordered card',
-      (tester) async {
-        await render(tester);
-        for (final section in [HomeMonthSummary, HomeSpending]) {
-          expect(
-            find.descendant(
-              of: find.byType(section),
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is Container &&
-                    widget.decoration is BoxDecoration &&
-                    // Un borde en los cuatro lados es una tarjeta; la línea fina
-                    // de un divisor (solo abajo) no lo es.
-                    (widget.decoration as BoxDecoration).border?.isUniform ==
-                        true,
-              ),
+    testWidgets('the balance and the month sit in no bordered card', (
+      tester,
+    ) async {
+      await render(tester);
+      for (final section in [HomeBalance, HomeMonth]) {
+        expect(
+          find.descendant(
+            of: find.byType(section),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Container &&
+                  widget.decoration is BoxDecoration &&
+                  // Un borde en los cuatro lados es una tarjeta.
+                  (widget.decoration as BoxDecoration).border?.isUniform ==
+                      true,
             ),
-            findsNothing,
-            reason: '$section no lleva tarjeta con borde',
-          );
-        }
-      },
-    );
+          ),
+          findsNothing,
+          reason: '$section no lleva tarjeta con borde',
+        );
+      }
+    });
 
-    testWidgets('spending comes right after the month, then movements', (
+    testWidgets('the order is balance, month, then the latest movements', (
       tester,
     ) async {
       await render(tester);
       double top(String text) => tester.getTopLeft(find.text(text)).dy;
-      expect(top('Este mes'), lessThan(top('Tus gastos')));
-      expect(top('Tus gastos'), lessThan(top('Cuentas')));
+      expect(top('Saldo total'), lessThan(top('Balance de octubre')));
+      expect(top('Balance de octubre'), lessThan(top('Últimos movimientos')));
     });
 
-    testWidgets('accounts are one grouped list and show only what adds', (
+    testWidgets('the category and account lists no longer weigh down Inicio', (
       tester,
     ) async {
       await render(tester);
-      // Una lista, no un carrusel de tarjetas: nada que desplazar de lado.
-      final strip = find.byWidgetPredicate(
-        (widget) =>
-            widget is SingleChildScrollView &&
-            widget.scrollDirection == Axis.horizontal,
-      );
-      expect(strip, findsNothing);
-      // Todas son de la moneda que se ve: el código no se repite en cada una.
-      expect(find.text('Otra · HNL'), findsNothing);
-      expect(find.text('Otra'), findsWidgets);
-    });
-
-    testWidgets('an account in another currency names it', (tester) async {
-      await render(
-        tester,
-        finance: HomeFinance([
-          account('cash', 'Efectivo', 'HNL', 10000, kind: 'cash'),
-          account('usd', 'Dólares', 'USD', 25000, kind: 'bank'),
-        ]),
-      );
-      final strip = find.byWidgetPredicate(
-        (widget) =>
-            widget is SingleChildScrollView &&
-            widget.scrollDirection == Axis.horizontal,
-      );
-      expect(strip, findsNothing);
-      // «Efectivo» ya dice el tipo; «Dólares» es de otra moneda y lo indica.
-      expect(find.text('Cuenta bancaria · USD'), findsOneWidget);
-      expect(find.text('Efectivo'), findsOneWidget);
+      expect(find.text('Tus gastos'), findsNothing);
+      expect(find.text('Ver análisis'), findsNothing);
+      expect(find.text('Cuentas'), findsNothing);
+      expect(find.byType(CategoryBreakdown), findsNothing);
+      expect(find.byType(DailyBars), findsNothing);
+      // Una sola gráfica.
+      expect(find.byType(PaceChart), findsOneWidget);
     });
   });
 

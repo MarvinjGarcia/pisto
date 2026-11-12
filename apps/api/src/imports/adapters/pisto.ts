@@ -7,6 +7,7 @@ export interface PistoAccount {
   kind: string;
   color?: string | null;
   icon?: string | null;
+  cardDesign?: string;
   includeInTotal: boolean;
   archivedAt: string | null;
   createdAt: string;
@@ -177,6 +178,7 @@ export function parsePistoBackup(buffer: Buffer, user: string): PistoPlan {
         ]),
         color,
         icon,
+        cardDesign: a.cardDesign == null ? 'plain' : choice(a.cardDesign, ['plain', 'gradient', 'rings']),
         includeInTotal: a.includeInTotal,
         archivedAt: nullableDate(a.archivedAt),
         createdAt: date(a.createdAt),
