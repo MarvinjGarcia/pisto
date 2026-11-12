@@ -6,7 +6,8 @@ import 'tokens.g.dart';
 
 /// Radio del botón «+». Lo comparten el tema y el anillo de corte de la barra
 /// inferior, para que las dos curvas sean concéntricas.
-const double pistoFabRadius = PistoTokens.radiusXl + 2;
+const double pistoFabRadius = 20;
+const double pistoFabSize = 56;
 
 /// Tema de Pisto: papel cálido y tinta, con el amarillo caléndula solo como
 /// color de acción (botón principal y botón «+»). La selección, en cambio, es de
@@ -224,15 +225,17 @@ ThemeData pistoTheme(Brightness brightness) {
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: p.action,
       foregroundColor: p.onAction,
-      // El botón «+» de la barra es la acción principal: 64 en lugar de 56.
-      sizeConstraints: const BoxConstraints.tightFor(width: 64, height: 64),
+      sizeConstraints: const BoxConstraints.tightFor(
+        width: pistoFabSize,
+        height: pistoFabSize,
+      ),
       // En oscuro el «+» no proyecta sombra (se vería como una mancha negra bajo
       // la barra): se distingue por su color y por el anillo que lo recorta.
       elevation: dark ? 0 : 3,
       focusElevation: dark ? 0 : 4,
       hoverElevation: dark ? 0 : 4,
       highlightElevation: dark ? 0 : 6,
-      // Misma familia de curvas que la isla de la barra (radio 28) y su píldora.
+      // Misma familia de curvas que la isla compacta y su píldora.
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(pistoFabRadius),
       ),

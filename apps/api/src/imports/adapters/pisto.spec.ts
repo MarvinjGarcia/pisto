@@ -56,6 +56,12 @@ function fixture(): PistoBackup {
 const parse = (data: PistoBackup, user = 'alice') =>
   parsePistoBackup(Buffer.from(JSON.stringify(data)), user);
 describe('native Pisto backup validation', () => {
+  it.each(['waves', 'diagonal', 'dots'])('preserves the %s wallet pattern and custom color', (design) => {
+    const data = fixture();
+    data.accounts[0]!.cardDesign = design;
+    data.accounts[0]!.color = '#37a6d9';
+    expect(parse(data).accounts[0]).toMatchObject({ cardDesign: design, color: '#37a6d9' });
+  });
   it('preserves microseconds, cancellations, archived categories and scopes IDs by user', () => {
     const data = fixture(),
       plan = parse(data);

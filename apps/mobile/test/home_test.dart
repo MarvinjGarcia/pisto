@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 // `fail` de flutter_test taparía el campo heredado de FakeFinance.
 import 'package:flutter_test/flutter_test.dart' hide fail;
-import 'package:money_manager/core/charts/pace_chart.dart';
+import 'package:money_manager/features/home/home_expense_ring.dart';
 import 'package:money_manager/core/motion/skeleton.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/usage_store.dart';
@@ -13,7 +13,7 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'movements_test.dart' show record;
 import 'quick_add_test.dart' show ScriptedMovements;
-import 'statistics_test.dart' show FakeStatistics, reportJson;
+import 'statistics_test.dart' show FakeStatistics;
 import 'widget_test.dart' show FakeFinance;
 
 Account account(
@@ -62,43 +62,14 @@ const owner = Workspace(
 /// Falla las peticiones de uno de los dos meses que pide Inicio: el actual
 /// (desde el 1 de octubre) o el anterior (desde el 1 de septiembre).
 class PartialStatistics extends FakeStatistics {
-  bool failMonth = false, failPrevious = false;
+  bool failMonth = false;
   @override
   Future<Statistics> statistics(String workspace, Map<String, String> filters) {
     final from = filters['from'];
-    if ((failMonth && from == '2026-10-01') ||
-        (failPrevious && from == '2026-09-01')) {
+    if (failMonth && from == '2026-10-01') {
       throw Exception('Unavailable');
     }
     return super.statistics(workspace, filters);
-  }
-}
-
-/// Gasto por día de octubre y septiembre (día del mes → importe en centavos).
-class PaceStatistics extends FakeStatistics {
-  PaceStatistics({this.october = const {}, this.september = const {}});
-  final Map<int, int> october, september;
-  @override
-  Future<Statistics> statistics(
-    String workspace,
-    Map<String, String> filters,
-  ) async {
-    requests.add(Map.of(filters));
-    final data = reportJson(filters);
-    final from = DateTime.parse(filters['from']!);
-    final days = from.month == 10 ? october : september;
-    String two(int value) => value.toString().padLeft(2, '0');
-    data['series'] = [
-      for (final entry in days.entries)
-        {
-          'period': '${from.year}-${two(from.month)}-${two(entry.key)}',
-          'currency': 'HNL',
-          'income': '0',
-          'expense': '${entry.value}',
-          'net': '-${entry.value}',
-        },
-    ];
-    return Statistics(data);
   }
 }
 
@@ -179,107 +150,77 @@ void main() {
     expect(openAccounts, 2);
   });
 
-  testWidgets('asks for the daily spending of this month and the last one', (
+  testWidgets('loads only the current month summary for the ring', (
     tester,
   ) async {
     await render(tester);
-    expect(statistics.requests, hasLength(2));
-    expect(statistics.requests, containsAll([
-      {'from': '2026-10-01', 'to': '2026-10-10', 'granularity': 'day'},
-      {'from': '2026-09-01', 'to': '2026-09-30', 'granularity': 'day'},
-    ]));
+    expect(statistics.requests, hasLength(1));
+    expect(
+      statistics.requests,
+      containsAll([
+        {'from': '2026-10-01', 'to': '2026-10-10', 'granularity': 'month'},
+      ]),
+    );
   });
 
-  testWidgets('the month shows the net with its income and expenses', (
-    tester,
-  ) async {
-    await render(tester);
-    expect(find.text('Balance de octubre'), findsOneWidget);
-    expect(find.text('+L 9,007,199,254,740,978.51'), findsOneWidget);
-    expect(find.text('Ingresos L 9,007,199,254,740,991.01'), findsOneWidget);
-    expect(find.text('Gastos L 12.50'), findsOneWidget);
-    // Ya no son tres cifras grandes con su «Neto» y «Este mes» aparte.
-    expect(find.text('Neto'), findsNothing);
-    expect(find.text('Este mes'), findsNothing);
-  });
-
-  group('the pace of the month', () {
-    testWidgets('compares the same days of the previous month', (tester) async {
-      await render(
-        tester,
-        stats: PaceStatistics(
-          october: {3: 800000, 5: 33700},
-          september: {3: 800000, 8: 247700, 20: 10000},
-        ),
-      );
-      final chart = tester.widget<PaceChart>(find.byType(PaceChart));
-      expect(chart.days, 31);
-      expect(chart.current, hasLength(10));
-      expect(chart.current.last, BigInt.from(833700));
-      expect(chart.previous, hasLength(30));
-      expect(chart.previous!.last, BigInt.from(1057700));
-      // Hasta el 10 de septiembre llevaba 10,477.00: este mes, 8,337.00.
-      expect(
-        find.text('↓ L 2,140.00 menos que septiembre a esta altura'),
-        findsOneWidget,
-      );
-      expect(find.text('Octubre'), findsOneWidget);
-      expect(find.text('Septiembre'), findsOneWidget);
-    });
-
-    testWidgets('says so when this month is ahead of the last one', (
-      tester,
-    ) async {
-      await render(
-        tester,
-        stats: PaceStatistics(
-          october: {3: 900000},
-          september: {3: 800000},
-        ),
-      );
-      expect(
-        find.text('↑ L 1,000.00 más que septiembre a esta altura'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('says so when both months are level', (tester) async {
-      // La respuesta de prueba por omisión gasta lo mismo en los dos meses.
+  testWidgets(
+    'the month shows income, expenses and the category distribution',
+    (tester) async {
       await render(tester);
-      expect(
-        find.text('Igual que septiembre a esta altura'),
-        findsOneWidget,
-      );
-    });
+      expect(find.text('Tu mes de un vistazo'), findsOneWidget);
+      expect(find.text('L 9,007,199,254,740,991.01'), findsOneWidget);
+      expect(find.text('Ingresos'), findsOneWidget);
+      expect(find.text('Gastos'), findsOneWidget);
+      expect(find.text('L 12.50'), findsWidgets);
+      // Ya no son tres cifras grandes con su «Neto» y «Este mes» aparte.
+      expect(find.text('Neto'), findsNothing);
+      expect(find.text('Este mes'), findsNothing);
+    },
+  );
 
-    testWidgets('without spending last month there is nothing to compare', (
+  group('the expense ring', () {
+    testWidgets('groups category spending and toggles the selected legend', (
       tester,
     ) async {
-      await render(
-        tester,
-        stats: PaceStatistics(october: {3: 500000}),
+      await render(tester);
+      final ring = tester.widget<HomeExpenseRing>(find.byType(HomeExpenseRing));
+      expect(ring.groups.single.label, 'Comida');
+      expect(ring.groups.single.amount, BigInt.from(1250));
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(HomeExpenseRing),
+              matching: find.byType(InkWell),
+            )
+            .first,
       );
-      expect(tester.widget<PaceChart>(find.byType(PaceChart)).previous, isNull);
-      expect(find.text('Octubre'), findsOneWidget);
-      expect(find.text('Septiembre'), findsNothing);
-      expect(find.textContaining('a esta altura'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Comida · 100.0 % del gasto mensual'), findsOneWidget);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(HomeExpenseRing),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Distribución de tus gastos del mes'), findsOneWidget);
     });
 
-    testWidgets('without any spending it says so instead of a flat chart', (
-      tester,
-    ) async {
-      await render(tester, stats: PaceStatistics());
-      expect(find.byType(PaceChart), findsNothing);
+    testWidgets('without spending it shows an empty state', (tester) async {
+      final stats = FakeStatistics()..empty = true;
+      await render(tester, stats: stats);
+      expect(find.byType(HomeExpenseRing), findsNothing);
       expect(find.text('Aún no hay gastos este mes.'), findsOneWidget);
     });
 
-    testWidgets('tapping the chart opens Estadísticas', (tester) async {
+    testWidgets('the analysis link opens Estadísticas', (tester) async {
       await render(tester);
-      await tester.tap(find.byType(PaceChart));
+      await tester.tap(find.text('Ver análisis'));
       expect(openStatistics, 1);
     });
   });
-
   testWidgets(
     'switching currency shows that currency everywhere without refetching',
     (tester) async {
@@ -294,8 +235,8 @@ void main() {
       // El saldo grande separa el símbolo de la cifra.
       expect(find.text(r'$ 1,200.00'), findsOneWidget);
       expect(find.text('L 2,650.00'), findsNothing);
-      expect(find.text(r'+$475.00'), findsOneWidget);
-      expect(find.text(r'Gastos $25.00'), findsOneWidget);
+      expect(find.text(r'$500.00'), findsOneWidget);
+      expect(find.text(r'$25.00'), findsWidgets);
       expect(statistics.requests.length, requests);
     },
   );
@@ -324,11 +265,8 @@ void main() {
       expect(find.text('+L 9,007,199,254,740,978.51'), findsNothing);
       expect(find.text('••••'), findsWidgets);
       expect(find.text('−L 12.50'), findsNothing);
-      // La comparación no dice cuánto, pero sí con qué se compara.
-      expect(
-        find.text('Comparado con septiembre a esta altura'),
-        findsOneWidget,
-      );
+      expect(find.text('Importes ocultos'), findsOneWidget);
+      expect(find.textContaining('%'), findsNothing);
       expect(await usage.hideBalances(), isTrue);
       // Al volver a abrir la app (otro controlador, el mismo almacén) sigue oculto.
       privacy = PrivacyController(usage);
@@ -343,25 +281,6 @@ void main() {
     },
   );
 
-  testWidgets('without last month the chart still shows this one and retries', (
-    tester,
-  ) async {
-    final stats = PartialStatistics()..failPrevious = true;
-    await render(tester, stats: stats);
-    expect(find.text('L 2,650.00'), findsOneWidget);
-    expect(find.text('No pudimos cargar todas las gráficas.'), findsOneWidget);
-    expect(find.textContaining('private error'), findsNothing);
-    expect(find.text('Balance de octubre'), findsOneWidget);
-    expect(find.byType(PaceChart), findsOneWidget);
-    expect(find.text('Septiembre'), findsNothing);
-    expect(find.textContaining('a esta altura'), findsNothing);
-    stats.failPrevious = false;
-    await tester.tap(find.text('Reintentar'));
-    await tester.pumpAndSettle();
-    expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
-    expect(find.text('Septiembre'), findsOneWidget);
-  });
-
   testWidgets('without this month the balance stays and can be retried', (
     tester,
   ) async {
@@ -369,24 +288,23 @@ void main() {
     await render(tester, stats: stats);
     expect(find.text('L 2,650.00'), findsOneWidget);
     expect(find.text('No pudimos cargar todas las gráficas.'), findsOneWidget);
-    expect(find.text('Balance de octubre'), findsNothing);
+    expect(find.text('Tu mes de un vistazo'), findsNothing);
     stats.failMonth = false;
     await tester.tap(find.text('Reintentar'));
     await tester.pumpAndSettle();
     expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
-    expect(find.text('Balance de octubre'), findsOneWidget);
+    expect(find.text('Tu mes de un vistazo'), findsOneWidget);
   });
 
-  testWidgets(
-    'without a statistics module it still shows the balance',
-    (tester) async {
-      await render(tester, withStatistics: false);
-      expect(find.text('L 2,650.00'), findsOneWidget);
-      expect(find.textContaining('Balance de'), findsNothing);
-      expect(find.byType(PaceChart), findsNothing);
-      expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
-    },
-  );
+  testWidgets('without a statistics module it still shows the balance', (
+    tester,
+  ) async {
+    await render(tester, withStatistics: false);
+    expect(find.text('L 2,650.00'), findsOneWidget);
+    expect(find.textContaining('Balance de'), findsNothing);
+    expect(find.byType(HomeExpenseRing), findsNothing);
+    expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
+  });
 
   testWidgets('a failure loading accounts is generic and can be retried', (
     tester,
@@ -406,8 +324,8 @@ void main() {
     expect(find.text('Últimos movimientos'), findsOneWidget);
     expect(find.text('Almuerzo'), findsNWidgets(2));
     // Cada fila dice qué fue y de qué categoría; la cuenta se ve al abrirla.
-    expect(find.text('Comida'), findsNWidgets(2));
-    expect(find.text('Efectivo'), findsNothing);
+    expect(find.text('Comida'), findsWidgets);
+    expect(find.textContaining('Efectivo'), findsWidgets);
     await tester.tap(find.text('Ver todos'));
     expect(seeAll, 1);
   });

@@ -390,21 +390,21 @@ void main() {
       ('on a large phone', const Size(412, 892)),
       ('on a small phone', const Size(320, 640)),
     ]) {
-      testWidgets('is large and sits proud of the bar $name', (tester) async {
+      testWidgets('is integrated and aligned inside the island $name', (
+        tester,
+      ) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         await render(tester);
-        final fab = tester.getRect(find.byType(FloatingActionButton));
+        final fab = tester.getRect(find.byType(NewMovementButton));
         final bar = tester.getRect(find.byType(PistoNavBar));
         expect(
           fab.size,
           const Size(newMovementButtonSize, newMovementButtonSize),
         );
-        // El botón sobresale unos 10 px de la isla, que empieza 16 px bajo el
-        // borde de la barra: queda a ≈ 6 px de ese borde, sin salirse de ella.
-        final inset = fab.top - bar.top;
-        expect(inset, inInclusiveRange(4, 10));
+        expect(fab.top, greaterThan(bar.top));
+        expect(fab.center.dy, closeTo(tester.getCenter(tab('Inicio')).dy, .5));
         expect(fab.bottom, lessThan(bar.bottom));
         expect(fab.center.dx, closeTo(bar.center.dx, 0.5));
         expect(tab('Inicio'), findsOneWidget);
@@ -415,17 +415,11 @@ void main() {
           ),
           findsNothing,
         );
-        // Ningún botón de la barra queda debajo del suyo.
-        final buttons = find.descendant(
-          of: find.byType(PistoNavBar),
-          matching: find.byType(InkWell),
-        );
-        expect(buttons, findsNWidgets(4));
-        for (final element in buttons.evaluate()) {
-          final rect = tester.getRect(find.byWidget(element.widget));
-          expect(rect.overlaps(fab), isFalse, reason: '$rect pisa $fab');
+        for (final label in ['Inicio', 'Movimientos', 'Estadísticas', 'Más']) {
+          final rect = tester.getRect(tab(label));
+          expect(rect.overlaps(fab), isFalse, reason: '$label pisa el botón +');
         }
-        await tester.tap(find.byType(FloatingActionButton));
+        await tester.tap(find.byType(NewMovementButton));
         await tester.pumpAndSettle();
         expect(find.text('Nuevo movimiento'), findsOneWidget);
       });

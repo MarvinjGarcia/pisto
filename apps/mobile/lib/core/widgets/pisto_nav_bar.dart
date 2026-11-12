@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../motion/haptics.dart';
 import '../motion/motion.dart';
-import '../theme/pisto_theme.dart' show pistoFabRadius;
 import '../theme/tokens.g.dart';
 
 class NavItem {
@@ -17,93 +16,43 @@ class NavItem {
   final IconData icon, selectedIcon;
 }
 
-/// Tamaño del botón «+» y espacio central que evita tapar las pestañas.
-const double newMovementButtonSize = 64;
-const double _fabGap = newMovementButtonSize + 16;
-
-/// Medidas de la isla. Las curvas son concéntricas: el radio de la píldora es
-/// el de la isla menos el borde y el relleno interior.
-const double _barTop = 16;
+const double newMovementButtonSize = 44;
+const double _barTop = 12;
 const double _barBottom = 12;
-const double _islandHeight = 64;
-const double _islandRadius = 28;
-const double _islandBorder = 1;
+const double _islandHeight = 60;
+const double _islandRadius = 23;
 const double _islandPadding = 6;
-const double _pillRadius = _islandRadius - _islandBorder - _islandPadding;
-const double _pillMaxWidth = 56;
+const double _pillRadius = 13;
+const double _pillSize = 40;
+const double _fadeHeight = 24;
 
-/// Cuánto sobresale el «+» por encima de la isla y el grosor del anillo de color
-/// papel que lo separa de ella (la «muesca»).
-const double _fabRaise = 10;
-const double _fabRing = 5;
-
-/// Altura del desvanecido que suaviza el corte del contenido sobre la isla.
-const double _fadeHeight = 28;
-
-/// Ubicación del botón «+»: acoplado a la isla y elevado [_fabRaise] sobre su
-/// borde superior. El anillo es simétrico, así que el centro es el mismo.
-class LoweredCenterDocked extends FloatingActionButtonLocation {
-  const LoweredCenterDocked({
-    this.drop = _barTop + newMovementButtonSize / 2 - _fabRaise,
-  });
-
-  /// Cuánto baja respecto de la ubicación acoplada estándar.
-  final double drop;
-
-  @override
-  Offset getOffset(ScaffoldPrelayoutGeometry geometry) {
-    final docked = FloatingActionButtonLocation.centerDocked.getOffset(
-      geometry,
-    );
-    final safe = math.max(
-      geometry.minViewPadding.bottom,
-      geometry.minInsets.bottom,
-    );
-    final lowest =
-        geometry.scaffoldSize.height -
-        geometry.floatingActionButtonSize.height -
-        safe;
-    return Offset(docked.dx, math.min(docked.dy + drop, lowest));
-  }
-
-  @override
-  String toString() => 'LoweredCenterDocked($drop)';
-}
-
-/// Isla de navegación separada de los bordes de la pantalla. La pestaña activa
-/// la marca una píldora de tinta que se desliza (igual que la selección de los
-/// chips); el amarillo queda solo para el botón «+». Los nombres de las
-/// pestañas siguen disponibles para accesibilidad y pulsación prolongada.
+/// One floating island with equally spaced slots; the action shares their baseline.
 class PistoNavBar extends StatelessWidget {
   const PistoNavBar({
     super.key,
     required this.items,
     required this.index,
     required this.onSelected,
-    this.gap = false,
-  });
+    this.onCreate,
+  }) : assert(items.length > 0);
   final List<NavItem> items;
   final int index;
   final ValueChanged<int> onSelected;
-  final bool gap;
+  final VoidCallback? onCreate;
 
-  /// Dos capas teñidas de tinta (contacto + difusa) para que la isla flote sobre
-  /// el papel sin ensuciarlo de gris. En oscuro, ninguna: una sombra negra sobre
-  /// un fondo casi negro solo se ve como una mancha bajo la barra, así que la
-  /// isla se separa con su fondo algo más claro y un borde más marcado.
   List<BoxShadow> _shadows(bool dark) => dark
       ? const []
       : [
           BoxShadow(
-            color: PistoTokens.brandInk.withValues(alpha: .08),
+            color: PistoTokens.brandInk.withValues(alpha: .05),
             blurRadius: 2,
             offset: const Offset(0, 1),
           ),
           BoxShadow(
-            color: PistoTokens.brandInk.withValues(alpha: .20),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-            spreadRadius: -6,
+            color: PistoTokens.brandInk.withValues(alpha: .08),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+            spreadRadius: -4,
           ),
         ];
 
@@ -113,13 +62,9 @@ class PistoNavBar extends StatelessWidget {
     final dark = scheme.brightness == Brightness.dark;
     final paper = Theme.of(context).scaffoldBackgroundColor;
     final half = (items.length + 1) ~/ 2;
-    Widget slot(int i) => Expanded(
-      child: _NavButton(
-        item: items[i],
-        selected: i == index,
-        onTap: () => onSelected(i),
-      ),
-    );
+    final hasAction = onCreate != null;
+    final slots = items.length + (hasAction ? 1 : 0);
+    int slotIndex(int i) => i + (hasAction && i >= half ? 1 : 0);
     return SafeArea(
       top: false,
       child: SizedBox(
@@ -127,9 +72,6 @@ class PistoNavBar extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            // El contenido termina justo sobre la barra: este degradado, pintado
-            // hacia arriba fuera de sus límites, lo disuelve en el papel en vez de
-            // cortar el texto por la mitad. No intercepta toques.
             Positioned(
               left: 0,
               right: 0,
@@ -154,7 +96,7 @@ class PistoNavBar extends StatelessWidget {
             ),
             Positioned.fill(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, _barTop, 20, _barBottom),
+                padding: const EdgeInsets.fromLTRB(16, _barTop, 16, _barBottom),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: scheme.surfaceContainerLowest,
@@ -164,93 +106,73 @@ class PistoNavBar extends StatelessWidget {
                           ? Color.lerp(
                               scheme.outlineVariant,
                               scheme.outline,
-                              .25,
+                              .2,
                             )!
                           : scheme.outlineVariant,
-                      width: _islandBorder,
                     ),
                     boxShadow: _shadows(dark),
                   ),
-                  child: Stack(
-                    children: [
-                      Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(
-                          _islandRadius - _islandBorder,
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Padding(
-                          padding: const EdgeInsets.all(_islandPadding),
-                          child: LayoutBuilder(
-                            builder: (context, box) {
-                              final reserved = gap ? _fabGap : 0.0;
-                              final slotWidth =
-                                  (box.maxWidth - reserved) / items.length;
-                              double slotLeft(int i) =>
-                                  i * slotWidth +
-                                  (gap && i >= half ? _fabGap : 0);
-                              final pillWidth = math.max(
-                                0.0,
-                                math.min(_pillMaxWidth, slotWidth - 4),
-                              );
-                              return Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  if (index >= 0 && index < items.length)
-                                    AnimatedPositioned(
-                                      duration: motionDuration(
-                                        context,
-                                        PistoMotion.standard,
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(_islandRadius),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: const EdgeInsets.all(_islandPadding),
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final width = box.maxWidth / slots;
+                          final indicatorWidth = math.min(_pillSize, width - 4);
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (index >= 0 && index < items.length)
+                                AnimatedPositioned(
+                                  duration: motionDuration(
+                                    context,
+                                    PistoMotion.standard,
+                                  ),
+                                  curve: PistoMotion.curve,
+                                  left:
+                                      slotIndex(index) * width +
+                                      (width - indicatorWidth) / 2,
+                                  top: (box.maxHeight - _pillSize) / 2,
+                                  width: indicatorWidth,
+                                  height: _pillSize,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: scheme.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(
+                                        _pillRadius,
                                       ),
-                                      curve: PistoMotion.curve,
-                                      left:
-                                          slotLeft(index) +
-                                          (slotWidth - pillWidth) / 2,
-                                      top: 0,
-                                      bottom: 0,
-                                      width: pillWidth,
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: scheme.onSurface,
-                                          borderRadius: BorderRadius.circular(
-                                            _pillRadius,
+                                    ),
+                                  ),
+                                ),
+                              Row(
+                                children: [
+                                  for (var i = 0; i < items.length; i++) ...[
+                                    if (hasAction && i == half)
+                                      Expanded(
+                                        child: Center(
+                                          child: NewMovementButton(
+                                            onPressed: onCreate!,
                                           ),
                                         ),
                                       ),
+                                    Expanded(
+                                      child: _NavButton(
+                                        item: items[i],
+                                        selected: i == index,
+                                        onTap: () => onSelected(i),
+                                      ),
                                     ),
-                                  Row(
-                                    children: [
-                                      for (
-                                        var i = 0;
-                                        i < items.length;
-                                        i++
-                                      ) ...[
-                                        if (gap && i == half)
-                                          const SizedBox(width: _fabGap),
-                                        slot(i),
-                                      ],
-                                    ],
-                                  ),
+                                  ],
                                 ],
-                              );
-                            },
-                          ),
-                        ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                      if (dark)
-                        Positioned(
-                          top: 0,
-                          left: _islandRadius,
-                          right: _islandRadius,
-                          height: 1,
-                          child: IgnorePointer(
-                            child: ColoredBox(
-                              color: const Color(0xFFFFFFFF)
-                                  .withValues(alpha: .07),
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -262,33 +184,27 @@ class PistoNavBar extends StatelessWidget {
   }
 }
 
-/// Botón «+» de la barra: el botón de acción de la app rodeado de un anillo del
-/// color del papel. Donde se solapa con la isla, el anillo la «corta» y el botón
-/// queda encajado en ella en vez de tapándola.
+/// Integrated action: no separate floating layer, cutout or surrounding ring.
 class NewMovementButton extends StatelessWidget {
   const NewMovementButton({super.key, required this.onPressed});
   final VoidCallback onPressed;
-
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: BorderRadius.circular(pistoFabRadius + _fabRing),
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: newMovementButtonSize,
+    child: IconButton.filled(
+      tooltip: 'Registrar movimiento',
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+        fixedSize: const Size.square(newMovementButtonSize),
+        minimumSize: const Size.square(newMovementButtonSize),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(_fabRing),
-        child: FloatingActionButton(
-          tooltip: 'Registrar movimiento',
-          backgroundColor: theme.colorScheme.primary,
-          foregroundColor: theme.colorScheme.onPrimary,
-          onPressed: onPressed,
-          child: const Icon(Icons.add, size: 34),
-        ),
-      ),
-    );
-  }
+      icon: const Icon(Icons.add, size: 24),
+    ),
+  );
 }
 
 class _NavButton extends StatefulWidget {
@@ -358,8 +274,7 @@ class _NavButtonState extends State<_NavButton>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Sobre la píldora de tinta el icono va en el color del papel.
-    final color = widget.selected ? scheme.surface : scheme.onSurfaceVariant;
+    final color = widget.selected ? scheme.onSurface : scheme.onSurfaceVariant;
     final item = widget.item;
     return Tooltip(
       message: item.label,
@@ -393,7 +308,7 @@ class _NavButtonState extends State<_NavButton>
                   builder: (context, value, _) => Icon(
                     widget.selected ? item.selectedIcon : item.icon,
                     color: value,
-                    size: 24,
+                    size: 22,
                   ),
                 ),
               ),

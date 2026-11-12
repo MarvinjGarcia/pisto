@@ -172,8 +172,14 @@ Future<void> showForm(WidgetTester tester, Widget form) async {
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
-            onPressed: () =>
-                showDialog<void>(context: context, builder: (_) => form),
+            onPressed: () => form is AccountForm
+                ? showAccountEditor(
+                    context,
+                    workspace: form.workspace,
+                    repository: form.repository,
+                    account: form.account,
+                  )
+                : showDialog<void>(context: context, builder: (_) => form),
             child: const Text('Abrir'),
           ),
         ),
@@ -282,7 +288,7 @@ void main() {
           account: account,
         ),
       );
-      expect(find.byType(TextFormField), findsNWidgets(3));
+      expect(find.byType(TextFormField), findsNWidgets(2));
       await tester.enterText(find.byType(TextFormField).first, 'Renamed');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();

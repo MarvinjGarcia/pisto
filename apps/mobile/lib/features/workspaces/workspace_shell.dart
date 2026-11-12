@@ -356,8 +356,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     ),
     _Tab.movements => const NavItem(
       label: 'Movimientos',
-      icon: Icons.receipt_long_outlined,
-      selectedIcon: Icons.receipt_long,
+      icon: Icons.swap_horiz_rounded,
+      selectedIcon: Icons.swap_horiz_rounded,
     ),
     _Tab.statistics => const NavItem(
       label: 'Estadísticas',
@@ -366,8 +366,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     ),
     _Tab.more => const NavItem(
       label: 'Más',
-      icon: Icons.more_horiz,
-      selectedIcon: Icons.more_horiz,
+      icon: Icons.grid_view_outlined,
+      selectedIcon: Icons.grid_view_rounded,
     ),
   };
 
@@ -673,6 +673,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         showCreateButton: false,
         preset: _preset,
         onDataChanged: _markOthersStale,
+        usage: widget.usage,
       ),
       _Tab.statistics => StatisticsScreen(
         key: ValueKey('$scope:statistics'),
@@ -920,13 +921,9 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             ? PistoNavBar(
                 items: tabs.map(_item).toList(),
                 index: tabs.indexOf(_tab),
-                gap: showFab,
+                onCreate: showFab ? () => _newMovement(workspace) : null,
                 onSelected: (index) => _select(tabs[index]),
               )
-            : null,
-        floatingActionButtonLocation: const LoweredCenterDocked(),
-        floatingActionButton: showFab
-            ? NewMovementButton(onPressed: () => _newMovement(workspace))
             : null,
       ),
     );

@@ -21,8 +21,7 @@ import 'package:money_manager/features/categories/category_suggestions.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
-import 'catalog_test.dart'
-    show CatalogFake, openMenu, showForm, viewer, workspace;
+import 'catalog_test.dart' show CatalogFake, showForm, viewer, workspace;
 import 'quick_add_test.dart' show ScriptedMovements;
 
 Category category(
@@ -836,8 +835,14 @@ void main() {
       await render(tester);
       expect(find.text('L 1,500.00'), findsOneWidget);
       expect(find.text('−L 25.00'), findsOneWidget);
-      expect(find.text('Cuenta bancaria · HNL'), findsOneWidget);
-      expect(find.text('Otra · USD'), findsOneWidget);
+      await tester.tap(find.text('Zzz'));
+      await tester.pumpAndSettle();
+      expect(find.text('USD'), findsWidgets);
+      expect(find.text('Otra'), findsWidgets);
+      await tester.tap(find.byTooltip('Cuenta siguiente'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ahorro'), findsOneWidget);
+      expect(find.text('Cuenta bancaria'), findsWidgets);
     });
 
     testWidgets(
@@ -1010,6 +1015,8 @@ void main() {
             .selected,
         isTrue,
       );
+      await tester.tap(find.text('Diseño'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Familia'));
       await tester.tap(find.text('Familia'));
       await tester.pumpAndSettle();
@@ -1086,8 +1093,7 @@ void main() {
     });
   });
 
-  testWidgets('openMenu helper targets the row menu', (tester) async {
-    // Garantiza que el tooltip del menú sea estable para las demás pruebas.
+  testWidgets('the wallet opens its editor as a bottom sheet', (tester) async {
     final repository = CatalogFake()..accountRows.add(account('a', 'Efectivo'));
     await tester.pumpWidget(
       MaterialApp(
@@ -1097,7 +1103,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await openMenu(tester, 'Efectivo');
-    expect(find.text('Editar'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Editar cuenta'), 200);
+    await tester.tap(find.text('Editar cuenta'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byTooltip('Cerrar editor'), findsOneWidget);
   });
 }

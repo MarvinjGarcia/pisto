@@ -159,10 +159,10 @@ void main() {
       Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) =>
-                  AccountForm(workspace: workspace, repository: repository),
+            onPressed: () => showAccountEditor(
+              context,
+              workspace: workspace,
+              repository: repository,
             ),
             child: const Text('Abrir'),
           ),

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/core/charts/pace_chart.dart';
+import 'package:money_manager/features/home/home_expense_ring.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/usage_store.dart';
@@ -61,8 +61,8 @@ class PreviewStatistics extends FakeStatistics {
       {
         'currency': 'HNL',
         'income': '3500000',
-        'expense': '1234000',
-        'net': '2266000',
+        'expense': '1265000',
+        'net': '2235000',
         'count': 45,
       },
     ];
@@ -176,11 +176,6 @@ void main() {
               onOpenMovements: () {},
               onOpenStatistics: () {},
             ),
-            floatingActionButton: FloatingActionButton(
-              onPressed: () {},
-              child: const Icon(Icons.add),
-            ),
-            floatingActionButtonLocation: const LoweredCenterDocked(),
             bottomNavigationBar: PistoNavBar(
               items: const [
                 NavItem(
@@ -190,8 +185,8 @@ void main() {
                 ),
                 NavItem(
                   label: 'Movimientos',
-                  icon: Icons.swap_vert,
-                  selectedIcon: Icons.swap_vert,
+                  icon: Icons.swap_horiz_rounded,
+                  selectedIcon: Icons.swap_horiz_rounded,
                 ),
                 NavItem(
                   label: 'Estadísticas',
@@ -200,12 +195,12 @@ void main() {
                 ),
                 NavItem(
                   label: 'Más',
-                  icon: Icons.more_horiz,
-                  selectedIcon: Icons.more_horiz,
+                  icon: Icons.grid_view_outlined,
+                  selectedIcon: Icons.grid_view_rounded,
                 ),
               ],
               index: 0,
-              gap: true,
+              onCreate: () {},
               onSelected: (_) {},
             ),
           ),
@@ -243,8 +238,8 @@ void main() {
         await open(tester, brightness);
         await capture(tester, '${brightness.name}-overview');
         expect(find.text('Saldo total'), findsOneWidget);
-        expect(find.text('Balance de octubre'), findsOneWidget);
-        expect(find.byType(PaceChart), findsOneWidget);
+        expect(find.text('Tu mes de un vistazo'), findsOneWidget);
+        expect(find.byType(HomeExpenseRing), findsOneWidget);
         expect(find.text('Últimos movimientos'), findsOneWidget);
         // Lo que ya no está: categorías y cuentas viven en Estadísticas y Cuentas.
         expect(find.text('Tus gastos'), findsNothing);
@@ -263,8 +258,8 @@ void main() {
     // Ningún importe con decimales a la vista: solo «••••».
     expect(find.textContaining(RegExp(r'\d[\d,]*\.\d\d')), findsNothing);
     expect(find.text('••••'), findsWidgets);
-    expect(find.text('Balance de octubre'), findsOneWidget);
-    expect(find.byType(PaceChart), findsOneWidget);
+    expect(find.text('Tu mes de un vistazo'), findsOneWidget);
+    expect(find.byType(HomeExpenseRing), findsOneWidget);
   });
 
   testWidgets('large text fits on a narrow phone', (tester) async {

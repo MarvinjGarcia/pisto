@@ -126,7 +126,7 @@ void main() {
         (f) =>
             f['offset'] == '0' &&
             f.containsKey('includeCancelled') &&
-            f['limit'] != '5' &&
+            f['limit'] != '3' &&
             f['limit'] != '100',
       )
       .length;
@@ -201,7 +201,7 @@ void main() {
       expect(movements.filters.last['kind'], 'expense');
       // Pide lo que ya estaba cargado (26) para que la lista no se acorte.
       final firstPage = movements.filters.lastWhere(
-        (f) => f['offset'] == '0' && f['limit'] != '5',
+        (f) => f['offset'] == '0' && f['limit'] != '3',
       );
       expect(firstPage['limit'], '26');
       expect(

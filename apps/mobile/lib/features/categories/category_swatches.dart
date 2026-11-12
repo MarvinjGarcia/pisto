@@ -12,19 +12,20 @@ class CategorySwatches extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.enabled = true,
+    this.palette = categoryPalette,
   });
   final String selected;
   final ValueChanged<String> onSelected;
   final bool enabled;
+  final List<PaletteColor> palette;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final value = selected.toLowerCase();
     final colors = [
-      if (!categoryPalette.any((c) => c.hex == value))
-        PaletteColor(value, 'Actual'),
-      ...categoryPalette,
+      if (!palette.any((c) => c.hex == value)) PaletteColor(value, 'Actual'),
+      ...palette,
     ];
     return Wrap(
       spacing: 4,
@@ -56,7 +57,11 @@ class CategorySwatches extends StatelessWidget {
                         ),
                       ),
                       child: color.hex == value
-                          ? const Icon(Icons.check, size: 18, color: Colors.white)
+                          ? const Icon(
+                              Icons.check,
+                              size: 18,
+                              color: Colors.white,
+                            )
                           : null,
                     ),
                   ),

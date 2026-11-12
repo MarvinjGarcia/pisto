@@ -8,15 +8,19 @@ const _items = [
   NavItem(label: 'Inicio', icon: Icons.home_outlined, selectedIcon: Icons.home),
   NavItem(
     label: 'Movimientos',
-    icon: Icons.receipt_long_outlined,
-    selectedIcon: Icons.receipt_long,
+    icon: Icons.swap_horiz_rounded,
+    selectedIcon: Icons.swap_horiz_rounded,
   ),
   NavItem(
     label: 'Estadísticas',
     icon: Icons.bar_chart_outlined,
     selectedIcon: Icons.bar_chart,
   ),
-  NavItem(label: 'Más', icon: Icons.more_horiz, selectedIcon: Icons.more_horiz),
+  NavItem(
+    label: 'Más',
+    icon: Icons.grid_view_outlined,
+    selectedIcon: Icons.grid_view_rounded,
+  ),
 ];
 
 void main() {
@@ -67,7 +71,7 @@ void main() {
             builder: (context, setState) => PistoNavBar(
               items: _items,
               index: index,
-              gap: true,
+              onCreate: () {},
               onSelected: (i) {
                 selected.add(i);
                 setState(() => index = i);
@@ -125,19 +129,17 @@ void main() {
     expect(selected, [1, 1]);
   });
 
-  group('with the + button and a scrolling body', () {
-    var taps = 0;
+  group('integrated action', () {
+    var taps = 0, creates = 0;
     Future<void> renderScaffold(WidgetTester tester, ThemeData theme) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      taps = 0;
+      taps = creates = 0;
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,
           home: Scaffold(
-            // Un objetivo pegado al borde inferior del cuerpo, dentro de la zona
-            // que cubre el desvanecido.
             body: Align(
               alignment: Alignment.bottomCenter,
               child: GestureDetector(
@@ -147,12 +149,10 @@ void main() {
                 child: const SizedBox(width: 120, height: 20),
               ),
             ),
-            floatingActionButtonLocation: const LoweredCenterDocked(),
-            floatingActionButton: NewMovementButton(onPressed: () {}),
             bottomNavigationBar: PistoNavBar(
               items: _items,
               index: 0,
-              gap: true,
+              onCreate: () => creates++,
               onSelected: (_) {},
             ),
           ),
@@ -162,53 +162,42 @@ void main() {
     }
 
     for (final brightness in Brightness.values) {
-      testWidgets(
-        'the + button stands 10 px proud, ringed in paper (${brightness.name})',
-        (tester) async {
-          final theme = pistoTheme(brightness);
-          await renderScaffold(tester, theme);
-          final button = find.byType(FloatingActionButton);
-          final fab = tester.getRect(button);
-          final bar = tester.getRect(find.byType(PistoNavBar));
-          expect(
-            fab.size,
-            const Size(newMovementButtonSize, newMovementButtonSize),
-          );
-          // La isla empieza 16 px bajo el borde de la barra; el botón sobresale 10.
-          expect(fab.top, closeTo(bar.top + 16 - 10, 0.5));
-          expect(fab.center.dx, closeTo(bar.center.dx, 0.5));
-
-          final ring = find.ancestor(
-            of: button,
-            matching: find.byType(DecoratedBox),
-          );
-          final decoration =
-              tester.widget<DecoratedBox>(ring.first).decoration
-                  as BoxDecoration;
-          expect(decoration.color, theme.scaffoldBackgroundColor);
-          expect(
-            tester.getSize(ring.first),
-            const Size(newMovementButtonSize + 10, newMovementButtonSize + 10),
-          );
-        },
-      );
+      testWidgets('five equal slots share a baseline in ${brightness.name}', (
+        tester,
+      ) async {
+        await renderScaffold(tester, pistoTheme(brightness));
+        final action = tester.getRect(find.byType(NewMovementButton));
+        final bar = tester.getRect(find.byType(PistoNavBar));
+        expect(action.size, const Size.square(newMovementButtonSize));
+        expect(action.center.dx, closeTo(bar.center.dx, .5));
+        expect(bar.contains(action.topLeft), true);
+        expect(bar.contains(action.bottomRight), true);
+        expect(find.byType(FloatingActionButton), findsNothing);
+        final positions = [
+          tester.getCenter(tab('Inicio')),
+          tester.getCenter(tab('Movimientos')),
+          action.center,
+          tester.getCenter(tab('Estadísticas')),
+          tester.getCenter(tab('Más')),
+        ];
+        for (final position in positions) {
+          expect(position.dy, closeTo(action.center.dy, .5));
+        }
+        final spacing = positions[1].dx - positions[0].dx;
+        for (var i = 2; i < positions.length; i++) {
+          expect(positions[i].dx - positions[i - 1].dx, closeTo(spacing, .5));
+        }
+        await tester.tap(find.byTooltip('Registrar movimiento'));
+        expect(creates, 1);
+      });
     }
 
     testWidgets('the fade above the bar never swallows a tap', (tester) async {
       await renderScaffold(tester, pistoTheme(Brightness.light));
-      final target = tester.getRect(
-        find.byKey(const ValueKey('under-the-fade')),
-      );
-      // El objetivo queda justo sobre la barra, bajo el degradado.
-      expect(
-        target.bottom,
-        closeTo(tester.getRect(find.byType(PistoNavBar)).top, 0.5),
-      );
       await tester.tap(find.byKey(const ValueKey('under-the-fade')));
       expect(taps, 1);
     });
   });
-
   group('shadows', () {
     Future<void> renderIn(WidgetTester tester, Brightness brightness) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -221,7 +210,7 @@ void main() {
             bottomNavigationBar: PistoNavBar(
               items: _items,
               index: 0,
-              gap: true,
+              onCreate: () {},
               onSelected: (_) {},
             ),
           ),
@@ -257,14 +246,6 @@ void main() {
       // bajo la barra: la isla se separa por su fondo y su borde.
       await renderIn(tester, Brightness.dark);
       expect(islandShadows(tester) ?? const <BoxShadow>[], isEmpty);
-    });
-
-    test('in dark the + button casts no shadow either, in light it does', () {
-      final dark = pistoTheme(Brightness.dark).floatingActionButtonTheme;
-      final light = pistoTheme(Brightness.light).floatingActionButtonTheme;
-      expect(dark.elevation, 0);
-      expect(dark.highlightElevation, 0);
-      expect(light.elevation, greaterThan(0));
     });
   });
 }

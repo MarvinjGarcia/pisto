@@ -51,13 +51,40 @@ class _PreviewStatistics extends FakeStatistics {
     requests.add(Map.of(filters));
     final data = reportJson(filters);
     final from = DateTime.parse(filters['from']!);
-    String day(int i) => from
-        .add(Duration(days: i))
-        .toIso8601String()
-        .substring(0, 10);
-    const spend = [0, 31200, 0, 18200, 29000, 0, 116800, 0, 0, 81400, 31300,
-      0, 14200, 52700, 0, 0, 60000, 19570, 0, 24800, 0, 88000, 0, 35000, 0,
-      41000, 0, 250000, 0, 20000];
+    String day(int i) =>
+        from.add(Duration(days: i)).toIso8601String().substring(0, 10);
+    const spend = [
+      0,
+      31200,
+      0,
+      18200,
+      29000,
+      0,
+      116800,
+      0,
+      0,
+      81400,
+      31300,
+      0,
+      14200,
+      52700,
+      0,
+      0,
+      60000,
+      19570,
+      0,
+      24800,
+      0,
+      88000,
+      0,
+      35000,
+      0,
+      41000,
+      0,
+      250000,
+      0,
+      20000,
+    ];
     final expenses = [for (var i = 0; i < 30; i++) spend[i]];
     final sum = expenses.fold<int>(0, (a, b) => a + b);
     data['series'] = [
@@ -153,9 +180,8 @@ void main() {
           debugShowCheckedModeBanner: false,
           theme: pistoTheme(brightness),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(scale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
           home: Scaffold(
@@ -174,11 +200,6 @@ void main() {
               repository: _PreviewStatistics(),
               clock: () => today,
             ),
-            floatingActionButton: FloatingActionButton(
-              onPressed: () {},
-              child: const Icon(Icons.add),
-            ),
-            floatingActionButtonLocation: const LoweredCenterDocked(),
             bottomNavigationBar: PistoNavBar(
               items: const [
                 NavItem(
@@ -188,8 +209,8 @@ void main() {
                 ),
                 NavItem(
                   label: 'Movimientos',
-                  icon: Icons.receipt_long_outlined,
-                  selectedIcon: Icons.receipt_long,
+                  icon: Icons.swap_horiz_rounded,
+                  selectedIcon: Icons.swap_horiz_rounded,
                 ),
                 NavItem(
                   label: 'Estadísticas',
@@ -198,12 +219,12 @@ void main() {
                 ),
                 NavItem(
                   label: 'Más',
-                  icon: Icons.more_horiz,
-                  selectedIcon: Icons.more_horiz,
+                  icon: Icons.grid_view_outlined,
+                  selectedIcon: Icons.grid_view_rounded,
                 ),
               ],
               index: 2,
-              gap: true,
+              onCreate: () {},
               onSelected: (_) {},
             ),
           ),
@@ -223,9 +244,8 @@ void main() {
       final image = await boundary.toImage();
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       await Directory(directory).create(recursive: true);
-      await File(
-        '$directory/$name.png',
-      ).writeAsBytes(bytes!.buffer.asUint8List());
+      await File('$directory/$name.png')
+          .writeAsBytes(bytes!.buffer.asUint8List());
       image.dispose();
     });
   }

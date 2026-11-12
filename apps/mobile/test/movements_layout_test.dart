@@ -134,11 +134,6 @@ void main() {
               repository: _PreviewMovements(),
               showCreateButton: false,
             ),
-            floatingActionButton: FloatingActionButton(
-              onPressed: () {},
-              child: const Icon(Icons.add),
-            ),
-            floatingActionButtonLocation: const LoweredCenterDocked(),
             bottomNavigationBar: PistoNavBar(
               items: const [
                 NavItem(
@@ -148,8 +143,8 @@ void main() {
                 ),
                 NavItem(
                   label: 'Movimientos',
-                  icon: Icons.receipt_long_outlined,
-                  selectedIcon: Icons.receipt_long,
+                  icon: Icons.swap_horiz_rounded,
+                  selectedIcon: Icons.swap_horiz_rounded,
                 ),
                 NavItem(
                   label: 'Estadísticas',
@@ -158,12 +153,12 @@ void main() {
                 ),
                 NavItem(
                   label: 'Más',
-                  icon: Icons.more_horiz,
-                  selectedIcon: Icons.more_horiz,
+                  icon: Icons.grid_view_outlined,
+                  selectedIcon: Icons.grid_view_rounded,
                 ),
               ],
               index: 1,
-              gap: true,
+              onCreate: () {},
               onSelected: (_) {},
             ),
           ),
@@ -195,10 +190,20 @@ void main() {
     ) async {
       await open(tester, brightness);
       await capture(tester, '${brightness.name}-list');
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Taxi')),
+        alignment: .5,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Taxi'));
       await tester.pumpAndSettle();
       await capture(tester, '${brightness.name}-detail');
       await tester.tapAt(const Offset(10, 60));
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        tester.element(find.byTooltip('Filtros')),
+        alignment: .5,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Filtros'));
       await tester.pumpAndSettle();
@@ -219,6 +224,11 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Taxi')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Taxi'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

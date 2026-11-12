@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
 import '../../core/privacy.dart';
+import '../../core/usage_store.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/motion/content_transition.dart';
@@ -14,7 +15,7 @@ import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../statistics/statistics_period.dart' show formatRange;
 import '../workspaces/finance_repository.dart';
-import '../accounts/account_wallet.dart';
+import '../accounts/account_wallet_selector.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
 import 'quick_add_sheet.dart';
@@ -34,10 +35,15 @@ class MovementsScreen extends StatefulWidget {
     this.preset,
     this.refresh,
     this.onDataChanged,
+    this.usage,
   });
   final Workspace workspace;
   final FinanceRepository finance;
   final MovementRepository repository;
+
+  /// Preferencias del dispositivo; con ellas, las primeras veces se enseña que
+  /// las cuentas se deslizan. Sin ellas no hay pista.
+  final UsageStore? usage;
 
   /// El contenedor principal ofrece un botón flotante «+» y lo desactiva aquí.
   final bool showCreateButton;
@@ -87,9 +93,16 @@ class _MovementsScreenState extends State<MovementsScreen> {
   bool _entering = true;
   int _generation = 0;
 
+  /// La pista de deslizar cuentas se ofrece unas pocas veces (y no más cuando la
+  /// persona ya cambió de cuenta).
+  static const _maxWalletHints = 3;
+  bool _walletHint = false;
+  int _walletHintsShown = 0;
+
   @override
   void initState() {
     super.initState();
+    _loadWalletHint();
     final preset = widget.preset;
     if (preset != null) {
       _kind = preset.kind;
@@ -120,6 +133,33 @@ class _MovementsScreenState extends State<MovementsScreen> {
     _searchField.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadWalletHint() async {
+    final usage = widget.usage;
+    if (usage == null) return;
+    final shown = await usage.walletHints();
+    if (!mounted || shown >= _maxWalletHints) return;
+    setState(() {
+      _walletHintsShown = shown;
+      _walletHint = true;
+    });
+  }
+
+  void _walletHintPlayed() {
+    _walletHintsShown++;
+    _walletHint = false;
+    final usage = widget.usage;
+    if (usage != null) unawaited(usage.saveWalletHints(_walletHintsShown));
+  }
+
+  /// Cambió de cuenta deslizando o eligiendo: ya sabe cómo, no se insiste.
+  void _walletLearned() {
+    _walletHint = false;
+    final usage = widget.usage;
+    if (usage == null || _walletHintsShown >= _maxWalletHints) return;
+    _walletHintsShown = _maxWalletHints;
+    unawaited(usage.saveWalletHints(_maxWalletHints));
   }
 
   String _message(Object error) => error is ApiException
@@ -448,6 +488,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
 
   void _selectWalletAccount(String? id) {
     if (_writing || id == _account) return;
+    _walletLearned();
     setState(() {
       _account = id;
       _items = [];
@@ -562,13 +603,15 @@ class _MovementsScreenState extends State<MovementsScreen> {
         const ScreenTitle('Movimientos'),
         const SizedBox(height: 16),
         if (_accounts.isNotEmpty) ...[
-          AccountWalletCarousel(
+          AccountWalletSelector(
             accounts: _accounts
                 .where((a) => !a.archived || a.id == _account)
                 .toList(),
             selected: _account,
             enabled: !_writing,
             onSelected: _selectWalletAccount,
+            hint: _walletHint,
+            onHintPlayed: _walletHintPlayed,
           ),
           const SizedBox(height: 16),
         ],

@@ -51,10 +51,10 @@ export class UpdateAccountDto {
   @IsIn(categoryIcons)
   icon?: string;
 
-  @ApiProperty({ enum: ['plain', 'gradient', 'rings'], required: false })
+  @ApiProperty({ enum: ['plain', 'gradient', 'rings', 'waves', 'diagonal', 'dots'], required: false })
   @IsOptional()
-  @IsIn(['plain', 'gradient', 'rings'])
-  cardDesign?: 'plain' | 'gradient' | 'rings';
+  @IsIn(['plain', 'gradient', 'rings', 'waves', 'diagonal', 'dots'])
+  cardDesign?: 'plain' | 'gradient' | 'rings' | 'waves' | 'diagonal' | 'dots';
 
   @ApiProperty()
   @IsBoolean()

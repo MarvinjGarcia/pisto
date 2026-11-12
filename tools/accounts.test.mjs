@@ -13,7 +13,7 @@ test('account operations are atomic, idempotent and enforce workspace write role
         $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       GRANT USAGE ON SCHEMA auth TO authenticated;
       GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;`);
-    for (const file of ['20261009000100_financial_foundation.sql','20261009000200_account_operations.sql','20261017000100_account_styles.sql','20261111000100_account_wallet_design.sql']) {
+    for (const file of ['20261009000100_financial_foundation.sql','20261009000200_account_operations.sql','20261017000100_account_styles.sql','20261111000100_account_wallet_design.sql','20261111000300_account_wallet_patterns.sql']) {
       await db.exec(readFileSync(new URL(`../supabase/migrations/${file}`,import.meta.url),'utf8'));
     }
     const alice = randomUUID(), bob = randomUUID();
@@ -55,6 +55,11 @@ test('account operations are atomic, idempotent and enforce workspace write role
     assert.equal((await db.query('SELECT name FROM public.accounts WHERE id=$1',[aid])).rows[0].name,'Banco');
     await asUser(alice, () => db.query('SELECT private.set_account_card_design($1,$2,$3)', [wa,aid,'rings']));
     assert.equal((await db.query('SELECT card_design FROM public.accounts WHERE id=$1',[aid])).rows[0].card_design,'rings');
+    for (const design of ['waves', 'diagonal', 'dots']) {
+      await asUser(alice, () => db.query('SELECT private.set_account_card_design($1,$2,$3)', [wa,aid,design]));
+      assert.equal((await db.query('SELECT card_design FROM public.accounts WHERE id=$1',[aid])).rows[0].card_design,design);
+      await assert.rejects(asUser(bob, () => db.query('SELECT private.set_account_card_design($1,$2,$3)', [wa,aid,design])), error => error.code==='42501');
+    }
     await assert.rejects(asUser(alice, () => db.query('SELECT private.set_account_card_design($1,$2,$3)', [wa,aid,'invalid'])), error => error.code==='22023');
     await assert.rejects(asUser(bob, () => db.query('SELECT private.set_account_card_design($1,$2,$3)', [wa,aid,'plain'])), error => error.code==='42501');
     assert.equal(String((await db.query('SELECT balance_minor FROM public.account_balances WHERE account_id=$1',[aid])).rows[0].balance_minor),'12345');

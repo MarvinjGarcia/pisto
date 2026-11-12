@@ -15,11 +15,17 @@ abstract interface class UsageStore {
   /// Ocultar los importes de cada movimiento.
   Future<bool> hideAmounts({String? scope});
   Future<void> saveHideAmounts(bool hidden, {String? scope});
+
+  /// Cuántas veces se le mostró a la persona que las cuentas de Movimientos se
+  /// deslizan. Es del dispositivo, no del espacio: el gesto es el mismo en todos.
+  Future<int> walletHints();
+  Future<void> saveWalletHints(int count);
 }
 
 class MemoryUsageStore implements UsageStore {
   final _accounts = <String, String>{};
   bool _hidden = false, _hiddenAmounts = false;
+  int _walletHints = 0;
   String? _legacyScope;
   final _totals = <String, bool>{}, _amounts = <String, bool>{};
   @override
@@ -50,6 +56,11 @@ class MemoryUsageStore implements UsageStore {
       _amounts[scope] = hidden;
     }
   }
+
+  @override
+  Future<int> walletHints() async => _walletHints;
+  @override
+  Future<void> saveWalletHints(int count) async => _walletHints = count;
 
   @override
   Future<String?> lastAccount(String workspaceId) async =>
@@ -119,6 +130,26 @@ class PrefsUsageStore implements UsageStore {
   Future<void> saveHideBalances(bool hidden, {String? scope}) async {
     try {
       await _writePrivacy(_hiddenKey, hidden, scope);
+    } catch (_) {
+      /* Es una comodidad: nunca bloquea nada. */
+    }
+  }
+
+  static const _walletHintsKey = 'pisto.walletHints';
+  @override
+  Future<int> walletHints() async {
+    try {
+      return await _preferences.getInt(_walletHintsKey) ?? 0;
+    } catch (_) {
+      // Sin poder leerlo, mejor no insistir con la pista que repetirla siempre.
+      return 1 << 30;
+    }
+  }
+
+  @override
+  Future<void> saveWalletHints(int count) async {
+    try {
+      await _preferences.setInt(_walletHintsKey, count);
     } catch (_) {
       /* Es una comodidad: nunca bloquea nada. */
     }

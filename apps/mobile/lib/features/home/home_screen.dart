@@ -15,12 +15,11 @@ import '../statistics/statistics_repository.dart';
 import '../workspaces/finance_repository.dart';
 import 'home_balance.dart';
 import 'home_month.dart';
-import 'month_pace.dart';
 
 /// Inicio: cuánto tienes, cómo va el mes y lo último que anotaste.
 ///
-/// Tres cosas y una gráfica, sin tarjetas: el saldo total, el balance del mes con
-/// su ritmo de gasto contra el mes pasado, y los últimos cinco movimientos. El
+/// Tres cosas y una gráfica, sin tarjetas: el saldo total, los ingresos y gastos
+/// del mes con su anillo por categoría, y los últimos tres movimientos. El
 /// detalle (categorías, cuentas, rangos) vive en Estadísticas y en Cuentas.
 ///
 /// Solo las cuentas son imprescindibles: si una gráfica falla, el resto sigue
@@ -57,8 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Account>? _accounts;
   List<Category> _categories = const [];
 
-  /// Gasto de cada día del mes en curso (hasta hoy) y del mes anterior completo.
-  Statistics? _month, _previousMonth;
+  Statistics? _month;
   MovementPage? _recent;
   String? _currency, _error;
   bool _loading = true, _partial = false;
@@ -123,30 +121,26 @@ class _HomeScreenState extends State<HomeScreen> {
     final now = _now;
     final today = DateTime(now.year, now.month, now.day);
     final monthStart = DateTime(today.year, today.month);
-    // Mes anterior completo: del 1 al último día (el día 0 del mes en curso).
-    final previousStart = DateTime(today.year, today.month - 1);
-    final previousEnd = DateTime(today.year, today.month, 0);
     final statistics = widget.statistics;
     final movements = widget.movements;
-    Future<Statistics?> daily(DateTime from, DateTime to) => statistics == null
+    Future<Statistics?> report(DateTime from, DateTime to) => statistics == null
         ? Future<Statistics?>.value()
         : _try(
             () => statistics.statistics(id, {
               'from': apiDate(from),
               'to': apiDate(to),
-              'granularity': 'day',
+              'granularity': 'month',
             }),
           );
     // Todo se pide a la vez; solo las cuentas pueden hacer fallar la pantalla.
     final accountsFuture = widget.finance.accounts(id);
     final categoriesFuture = _try(() => widget.finance.categories(id));
-    final monthFuture = daily(monthStart, today);
-    final previousFuture = daily(previousStart, previousEnd);
+    final monthFuture = report(monthStart, today);
     final recentFuture = movements == null
         ? Future<MovementPage?>.value()
         : _try(
             () => movements.movements(id, {
-              'limit': '5',
+              'limit': '3',
               'offset': '0',
               'includeCancelled': 'false',
             }),
@@ -155,16 +149,14 @@ class _HomeScreenState extends State<HomeScreen> {
       final accounts = await accountsFuture;
       final categories = await categoriesFuture;
       final month = await monthFuture;
-      final previous = await previousFuture;
       final recent = await recentFuture;
       if (!mounted || generation != _generation) return;
       setState(() {
         _accounts = accounts;
         _categories = categories ?? const [];
         _month = month;
-        _previousMonth = previous;
         _recent = recent;
-        _partial = statistics != null && (month == null || previous == null);
+        _partial = statistics != null && month == null;
         final codes = accountTotals(accounts).keys.toList()..sort();
         if (!codes.contains(_currency)) {
           _currency = codes.contains(widget.workspace.currency)
@@ -206,16 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final now = _now;
-    final today = DateTime(now.year, now.month, now.day);
     final month = _month;
-    final pace = currency == null || month == null
-        ? null
-        : MonthPace.from(
-            today: today,
-            currency: currency,
-            month: month,
-            previousMonth: _previousMonth,
-          );
     final categoriesById = {for (final c in _categories) c.id: c};
     return RefreshIndicator(
       onRefresh: _load,
@@ -269,14 +252,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-            if (pace != null)
+            if (month != null)
               StaggeredEntry(
                 key: const ValueKey('home-month'),
                 index: 1,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 28),
                   child: HomeMonth(
-                    pace: pace,
+                    statistics: month,
+                    currency: currency,
+                    categories: _categories,
                     now: now,
                     hidden: _hidden,
                     onOpenStatistics: widget.onOpenStatistics,
@@ -303,12 +288,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                     ),
                     const SizedBox(height: 8),
-                    for (final (index, movement) in _recent!.items.indexed) ...[
+                    for (final (index, movement)
+                        in _recent!.items.take(3).indexed) ...[
                       if (index > 0) const Divider(indent: 52),
                       MovementRow(
                         movement: movement,
                         hideAmount: _hidden || _privacy.hideAmounts,
-                        showAccount: false,
+                        showAccount: true,
                         category: movementCategory(movement, categoriesById),
                         onTap: widget.onOpenMovements ?? () {},
                       ),
@@ -327,22 +313,63 @@ class _HomeScreenState extends State<HomeScreen> {
 class _HomeSkeleton extends StatelessWidget {
   const _HomeSkeleton();
   @override
-  Widget build(BuildContext context) => const SkeletonPage(
+  Widget build(BuildContext context) => SkeletonPage(
     label: 'Cargando tu resumen…',
     children: [
-      Skeleton(width: 90, height: 14),
-      SizedBox(height: 14),
-      Skeleton(width: 230, height: 46, radius: PistoTokens.radiusMd),
-      SizedBox(height: 32),
-      Skeleton(width: 120, height: 14),
-      SizedBox(height: 10),
-      Skeleton(width: 170, height: 26, radius: PistoTokens.radiusMd),
-      SizedBox(height: 20),
-      Skeleton(height: 112, radius: PistoTokens.radiusMd),
-      SizedBox(height: 28),
-      Skeleton(width: 150, height: 16),
-      SizedBox(height: 12),
-      Skeleton(height: 48, radius: PistoTokens.radiusMd),
+      const Skeleton(width: 90, height: 14),
+      const SizedBox(height: 14),
+      const Skeleton(width: 230, height: 46, radius: PistoTokens.radiusMd),
+      const SizedBox(height: 32),
+      const Skeleton(width: 150, height: 16),
+      const SizedBox(height: 18),
+      const Row(
+        children: [
+          Expanded(child: Skeleton(height: 40)),
+          SizedBox(width: 24),
+          Expanded(child: Skeleton(height: 40)),
+        ],
+      ),
+      const SizedBox(height: 24),
+      Row(
+        children: [
+          SizedBox.square(
+            dimension: 156,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                const Skeleton(height: 156, circle: true),
+                Container(
+                  width: 124,
+                  height: 124,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Theme.of(context).colorScheme.surface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Skeleton(height: 14),
+                SizedBox(height: 10),
+                Skeleton(width: 70, height: 14),
+                SizedBox(height: 20),
+                Skeleton(height: 14),
+                SizedBox(height: 10),
+                Skeleton(width: 70, height: 14),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 28),
+      const Skeleton(width: 150, height: 16),
+      const SizedBox(height: 12),
+      const Skeleton(height: 48, radius: PistoTokens.radiusMd),
     ],
   );
 }

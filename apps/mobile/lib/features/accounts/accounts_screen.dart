@@ -57,14 +57,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
       return;
     }
     setState(() => _editing = true);
-    final saved = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AccountForm(
-        workspace: widget.workspace,
-        repository: widget.repository,
-        account: account,
-      ),
+    final saved = await showAccountEditor(
+      context,
+      workspace: widget.workspace,
+      repository: widget.repository,
+      account: account,
     );
     if (!mounted) return;
     setState(() => _editing = false);

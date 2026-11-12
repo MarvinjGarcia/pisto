@@ -121,6 +121,13 @@
   original y se guarda con PATCH sin identificador de operación; si la cuenta del movimiento ya está
   archivada hay que elegir otra. Cada cambio avisa a `WorkspaceShell` (`onDataChanged`) para que las
   demás pestañas se actualicen al mostrarse. El formulario clásico en diálogo se eliminó.
+  Arriba, las cuentas son una pila de tarjetas (`AccountWalletSelector`): deslizarla cambia de
+  cuenta y la lista se filtra; «Cambiar cuenta» abre el buscador. Para que se descubra, las
+  primeras veces la tarjeta de delante se **empuja a la izquierda** (34 px, 2° de giro) y deja
+  asomar la siguiente: a los 0,9 s de abrir, ~1,2 s, una sola vez por pantalla. Se cuenta en
+  `UsageStore.walletHints` (por dispositivo, tope 3) y se corta para siempre al cambiar de
+  cuenta; se detiene al tocar o deslizar, no sale con «Quitar animaciones» ni si las
+  preferencias no se pueden leer. `MovementsScreen.usage` es opcional: sin él no hay pista.
 - `lib/features/about`: «Acerca de Pisto» (logotipo, lema, versión instalada con `package_info_plus`).
 - `lib/features/home`: Inicio (saldos, gráficas, cuentas y últimos movimientos).
 - `lib/features/accounts`: alta, consulta, edición, archivado/restauración y formulario;
@@ -187,25 +194,24 @@ La forma de las gráficas no se oculta (no dice cuánto es); sí su eje y sus te
 **Privacidad** (`features/settings/privacy_section.dart`) ofrece los dos interruptores; también
 aparece en «Apariencia» cuando no hay repositorio de ajustes.
 
-**Barra inferior.** La isla (`core/widgets/pisto_nav_bar.dart`) mide 64 px de alto con radio 28; la
-pestaña activa la marca una píldora de **tinta** (la misma lógica de selección que los chips) que se
-desliza entre pestañas con `PistoMotion.standard`, y el amarillo queda solo para el «+». El icono
-activo rebota al llegar, se encoge al pulsarlo (sin ripple) y cambiar de pestaña da una vibración de
-selección (`Haptics.selection`; tocar la pestaña activa solo refresca, sin vibrar). Las curvas son
-concéntricas (isla 28 → píldora 21 → «+» 24). En claro la sombra va teñida de tinta; **en oscuro no
-hay ninguna** (ni en la isla ni en el «+», que allí tiene elevación 0): sobre un fondo casi negro una
-sombra negra solo se ve como una mancha bajo la barra, así que la isla se separa por su fondo algo más
-claro, un borde más marcado y una línea de brillo arriba. `test/pisto_nav_bar_test.dart` cubre el
-deslizamiento, «reducir animaciones», la vibración y las sombras.
+**Barra inferior.** La isla integrada (`core/widgets/pisto_nav_bar.dart`) mide 60 px de alto,
+con radio 23 y margen horizontal de 16. Cada pestaña y la acción de registrar ocupan un
+espacio del mismo ancho y comparten centro vertical. La selección se desliza en un fondo
+tenue de 40 × 40, con radio 13. Los iconos de navegación miden 22 px: dos flechas para
+Movimientos y una cuadrícula para Más. Las pestañas conservan áreas de toque de 48 px
+de alto y sus nombres para accesibilidad y pulsación prolongada. El icono activo tiene
+una transición breve y cambiar de pestaña da una vibración de selección; tocar la activa
+solo refresca, sin vibrar. «Reducir animaciones» evita las transiciones. La sombra de la
+isla es tenue en claro; en oscuro la separación depende del fondo y el borde.
 
-**Botón «+».** Es `NewMovementButton` (`core/widgets/pisto_nav_bar.dart`): el botón de acción de 64 × 64
-(`floatingActionButtonTheme.sizeConstraints`, radio `pistoFabRadius`) rodeado de un anillo de 5 px del
-color del papel que «corta» la isla bajo él. `LoweredCenterDocked` lo acopla sobresaliendo 10 px por
-encima de la isla y deja un hueco de 80 px en la barra. Sin «+» (rol de solo lectura) no hay anillo ni
-hueco. Pruebas: tamaño, posición, anillo y que ningún botón de la barra lo pise, también en 320 px.
-
+**Botón «+».** `NewMovementButton` es una acción integrada de 44 × 44, radio 14 e icono
+de 24 px, colocada con `PistoNavBar.onCreate`. No existe un botón flotante superpuesto,
+anillo de recorte ni espacio central reservado. Mantiene el amarillo de acción y abre el
+mismo formulario de movimiento. Si no se puede crear (lectores o módulo ausente), se
+omite y el ancho se reparte entre las pestañas existentes. Las pruebas comprueban la
+alineación, el espaciado uniforme, el acceso al formulario y pantallas de 320 px.
 **Desvanecido sobre la barra.** Las pestañas terminan justo encima de la isla; para no cortar el texto en
-seco, la barra pinta hacia arriba (fuera de sus límites, con `Clip.none`) un degradado de 28 px del color
+seco, la barra pinta hacia arriba (fuera de sus límites, con `Clip.none`) un degradado de 24 px del color
 del papel. No cambia el layout ni intercepta toques (`IgnorePointer`; una prueba lo comprueba), y las
 cuatro pestañas ya dejan 96 px de padding inferior, así que nunca tapa la última fila. No se usó
 `extendBody`: obligaría a revisar el padding de cada pantalla.
@@ -423,24 +429,24 @@ Inicio (`features/home`) es el saldo, cómo va el mes y lo último que anotaste,
 1. **Saldo total** (`home_balance.dart`), directo sobre el papel, con el selector de moneda (solo
    si hay más de una) y el ojo de «Ocultar saldos». Tocarlo abre Cuentas: las cuentas ya no se
    listan en Inicio.
-2. **Balance del mes** (`home_month.dart`): el neto del mes como cifra principal, bajo él ingresos y
-   gastos en una línea, y **una sola gráfica**, el ritmo de gasto: el gasto acumulado de este mes
-   (línea continua en tinta, con un punto en hoy) contra el del mes anterior (discontinua, hasta el
-   final del mes). Una frase la resume: «↓ L 2,140.00 menos que septiembre a esta altura». Se
-   compara el mismo día de los dos meses, no un tramo de igual duración. Tocar la gráfica abre
-   Estadísticas. Sin gasto el mes anterior no hay línea ni frase; sin gasto alguno se dice en texto.
-3. **Últimos movimientos** (cinco, con «Ver todos»); cada fila dice qué fue y su categoría, la
-   cuenta se ve al abrirla (`MovementRow.showAccount`).
+2. **Tu mes de un vistazo** (`home_month.dart`): ingresos y gastos en dos columnas,
+   seguidos de un anillo editorial por categoría, directamente sobre el fondo.
+   Se muestran como máximo tres porciones: si hay más categorías, las menores
+   se agrupan en «Otros». Los importes se suman con BigInt; solo el dibujo usa double.
+   El color personalizado de cada categoría se conserva; si falta, se usa una paleta
+   sobria. Tocar una porción o su leyenda actualiza el importe y porcentaje centrales;
+   tocarla de nuevo vuelve al total. «Ver análisis» abre Estadísticas.
+3. **Últimos movimientos** (tres, con «Ver todos»); cada fila muestra también su cuenta.
 
-El cálculo vive en `month_pace.dart` (`MonthPace`, Dart puro y probado) y el dibujo en
-`core/charts/pace_chart.dart`. Se piden dos veces `GET …/statistics` con `granularity=day`: del día
-1 a hoy y el mes anterior completo (el acumulado se arma con el gasto de cada día; los días sin
-gasto suman cero, vengan o no en la serie). Ya no se piden la serie de saldo ni las categorías: el
-desglose vive en Estadísticas. Solo las cuentas son imprescindibles: si una petición de estadísticas
-falla se muestra el resto con «Reintentar» (sin el mes anterior, se dibuja solo este mes).
-«Ocultar saldos» enmascara los importes (la forma de la gráfica se conserva) y se guarda en
-`UsageStore`. Requiere la API con `granularity`; la API anterior la rechaza.
-
+El anillo vive en `home_expense_ring.dart`. Una petición `GET …/statistics` con
+`granularity=month` cubre del día 1 a hoy; no se pide el mes anterior ni una serie
+adicional de saldo. Solo las cuentas son imprescindibles: si el resumen falla,
+se conserva el resto y se ofrece reintentar. Sin gastos hay un mensaje, sin
+porciones ficticias. Mientras carga, un esqueleto circular pulsa suavemente;
+al llegar los datos el anillo se dibuja en 850 ms. La animación no se repite en
+actualizaciones silenciosas ni al seleccionar una categoría. «Quitar animaciones»
+muestra el resultado directamente. «Ocultar saldos» enmascara importes y porcentajes
+y sustituye las porciones por un anillo neutro, sin conservar valores salientes.
 Configuración integra perfil (nombre visible/zona IANA validada por API), datos
 del espacio (nombre/moneda base, solo owner/admin) y tema local. El perfil es
 editable también para member/viewer. La actualización del espacio refresca los
