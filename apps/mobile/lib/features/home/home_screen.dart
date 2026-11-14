@@ -16,7 +16,6 @@ import '../statistics/statistics_repository.dart';
 import '../workspaces/finance_repository.dart';
 import 'home_balance.dart';
 import 'home_month.dart';
-import 'home_wallet.dart';
 
 /// Inicio: cuánto tienes, cómo va el mes y lo último que anotaste.
 ///
@@ -234,18 +233,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 hidden: _hidden,
                 onToggleHidden: _privacy.enabled ? _privacy.toggleTotals : null,
                 onOpenAccounts: widget.onOpenAccounts,
-              ),
-            ),
-            // Las cuentas, recogidas bajo el saldo; se abren en abanico.
-            StaggeredEntry(
-              key: const ValueKey('home-wallet'),
-              index: 1,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: HomeWallet(
-                  accounts: _accounts!.where((a) => !a.archived).toList(),
-                  onOpenAccounts: widget.onOpenAccounts,
-                ),
               ),
             ),
             if (_partial)
