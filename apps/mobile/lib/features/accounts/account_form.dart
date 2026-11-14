@@ -7,6 +7,7 @@ import '../../core/money_format.dart';
 import '../../core/operation_id.dart';
 import '../../core/motion/motion.dart';
 import '../../core/motion/content_transition.dart';
+import '../../core/theme/pisto_theme.dart';
 import '../../core/widgets/picker_field.dart';
 import '../../core/widgets/searchable_picker.dart';
 import '../workspaces/finance_repository.dart';
@@ -98,6 +99,16 @@ class _AccountFormState extends State<AccountForm> {
   );
   late String _kind = widget.account?.kind ?? 'cash';
   late String _cardDesign = widget.account?.cardDesign ?? 'plain';
+
+  /// Los controles del color personalizado (tono, saturación, brillo) se abren
+  /// a petición; al editar una cuenta con un color fuera de la paleta, ya
+  /// abiertos.
+  /// El fondo elegido, para centrarlo en su fila al abrir el diseño.
+  final _designKey = GlobalKey();
+
+  late bool _customColor =
+      widget.account?.color != null &&
+      !_walletPalette.any((c) => c.hex == widget.account!.color!.toLowerCase());
   late String _icon =
       widget.account?.icon ??
       accountDefaultIcon(widget.account?.kind ?? 'cash');
@@ -119,6 +130,36 @@ class _AccountFormState extends State<AccountForm> {
   String? _error;
   Map<String, Object?>? _attempt;
   bool get _locked => _busy || _attempt != null;
+
+  /// Cuánto se ha arrastrado la hoja hacia abajo (px).
+  double _sheetDrag = 0;
+  bool _dragging = false;
+
+  /// Zona desde la que se arrastra para cerrar (cabecera y tarjeta). El gesto
+  /// propio de la hoja de Flutter está apagado porque la cierra aunque se esté
+  /// guardando; este respeta el guardado: mientras hay uno en curso, no cierra.
+  Widget _dragZone({required Widget child}) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onVerticalDragStart: (_) => setState(() => _dragging = true),
+    onVerticalDragUpdate: (details) => setState(
+      () => _sheetDrag = (_sheetDrag + details.delta.dy).clamp(0.0, 600.0),
+    ),
+    onVerticalDragEnd: (details) {
+      final fast = (details.primaryVelocity ?? 0) > 700;
+      final far = _sheetDrag > 120;
+      setState(() => _dragging = false);
+      if ((fast || far) && !_busy) {
+        Navigator.of(context).maybePop(false);
+      } else {
+        setState(() => _sheetDrag = 0);
+      }
+    },
+    onVerticalDragCancel: () => setState(() {
+      _dragging = false;
+      _sheetDrag = 0;
+    }),
+    child: child,
+  );
   Future<void> _save() async {
     if (_busy ||
         !widget.workspace.canWrite ||
@@ -286,6 +327,24 @@ class _AccountFormState extends State<AccountForm> {
   void _selectTab(int tab) {
     FocusScope.of(context).unfocus();
     setState(() => _tab = tab);
+    // En «Diseño», el fondo elegido se centra en su fila (puede estar al final).
+    if (tab == 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final chosen = _designKey.currentContext;
+        final box = chosen?.findRenderObject();
+        if (chosen != null && chosen.mounted && box != null) {
+          // Solo la fila de fondos (horizontal): la hoja no se mueve.
+          Scrollable.of(chosen).position.ensureVisible(
+            box,
+            alignment: .5,
+            duration: motionDuration(
+              context,
+              const Duration(milliseconds: 260),
+            ),
+          );
+        }
+      });
+    }
     if (_scroll.hasClients) {
       _scroll.animateTo(
         0,
@@ -307,7 +366,13 @@ class _AccountFormState extends State<AccountForm> {
         duration: duration,
         curve: Curves.easeOutCubic,
         padding: EdgeInsets.only(bottom: keyboard),
-        child: SizedBox(
+        child: AnimatedContainer(
+          // Sigue al dedo al arrastrar hacia abajo; si no llega, vuelve.
+          duration: _dragging
+              ? Duration.zero
+              : motionDuration(context, PistoMotion.standard),
+          curve: PistoMotion.curve,
+          transform: Matrix4.translationValues(0, _sheetDrag, 0),
           width: 640,
           height: (screen.height * .92 - keyboard).clamp(240, screen.height),
           child: Material(
@@ -316,43 +381,45 @@ class _AccountFormState extends State<AccountForm> {
               top: false,
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 16, 12),
-                    child: Column(
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 32,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.outlineVariant,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                widget.account == null
-                                    ? 'Nueva cuenta'
-                                    : 'Editar cuenta',
-                                style: theme.textTheme.titleLarge,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                  _dragZone(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 12, 16, 12),
+                      child: Column(
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 32,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.outlineVariant,
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'Cerrar editor',
-                              onPressed: _busy
-                                  ? null
-                                  : () => Navigator.pop(context, false),
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
-                        ),
-                      ],
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  widget.account == null
+                                      ? 'Nueva cuenta'
+                                      : 'Editar cuenta',
+                                  style: theme.textTheme.titleLarge,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Cerrar editor',
+                                onPressed: _busy
+                                    ? null
+                                    : () => Navigator.pop(context, false),
+                                icon: const Icon(Icons.close),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   Padding(
@@ -380,39 +447,43 @@ class _AccountFormState extends State<AccountForm> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  // La tarjeta queda fija arriba: al bajar a los colores y fondos
+                  // se sigue viendo cómo queda. También se puede arrastrar
+                  // desde ella para cerrar.
+                  _dragZone(
+                    child: AnimatedSize(
+                      duration: duration,
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: keyboard > 0
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+                              child: SizedBox(
+                                height:
+                                    108 +
+                                    (MediaQuery.textScalerOf(context)
+                                                    .scale(16) -
+                                                16)
+                                            .clamp(0, 100) *
+                                        6,
+                                child: AccountWalletCard(
+                                  account: _preview,
+                                  compact: true,
+                                  dense: true,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _scroll,
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
                       child: Column(
                         children: [
-                          AnimatedSize(
-                            duration: duration,
-                            curve: Curves.easeOutCubic,
-                            alignment: Alignment.topCenter,
-                            child: keyboard > 0
-                                ? const SizedBox.shrink()
-                                : Padding(
-                                    padding: const EdgeInsets.only(bottom: 24),
-                                    child: SizedBox(
-                                      height:
-                                          126 +
-                                          (MediaQuery.textScalerOf(context)
-                                                          .scale(16) -
-                                                      16)
-                                                  .clamp(0, 100) *
-                                              6,
-                                      child: AccountWalletCard(
-                                        account: _preview,
-                                        compact: true,
-                                        dense: true,
-                                      ),
-                                    ),
-                                  ),
-                          ),
                           ContentTransition(
                             changeKey: _tab,
                             child: Form(
@@ -454,36 +525,43 @@ class _AccountFormState extends State<AccountForm> {
                                             style: theme.textTheme.labelLarge,
                                           ),
                                           const SizedBox(height: 8),
-                                          Wrap(
-                                            spacing: 8,
-                                            runSpacing: 4,
-                                            children: [
-                                              for (final entry
-                                                  in accountKindStyles.entries)
-                                                ChoiceChip(
-                                                  showCheckmark: false,
-                                                  avatar: Icon(
-                                                    entry.value.icon,
-                                                    size: 18,
-                                                    color: _kind == entry.key
-                                                        ? theme
-                                                              .colorScheme
-                                                              .surface
-                                                        : theme
-                                                              .colorScheme
-                                                              .onSurface,
+                                          // Una sola fila que se desliza, en
+                                          // lugar de chips apilados de uno en
+                                          // uno.
+                                          SingleChildScrollView(
+                                            scrollDirection: Axis.horizontal,
+                                            child: Row(
+                                              spacing: 8,
+                                              children: [
+                                                for (final entry
+                                                    in accountKindStyles
+                                                        .entries)
+                                                  ChoiceChip(
+                                                    showCheckmark: false,
+                                                    avatar: Icon(
+                                                      entry.value.icon,
+                                                      size: 18,
+                                                      color: _kind == entry.key
+                                                          ? theme
+                                                                .colorScheme
+                                                                .surface
+                                                          : theme
+                                                                .colorScheme
+                                                                .onSurface,
+                                                    ),
+                                                    label: Text(
+                                                      entry.value.label,
+                                                    ),
+                                                    selected:
+                                                        _kind == entry.key,
+                                                    onSelected: _locked
+                                                        ? null
+                                                        : (_) => _selectKind(
+                                                            entry.key,
+                                                          ),
                                                   ),
-                                                  label: Text(
-                                                    entry.value.label,
-                                                  ),
-                                                  selected: _kind == entry.key,
-                                                  onSelected: _locked
-                                                      ? null
-                                                      : (_) => _selectKind(
-                                                          entry.key,
-                                                        ),
-                                                ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
                                           const SizedBox(height: 18),
                                           if (widget.account == null) ...[
@@ -564,77 +642,158 @@ class _AccountFormState extends State<AccountForm> {
                                             ),
                                             onTap: _locked ? null : _pickIcon,
                                           ),
-                                          const SizedBox(height: 22),
-                                          Text(
-                                            'Color · ${paletteName(_color)}',
-                                            style: theme.textTheme.labelLarge,
-                                          ),
-                                          const SizedBox(height: 8),
-                                          CategorySwatches(
-                                            palette: _walletPalette,
-                                            selected: _color,
-                                            enabled: !_locked,
-                                            onSelected: _setColor,
-                                          ),
-                                          const SizedBox(height: 16),
-                                          AccountColorPicker(
-                                            color: _color,
-                                            enabled: !_locked,
-                                            onChanged: _setColor,
-                                          ),
-                                          const SizedBox(height: 22),
-                                          Text(
-                                            'Fondo de la tarjeta',
-                                            style: theme.textTheme.labelLarge,
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Wrap(
-                                            spacing: 8,
-                                            runSpacing: 4,
+                                          const SizedBox(height: 18),
+                                          // Color: la paleta en una sola fila
+                                          // que se desliza; el color a medida,
+                                          // plegado detrás de «Personalizar».
+                                          Row(
                                             children: [
-                                              for (final design
-                                                  in accountCardDesigns.entries)
-                                                ChoiceChip(
-                                                  label: Text(design.value),
-                                                  selected:
-                                                      _cardDesign == design.key,
-                                                  avatar: Icon(
-                                                    switch (design.key) {
-                                                      'gradient' =>
-                                                        Icons.gradient,
-                                                      'rings' =>
-                                                        Icons
-                                                            .radio_button_unchecked,
-                                                      'waves' =>
-                                                        Icons.waves_rounded,
-                                                      'diagonal' =>
-                                                        Icons.texture_rounded,
-                                                      'dots' =>
-                                                        Icons.grain_rounded,
-                                                      _ =>
-                                                        Icons
-                                                            .crop_square_rounded,
-                                                    },
-                                                    size: 18,
-                                                    color:
-                                                        _cardDesign ==
-                                                            design.key
-                                                        ? theme
-                                                              .colorScheme
-                                                              .surface
-                                                        : theme
-                                                              .colorScheme
-                                                              .onSurface,
-                                                  ),
-                                                  showCheckmark: false,
-                                                  onSelected: _locked
-                                                      ? null
-                                                      : (_) => setState(
-                                                          () => _cardDesign =
-                                                              design.key,
-                                                        ),
+                                              Expanded(
+                                                child: Text(
+                                                  'Color · ${paletteName(_color)}',
+                                                  style: theme
+                                                      .textTheme
+                                                      .labelLarge,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
+                                              ),
+                                              TextButton.icon(
+                                                onPressed: _locked
+                                                    ? null
+                                                    : () => setState(
+                                                        () => _customColor =
+                                                            !_customColor,
+                                                      ),
+                                                icon: Icon(
+                                                  _customColor
+                                                      ? Icons.expand_less
+                                                      : Icons.tune_rounded,
+                                                  size: 18,
+                                                ),
+                                                label: const Text(
+                                                  'Personalizar',
+                                                ),
+                                              ),
                                             ],
+                                          ),
+                                          SingleChildScrollView(
+                                            scrollDirection: Axis.horizontal,
+                                            child: CategorySwatches(
+                                              palette: _walletPalette,
+                                              selected: _color,
+                                              enabled: !_locked,
+                                              onSelected: _setColor,
+                                            ),
+                                          ),
+                                          AnimatedSize(
+                                            duration: duration,
+                                            curve: Curves.easeOutCubic,
+                                            alignment: Alignment.topCenter,
+                                            child: _customColor
+                                                ? Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          top: 8,
+                                                        ),
+                                                    child: AccountColorPicker(
+                                                      color: _color,
+                                                      enabled: !_locked,
+                                                      onChanged: _setColor,
+                                                    ),
+                                                  )
+                                                : const SizedBox(
+                                                    width: double.infinity,
+                                                  ),
+                                          ),
+                                          const SizedBox(height: 18),
+                                          // Fondo: muestras reales del dibujo
+                                          // sobre el color elegido, en una fila.
+                                          Text(
+                                            'Fondo de la tarjeta · ${accountCardDesigns[_cardDesign] ?? ''}',
+                                            style: theme.textTheme.labelLarge,
+                                          ),
+                                          const SizedBox(height: 8),
+                                          SingleChildScrollView(
+                                            scrollDirection: Axis.horizontal,
+                                            child: Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                for (final design
+                                                    in accountCardDesigns
+                                                        .entries)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          right: 6,
+                                                        ),
+                                                    child: Semantics(
+                                                      key:
+                                                          _cardDesign ==
+                                                              design.key
+                                                          ? _designKey
+                                                          : null,
+                                                      button: true,
+                                                      selected:
+                                                          _cardDesign ==
+                                                          design.key,
+                                                      label:
+                                                          'Fondo ${design.value}',
+                                                      excludeSemantics: true,
+                                                      child: InkWell(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              14,
+                                                            ),
+                                                        onTap: _locked
+                                                            ? null
+                                                            : () => setState(
+                                                                () =>
+                                                                    _cardDesign =
+                                                                        design
+                                                                            .key,
+                                                              ),
+                                                        child: Column(
+                                                          children: [
+                                                            AccountCardSwatch(
+                                                              color:
+                                                                  accountDisplayColor(
+                                                                    _kind,
+                                                                    _color,
+                                                                  ),
+                                                              design:
+                                                                  design.key,
+                                                              selected:
+                                                                  _cardDesign ==
+                                                                  design.key,
+                                                            ),
+                                                            const SizedBox(
+                                                              height: 4,
+                                                            ),
+                                                            Text(
+                                                              design.value,
+                                                              style: theme
+                                                                  .textTheme
+                                                                  .labelSmall
+                                                                  ?.copyWith(
+                                                                    fontWeight:
+                                                                        _cardDesign ==
+                                                                            design.key
+                                                                        ? FontWeight
+                                                                              .w700
+                                                                        : FontWeight
+                                                                              .w500,
+                                                                  ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -671,34 +830,43 @@ class _AccountFormState extends State<AccountForm> {
                   const Divider(height: 1),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(24, 14, 24, 14),
-                    child: Row(
-                      children: [
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => Navigator.pop(context, false),
-                          child: const Text('Cancelar'),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: _busy ? null : _save,
-                            child: ContentTransition(
-                              changeKey: (_busy, _attempt != null),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  if (_busy) ...[
-                                    const SizedBox.square(
-                                      dimension: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        // Con letra grande «Guardar» baja de renglón en vez de salirse.
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        runSpacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => Navigator.pop(context, false),
+                            child: const Text('Cancelar'),
+                          ),
+                          // Del ancho de su texto (con un mínimo), a la derecha:
+                          // no una barra amarilla de lado a lado.
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 132),
+                            child: FilledButton(
+                              style: compactButtonStyle,
+                              onPressed: _busy ? null : _save,
+                              child: ContentTransition(
+                                changeKey: (_busy, _attempt != null),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    if (_busy) ...[
+                                      const SizedBox.square(
+                                        dimension: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                  ],
-                                  Flexible(
-                                    child: Text(
+                                      const SizedBox(width: 8),
+                                    ],
+                                    Text(
                                       _busy
                                           ? 'Guardando…'
                                           : _attempt != null
@@ -706,13 +874,13 @@ class _AccountFormState extends State<AccountForm> {
                                           : 'Guardar',
                                       textAlign: TextAlign.center,
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],

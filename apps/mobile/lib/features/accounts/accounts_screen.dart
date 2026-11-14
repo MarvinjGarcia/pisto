@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/pisto_refresh.dart';
 import '../../core/catalog_controller.dart';
 import '../../core/motion/content_transition.dart';
 import '../../core/privacy.dart';
+import '../../core/theme/pisto_theme.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/archive_confirmation.dart';
 import '../../core/widgets/empty_state.dart';
@@ -12,6 +14,8 @@ import '../../core/widgets/info_tip.dart';
 import '../../core/widgets/screen_title.dart';
 import '../workspaces/finance_repository.dart';
 import 'account_classifier.dart';
+import '../movements/movement_repository.dart';
+import 'account_activity.dart';
 import 'account_form.dart';
 import 'account_style.dart';
 import 'account_wallet.dart';
@@ -21,9 +25,14 @@ class AccountsScreen extends StatefulWidget {
     super.key,
     required this.repository,
     required this.workspace,
+    this.movements,
   });
   final FinanceRepository repository;
   final Workspace workspace;
+
+  /// Para enseñar los últimos movimientos de la cuenta elegida; sin él, no se
+  /// muestran.
+  final MovementRepository? movements;
   @override
   State<AccountsScreen> createState() => _AccountsScreenState();
 }
@@ -128,7 +137,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
       final unclassified = all
           .where((a) => !a.archived && a.kind == 'other')
           .length;
-      return RefreshIndicator(
+      return PistoRefresh(
         onRefresh: _catalog.load,
         child: ContentTransition(
           changeKey: _archived,
@@ -213,27 +222,58 @@ class _AccountsScreenState extends State<AccountsScreen> {
                   enabled: !_busy,
                   onSelected: (id) => setState(() => _selected = id),
                 ),
-                const SizedBox(height: 20),
-                Text(
-                  'Detalles de la cuenta',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                _AccountDetail('Tipo', accountKindStyle(selected.kind).label),
-                _AccountDetail('Moneda', selected.currency),
-                _AccountDetail(
-                  'Incluir en el saldo total',
-                  selected.included ? 'Sí' : 'No',
+                const SizedBox(height: 12),
+                // Los datos de la cuenta, en pastillas: tipo, moneda y si suma
+                // al saldo total. Ya no una tabla de tres filas.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _Fact(
+                      icon: accountKindStyle(selected.kind).icon,
+                      label: accountKindStyle(selected.kind).label,
+                    ),
+                    _Fact(icon: Icons.public, label: selected.currency),
+                    _Fact(
+                      icon: selected.included
+                          ? Icons.check_circle_outline
+                          : Icons.remove_circle_outline,
+                      label: selected.included
+                          ? 'Suma al saldo total'
+                          : 'Fuera del saldo total',
+                    ),
+                  ],
                 ),
                 if (canWrite) ...[
-                  FilledButton.icon(
-                    onPressed: _busy ? null : () => _edit(selected),
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Editar cuenta'),
+                  const SizedBox(height: 16),
+                  // Botones del tamaño de su texto, a la izquierda: no una barra
+                  // amarilla de media pantalla.
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FilledButton.icon(
+                        style: compactButtonStyle,
+                        onPressed: _busy ? null : () => _edit(selected),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: const Text('Editar cuenta'),
+                      ),
+                      TextButton.icon(
+                        style: compactButtonStyle,
+                        onPressed: _busy ? null : () => _archive(selected),
+                        icon: const Icon(Icons.archive_outlined, size: 18),
+                        label: const Text('Archivar cuenta'),
+                      ),
+                    ],
                   ),
-                  TextButton.icon(
-                    onPressed: _busy ? null : () => _archive(selected),
-                    icon: const Icon(Icons.archive_outlined),
-                    label: const Text('Archivar cuenta'),
+                ],
+                if (widget.movements != null) ...[
+                  const SizedBox(height: 28),
+                  AccountActivity(
+                    repository: widget.movements!,
+                    workspace: widget.workspace,
+                    account: selected,
                   ),
                 ],
               ] else ...[
@@ -254,25 +294,30 @@ class _AccountsScreenState extends State<AccountsScreen> {
   );
 }
 
-class _AccountDetail extends StatelessWidget {
-  const _AccountDetail(this.label, this.value);
-  final String label, value;
+/// Un dato de la cuenta en una pastilla tonal con su icono.
+class _Fact extends StatelessWidget {
+  const _Fact({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 16),
-    child: MediaQuery.textScalerOf(context).scale(1) > 1.3
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [Text(label), const SizedBox(height: 6), Text(value)],
-          )
-        : Row(
-            children: [
-              Expanded(child: Text(label)),
-              const SizedBox(width: 12),
-              Expanded(child: Text(value, textAlign: TextAlign.end)),
-            ],
-          ),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 6, 11, 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 5),
+          Flexible(child: Text(label, style: theme.textTheme.labelMedium)),
+        ],
+      ),
+    );
+  }
 }
 
 class _AccountRow extends StatelessWidget {

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 // `fail` de flutter_test taparía el campo heredado de FakeFinance.
 import 'package:flutter_test/flutter_test.dart' hide fail;
-import 'package:money_manager/features/home/home_expense_ring.dart';
+import 'package:money_manager/features/home/home_spend_bar.dart';
 import 'package:money_manager/core/motion/skeleton.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/usage_store.dart';
@@ -178,18 +178,18 @@ void main() {
     },
   );
 
-  group('the expense ring', () {
+  group('the spending bar', () {
     testWidgets('groups category spending and toggles the selected legend', (
       tester,
     ) async {
       await render(tester);
-      final ring = tester.widget<HomeExpenseRing>(find.byType(HomeExpenseRing));
+      final ring = tester.widget<HomeSpendBar>(find.byType(HomeSpendBar));
       expect(ring.groups.single.label, 'Comida');
       expect(ring.groups.single.amount, BigInt.from(1250));
       await tester.tap(
         find
             .descendant(
-              of: find.byType(HomeExpenseRing),
+              of: find.byType(HomeSpendBar),
               matching: find.byType(InkWell),
             )
             .first,
@@ -199,7 +199,7 @@ void main() {
       await tester.tap(
         find
             .descendant(
-              of: find.byType(HomeExpenseRing),
+              of: find.byType(HomeSpendBar),
               matching: find.byType(InkWell),
             )
             .first,
@@ -211,7 +211,7 @@ void main() {
     testWidgets('without spending it shows an empty state', (tester) async {
       final stats = FakeStatistics()..empty = true;
       await render(tester, stats: stats);
-      expect(find.byType(HomeExpenseRing), findsNothing);
+      expect(find.byType(HomeSpendBar), findsNothing);
       expect(find.text('Aún no hay gastos este mes.'), findsOneWidget);
     });
 
@@ -302,7 +302,7 @@ void main() {
     await render(tester, withStatistics: false);
     expect(find.text('L 2,650.00'), findsOneWidget);
     expect(find.textContaining('Balance de'), findsNothing);
-    expect(find.byType(HomeExpenseRing), findsNothing);
+    expect(find.byType(HomeSpendBar), findsNothing);
     expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
   });
 
@@ -470,7 +470,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('L ••••••'), findsOneWidget);
+      // Oculto, el saldo es la máscara sola, como cualquier importe oculto.
+      expect(find.text('••••'), findsWidgets);
     });
 
     testWidgets('a refresh does not replay the entrance or the count', (

@@ -6,9 +6,9 @@ import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../categories/category.dart';
 import '../statistics/statistics_repository.dart';
-import 'home_expense_ring.dart';
+import 'home_spend_bar.dart';
 
-/// Monthly totals and the editorial expense ring, directly on the page.
+/// Monthly totals and the spending bar, directly on the page.
 class HomeMonth extends StatelessWidget {
   const HomeMonth({
     super.key,
@@ -136,7 +136,7 @@ class HomeMonth extends StatelessWidget {
             ),
           )
         else
-          HomeExpenseRing(
+          HomeSpendBar(
             key: ValueKey('${now.year}:${now.month}:$currency'),
             groups: groups,
             currency: currency,

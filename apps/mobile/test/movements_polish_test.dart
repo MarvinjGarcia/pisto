@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/features/accounts/account_wallet.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/theme/semantic_colors.dart';
 import 'package:money_manager/features/movements/movement_groups.dart';
@@ -147,13 +148,38 @@ void main() {
       },
     );
 
-    testWidgets('the balance is a quiet label with its amount, not a title', (
+    testWidgets('the balance lives on the «Todas las cuentas» card', (
       tester,
     ) async {
       await open(tester);
-      // Ya no es «Saldo total · HNL: L …» en un solo título con dos puntos.
-      expect(find.textContaining(RegExp(r'Saldo total · \w+:')), findsNothing);
-      expect(find.textContaining('Saldo total ·'), findsWidgets);
+      // Ni título con dos puntos ni filas «Saldo total · HNL» bajo la tarjeta:
+      // el saldo lo dice la propia tarjeta.
+      expect(find.textContaining('Saldo total ·'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AccountWalletCard),
+          matching: find.text('Saldo total'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('once the card scrolls away a strip keeps the account on top', (
+      tester,
+    ) async {
+      await open(tester);
+      // Una pantalla baja, para que la lista tenga por dónde desplazarse.
+      tester.view.physicalSize = const Size(390, 560);
+      await tester.pumpAndSettle();
+      final strip = find.bySemanticsLabel(RegExp('^Volver arriba'));
+      final scrollable = find.byType(Scrollable).first;
+      await tester.drag(scrollable, const Offset(0, -320));
+      await tester.pumpAndSettle();
+      expect(strip, findsOneWidget);
+      // Tocarla vuelve arriba y la franja se retira.
+      await tester.tap(strip);
+      await tester.pumpAndSettle();
+      expect(tester.state<ScrollableState>(scrollable).position.pixels, 0);
     });
 
     group('the filters sheet', () {
@@ -306,6 +332,8 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      // El importe se dibuja con MoneyText: el color va en la cifra (el tramo
+      // del medio), con símbolo y centavos aparte.
       Color? amountColor(WidgetTester tester) {
         final text = tester.widget<Text>(
           find.descendant(
@@ -313,7 +341,12 @@ void main() {
             matching: find.textContaining('L 12.50'),
           ),
         );
-        return text.style?.color;
+        final spans = (text.textSpan! as TextSpan).children!;
+        return spans
+            .whereType<TextSpan>()
+            .firstWhere((span) => span.text == '12')
+            .style
+            ?.color;
       }
 
       testWidgets('income is green and an expense keeps the ink', (

@@ -16,6 +16,7 @@ import '../../core/theme/theme_controller.dart';
 import '../../core/usage_store.dart';
 import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/pisto_nav_bar.dart';
+import '../../core/widgets/title_bar.dart';
 import '../about/about_screen.dart';
 import '../accounts/accounts_screen.dart';
 import '../categories/categories_screen.dart';
@@ -37,6 +38,7 @@ import 'finance_repository.dart';
 import 'workspace_repository.dart';
 import 'workspace_selection.dart';
 import 'workspaces_screen.dart';
+import 'more_previews.dart';
 import 'more_screen.dart';
 import 'profile_sheet.dart';
 import '../../core/theme/tokens.g.dart';
@@ -110,6 +112,9 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   late final AppShortcuts _shortcuts =
       widget.shortcuts ?? const PlatformShortcuts();
   _Tab _tab = _Tab.home;
+
+  /// Pestañas cuyo contenido está desplazado (la barra muestra su línea fina).
+  final Set<_Tab> _scrolled = {};
 
   /// Las pestañas se construyen al abrirlas por primera vez y después se
   /// mantienen vivas (conservan su posición, filtros y datos al volver).
@@ -456,14 +461,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   /// Abre un módulo a pantalla completa. Al volver se refrescan las pestañas
   /// porque pudo cambiar algo (cuentas, categorías, ajustes).
   Future<void> _open(Widget page) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(),
-          body: SafeArea(child: page),
-        ),
-      ),
-    );
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => PistoPage(child: page)));
     _dataChanged();
   }
 
@@ -472,14 +471,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     if (backups == null || !workspace.canWrite) return;
     final imported = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(),
-          body: SafeArea(
-            child: ImportBackupScreen(
-              workspace: workspace,
-              repository: backups,
-              files: widget.backupFiles ?? DeviceBackupFiles(),
-            ),
+        builder: (_) => PistoPage(
+          child: ImportBackupScreen(
+            workspace: workspace,
+            repository: backups,
+            files: widget.backupFiles ?? DeviceBackupFiles(),
           ),
         ),
       ),
@@ -593,6 +589,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final repository = widget.movements;
     if (repository == null || _adding || !_canAccess) return;
     _adding = true;
+    setState(() {}); // el «+» se vuelve «×» mientras la hoja está abierta
     var first = false;
     try {
       await showQuickAdd(
@@ -605,6 +602,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       );
     } finally {
       _adding = false;
+      if (mounted) setState(() {});
     }
     // Se refresca siempre: tras una respuesta incierta el servidor pudo haber
     // guardado el movimiento aunque la hoja se cierre sin confirmación.
@@ -661,6 +659,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             key: ValueKey('${workspace.id}:accounts'),
             workspace: workspace,
             repository: widget.repository,
+            movements: widget.movements,
           ),
         ),
       ),
@@ -685,6 +684,15 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       ),
       _Tab.more => MoreScreen(
         key: ValueKey('$scope:more'),
+        profile: MoreProfile(
+          name: _name ?? widget.auth.email ?? 'Mi cuenta',
+          detail: [
+            if (_name != null && widget.auth.email != null) widget.auth.email!,
+            workspace.name,
+          ].join(' · '),
+          initial: avatarInitial(_name ?? widget.auth.email ?? workspace.name),
+          onTap: _openProfile,
+        ),
         entries: [
           // Lo que se toca más, primero; luego dónde viven los datos; al final la
           // app misma.
@@ -693,11 +701,17 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             icon: Icons.account_balance_wallet_outlined,
             title: 'Cuentas',
             subtitle: 'Saldos, tipos y archivado',
+            preview: AccountsPreview(
+              load: () => widget.repository.accounts(workspace.id),
+              currency: workspace.currency,
+              refresh: _signals[_Tab.more],
+            ),
             onTap: () => _open(
               AccountsScreen(
                 key: ValueKey('${workspace.id}:accounts'),
                 workspace: workspace,
                 repository: widget.repository,
+                movements: widget.movements,
               ),
             ),
           ),
@@ -706,6 +720,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             icon: Icons.sell_outlined,
             title: 'Categorías',
             subtitle: 'Ingresos y gastos, colores e iconos',
+            preview: CategoriesPreview(
+              load: () => widget.repository.categories(workspace.id),
+              refresh: _signals[_Tab.more],
+            ),
             onTap: () => _open(
               CategoriesScreen(
                 key: ValueKey('${workspace.id}:categories'),
@@ -751,7 +769,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             title: widget.settings == null ? 'Apariencia' : 'Configuración',
             subtitle: widget.settings == null
                 ? 'Tema claro u oscuro'
-                : 'Perfil, espacio y apariencia',
+                : 'Perfil, apariencia, seguridad y privacidad',
             onTap: () => _open(
               widget.settings == null
                   ? AppearanceScreen(theme: widget.theme)
@@ -760,20 +778,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                       workspace: workspace,
                       repository: widget.settings!,
                       theme: widget.theme,
-                      onWorkspaceSaved: (result) => setState(() {
-                        _spaces = _spaces
-                            .map(
-                              (space) => space.id == workspace.id
-                                  ? Workspace(
-                                      id: space.id,
-                                      name: result.name,
-                                      currency: result.currency,
-                                      role: space.role,
-                                    )
-                                  : space,
-                            )
-                            .toList();
-                      }),
+                      // El espacio se edita en Espacios; al volver, la
+                      // configuración muestra cómo quedó el actual.
+                      onManageSpaces: widget.workspaces == null
+                          ? null
+                          : () async {
+                              await _manageSpaces();
+                              return _workspace;
+                            },
                     ),
             ),
           ),
@@ -802,12 +814,24 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               offstage: tab != _tab,
               child: TickerMode(
                 enabled: tab == _tab,
-                child: _page(tab, workspace),
+                // Fuera de Inicio el nombre del módulo va en la barra superior.
+                child: tab == _Tab.home
+                    ? _page(tab, workspace)
+                    : ScreenTitleHost(child: _page(tab, workspace)),
               ),
             ),
       ],
     ),
   );
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    final scrolled = scrolledPast(notification, 4);
+    if (scrolled != _scrolled.contains(_tab)) {
+      setState(() => scrolled ? _scrolled.add(_tab) : _scrolled.remove(_tab));
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -831,49 +855,15 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               72 +
               (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0, 36),
           titleSpacing: 20,
-          title: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const PistoLogo(height: 28),
-              if (workspace != null) ...[
-                const SizedBox(height: 4),
-                Semantics(
-                  label:
-                      'Espacio actual: ${workspace.name}${widget.protection?.isProtected(workspace.id) == true ? ', protegido' : ''}',
-                  excludeSemantics: true,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.protection?.isProtected(workspace.id) ==
-                          true) ...[
-                        Icon(
-                          Icons.lock_outline,
-                          size: 12,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                      Flexible(
-                        child: Text(
-                          workspace.name,
-                          key: const ValueKey('active-workspace-label'),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
+          title: _TabTitle(
+            tab: _tab,
+            title: _tab == _Tab.home ? null : _item(_tab).label,
+            workspaceName: workspace?.name,
+            protected:
+                workspace != null &&
+                widget.protection?.isProtected(workspace.id) == true,
           ),
+          bottom: TitleBarEdge(visible: _scrolled.contains(_tab)),
           actions: [
             IconButton(
               tooltip: 'Mi cuenta',
@@ -914,7 +904,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                   duration: motionDuration(context, PistoMotion.standard),
                   builder: (context, opacity, child) =>
                       Opacity(opacity: opacity, child: child),
-                  child: _body(workspace),
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: _body(workspace),
+                  ),
                 ),
         ),
         bottomNavigationBar: showBar
@@ -922,9 +915,97 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 items: tabs.map(_item).toList(),
                 index: tabs.indexOf(_tab),
                 onCreate: showFab ? () => _newMovement(workspace) : null,
+                creating: _adding,
                 onSelected: (index) => _select(tabs[index]),
               )
             : null,
+      ),
+    );
+  }
+}
+
+/// Lo que dice la barra superior: en Inicio, la marca; en las demás pestañas,
+/// el nombre del módulo, con el espacio debajo en los dos casos. Al cambiar de
+/// pestaña el título nuevo sube y aparece mientras el anterior se desvanece.
+class _TabTitle extends StatelessWidget {
+  const _TabTitle({
+    required this.tab,
+    required this.title,
+    required this.workspaceName,
+    required this.protected,
+  });
+  final _Tab tab;
+  final String? title;
+  final String? workspaceName;
+  final bool protected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final name = workspaceName;
+    final heading = title;
+    return AnimatedSwitcher(
+      duration: motionDuration(context, PistoMotion.standard),
+      switchInCurve: PistoMotion.curve,
+      switchOutCurve: Curves.easeIn,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.centerLeft,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, .25),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: Column(
+        key: ValueKey(tab),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (heading == null)
+            const PistoLogo(height: 28)
+          else
+            Semantics(
+              header: true,
+              child: Text(
+                heading,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.headlineSmall,
+              ),
+            ),
+          if (name != null) ...[
+            SizedBox(height: heading == null ? 4 : 0),
+            Semantics(
+              label: 'Espacio actual: $name${protected ? ', protegido' : ''}',
+              excludeSemantics: true,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (protected) ...[
+                    Icon(Icons.lock_outline, size: 12, color: muted),
+                    const SizedBox(width: 4),
+                  ],
+                  Flexible(
+                    child: Text(
+                      name,
+                      key: const ValueKey('active-workspace-label'),
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

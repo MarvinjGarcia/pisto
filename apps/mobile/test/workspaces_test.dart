@@ -295,4 +295,29 @@ void main() {
       expect(find.text('Moneda base'), findsOneWidget);
     },
   );
+
+  testWidgets('a new space can use any currency, found by name', (
+    tester,
+  ) async {
+    final repo = Spaces();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WorkspacesScreen(finance: repo, repository: repo, active: 'one'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Crear espacio'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Viaje');
+    await tester.tap(find.text('HNL · Lempira hondureño'));
+    await tester.pumpAndSettle();
+    // Sin tildes y por nombre, como en el resto de selectores.
+    await tester.enterText(find.byType(TextField).last, 'quetzal');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GTQ · Quetzal guatemalteco'));
+    await tester.pumpAndSettle();
+    expect(find.text('GTQ · Quetzal guatemalteco'), findsOneWidget);
+    await press(tester, 'Guardar espacio');
+    expect(repo.values.last.currency, 'GTQ');
+  });
 }

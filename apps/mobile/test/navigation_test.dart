@@ -337,6 +337,12 @@ void main() {
     await render(tester);
     await tester.tap(tab('Más'));
     await tester.pumpAndSettle();
+    // Al final de «Más»: se centra para que no quede bajo la barra inferior.
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Acerca de Pisto')),
+      alignment: .5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Acerca de Pisto'));
     await tester.pumpAndSettle();
     expect(find.text('Tu pisto, en orden'), findsOneWidget);
@@ -408,10 +414,18 @@ void main() {
         expect(fab.bottom, lessThan(bar.bottom));
         expect(fab.center.dx, closeTo(bar.center.dx, 0.5));
         expect(tab('Inicio'), findsOneWidget);
+        // Solo la pestaña activa dice su nombre, bajo su icono.
         expect(
           find.descendant(
             of: find.byType(PistoNavBar),
             matching: find.text('Inicio'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(PistoNavBar),
+            matching: find.text('Estadísticas'),
           ),
           findsNothing,
         );

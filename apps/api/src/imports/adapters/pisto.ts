@@ -1,5 +1,22 @@
 import { createHash } from 'node:crypto';
 
+// Este adaptador corre en un hilo aparte que lo carga tal cual (sin
+// empaquetar): no puede importar otros módulos del proyecto. Esta lista repite
+// la de accounts/card-designs.ts; una prueba comprueba que coincidan.
+export const pistoCardDesigns = [
+  'plain',
+  'gradient',
+  'rings',
+  'waves',
+  'diagonal',
+  'dots',
+  'grid',
+  'topo',
+  'stripes',
+  'mesh',
+  'monogram',
+] as const;
+
 export interface PistoAccount {
   id: string;
   name: string;
@@ -178,7 +195,10 @@ export function parsePistoBackup(buffer: Buffer, user: string): PistoPlan {
         ]),
         color,
         icon,
-        cardDesign: a.cardDesign == null ? 'plain' : choice(a.cardDesign, ['plain', 'gradient', 'rings', 'waves', 'diagonal', 'dots']),
+        cardDesign:
+          a.cardDesign == null
+            ? 'plain'
+            : choice(a.cardDesign, pistoCardDesigns),
         includeInTotal: a.includeInTotal,
         archivedAt: nullableDate(a.archivedAt),
         createdAt: date(a.createdAt),

@@ -55,6 +55,22 @@ try {
       await client.query('ROLLBACK TO SAVEPOINT account_probe');
     }
   }
+  // Fondos nuevos: se prueban sobre una cuenta temporal que se deshace con el
+  // savepoint.
+  if (pending.includes('20261113000100_account_card_details.sql')) {
+    const owner = (await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
+    if (owner) {
+      await client.query('SAVEPOINT card_probe');
+      await client.query('SET LOCAL ROLE authenticated');
+      await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[owner.user_id]);
+      const id = randomUUID();
+      await client.query('SELECT private.create_account($1,$2,$3,$4,$5,$6,$7)',[owner.workspace_id,id,'Migration card probe','cash','HNL','0',true]);
+      await client.query('SELECT private.set_account_card_design($1,$2,$3)',[owner.workspace_id,id,'topo']);
+      const card = (await client.query('SELECT card_design FROM public.accounts WHERE id=$1',[id])).rows[0];
+      if (card?.card_design !== 'topo') throw new Error('CARD_PROBE_FAILED');
+      await client.query('ROLLBACK TO SAVEPOINT card_probe');
+    }
+  }
   if (pending.includes('20261009000300_category_operations.sql')) {
     const owner = (await client.query("SELECT user_id,workspace_id FROM public.workspace_members WHERE role='owner' ORDER BY created_at LIMIT 1")).rows[0];
     if (owner) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/auth/biometric_lock.dart';
+import 'settings_section.dart';
 
 class BiometricSection extends StatelessWidget {
   const BiometricSection({super.key});
@@ -8,29 +9,29 @@ class BiometricSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final lock = BiometricScope.of(context);
     if (lock == null) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Divider(height: 1),
-        const SizedBox(height: 24),
-        Text('Seguridad', style: Theme.of(context).textTheme.titleMedium),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.fingerprint),
-          title: const Text('Desbloquear con biometría'),
-          subtitle: const Text(
-            'Protege esta cuenta en este dispositivo al abrir Pisto y al volver a la app. Requiere biometría configurada en el teléfono.',
+    return SettingsSection(
+      icon: Icons.lock_outline,
+      title: 'Seguridad',
+      subtitle: 'Quién puede abrir Pisto en este teléfono.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Desbloquear con biometría'),
+            subtitle: const Text(
+              'Pide tu huella o tu rostro al abrir Pisto y al volver a ella. Necesita la biometría activada en el teléfono.',
+            ),
+            value: lock.enabled,
+            onChanged: lock.busy || !lock.ready ? null : lock.setEnabled,
           ),
-          value: lock.enabled,
-          onChanged: lock.busy || !lock.ready ? null : lock.setEnabled,
-        ),
-        if (lock.message != null)
-          Text(
-            lock.message!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        const SizedBox(height: 24),
-      ],
+          if (lock.message != null)
+            Text(
+              lock.message!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
     );
   }
 }

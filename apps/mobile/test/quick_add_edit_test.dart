@@ -89,11 +89,10 @@ void main() {
     await tester.pump();
     expect(tester.widget<TextField>(amountField).focusNode!.hasFocus, isTrue);
     expect(find.text('Almuerzo'), findsOneWidget, reason: 'la nota ya abierta');
+    // La categoría elegida es una ficha marcada, no un chip.
     expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Comida'))
-          .selected,
-      isTrue,
+      tester.getSemantics(find.bySemanticsLabel('Comida').first),
+      isSemantics(isButton: true, isSelected: true),
     );
     expect(find.text('Guardar y añadir otro'), findsNothing);
     expect(primary(tester).onPressed, isNotNull);
@@ -229,7 +228,7 @@ void main() {
   ) async {
     await edit(tester, expense()..['category_id'] = 'archived-category');
     expect(primary(tester).onPressed, isNull);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Comida'));
+    await tester.tap(find.bySemanticsLabel('Comida').first);
     await tester.pump();
     expect(primary(tester).onPressed, isNotNull);
   });

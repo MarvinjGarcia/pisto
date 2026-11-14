@@ -87,9 +87,16 @@ export class AccountsService {
     accountId: string,
     data: UpdateAccountDto,
   ) {
-    if (data.balanceMinor !== undefined &&
-      (data.expectedBalanceMinor === undefined || !data.adjustmentOperationId ||
-        [data.balanceMinor, data.expectedBalanceMinor].some((value) => BigInt(value) > 9007199254740991n || BigInt(value) < -9007199254740991n)))
+    if (
+      data.balanceMinor !== undefined &&
+      (data.expectedBalanceMinor === undefined ||
+        !data.adjustmentOperationId ||
+        [data.balanceMinor, data.expectedBalanceMinor].some(
+          (value) =>
+            BigInt(value) > 9007199254740991n ||
+            BigInt(value) < -9007199254740991n,
+        ))
+    )
       throw new BadRequestException('Invalid balance adjustment');
     return this.database.withUser(userId, async (client) => {
       await this.write(
@@ -105,11 +112,21 @@ export class AccountsService {
           data.includeInTotal,
           data.color ?? null,
           data.icon ?? null,
-          ...(data.balanceMinor === undefined ? [] : [data.balanceMinor, data.expectedBalanceMinor, data.adjustmentOperationId]),
+          ...(data.balanceMinor === undefined
+            ? []
+            : [
+                data.balanceMinor,
+                data.expectedBalanceMinor,
+                data.adjustmentOperationId,
+              ]),
         ],
       );
       if (data.cardDesign !== undefined) {
-        await this.write(client, 'SELECT private.set_account_card_design($1,$2,$3)', [workspaceId, accountId, data.cardDesign]);
+        await this.write(
+          client,
+          'SELECT private.set_account_card_design($1,$2,$3)',
+          [workspaceId, accountId, data.cardDesign],
+        );
       }
       return this.get(client, workspaceId, accountId);
     });
@@ -156,7 +173,9 @@ export class AccountsService {
           'Creation attempt already used with different data',
         );
       if (code === 'P0003')
-        throw new ConflictException('El saldo cambió. Actualiza la cuenta antes de ajustar de nuevo.');
+        throw new ConflictException(
+          'El saldo cambió. Actualiza la cuenta antes de ajustar de nuevo.',
+        );
       if (code === 'P0002') throw new NotFoundException('Account not found');
       if (code === '22023')
         throw new BadRequestException('Invalid account data');

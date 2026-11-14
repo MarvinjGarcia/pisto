@@ -34,6 +34,7 @@ class Account {
   final String id, name, currency;
   final String kind;
   final String cardDesign;
+
   final String? color, icon;
   final BigInt balance;
   final bool included, archived;

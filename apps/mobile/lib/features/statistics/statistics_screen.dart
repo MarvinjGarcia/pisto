@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
 import '../../core/charts/chart_format.dart';
 import '../../core/motion/content_transition.dart';
@@ -194,7 +195,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   @override
   Widget build(BuildContext context) {
     final report = _report;
-    return RefreshIndicator(
+    return PistoRefresh(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -205,28 +206,42 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           Row(
             children: [
               Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final period in StatsPeriod.values)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(
-                              period == StatsPeriod.custom &&
-                                      _period == StatsPeriod.custom
-                                  ? formatRange(_range.from, _range.to)
-                                  : periodName(period),
-                            ),
-                            showCheckmark: false,
-                            selected: _period == period,
-                            onSelected: (_) => period == StatsPeriod.custom
-                                ? _pickRange()
-                                : _setPeriod(period),
-                          ),
-                        ),
+                // Los chips que siguen se desvanecen antes del botón de cuenta
+                // en lugar de cortarse en seco contra él.
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (rect) => LinearGradient(
+                    colors: const [
+                      Colors.black,
+                      Colors.black,
+                      Colors.transparent,
                     ],
+                    stops: [0, _accounts.length > 1 ? .86 : .94, 1],
+                  ).createShader(rect),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(right: 24),
+                    child: Row(
+                      children: [
+                        for (final period in StatsPeriod.values)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(
+                                period == StatsPeriod.custom &&
+                                        _period == StatsPeriod.custom
+                                    ? formatRange(_range.from, _range.to)
+                                    : periodName(period),
+                              ),
+                              showCheckmark: false,
+                              selected: _period == period,
+                              onSelected: (_) => period == StatsPeriod.custom
+                                  ? _pickRange()
+                                  : _setPeriod(period),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -899,18 +914,25 @@ class _FlowTable extends StatelessWidget {
               ),
             ),
             children: [
-              for (final (index, text) in [
-                axisLabel(point.period, granularity),
-                privacy.total(point.income, currency),
-                privacy.total(point.expense, currency),
-                privacy.total(point.net, currency, signed: true),
+              for (final (index, (text, value)) in [
+                (axisLabel(point.period, granularity), null),
+                (privacy.total(point.income, currency), point.income),
+                (privacy.total(point.expense, currency), point.expense),
+                (privacy.total(point.net, currency, signed: true), point.net),
               ].indexed)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
                     text,
                     textAlign: index == 0 ? TextAlign.left : TextAlign.right,
-                    style: theme.textTheme.bodySmall,
+                    // Los ceros, apagados: lo que importa salta a la vista.
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: value == BigInt.zero
+                          ? theme.colorScheme.onSurfaceVariant.withValues(
+                              alpha: .55,
+                            )
+                          : null,
+                    ),
                   ),
                 ),
             ],

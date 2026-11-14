@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/charts/chart_colors.dart';
 import 'package:money_manager/core/charts/daily_bars.dart';
-import 'package:money_manager/features/home/home_expense_ring.dart';
+import 'package:money_manager/features/home/home_spend_bar.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/theme/semantic_colors.dart';
@@ -241,7 +241,7 @@ void main() {
       expect(find.byType(CategoryBreakdown), findsNothing);
       expect(find.byType(DailyBars), findsNothing);
       // Una sola gráfica.
-      expect(find.byType(HomeExpenseRing), findsOneWidget);
+      expect(find.byType(HomeSpendBar), findsOneWidget);
     });
   });
 

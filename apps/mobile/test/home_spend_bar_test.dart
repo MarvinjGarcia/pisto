@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/features/home/home_expense_ring.dart';
+import 'package:money_manager/features/home/home_spend_bar.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 
 CategoryTotal row(String id, String amount) => CategoryTotal({
@@ -61,7 +61,7 @@ void main() {
         home: Scaffold(
           body: SizedBox(
             width: 350,
-            child: HomeExpenseRing(
+            child: HomeSpendBar(
               groups: groups,
               currency: 'HNL',
               hidden: hidden,
@@ -75,7 +75,7 @@ void main() {
   AnimationController reveal(WidgetTester tester) =>
       tester
               .widget<AnimatedBuilder>(
-                find.byKey(const ValueKey('home-ring-reveal')),
+                find.byKey(const ValueKey('home-spend-reveal')),
               )
               .animation
           as AnimationController;
@@ -104,7 +104,7 @@ void main() {
     },
   );
 
-  testWidgets('reduced motion shows the complete ring immediately', (
+  testWidgets('reduced motion shows the complete bar immediately', (
     tester,
   ) async {
     await render(tester, reduced: true);
@@ -112,23 +112,27 @@ void main() {
     expect(reveal(tester).isAnimating, false);
   });
 
-  testWidgets('tapping a painted slice selects it and a second tap resets it', (
-    tester,
-  ) async {
-    await render(tester);
-    await tester.pumpAndSettle();
-    final chart = find.byKey(const ValueKey('home-expense-ring-touch'));
-    final center = tester.getCenter(chart);
-    await tester.tapAt(center + const Offset(0, 65));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Alimentación · 75.0 % del gasto mensual'),
-      findsOneWidget,
-    );
-    await tester.tapAt(center + const Offset(0, 65));
-    await tester.pumpAndSettle();
-    expect(find.text('Distribución de tus gastos del mes'), findsOneWidget);
-  });
+  testWidgets(
+    'tapping a painted segment selects it and a second tap resets it',
+    (tester) async {
+      await render(tester);
+      await tester.pumpAndSettle();
+      // Alimentación ocupa el primer 75 % de la barra.
+      final bar = tester.getRect(
+        find.byKey(const ValueKey('home-spend-bar-touch')),
+      );
+      final inFood = Offset(bar.left + bar.width * .3, bar.center.dy);
+      await tester.tapAt(inFood);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Alimentación · 75.0 % del gasto mensual'),
+        findsOneWidget,
+      );
+      await tester.tapAt(inFood);
+      await tester.pumpAndSettle();
+      expect(find.text('Distribución de tus gastos del mes'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'privacy removes proportions and amounts, including while selecting',
@@ -137,14 +141,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('%'), findsNothing);
       expect(find.textContaining(RegExp(r'\d+\.\d\d')), findsNothing);
-      expect(
-        find.byKey(const ValueKey('home-expense-ring-touch')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('home-spend-bar-touch')), findsNothing);
       await tester.tap(find.text('Transporte'));
       await tester.pumpAndSettle();
       expect(find.textContaining('%'), findsNothing);
-      expect(find.text('••••'), findsNWidgets(3));
+      expect(find.text('••••'), findsNWidgets(2));
     },
   );
 }

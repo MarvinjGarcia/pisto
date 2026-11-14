@@ -7,7 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
-import 'package:money_manager/core/widgets/picker_field.dart';
 import 'package:money_manager/features/settings/settings_repository.dart';
 import 'package:money_manager/features/settings/settings_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
@@ -100,15 +99,16 @@ void main() {
     },
   );
   ThemeController? theme;
-  WorkspaceSettings? saved;
+  var spacesOpened = 0;
   Future<void> render(
     WidgetTester tester,
     FakeSettings repository, {
     String role = 'owner',
     String key = 'one',
+    bool canManage = true,
   }) async {
     theme = ThemeController(persist: false);
-    saved = null;
+    spacesOpened = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -122,7 +122,17 @@ void main() {
             ),
             repository: repository,
             theme: theme!,
-            onWorkspaceSaved: (value) => saved = value,
+            onManageSpaces: canManage
+                ? () async {
+                    spacesOpened++;
+                    return Workspace(
+                      id: key,
+                      name: 'Viaje',
+                      currency: 'USD',
+                      role: role,
+                    );
+                  }
+                : null,
           ),
         ),
       ),
@@ -166,29 +176,22 @@ void main() {
     },
   );
   testWidgets(
-    'owner picks a currency by name and updates shell metadata without financial conversion',
+    'the space is not edited here: one tap opens Espacios and shows the result',
     (tester) async {
       final repository = FakeSettings();
       await render(tester, repository);
-      await tester.scrollSettingsUntilVisible(
-        find.text('Guardar espacio'),
-        200,
-      );
-      await tester.tap(find.textContaining('Lempira'));
+      // Ni nombre ni moneda del espacio en Configuración: solo la fila.
+      expect(find.text('Guardar espacio'), findsNothing);
+      expect(find.text('Nombre del espacio'), findsNothing);
+      await tester.scrollSettingsUntilVisible(find.text('Gestionar'), 200);
+      expect(find.text('Personal'), findsOneWidget);
+      await tester.tap(find.text('Gestionar'));
       await tester.pumpAndSettle();
-      // Sin tildes y por nombre: «dolar» encuentra el dólar estadounidense.
-      await tester.enterText(find.byType(TextField).last, 'dolar est');
-      await tester.pumpAndSettle();
-      expect(find.text('EUR · Euro'), findsNothing);
-      expect(find.text('USD · Dólar estadounidense'), findsOneWidget);
-      await tester.tap(find.text('USD · Dólar estadounidense'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField).at(1), 'Nuevo espacio');
-      await tester.tap(find.text('Guardar espacio'));
-      await tester.pumpAndSettle();
-      expect(saved?.name, 'Nuevo espacio');
-      expect(saved?.currency, 'USD');
-      expect(repository.spaces, 1);
+      expect(spacesOpened, 1);
+      // Al volver se ve cómo quedó el espacio.
+      expect(find.text('Viaje'), findsOneWidget);
+      expect(find.textContaining('USD · Dólar estadounidense'), findsOneWidget);
+      expect(repository.spaces, 0);
     },
   );
   testWidgets(
@@ -198,7 +201,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await render(tester, FakeSettings());
-      for (final label in ['Guardar perfil', 'Guardar espacio']) {
+      for (final label in ['Guardar perfil']) {
         final button = find.widgetWithText(FilledButton, label);
         expect(button, findsOneWidget, reason: label);
         // La pantalla mide 390 con 20 de margen: una barra mediría 350 (el texto de
@@ -210,18 +213,19 @@ void main() {
     },
   );
 
-  testWidgets('each block of Configuración is told apart by one thin line', (
+  testWidgets('Configuración is split into titled sections with an icon', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await render(tester, FakeSettings());
-    // Perfil | espacio | apariencia. Seguridad y privacidad dibujan su propia
-    // línea solo si se muestran: sin ellas (aquí no hay biometría ni privacidad)
-    // no debe quedar una línea suelta ni dos seguidas.
+    for (final title in ['Mi perfil', 'Espacio actual', 'Apariencia']) {
+      expect(find.text(title), findsOneWidget, reason: title);
+    }
+    // Perfil | espacio | apariencia: una línea entre cada par. Seguridad y
+    // privacidad añaden la suya solo si se muestran (aquí no).
     expect(find.byType(Divider), findsNWidgets(2));
-    // Los títulos de sección son discretos (los grandes son los de cada módulo).
     final theme = Theme.of(tester.element(find.text('Mi perfil')));
     expect(
       tester.widget<Text>(find.text('Mi perfil')).style?.fontSize,
@@ -229,24 +233,13 @@ void main() {
     );
   });
 
-  testWidgets('member cannot modify workspace but can save own profile', (
+  testWidgets('without access to Espacios the space is only shown', (
     tester,
   ) async {
-    await render(tester, FakeSettings(), role: 'member');
-    await tester.scrollSettingsUntilVisible(
-      find.text('Espacio financiero'),
-      200,
-    );
-    expect(find.text('Guardar espacio'), findsNothing);
-    expect(
-      tester.widget<TextFormField>(find.byType(TextFormField).at(1)).enabled,
-      isFalse,
-    );
-    final currency = find.widgetWithText(
-      PickerField,
-      'HNL · Lempira hondureño',
-    );
-    expect(tester.widget<PickerField>(currency).onTap, isNull);
+    await render(tester, FakeSettings(), role: 'member', canManage: false);
+    await tester.scrollSettingsUntilVisible(find.text('Espacio actual'), 200);
+    expect(find.text('Gestionar'), findsNothing);
+    expect(find.textContaining('Miembro'), findsOneWidget);
   });
   testWidgets('private errors are sanitized and profile save may be retried', (
     tester,

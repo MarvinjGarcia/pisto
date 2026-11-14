@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
 import '../../core/widgets/error_panel.dart';
 import '../workspaces/finance_repository.dart';
@@ -62,7 +63,7 @@ class _AccountLoaderState extends State<AccountLoader> {
           ),
         );
       }
-      return RefreshIndicator(
+      return PistoRefresh(
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

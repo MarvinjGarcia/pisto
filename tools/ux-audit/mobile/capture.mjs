@@ -87,6 +87,8 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await shot(page, 'movements');
   await scroll(page, 700);
   await shot(page, 'movements-scrolled');
+  await scroll(page, 700);
+  await shot(page, 'movements-strip'); // la tarjeta ya se fue: franja fija arriba
   await scroll(page, -2000);
   await tap(page, /Farmacia/);
   await shot(page, 'movement-detail');
@@ -202,6 +204,7 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await page.waitForTimeout(1500);
   await shot(page, 'accounts-classified');
   await tap(page, /Atrás/);
+  await scroll(page, 600); // «Más» ya no cabe entero: Configuración queda abajo
   await tap(page, /^Configuración/);
   await page.waitForTimeout(800);
   await tap(page, /^Zona horaria/);
@@ -209,10 +212,7 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await shot(page, 'tz-picker');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
-  await scroll(page, 500);
-  await tap(page, /^Moneda base/);
-  await page.waitForTimeout(700);
-  await shot(page, 'currency-picker');
+  // La moneda del espacio ya no se edita en Configuración, sino en Espacios.
   await context.close();
 }
 { // 10.6: a brand-new space, before anything is created
@@ -263,6 +263,14 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await context.close();
 }
 
+{ // Inicio: the accounts open like a fan under the balance
+  const { context, page } = await open('?in=1');
+  await tap(page, /^\d+ cuentas/);
+  await page.waitForTimeout(700);
+  await shot(page, 'summary-wallet');
+  await context.close();
+}
+
 // Contact sheets: four phones side by side, easier to review than 18 separate images.
 const sheets = [
   ['login', 'register', 'profile', 'more'],
@@ -274,9 +282,10 @@ const sheets = [
   ['account-form', 'category-form', 'icon-picker', 'categories'],
   ['categories-legacy', 'organizer', 'organizer-scrolled', 'categories-organized'],
   ['accounts-legacy', 'classifier', 'accounts-classified', 'tz-picker'],
-  ['currency-picker', 'home-empty', 'movements-empty', 'statistics-empty'],
+  ['home-empty', 'movements-empty', 'statistics-empty'],
   ['accounts-empty', 'categories-empty', 'login-reset', 'new-password'],
-  ['movement-edit', 'about', 'more'],
+  ['movement-edit', 'about', 'more', 'summary-wallet'],
+  ['movements', 'movements-scrolled', 'movements-strip', 'settings'],
 ];
 const sheetPage = await browser.newPage({ viewport: { width: 1600, height: 880 } });
 for (const [index, names] of sheets.entries()) {

@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/catalogs/currencies.dart';
 import '../../core/operation_id.dart';
 import '../../core/auth/workspace_protection.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/picker_field.dart';
 import '../../core/widgets/screen_title.dart';
+import '../../core/widgets/searchable_picker.dart';
+import '../../core/widgets/title_bar.dart';
 import 'finance_repository.dart';
 import 'workspace_repository.dart';
 
@@ -85,65 +89,62 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          children: [
-            // Título a la izquierda y «+» redondo a la derecha, como en Cuentas y
-            // Categorías, en lugar de una barra amarilla de ancho completo.
-            ScreenTitle(
-              'Espacios',
-              subtitle: 'Cada espacio mantiene sus cuentas, categorías y movimientos separados.',
-              trailing: IconButton.filled(
-                tooltip: 'Crear espacio',
-                onPressed: () => _edit(),
-                icon: const Icon(Icons.add),
-              ),
+    // Barra de volver que, al desplazarse, repite el título en pequeño.
+    return PistoPage(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        children: [
+          // Título a la izquierda y «+» redondo a la derecha, como en Cuentas y
+          // Categorías, en lugar de una barra amarilla de ancho completo.
+          ScreenTitle(
+            'Espacios',
+            subtitle: 'Cada espacio mantiene sus cuentas, categorías y movimientos separados.',
+            trailing: IconButton.filled(
+              tooltip: 'Crear espacio',
+              onPressed: () => _edit(),
+              icon: const Icon(Icons.add),
             ),
-            const SizedBox(height: 20),
-            if (_loading) const LinearProgressIndicator(),
-            if (_error != null) ...[
-              Text(_error!),
-              TextButton(onPressed: _load, child: const Text('Reintentar')),
-            ],
-            for (final (index, space) in _spaces.indexed) ...[
-              if (index > 0) const Divider(height: 1),
-              _SpaceRow(
-                space: space,
-                active: space.id == widget.active,
-                onOpen: () => Navigator.pop(context, space.id),
-                onEdit: () => _edit(space),
-                protected: widget.protection?.isProtected(space.id) ?? false,
-              ),
-              if (widget.protection != null)
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.only(left: 56),
-                  title: const Text('Proteger este espacio'),
-                  subtitle: const Text(
-                    'Pide huella o bloqueo del teléfono al entrar. Solo para tu usuario en este dispositivo.',
-                  ),
-                  value: widget.protection!.isProtected(space.id),
-                  onChanged:
-                      !widget.protection!.ready || widget.protection!.busy
-                      ? null
-                      : (value) =>
-                            widget.protection!.setProtected(space.id, value),
+          ),
+          const SizedBox(height: 20),
+          if (_loading) const LinearProgressIndicator(),
+          if (_error != null) ...[
+            Text(_error!),
+            TextButton(onPressed: _load, child: const Text('Reintentar')),
+          ],
+          for (final (index, space) in _spaces.indexed) ...[
+            if (index > 0) const Divider(height: 1),
+            _SpaceRow(
+              space: space,
+              active: space.id == widget.active,
+              onOpen: () => Navigator.pop(context, space.id),
+              onEdit: () => _edit(space),
+              protected: widget.protection?.isProtected(space.id) ?? false,
+            ),
+            if (widget.protection != null)
+              SwitchListTile(
+                contentPadding: const EdgeInsets.only(left: 56),
+                title: const Text('Proteger este espacio'),
+                subtitle: const Text(
+                  'Pide huella o bloqueo del teléfono al entrar. Solo para tu usuario en este dispositivo.',
                 ),
-            ],
-            if (widget.protection?.message != null)
-              Text(
-                widget.protection!.message!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            if (!_loading && _error == null && _spaces.isEmpty)
-              const _SpaceNote(
-                icon: Icons.layers_outlined,
-                text: 'Todavía no tienes espacios. Crea el primero para empezar a organizar tu pisto.',
+                value: widget.protection!.isProtected(space.id),
+                onChanged: !widget.protection!.ready || widget.protection!.busy
+                    ? null
+                    : (value) =>
+                          widget.protection!.setProtected(space.id, value),
               ),
           ],
-        ),
+          if (widget.protection?.message != null)
+            Text(
+              widget.protection!.message!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (!_loading && _error == null && _spaces.isEmpty)
+            const _SpaceNote(
+              icon: Icons.layers_outlined,
+              text: 'Todavía no tienes espacios. Crea el primero para empezar a organizar tu pisto.',
+            ),
+        ],
       ),
     );
   }
@@ -329,6 +330,35 @@ class _WorkspaceFormState extends State<_WorkspaceForm> {
     super.dispose();
   }
 
+  Future<void> _pickCurrency() async {
+    final known = currencyCatalog.any((currency) => currency.code == _currency);
+    final code = await showSearchablePicker<String>(
+      context,
+      title: 'Moneda base',
+      searchLabel: 'Buscar moneda',
+      selected: _currency,
+      items: [
+        if (!known)
+          PickerItem(
+            value: _currency,
+            title: _currency,
+            subtitle: 'Moneda actual',
+          ),
+        for (final currency in currencyCatalog)
+          PickerItem(
+            value: currency.code,
+            title: '${currency.code} · ${currency.name}',
+          ),
+      ],
+    );
+    if (code != null && code != _currency && mounted) {
+      setState(() {
+        _currency = code;
+        _dirty = true;
+      });
+    }
+  }
+
   Future<void> _save() async {
     if (_busy || !_form.currentState!.validate()) return;
     setState(() {
@@ -438,22 +468,12 @@ class _WorkspaceFormState extends State<_WorkspaceForm> {
                     v == null || v.trim().isEmpty ? 'Escribe un nombre' : null,
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _currency,
-                decoration: const InputDecoration(labelText: 'Moneda base'),
-                items: {'HNL', 'USD', 'EUR', _currency}
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                    .toList(),
-                onChanged: _busy || _attempted
-                    ? null
-                    : (c) {
-                        if (c != null) {
-                          setState(() {
-                            _currency = c;
-                            _dirty = true;
-                          });
-                        }
-                      },
+              // Todas las monedas, buscables por código o por nombre (sin
+              // tildes): antes solo se ofrecían HNL, USD y EUR.
+              PickerField(
+                label: 'Moneda base',
+                value: '$_currency · ${currencyName(_currency)}',
+                onTap: _busy || _attempted ? null : _pickCurrency,
               ),
               const SizedBox(height: 16),
               const _SpaceNote(

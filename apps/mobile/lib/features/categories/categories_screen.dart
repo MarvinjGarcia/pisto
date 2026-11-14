@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/pisto_refresh.dart';
 import '../../core/catalog_controller.dart';
 import '../../core/motion/content_transition.dart';
 import '../../core/text.dart';
@@ -12,7 +13,6 @@ import '../workspaces/finance_repository.dart';
 import 'category.dart';
 import 'category_dot.dart';
 import 'category_form.dart';
-import 'category_icons.dart';
 import 'category_organizer.dart';
 import 'category_suggestions.dart';
 
@@ -57,14 +57,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       return;
     }
     setState(() => _editing = true);
-    final saved = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => CategoryForm(
-        workspace: widget.workspace,
-        repository: widget.repository,
-        category: category,
-      ),
+    final saved = await showCategoryEditor(
+      context,
+      workspace: widget.workspace,
+      repository: widget.repository,
+      category: category,
     );
     if (!mounted) return;
     setState(() => _editing = false);
@@ -141,7 +138,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       final pending = all
           .where((c) => !c.archived && needsPresentation(c))
           .length;
-      return RefreshIndicator(
+      return PistoRefresh(
         onRefresh: _catalog.load,
         child: ContentTransition(
           changeKey: (_kind, _archived, _query),
@@ -180,26 +177,32 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                   _catalog.error == null &&
                   all.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final (value, label) in const [
-                      ('all', 'Todas'),
-                      ('expense', 'Gastos'),
-                      ('income', 'Ingresos'),
-                    ])
-                      ChoiceChip(
-                        label: Text(label),
-                        selected: _kind == value,
-                        onSelected: (_) => setState(() => _kind = value),
+                // Una sola línea que se desliza: «Archivadas» ya no cae sola a
+                // un segundo renglón.
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      for (final (value, label) in const [
+                        ('all', 'Todas'),
+                        ('expense', 'Gastos'),
+                        ('income', 'Ingresos'),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: _kind == value,
+                          onSelected: (_) => setState(() => _kind = value),
+                        ),
+                      FilterChip(
+                        avatar: const Icon(Icons.archive_outlined, size: 16),
+                        label: const Text('Archivadas'),
+                        selected: _archived,
+                        onSelected: (value) =>
+                            setState(() => _archived = value),
                       ),
-                    FilterChip(
-                      label: const Text('Archivadas'),
-                      selected: _archived,
-                      onSelected: (value) => setState(() => _archived = value),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 if (all.length > 8) ...[
                   const SizedBox(height: 8),
@@ -238,14 +241,36 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                       : 'Prueba con otro tipo o quita la búsqueda.',
                 )
               else ...[
-                for (final category in shown)
-                  _CategoryRow(
-                    category: category,
-                    canWrite: canWrite,
-                    busy: _busy,
-                    onEdit: () => _edit(category),
-                    onArchive: () => _archive(category),
-                  ),
+                // Con «Todas», gastos e ingresos van en su propia sección.
+                for (final (kind, label)
+                    in _kind == 'all'
+                        ? const [('expense', 'Gastos'), ('income', 'Ingresos')]
+                        : [(_kind, null)]) ...[
+                  if (label != null && shown.any((c) => c.kind == kind)) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 18, bottom: 4),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          '$label · ${shown.where((c) => c.kind == kind).length}',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  for (final category in shown.where(
+                    (c) => label == null || c.kind == kind,
+                  ))
+                    _CategoryRow(
+                      category: category,
+                      canWrite: canWrite,
+                      busy: _busy,
+                      onEdit: () => _edit(category),
+                      onArchive: () => _archive(category),
+                    ),
+                ],
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(
@@ -279,16 +304,15 @@ class _CategoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final info = categoryIconFor(category.icon);
     return InkWell(
       onTap: canWrite && !category.archived && !busy ? onEdit : null,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
             Opacity(
               opacity: category.archived ? .5 : 1,
-              child: CategoryDot(category: category),
+              child: CategoryDot(category: category, size: 42),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -301,14 +325,14 @@ class _CategoryRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyLarge,
                   ),
-                  Text(
-                    '${category.kind == 'income' ? 'Ingreso' : 'Gasto'} · ${info.label}${category.archived ? ' · Archivada' : ''}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  // El tipo ya lo dice la sección; aquí solo lo que añade algo.
+                  if (category.archived)
+                    Text(
+                      'Archivada',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

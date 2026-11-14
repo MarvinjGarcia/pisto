@@ -121,7 +121,10 @@ Future<void> tap(WidgetTester tester, String label) async {
           .first,
     );
   }
-  await tester.ensureVisible(finder);
+  // Centrado, no solo «visible»: pegado al borde podría quedar bajo la barra
+  // inferior.
+  await Scrollable.ensureVisible(tester.element(finder), alignment: .5);
+  await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }

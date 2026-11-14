@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/money_format.dart';
+import '../../core/motion/flight.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
@@ -61,6 +62,30 @@ String movementSubtitle(Movement movement, {bool showAccount = true}) {
     if (showAccount || !showsCategory) ?account,
     if (movement.cancelled) 'Anulado',
   ].join(' · ');
+}
+
+/// Importe, moneda y si lleva signo, para dibujarlo con `MoneyText`: lo mismo
+/// que [movementAmount] pero en piezas. `null` si no hay apuntes.
+(BigInt, String, bool)? movementMoney(Movement movement) {
+  final entries = movement.entries;
+  if (entries.isEmpty) return null;
+  if (movement.kind == 'transfer') {
+    final entry = entries.firstWhere(
+      (e) => !BigInt.parse(e['amount_minor'].toString()).isNegative,
+      orElse: () => entries.first,
+    );
+    return (
+      BigInt.parse(entry['amount_minor'].toString()).abs(),
+      entry['currency'] as String,
+      false,
+    );
+  }
+  final entry = entries.first;
+  return (
+    BigInt.parse(entry['amount_minor'].toString()),
+    entry['currency'] as String,
+    true,
+  );
 }
 
 /// Importe de una fila, con signo en ingresos y gastos.
@@ -132,6 +157,31 @@ class DayHeader extends StatelessWidget {
   }
 }
 
+/// El icono de una fila: la ficha de su categoría o, en transferencias y
+/// saldos iniciales, un cuadro neutro con su símbolo.
+Widget movementLeading(
+  BuildContext context,
+  Movement movement,
+  Category? category,
+) {
+  final theme = Theme.of(context);
+  if (movement.kind == 'transfer' || movement.kind == 'opening_balance') {
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
+      ),
+      child: Icon(
+        movement.kind == 'transfer' ? Icons.swap_horiz : Icons.flag_outlined,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+  return CategoryDot(category: category);
+}
+
 class MovementRow extends StatelessWidget {
   const MovementRow({
     super.key,
@@ -140,10 +190,15 @@ class MovementRow extends StatelessWidget {
     required this.onTap,
     this.hideAmount = false,
     this.showAccount = true,
+    this.flightId,
   });
   final Movement movement;
   final Category? category;
   final VoidCallback onTap;
+
+  /// Marca el icono de la fila con este id, para que el detalle pueda salir
+  /// volando desde él.
+  final String? flightId;
 
   /// Oculta el importe («••••») aunque la preferencia general no lo oculte: lo usa
   /// Inicio cuando están ocultos los saldos y totales.
@@ -169,30 +224,19 @@ class MovementRow extends StatelessWidget {
           : null,
       decoration: movement.cancelled ? TextDecoration.lineThrough : null,
     );
-    final leading =
-        movement.kind == 'transfer' || movement.kind == 'opening_balance'
-        ? Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-            ),
-            child: Icon(
-              movement.kind == 'transfer'
-                  ? Icons.swap_horiz
-                  : Icons.flag_outlined,
-              color: muted,
-            ),
-          )
-        : CategoryDot(category: category);
+    final leading = movementLeading(context, movement, category);
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
         child: Row(
           children: [
-            Opacity(opacity: movement.cancelled ? .5 : 1, child: leading),
+            Opacity(
+              opacity: movement.cancelled ? .5 : 1,
+              child: flightId == null
+                  ? leading
+                  : FlightAnchor(id: flightId!, child: leading),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -248,7 +292,11 @@ class MovementSkeleton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 9),
               child: Row(
                 children: [
-                  const Skeleton(width: 40, height: 40, radius: PistoTokens.radiusMd),
+                  const Skeleton(
+                    width: 40,
+                    height: 40,
+                    radius: PistoTokens.radiusMd,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

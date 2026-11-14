@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'title_bar.dart';
+
 /// Título de un módulo: dice dónde estás. Inicio no lo lleva (ahí manda el
 /// saldo); las demás pantallas lo ponen arriba, a la izquierda, con una
 /// aclaración opcional debajo y, si hace falta, una acción redonda a la derecha
@@ -10,7 +12,13 @@ import 'package:flutter/material.dart';
 ///
 /// Tamaño: 24 px (`headlineSmall`). Con 28 px el título pesaba más que el
 /// contenido de la pantalla; así dice dónde estás sin competir con las cifras.
-class ScreenTitle extends StatelessWidget {
+///
+/// Con la barra superior:
+/// - En las pestañas principales el título ya está en la barra
+///   ([ScreenTitleHost]) y aquí no se dibuja.
+/// - En una [PistoPage] se le pasa el texto a la barra, que lo repite en
+///   pequeño cuando este se va al desplazarse.
+class ScreenTitle extends StatefulWidget {
   const ScreenTitle(this.title, {super.key, this.subtitle, this.trailing});
 
   final String title;
@@ -22,12 +30,62 @@ class ScreenTitle extends StatelessWidget {
   final Widget? trailing;
 
   @override
+  State<ScreenTitle> createState() => _ScreenTitleState();
+}
+
+class _ScreenTitleState extends State<ScreenTitle> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tellBar();
+  }
+
+  @override
+  void didUpdateWidget(ScreenTitle old) {
+    super.didUpdateWidget(old);
+    if (old.title != widget.title) _tellBar();
+  }
+
+  void _tellBar() {
+    final bar = TitleBarScope.maybeOf(context);
+    if (bar == null || bar.title.value == widget.title) return;
+    // Fuera de la construcción: avisar a la barra la reconstruye a ella.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) bar.title.value = widget.title;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (ScreenTitleHost.hosts(context)) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final hint = subtitle;
+    final title = widget.title;
+    final hint = widget.subtitle;
+    final trailing = widget.trailing;
+    // En una página abierta encima (PistoPage) la flecha de volver va en la
+    // misma línea que el título, no en una fila vacía de arriba.
+    final back =
+        TitleBarScope.maybeOf(context) != null &&
+        (ModalRoute.of(context)?.canPop ?? false);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (back)
+          Transform.translate(
+            // El icono queda alineado con el margen de la pantalla.
+            offset: const Offset(-8, 0),
+            child: SizedBox(
+              width: 36,
+              height: 32,
+              child: BackButton(
+                style: IconButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(36, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ),
+          ),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -48,7 +106,7 @@ class ScreenTitle extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+        if (trailing != null) ...[const SizedBox(width: 8), trailing],
       ],
     );
   }

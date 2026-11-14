@@ -80,6 +80,8 @@ describe('TransactionsService with real PostgreSQL semantics', () => {
       '20261010000200_transaction_restore.sql',
       '20261017000100_account_styles.sql',
       '20261111000100_account_wallet_design.sql',
+      '20261111000300_account_wallet_patterns.sql',
+      '20261113000100_account_card_details.sql',
     ]) {
       await db.exec(
         readFileSync(

@@ -268,7 +268,8 @@ void main() {
       await tester.drag(find.byKey(stack), const Offset(-200, 0));
       await tester.pumpAndSettle();
       expect(await store.walletHints(), 3);
-      expect(find.textContaining('2 de'), findsOneWidget);
+      // Ya en la segunda tarjeta de la pila.
+      expect(find.bySemanticsLabel(RegExp(r'Tarjeta 2 de')), findsOneWidget);
     });
   });
 }

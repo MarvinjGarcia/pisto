@@ -140,6 +140,76 @@ void main() {
     expect(find.byType(AccountForm), findsNothing);
   });
 
+  testWidgets('dragging the header down closes the editor, not while saving', (
+    tester,
+  ) async {
+    final finance = _PendingAccountSave();
+    await showForm(
+      tester,
+      AccountForm(workspace: workspace, repository: finance),
+    );
+    // Un tirón corto no la cierra: vuelve a su sitio.
+    await tester.drag(find.text('Nueva cuenta'), const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountForm), findsOneWidget);
+    // Mientras guarda, tampoco.
+    await tester.enterText(find.byType(TextFormField).first, 'Mi cuenta');
+    await tester.tap(find.text('Guardar'));
+    await tester.pump();
+    await tester.drag(find.text('Nueva cuenta'), const Offset(0, 300));
+    // (El indicador de guardado gira sin parar: se avanza un rato fijo.)
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(AccountForm), findsOneWidget);
+    finance.saveResult.complete(accounts().first);
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountForm), findsNothing);
+
+    // Sin nada pendiente, arrastrar hacia abajo la cierra.
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Nueva cuenta'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountForm), findsNothing);
+  });
+
+  test('the last four digits come from the account name', () {
+    expect(accountDigits('BAC 0045821'), '5821');
+    expect(accountDigits('Visa 4821'), '4821');
+    expect(accountDigits('Cuenta 12-3456-78901'), '8901');
+    // Un año o un número corto no son un número de cuenta.
+    expect(accountDigits('Ahorro 2025'), isNull);
+    expect(accountDigits('Elga 123'), isNull);
+    expect(accountDigits('Efectivo'), isNull);
+  });
+
+  testWidgets(
+    'the card shows the digits taken from the name, nothing to type',
+    (tester) async {
+      final finance = CatalogFake();
+      await showForm(
+        tester,
+        AccountForm(workspace: workspace, repository: finance),
+      );
+      await tester.enterText(find.byType(TextFormField).first, 'BAC 0045821');
+      await tester.pump();
+      expect(
+        find.text('•••• 5821'),
+        findsOneWidget,
+        reason: 'en la vista previa',
+      );
+      await tester.tap(find.text('Diseño'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('dígitos'), findsNothing);
+      await tester.ensureVisible(find.text('Topográfico'));
+      await tester.tap(find.text('Topográfico'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(finance.writes.single.body.containsKey('cardLast4'), isFalse);
+      expect(finance.writes.single.body['cardDesign'], 'topo');
+    },
+  );
+
   testWidgets('appearance preview saves the selected design and custom color', (
     tester,
   ) async {
@@ -153,6 +223,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Ondas'));
     await tester.tap(find.text('Ondas'));
+    await tester.pumpAndSettle();
+    // El color a medida está plegado detrás de «Personalizar».
+    await tester.ensureVisible(find.text('Personalizar'));
+    await tester.tap(find.text('Personalizar'));
     await tester.pumpAndSettle();
     tester.widget<Slider>(find.byType(Slider).at(0)).onChanged!(.6);
     await tester.pump();
@@ -176,7 +250,7 @@ void main() {
       'MaterialIcons',
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
   });
-  testWidgets('stack supports touch, swipe in both directions and wraparound', (
+  testWidgets('stack supports touch, swipes to the card behind and wraps', (
     tester,
   ) async {
     var selected = 'bank';
@@ -202,9 +276,11 @@ void main() {
     await tester.drag(find.byType(AccountWalletStack), const Offset(-200, 0));
     await tester.pumpAndSettle();
     expect(selected, 'bank');
+    // Hacia la derecha también: la de delante se va al fondo y pasa la de
+    // detrás, como en una pila de verdad.
     await tester.drag(find.byType(AccountWalletStack), const Offset(200, 0));
     await tester.pumpAndSettle();
-    expect(selected, 'credit');
+    expect(selected, 'cash');
     expect(tester.takeException(), isNull);
   });
 
@@ -243,19 +319,19 @@ void main() {
       await tester.tap(find.byTooltip('Cerrar selector'));
       await tester.pumpAndSettle();
       expect(movements.filters.length, requests);
-      await tester.tap(find.text('Cambiar cuenta'));
+      await tester.tap(find.byTooltip('Ver todas las cuentas'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Banco principal'));
       await tester.pumpAndSettle();
       expect(movements.filters.length, requests + 1);
       expect(movements.filters.last['accountId'], 'bank');
       expect(movements.filters.last['kind'], 'expense');
-      await tester.tap(find.text('Cambiar cuenta'));
+      await tester.tap(find.byTooltip('Ver todas las cuentas'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Banco principal').last);
       await tester.pumpAndSettle();
       expect(movements.filters.length, requests + 1);
-      await tester.tap(find.text('Cambiar cuenta'));
+      await tester.tap(find.byTooltip('Ver todas las cuentas'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Todas las cuentas'));
       await tester.pumpAndSettle();
@@ -303,10 +379,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(movements.filters.length, requests + 1);
       expect(movements.filters.last['accountId'], 'bank');
+      // Lanzarla a la derecha también trae la que asomaba detrás.
       await tester.drag(stack, const Offset(150, 0));
       await tester.pumpAndSettle();
       expect(movements.filters.length, requests + 2);
-      expect(movements.filters.last.containsKey('accountId'), false);
+      expect(movements.filters.last['accountId'], 'cash');
       await tester.drag(stack, const Offset(150, 0));
       await tester.pumpAndSettle();
       expect(movements.filters.length, requests + 3);
@@ -398,7 +475,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cambiar cuenta'));
+    await tester.tap(find.byTooltip('Ver todas las cuentas'));
     await tester.pumpAndSettle();
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     await tester.enterText(
@@ -451,7 +528,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         if (module == 'selector') {
-          await tester.tap(find.text('Cambiar cuenta'));
+          await tester.tap(find.byTooltip('Ver todas las cuentas'));
           await tester.pumpAndSettle();
         }
         if (module == 'editor' || module == 'design' || module == 'colors') {

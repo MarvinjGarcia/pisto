@@ -13,6 +13,9 @@ abstract final class Haptics {
   /// Cambio de una selección (por ejemplo, de moneda o de tipo).
   static Future<void> selection() => _run(HapticFeedback.selectionClick);
 
+  /// Algo físico encaja en su sitio (una tarjeta que pasa a ser la de delante).
+  static Future<void> snap() => _run(HapticFeedback.lightImpact);
+
   static Future<void> _run(Future<void> Function() feedback) async {
     try {
       await feedback();

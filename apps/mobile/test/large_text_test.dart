@@ -184,7 +184,6 @@ void main() {
           workspace: workspace,
           repository: FakeSettings(),
           theme: theme,
-          onWorkspaceSaved: (_) {},
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/widgets/screen_title.dart';
+import 'backup_widgets.dart';
 import '../workspaces/finance_repository.dart';
 import 'backup_files.dart';
 import 'backup_repository.dart';
@@ -65,17 +66,47 @@ class _ExportBackupScreenState extends State<ExportBackupScreen> {
       children: [
         const ScreenTitle('Exportar respaldo'),
         const SizedBox(height: 16),
-        Text(
-          'Espacio: ${widget.workspace.name}',
-          style: Theme.of(context).textTheme.titleMedium,
+        // El archivo que te vas a llevar, como objeto.
+        BackupFileTile(
+          name: 'Respaldo de ${widget.workspace.name}',
+          detail:
+              'Archivo .pisto.json · se restaura en un espacio nuevo de Pisto',
         ),
-        const SizedBox(height: 12),
-        const Text(
-          'Guarda un .pisto.json con las cuentas, categorías y movimientos de este espacio, incluidos saldos iniciales, archivados y anulaciones. Puedes restaurarlo después en un espacio independiente de Pisto.',
+        const SizedBox(height: 20),
+        Text('Incluye', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        const BackupFact(
+          icon: Icons.check,
+          text: 'Cuentas, con sus saldos iniciales',
         ),
-        const SizedBox(height: 12),
-        const Text(
-          'No incluye usuarios, contraseñas, permisos ni historial de ediciones. No es compatible con Money Manager. El archivo contiene datos financieros privados y no está cifrado.',
+        const BackupFact(icon: Icons.check, text: 'Categorías'),
+        const BackupFact(
+          icon: Icons.check,
+          text: 'Movimientos, también los archivados y las anulaciones',
+        ),
+        const SizedBox(height: 14),
+        Text('No incluye', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        const BackupFact(
+          icon: Icons.remove,
+          text: 'Usuarios, contraseñas ni permisos',
+          muted: true,
+        ),
+        const BackupFact(
+          icon: Icons.remove,
+          text: 'Historial de ediciones',
+          muted: true,
+        ),
+        const BackupFact(
+          icon: Icons.remove,
+          text: 'Compatibilidad con Money Manager',
+          muted: true,
+        ),
+        const SizedBox(height: 18),
+        const BackupCallout(
+          icon: Icons.lock_open_outlined,
+          title: 'El archivo no está cifrado',
+          message: 'Contiene tus datos financieros privados. Guárdalo en un lugar donde solo tú puedas abrirlo.',
         ),
         const SizedBox(height: 24),
         FilledButton.icon(

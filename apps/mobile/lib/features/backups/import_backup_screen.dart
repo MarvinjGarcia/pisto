@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/money_format.dart';
 import '../../core/widgets/screen_title.dart';
+import 'backup_widgets.dart';
 import '../movements/movement_repository.dart' show movementNames;
 import '../workspaces/finance_repository.dart';
 import 'backup_files.dart';
@@ -167,11 +168,35 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           const ScreenTitle('Importar respaldo'),
-          const SizedBox(height: 12),
-          const Text(
-            'Acepta .mmbackup de Money Manager y .pisto.json de Pisto, hasta 8 MB. Primero analiza y revisa los saldos. La importación no sobrescribe tus espacios actuales.',
+          const SizedBox(height: 8),
+          Text(
+            'Se crea un espacio nuevo: tus espacios actuales no se tocan.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
+          const BackupStep(number: 1, title: 'Elige el archivo'),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.only(left: 36),
+            child: Text(
+              '.pisto.json de Pisto o .mmbackup de Money Manager, hasta 8 MB.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_file != null) ...[
+            BackupFileTile(
+              name: _file!.name,
+              detail: _file!.native
+                  ? 'Respaldo de Pisto · conserva las fechas exactas'
+                  : 'Respaldo de Money Manager',
+            ),
+            const SizedBox(height: 10),
+          ],
           OutlinedButton.icon(
             onPressed: _busy || !widget.workspace.canWrite ? null : _pick,
             icon: const Icon(Icons.folder_open),
@@ -179,8 +204,8 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
               _file == null ? 'Seleccionar archivo' : 'Cambiar archivo',
             ),
           ),
-          if (_file != null) Text(_file!.name),
-          if (_file != null && !_file!.native)
+          if (_file != null && !_file!.native) ...[
+            const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _offset,
               decoration: const InputDecoration(
@@ -204,10 +229,13 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
                       }
                     },
             ),
-          if (_file?.native ?? false)
-            const Text(
-              'Pisto conserva las fechas exactas; no necesita ajuste de zona horaria.',
-            ),
+          ],
+          const SizedBox(height: 24),
+          BackupStep(
+            number: 2,
+            title: 'Analiza sin importar',
+            active: _file != null,
+          ),
           const SizedBox(height: 12),
           FilledButton.tonal(
             onPressed: _file == null || _busy || !widget.workspace.canWrite
@@ -232,24 +260,53 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
               ),
             ),
           if (preview != null) ...[
-            const SizedBox(height: 16),
-            Text('Vista previa', style: Theme.of(context).textTheme.titleLarge),
-            Text(
-              '${preview.accounts.length} cuentas · ${preview.categories.length} categorías · ${preview.movements} movimientos',
-            ),
-            if (preview.existingWorkspace != null)
-              const Text(
-                'Este respaldo ya se importó. Se abrirá su espacio sin duplicar datos.',
-              ),
-            for (final warning in preview.warnings)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text('• $warning'),
-              ),
+            const SizedBox(height: 24),
+            const BackupStep(number: 3, title: 'Revisa y confirma'),
             const SizedBox(height: 12),
+            // Lo que trae el respaldo, en tres cifras.
+            Semantics(
+              label:
+                  '${preview.accounts.length} cuentas · ${preview.categories.length} categorías · ${preview.movements} movimientos',
+              excludeSemantics: true,
+              child: Row(
+                children: [
+                  for (final (index, (count, label)) in [
+                    (preview.accounts.length, 'cuentas'),
+                    (preview.categories.length, 'categorías'),
+                    (preview.movements, 'movimientos'),
+                  ].indexed) ...[
+                    if (index > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: _Count(count: count, label: label),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (preview.existingWorkspace != null) ...[
+              const SizedBox(height: 12),
+              BackupCallout(
+                icon: Icons.info_outline,
+                title: 'Este respaldo ya se importó',
+                message: 'Se abrirá su espacio sin duplicar datos.',
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ],
+            if (preview.warnings.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              BackupCallout(
+                icon: Icons.warning_amber_rounded,
+                title: preview.warnings.length == 1
+                    ? '1 advertencia'
+                    : '${preview.warnings.length} advertencias',
+                message: preview.warnings.join('\n'),
+                color: Theme.of(context).colorScheme.tertiary,
+              ),
+            ],
+            const SizedBox(height: 18),
             Text(
               'Saldos a restaurar',
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.titleSmall,
             ),
             for (final account in preview.accounts)
               ListTile(
@@ -266,6 +323,9 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
                 ),
               ),
             ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              collapsedShape: const Border(),
               title: const Text('Categorías'),
               children: [
                 for (final category in preview.categories)
@@ -278,6 +338,9 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
               ],
             ),
             ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              collapsedShape: const Border(),
               title: const Text('Ejemplos de movimientos'),
               children: [
                 for (final movement in preview.samples)
@@ -326,6 +389,47 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
               ),
           ],
           const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+}
+
+/// Una cifra del resumen del respaldo: el número grande y qué cuenta.
+class _Count extends StatelessWidget {
+  const _Count({required this.count, required this.label});
+  final int count;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$count',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );

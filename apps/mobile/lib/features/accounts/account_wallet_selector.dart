@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/motion/staggered_entry.dart';
 import '../workspaces/finance_repository.dart';
@@ -24,9 +25,13 @@ class AccountWalletSelector extends StatefulWidget {
     this.enabled = true,
     this.hint = false,
     this.onHintPlayed,
+    this.totals = const {},
   });
 
   final List<Account> accounts;
+
+  /// Saldo total por moneda para la tarjeta «Todas las cuentas».
+  final Map<String, BigInt> totals;
   final String? selected;
   final ValueChanged<String?> onSelected;
   final bool enabled;
@@ -50,6 +55,14 @@ class _AccountWalletSelectorState extends State<AccountWalletSelector>
   double _drag = 0;
   int _direction = 1;
 
+  /// Dónde estaba la tarjeta (px) al lanzarla: de ahí sigue volando, en lugar
+  /// de volver al centro y salir desde allí.
+  double _launch = 0;
+
+  /// Al lanzar, el contenedor que sigue al dedo vuelve al centro de golpe (la
+  /// tarjeta que llega empieza centrada); el resto del tiempo, con resorte.
+  bool _instant = false;
+
   /// El empujón de la pista: 0 = reposo, -1 = tarjeta toda a la izquierda.
   late final AnimationController _nudge = AnimationController(
     vsync: this,
@@ -61,7 +74,7 @@ class _AccountWalletSelectorState extends State<AccountWalletSelector>
   bool _hinted = false, _reduce = false;
 
   /// Cuánto se corre la tarjeta (px) y se inclina (rad) con el empujón a tope.
-  static const _nudgeShift = 34.0, _nudgeTilt = .04;
+  static const _nudgeShift = 52.0, _nudgeTilt = .07;
 
   @override
   void initState() {
@@ -160,8 +173,17 @@ class _AccountWalletSelectorState extends State<AccountWalletSelector>
     setState(() => _drag = 0);
     if (!widget.enabled || _open || widget.accounts.isEmpty) return;
     if (distance.abs() < 48 && velocity.abs() < 450) return;
-    _direction = (velocity.abs() >= 450 ? velocity : distance) < 0 ? 1 : -1;
-    final next = (_index + _direction) % (widget.accounts.length + 1);
+    // Como en una pila de verdad: se lance hacia donde se lance, la de delante
+    // se va al fondo y pasa al frente la que asoma justo detrás. La dirección
+    // solo decide hacia qué lado sale volando.
+    _direction = (velocity.abs() >= 450 ? velocity : distance) < 0 ? -1 : 1;
+    _launch = (distance * .45).clamp(-90, 90).toDouble();
+    _instant = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _instant = false);
+    });
+    final next = (_index + 1) % (widget.accounts.length + 1);
+    Haptics.snap();
     widget.onSelected(next == 0 ? null : widget.accounts[next - 1].id);
   }
 
@@ -183,8 +205,11 @@ class _AccountWalletSelectorState extends State<AccountWalletSelector>
             const Duration(milliseconds: 260),
           ),
         ),
-        builder: (_) =>
-            _WalletSheet(accounts: widget.accounts, selected: widget.selected),
+        builder: (_) => _WalletSheet(
+          accounts: widget.accounts,
+          selected: widget.selected,
+          totals: widget.totals,
+        ),
       );
       if (mounted &&
           widget.enabled &&
@@ -195,6 +220,41 @@ class _AccountWalletSelectorState extends State<AccountWalletSelector>
     } finally {
       _open = false;
     }
+  }
+
+  /// La que llega sube desde detrás de la pila (más pequeña y un poco más
+  /// arriba, donde asomaba) y se asienta con el resorte. [t] va de 0 a 1.
+  Widget _risingCard(double t, Widget child) {
+    final spring = PistoMotion.spring.transform(t.clamp(0.0, 1.0));
+    return Opacity(
+      opacity: (t * 3).clamp(0.0, 1.0),
+      child: Transform.translate(
+        offset: Offset(0, -14 * (1 - spring)),
+        child: Transform.scale(scale: .92 + .08 * spring, child: child),
+      ),
+    );
+  }
+
+  /// La que se va sale volando hacia el lado al que se lanzó, girando, y se
+  /// desvanece al final. [t] va de 0 (quieta) a 1 (fuera).
+  Widget _thrownCard(double t, Widget child) {
+    // Sale con el impulso que traía (rápido al principio) desde donde se
+    // soltó, y se apaga al final del recorrido.
+    final eased = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
+    final startAngle = (_launch * .0016).clamp(-.09, .09);
+    return Opacity(
+      opacity: (1 - t * t).clamp(0.0, 1.0),
+      child: Transform.translate(
+        offset: Offset(_launch * (1 - eased), 0),
+        child: FractionalTranslation(
+          translation: Offset(_direction * 1.15 * eased, .05 * eased),
+          child: Transform.rotate(
+            angle: startAngle + (_direction * .24 - startAngle) * eased,
+            child: child,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -227,14 +287,12 @@ class _AccountWalletSelectorState extends State<AccountWalletSelector>
                     left: layer * 9,
                     right: layer * 9,
                     height: height,
-                    // Mientras la de delante se empuja, la que sigue asoma y sube
-                    // un poco: «ésta es la siguiente».
+                    // Mientras la de delante se empuja, la que sigue baja un poco
+                    // hacia el frente: «ésta es la siguiente».
                     child: AnimatedBuilder(
                       animation: _nudge,
                       builder: (context, child) => Transform.translate(
-                        offset:
-                            Offset(-_nudge.value * 8, _nudge.value * 4) /
-                            layer.toDouble(),
+                        offset: Offset(0, -_nudge.value * 9) / layer.toDouble(),
                         child: child,
                       ),
                       child: _WalletBack(
@@ -260,50 +318,60 @@ class _AccountWalletSelectorState extends State<AccountWalletSelector>
                       child: child,
                     ),
                     child: AnimatedContainer(
-                      duration: motionDuration(
-                        context,
-                        Duration(milliseconds: _drag == 0 ? 260 : 40),
-                      ),
-                      curve: Curves.easeOutCubic,
+                      // Al soltarla vuelve a su sitio con un resorte; mientras
+                      // se arrastra sigue al dedo casi sin retraso.
+                      duration: _instant
+                          ? Duration.zero
+                          : motionDuration(
+                              context,
+                              _drag == 0
+                                  ? PistoMotion.springDuration
+                                  : const Duration(milliseconds: 40),
+                            ),
+                      curve: _drag == 0 ? PistoMotion.spring : Curves.linear,
                       transformAlignment: Alignment.center,
+                      // Sigue al dedo con más recorrido y giro: se nota que la
+                      // tarjeta se puede lanzar.
                       transform: reduceMotion(context)
                           ? Matrix4.identity()
-                          : (Matrix4.rotationZ((_drag * .0004).clamp(-.05, .05))
+                          : (Matrix4.rotationZ((_drag * .0007).clamp(-.09, .09))
                               ..setTranslationRaw(
-                                (_drag * .2).clamp(-36, 36),
+                                (_drag * .45).clamp(-90, 90),
                                 0,
                                 0,
                               )),
                       child: AnimatedSwitcher(
                         duration: motionDuration(
                           context,
-                          const Duration(milliseconds: 280),
+                          const Duration(milliseconds: 460),
                         ),
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position:
-                                Tween<Offset>(
-                                  begin: Offset(
-                                    reduceMotion(context)
-                                        ? 0
-                                        : _direction * .10,
-                                    0,
-                                  ),
-                                  end: Offset.zero,
-                                ).animate(
-                                  CurvedAnimation(
-                                    parent: animation,
-                                    curve: Curves.easeOutCubic,
-                                  ),
-                                ),
+                        // La que se va, encima: sale volando sobre la que llega.
+                        layoutBuilder: (current, previous) => Stack(
+                          clipBehavior: Clip.none,
+                          children: [?current, ...previous],
+                        ),
+                        transitionBuilder: (child, animation) {
+                          final incoming =
+                              child.key == ValueKey(widget.selected);
+                          if (reduceMotion(context)) {
+                            return FadeTransition(
+                              opacity: animation,
+                              child: child,
+                            );
+                          }
+                          return AnimatedBuilder(
+                            animation: animation,
                             child: child,
-                          ),
-                        ),
+                            builder: (context, child) => incoming
+                                ? _risingCard(animation.value, child!)
+                                : _thrownCard(1 - animation.value, child!),
+                          );
+                        },
                         child: AccountWalletCard(
                           key: ValueKey(widget.selected),
                           account: account,
                           accountCount: widget.accounts.length,
+                          totals: widget.totals,
                           compact: true,
                           onTap: widget.enabled ? _choose : null,
                         ),
@@ -315,25 +383,24 @@ class _AccountWalletSelectorState extends State<AccountWalletSelector>
             ),
           ),
         ),
+        // Dónde estás en la pila, en puntos (el actual alargado), y un botón
+        // discreto para ver todas las cuentas de una vez.
+        const SizedBox(height: 6),
         Row(
           children: [
-            if (widget.accounts.isNotEmpty &&
-                MediaQuery.textScalerOf(context).scale(16) <= 21)
-              Expanded(
-                child: Text(
-                  '${_index + 1} de ${widget.accounts.length + 1} · Desliza',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
+            const SizedBox(width: 48),
             Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: widget.enabled ? _choose : null,
-                  icon: const Icon(Icons.unfold_more_rounded, size: 18),
-                  label: const Text('Cambiar cuenta'),
+              child: Center(
+                child: _StackDots(
+                  count: widget.accounts.length + 1,
+                  index: _index,
                 ),
               ),
+            ),
+            IconButton(
+              tooltip: 'Ver todas las cuentas',
+              onPressed: widget.enabled ? _choose : null,
+              icon: const Icon(Icons.unfold_more_rounded, size: 20),
             ),
           ],
         ),
@@ -372,9 +439,14 @@ class _WalletBack extends StatelessWidget {
 }
 
 class _WalletSheet extends StatefulWidget {
-  const _WalletSheet({required this.accounts, required this.selected});
+  const _WalletSheet({
+    required this.accounts,
+    required this.selected,
+    required this.totals,
+  });
   final List<Account> accounts;
   final String? selected;
+  final Map<String, BigInt> totals;
 
   @override
   State<_WalletSheet> createState() => _WalletSheetState();
@@ -475,6 +547,7 @@ class _WalletSheetState extends State<_WalletSheet> {
                                   child: AccountWalletCard(
                                     account: account,
                                     accountCount: widget.accounts.length,
+                                    totals: widget.totals,
                                     compact: true,
                                     selected: active || choosing,
                                     onTap: () => _select(account?.id),
@@ -505,6 +578,50 @@ class _WalletSheetState extends State<_WalletSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// La posición en la pila: un punto por tarjeta y el actual alargado en tinta.
+/// Con muchas cuentas pasa a «5 / 12», que cabe siempre.
+class _StackDots extends StatelessWidget {
+  const _StackDots({required this.count, required this.index});
+  final int count, index;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final label = 'Tarjeta ${index + 1} de $count';
+    if (count > 10) {
+      return Text(
+        '${index + 1} / $count',
+        semanticsLabel: label,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      );
+    }
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < count; i++)
+            AnimatedContainer(
+              duration: motionDuration(context, PistoMotion.springDuration),
+              curve: PistoMotion.spring,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: i == index ? 18 : 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: i == index ? scheme.onSurface : scheme.outlineVariant,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+        ],
       ),
     );
   }

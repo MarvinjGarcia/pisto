@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/money_format.dart';
-import '../../core/motion/count_up.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/money_text.dart';
 
 /// El saldo total, lo primero y lo más grande de Inicio. Va directo sobre el
 /// papel, sin tarjeta ni gráfica propia: lo que viene debajo (el mes) ya cuenta
@@ -109,19 +108,20 @@ class HomeBalance extends StatelessWidget {
         InkWell(
           onTap: onOpenAccounts,
           borderRadius: radius,
-          child: CountUp(
+          // Al aparecer la cifra cuenta desde cero; si luego cambia (un
+          // movimiento nuevo), rueda del saldo anterior al nuevo.
+          child: MoneyText(
+            total,
+            currency,
             key: ValueKey('home-count:$currency'),
-            value: total,
-            enabled: !hidden,
-            builder: (context, shown) => _HeroAmount(
-              minor: total,
-              shown: shown,
-              currency: currency,
-              hidden: hidden,
-              color: foreground,
-              soft: soft,
-              negativeTone: colors.negative,
-            ),
+            size: 48,
+            color: foreground,
+            softColor: soft,
+            negativeColor: colors.negative,
+            hidden: hidden,
+            countOnAppear: true,
+            semanticsPrefix: 'Saldo total',
+            spacedSymbol: true,
           ),
         ),
       ],
@@ -143,9 +143,8 @@ class _CurrencySelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = Theme.of(context).textTheme.labelMedium?.copyWith(
-      color: color,
-    );
+    final label = Theme.of(context).textTheme.labelMedium
+        ?.copyWith(color: color);
     return PopupMenuButton<String>(
       tooltip: 'Cambiar moneda',
       initialValue: currency,
@@ -163,80 +162,6 @@ class _CurrencySelector extends StatelessWidget {
             const SizedBox(width: 4),
             Icon(Icons.expand_more, size: 18, color: color),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// El saldo grande: símbolo y decimales en tono suave, cifra en negrita.
-class _HeroAmount extends StatelessWidget {
-  const _HeroAmount({
-    required this.minor,
-    required this.shown,
-    required this.currency,
-    required this.hidden,
-    required this.color,
-    required this.soft,
-    required this.negativeTone,
-  });
-
-  /// Saldo real (lo que oye el lector de pantalla) y el que se dibuja ahora
-  /// (parcial mientras la cifra «cuenta»).
-  final BigInt minor, shown;
-  final String currency;
-  final bool hidden;
-  final Color color, soft, negativeTone;
-
-  @override
-  Widget build(BuildContext context) {
-    final symbol = currencySymbol(currency);
-    final text = formatAmount(shown.abs(), currency);
-    final dot = text.lastIndexOf('.');
-    final units = text.substring(0, dot).substring(symbol.length).trim();
-    final cents = text.substring(dot);
-    final negative = minor.isNegative && !hidden;
-    return Semantics(
-      label: hidden
-          ? 'Saldo total oculto'
-          : 'Saldo total ${formatAmount(minor, currency)}',
-      excludeSemantics: true,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: negative ? '−$symbol ' : '$symbol ',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w600,
-                  color: negative ? negativeTone : soft,
-                ),
-              ),
-              TextSpan(
-                text: hidden ? '••••••' : units,
-                style: TextStyle(
-                  fontSize: 48,
-                  height: 1.1,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -1,
-                  color: negative ? negativeTone : color,
-                ),
-              ),
-              if (!hidden)
-                TextSpan(
-                  text: cents,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
-                    color: soft,
-                  ),
-                ),
-            ],
-          ),
-          maxLines: 1,
         ),
       ),
     );

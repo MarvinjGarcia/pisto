@@ -7,6 +7,15 @@ import 'tokens.g.dart';
 /// Radio del botón «+». Lo comparten el tema y el anillo de corte de la barra
 /// inferior, para que las dos curvas sean concéntricas.
 const double pistoFabRadius = 20;
+
+/// Botón compacto: del ancho de su texto y algo más bajo. Para acciones dentro
+/// de una pantalla o al pie de un formulario corto, donde un botón de lado a
+/// lado pesa más que el contenido.
+final ButtonStyle compactButtonStyle = ButtonStyle(
+  minimumSize: const WidgetStatePropertyAll(Size(0, 42)),
+  padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 20)),
+  visualDensity: VisualDensity.compact,
+);
 const double pistoFabSize = 56;
 
 /// Tema de Pisto: papel cálido y tinta, con el amarillo caléndula solo como
@@ -360,10 +369,32 @@ ThemeData pistoTheme(Brightness brightness) {
       selectionColor: p.action.withValues(alpha: .35),
       selectionHandleColor: p.actionText,
     ),
+    // Calendario en tinta y papel: el rango elegido es un tono suave y los
+    // días de inicio y fin, círculos de tinta. El amarillo queda para «Guardar».
     datePickerTheme: DatePickerThemeData(
       backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
-      rangeSelectionBackgroundColor: p.actionSoft,
+      rangePickerBackgroundColor: p.bg,
+      rangePickerSurfaceTintColor: Colors.transparent,
+      rangePickerHeaderForegroundColor: p.text,
+      rangeSelectionBackgroundColor: p.surfaceMuted,
+      dayBackgroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? p.text : null,
+      ),
+      dayForegroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? p.bg
+            : states.contains(WidgetState.disabled)
+            ? p.textMuted.withValues(alpha: .5)
+            : p.text,
+      ),
+      todayForegroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? p.bg : p.text,
+      ),
+      todayBackgroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? p.text : null,
+      ),
+      todayBorder: BorderSide(color: p.text),
     ),
   );
 }

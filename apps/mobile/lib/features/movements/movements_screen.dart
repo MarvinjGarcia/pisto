@@ -2,10 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
 import '../../core/privacy.dart';
 import '../../core/usage_store.dart';
+
+import 'package:flutter/foundation.dart' show ValueListenable;
+
+import '../../core/motion/flight.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/motion/content_transition.dart';
@@ -15,11 +20,13 @@ import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../statistics/statistics_period.dart' show formatRange;
 import '../workspaces/finance_repository.dart';
+import '../accounts/account_style.dart';
 import '../accounts/account_wallet_selector.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
 import 'quick_add_sheet.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../core/widgets/money_text.dart';
 import '../../core/widgets/screen_title.dart';
 import 'movement_row.dart';
 import 'movements_preset.dart';
@@ -72,6 +79,36 @@ class _Footer {
 
 class _MovementsScreenState extends State<MovementsScreen> {
   final _scroll = ScrollController();
+
+  /// La tarjeta de cuenta ya pasó bajo la barra: se muestra su franja fija.
+  bool _strip = false;
+
+  /// Cuánto hay que desplazar para que la tarjeta haya salido de la vista.
+  static const _stripAfter = 190.0;
+
+  void _watchStrip() {
+    if (!_scroll.hasClients) return;
+    final show = _scroll.offset > _stripAfter;
+    if (show != _strip) setState(() => _strip = show);
+  }
+
+  /// Saldo total por moneda para la tarjeta «Todas las cuentas», con la moneda
+  /// del espacio primero.
+  Map<String, BigInt> get _totals {
+    final balances = <String, BigInt>{
+      for (final account in _accounts)
+        if (account.included &&
+            !account.archived &&
+            account.currency == widget.workspace.currency)
+          account.currency: BigInt.zero,
+    };
+    for (final account in _accounts.where((a) => a.included && !a.archived)) {
+      balances[account.currency] =
+          (balances[account.currency] ?? BigInt.zero) + account.balance;
+    }
+    return balances;
+  }
+
   final _searchField = TextEditingController();
   Timer? _searchTimer;
   List<Movement> _items = [];
@@ -112,6 +149,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
       _to = preset.to;
     }
     _scroll.addListener(_maybeLoadMore);
+    _scroll.addListener(_watchStrip);
     widget.refresh?.addListener(_onRefresh);
     _load();
   }
@@ -528,6 +566,22 @@ class _MovementsScreenState extends State<MovementsScreen> {
   }
 
   void _showDetail(Movement movement, Category? category) {
+    final from = FlightAnchor.rectOf('movement:${movement.id}');
+    // Si va a volar, el icono del recibo empieza oculto: lo trae el vuelo.
+    final flying = ValueNotifier(from != null && !reduceMotion(context));
+    final target = GlobalKey();
+    if (flying.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        flyBetween(
+          context: context,
+          from: from!,
+          target: target,
+          flying: flying,
+          child: movementLeading(context, movement, category),
+        );
+      });
+    }
     showModalBottomSheet<void>(
       sheetAnimationStyle: AnimationStyle(
         duration: motionDuration(context, const Duration(milliseconds: 200)),
@@ -538,10 +592,16 @@ class _MovementsScreenState extends State<MovementsScreen> {
       ),
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      // El tirador va dentro del encabezado teñido; el recorte redondea sus
+      // esquinas con las de la hoja.
+      showDragHandle: false,
+      clipBehavior: Clip.antiAlias,
       builder: (sheet) => _MovementDetail(
         movement: movement,
         category: category,
+        accounts: {for (final account in _accounts) account.id: account},
+        flying: flying,
+        iconKey: target,
         canEdit:
             widget.workspace.canWrite &&
             !movement.cancelled &&
@@ -575,17 +635,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
     final busy = _loading || _writing;
     final colors = PistoColors.of(context);
     final privacy = PrivacyScope.of(context);
-    final selectedAccount = _accounts
-        .where((a) => a.id == _account)
-        .firstOrNull;
-    final balances = <String, BigInt>{};
-    for (final account
-        in selectedAccount == null
-            ? _accounts.where((a) => a.included && !a.archived)
-            : [selectedAccount]) {
-      balances[account.currency] =
-          (balances[account.currency] ?? BigInt.zero) + account.balance;
-    }
+    final balances = _totals;
     final filtersOn = _activeFilters > 0;
     // Selección única: la píldora de tinta basta, sin la palomita.
     Widget chip(String? value, String label) => Padding(
@@ -610,6 +660,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
             selected: _account,
             enabled: !_writing,
             onSelected: _selectWalletAccount,
+            totals: balances,
             hint: _walletHint,
             onHintPlayed: _walletHintPlayed,
           ),
@@ -695,65 +746,40 @@ class _MovementsScreenState extends State<MovementsScreen> {
               ],
             ),
           ),
-        if (balances.isNotEmpty && selectedAccount == null)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            // Etiqueta a la izquierda e importe a la derecha, como un libro de
-            // cuentas, en lugar de un título suelto con dos puntos.
-            child: Column(
-              children: [
-                for (final entry in balances.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${selectedAccount?.name ?? 'Saldo total'} · ${entry.key}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          privacy.total(entry.value, entry.key),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        // Lo que suman los movimientos de la lista: dos pastillas, ingresos
+        // en verde y gastos en tinta. El saldo ya lo dice la tarjeta.
         if (_summary.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.only(top: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final (index, total) in _summary.indexed)
-                  Wrap(
-                    spacing: 14,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        'Ingresos ${privacy.summary(BigInt.parse(total['income_minor'].toString()), total['currency'] as String)}',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.income,
-                          fontWeight: FontWeight.w600,
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _TotalPill(
+                            icon: Icons.south_west_rounded,
+                            text:
+                                'Ingresos ${privacy.summary(BigInt.parse(total['income_minor'].toString()), total['currency'] as String)}',
+                            color: colors.income,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'Gastos ${privacy.summary(BigInt.parse(total['expense_minor'].toString()), total['currency'] as String)}',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _TotalPill(
+                            icon: Icons.north_east_rounded,
+                            text:
+                                'Gastos ${privacy.summary(BigInt.parse(total['expense_minor'].toString()), total['currency'] as String)}',
+                            color: theme.colorScheme.onSurface,
+                          ),
                         ),
-                      ),
-                      // La aclaración, una sola vez y a un toque.
-                      if (index == 0) const _TotalsNote(),
-                    ],
+                        // La aclaración, una sola vez y a un toque.
+                        if (index == 0) const _TotalsNote(),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -816,83 +842,174 @@ class _MovementsScreenState extends State<MovementsScreen> {
       for (final group in groupByDay(_items)) ...[group, ...group.items],
       const _Footer(),
     ];
-    return RefreshIndicator(
-      onRefresh: () async {
-        if (!_writing) await _load();
-      },
-      child: ListView.builder(
-        controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
-        itemCount: entries.length,
-        itemBuilder: (context, index) {
-          final entry = entries[index];
-          if (entry is _Intro) return _intro(context);
-          if (entry is DayGroup) {
-            return StaggeredEntry(
-              key: ValueKey('day:$index'),
-              index: index,
-              enabled: _entering,
-              child: DayHeader(group: entry),
-            );
-          }
-          if (entry is Movement) {
-            final category = movementCategory(entry, byId);
-            final row = ContentTransition(
-              changeKey: (entry.id, entry.cancelled),
-              animateOnMount: _restored.remove(entry.id),
-              child: MovementRow(
-                movement: entry,
-                category: category,
-                onTap: () => _showDetail(entry, category),
-              ),
-            );
-            return StaggeredEntry(
-              key: ValueKey('${entry.id}:$index'),
-              index: index,
-              enabled: _entering,
-              child: _canSwipe(entry)
-                  ? Dismissible(
-                      key: ValueKey('swipe:${entry.id}'),
-                      movementDuration: motionDuration(
-                        context,
-                        const Duration(milliseconds: 200),
+    final selected = _accounts.where((a) => a.id == _account).firstOrNull;
+    return Stack(
+      children: [
+        PistoRefresh(
+          onRefresh: () async {
+            if (!_writing) await _load();
+          },
+          child: ListView.builder(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              if (entry is _Intro) return _intro(context);
+              if (entry is DayGroup) {
+                return StaggeredEntry(
+                  key: ValueKey('day:$index'),
+                  index: index,
+                  enabled: _entering,
+                  child: DayHeader(group: entry),
+                );
+              }
+              if (entry is Movement) {
+                final category = movementCategory(entry, byId);
+                final row = ContentTransition(
+                  changeKey: (entry.id, entry.cancelled),
+                  animateOnMount: _restored.remove(entry.id),
+                  child: MovementRow(
+                    movement: entry,
+                    category: category,
+                    flightId: 'movement:${entry.id}',
+                    onTap: () => _showDetail(entry, category),
+                  ),
+                );
+                return StaggeredEntry(
+                  key: ValueKey('${entry.id}:$index'),
+                  index: index,
+                  enabled: _entering,
+                  child: _canSwipe(entry)
+                      ? Dismissible(
+                          key: ValueKey('swipe:${entry.id}'),
+                          movementDuration: motionDuration(
+                            context,
+                            const Duration(milliseconds: 200),
+                          ),
+                          resizeDuration: motionDuration(
+                            context,
+                            const Duration(milliseconds: 180),
+                          ),
+                          direction: DismissDirection.endToStart,
+                          background: const _SwipeBackground(),
+                          onDismissed: (_) => _swipeCancel(entry),
+                          child: row,
+                        )
+                      : row,
+                );
+              }
+              if (_loadingMore) {
+                return const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (_items.isNotEmpty && _items.length >= _total) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Center(
+                    child: Text(
+                      _total == 1
+                          ? 'Un movimiento en total'
+                          : '$_total movimientos en total',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
-                      resizeDuration: motionDuration(
+                    ),
+                  ),
+                );
+              }
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+        // La cuenta que se está mirando, fija arriba cuando su tarjeta ya se
+        // fue con el desplazamiento. Tocarla vuelve arriba.
+        if (_accounts.isNotEmpty)
+          Positioned(
+            top: 4,
+            left: 16,
+            right: 16,
+            child: IgnorePointer(
+              ignoring: !_strip,
+              child: AnimatedSlide(
+                offset: _strip ? Offset.zero : const Offset(0, -1.2),
+                duration: motionDuration(context, PistoMotion.springDuration),
+                curve: PistoMotion.spring,
+                child: AnimatedOpacity(
+                  opacity: _strip ? 1 : 0,
+                  duration: motionDuration(context, PistoMotion.fast),
+                  child: _WalletStrip(
+                    account: selected,
+                    totals: _totals,
+                    count: _accounts.where((a) => !a.archived).length,
+                    onTap: () => _scroll.animateTo(
+                      0,
+                      duration: motionDuration(
                         context,
-                        const Duration(milliseconds: 180),
+                        const Duration(milliseconds: 420),
                       ),
-                      direction: DismissDirection.endToStart,
-                      background: const _SwipeBackground(),
-                      onDismissed: (_) => _swipeCancel(entry),
-                      child: row,
-                    )
-                  : row,
-            );
-          }
-          if (_loadingMore) {
-            return const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (_items.isNotEmpty && _items.length >= _total) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: Text(
-                  _total == 1
-                      ? 'Un movimiento en total'
-                      : '$_total movimientos en total',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      curve: PistoMotion.curve,
+                    ),
                   ),
                 ),
               ),
-            );
-          }
-          return const SizedBox.shrink();
-        },
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Un total de la lista (ingresos o gastos) en una pastilla tonal.
+class _TotalPill extends StatelessWidget {
+  const _TotalPill({
+    required this.icon,
+    required this.text,
+    required this.color,
+  });
+  final IconData icon;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          color.withValues(alpha: .08),
+          theme.colorScheme.surfaceContainerLowest,
+        ),
+        borderRadius: BorderRadius.circular(PistoTokens.radiusPill),
+        border: Border.all(color: color.withValues(alpha: .16)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: color),
+            const SizedBox(width: 6),
+            // Si no cabe, el texto se encoge un poco en vez de cortarse.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1277,10 +1394,17 @@ class _FiltersSheetState extends State<_FiltersSheet> {
   }
 }
 
+/// El detalle de un movimiento, como un recibo: arriba, sobre un tinte del color
+/// de su categoría, el icono, el importe grande y qué fue; una línea punteada; y
+/// debajo los datos, con la cuenta en su color de tarjeta. Al abrirse, el icono
+/// aparece con un pequeño rebote y el importe cuenta hasta su valor.
 class _MovementDetail extends StatelessWidget {
   const _MovementDetail({
     required this.movement,
     required this.category,
+    required this.accounts,
+    required this.flying,
+    required this.iconKey,
     required this.canEdit,
     required this.canRestore,
     required this.onCorrect,
@@ -1290,26 +1414,54 @@ class _MovementDetail extends StatelessWidget {
   });
   final Movement movement;
   final Category? category;
+  final Map<String, Account> accounts;
+
+  /// Mientras el icono vuela desde la fila, el del recibo no se dibuja.
+  final ValueListenable<bool> flying;
+
+  /// Dónde aterriza el vuelo.
+  final GlobalKey iconKey;
   final bool canEdit, canRestore;
   final VoidCallback onCorrect, onCancel, onRestore, onChanges;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final scheme = theme.colorScheme;
+    final muted = scheme.onSurfaceVariant;
     final colors = PistoColors.of(context);
     final entries = movement.entries;
-    String account(bool negative) =>
-        (entries.firstWhere(
-                  (e) =>
-                      BigInt.parse(e['amount_minor'].toString()).isNegative ==
-                      negative,
-                  orElse: () => entries.first,
-                )['account_name'] ??
-                '')
-            .toString();
-    Widget line(String label, String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+    Map<String, dynamic>? entry(bool negative) => entries.isEmpty
+        ? null
+        : entries.firstWhere(
+            (e) =>
+                BigInt.parse(e['amount_minor'].toString()).isNegative ==
+                negative,
+            orElse: () => entries.first,
+          );
+    Widget accountValue(Map<String, dynamic>? source) {
+      final name = (source?['account_name'] ?? '').toString();
+      final account = accounts[source?['account_id']];
+      if (account == null) return Text(name);
+      return Row(
+        children: [
+          // La cuenta en miniatura, con el color de su tarjeta.
+          Container(
+            width: 22,
+            height: 15,
+            decoration: BoxDecoration(
+              color: accountDisplayColor(account.kind, account.color),
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(child: Text(name)),
+        ],
+      );
+    }
+
+    Widget line(String label, Widget value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1317,129 +1469,314 @@ class _MovementDetail extends StatelessWidget {
             width: 96,
             child: Text(label, style: TextStyle(color: muted)),
           ),
-          Expanded(child: Text(value)),
+          Expanded(child: value),
         ],
       ),
     );
     final lines = <Widget>[
-      line('Tipo', movementNames[movement.kind] ?? movement.kind),
+      line('Tipo', Text(movementNames[movement.kind] ?? movement.kind)),
       if (movement.data['category_name'] != null)
-        line('Categoría', movement.data['category_name'] as String),
+        line(
+          'Categoría',
+          Row(
+            children: [
+              CategoryDot(category: category, size: 20),
+              const SizedBox(width: 8),
+              Flexible(child: Text(movement.data['category_name'] as String)),
+            ],
+          ),
+        ),
       if (movement.kind == 'transfer') ...[
-        line('Origen', account(true)),
-        line('Destino', account(false)),
+        line('Origen', accountValue(entry(true))),
+        line('Destino', accountValue(entry(false))),
       ] else if (entries.isNotEmpty)
-        line('Cuenta', account(true)),
-      line('Fecha', formatDateTime(movement.occurred)),
+        line('Cuenta', accountValue(entry(true))),
+      line('Fecha', Text(formatDateTime(movement.occurred))),
       // Si la nota ya es el título de arriba, no se repite aquí.
       if (movement.note.trim().isNotEmpty &&
           movement.note.trim() != movementTitle(movement))
-        line('Nota', movement.note),
-      if (movement.cancelled) line('Estado', 'Anulado'),
+        line('Nota', Text(movement.note)),
+      if (movement.cancelled) line('Estado', const Text('Anulado')),
     ];
     // El importe lleva el color de su signo: verde si entra, tinta si sale.
     final amountColor = movement.cancelled
         ? muted
         : movement.kind == 'income'
         ? colors.income
-        : null;
+        : scheme.onSurface;
+    final money = movementMoney(movement);
+    final tone = movement.cancelled || category == null
+        ? scheme.outline
+        : categoryColor(category!.color);
+    final tint = Color.alphaBlend(
+      tone.withValues(alpha: theme.brightness == Brightness.dark ? .16 : .10),
+      scheme.surface,
+    );
     return SafeArea(
+      top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                if (movement.kind == 'income' || movement.kind == 'expense')
-                  CategoryDot(category: category, size: 48)
-                else
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(17),
+            ColoredBox(
+              color: tint,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 22),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: scheme.outline.withValues(alpha: .5),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
-                    child: Icon(
-                      movement.kind == 'transfer'
-                          ? Icons.swap_horiz
-                          : Icons.flag_outlined,
-                      color: muted,
+                    const SizedBox(height: 18),
+                    _PopIn(
+                      flying: flying,
+                      landingKey: iconKey,
+                      child:
+                          movement.kind == 'income' ||
+                              movement.kind == 'expense'
+                          ? CategoryDot(category: category, size: 56)
+                          : Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHighest,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                movement.kind == 'transfer'
+                                    ? Icons.swap_horiz
+                                    : Icons.flag_outlined,
+                                color: muted,
+                              ),
+                            ),
                     ),
-                  ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 14),
+                    if (money != null)
+                      MoneyText(
+                        money.$1,
+                        money.$2,
+                        signed: money.$3,
+                        size: 40,
+                        weight: FontWeight.w800,
+                        color: amountColor,
+                        hidden: PrivacyScope.of(context).hideAmounts,
+                        countOnAppear: true,
+                        alignment: Alignment.center,
+                        decoration: movement.cancelled
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    const SizedBox(height: 4),
+                    Text(
+                      movementTitle(movement),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // El corte del recibo.
+            SizedBox(
+              height: 1,
+              child: CustomPaint(painter: _DashedLine(scheme.outlineVariant)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, item) in lines.indexed) ...[
+                    if (index > 0) const Divider(height: 1),
+                    item,
+                  ],
+                  const SizedBox(height: 16),
+                  // Una acción principal; anular y el historial, más discretos.
+                  if (canEdit)
+                    FilledButton(
+                      onPressed: onCorrect,
+                      child: const Text('Corregir'),
+                    ),
+                  if (canRestore)
+                    FilledButton(
+                      onPressed: onRestore,
+                      child: const Text('Restaurar'),
+                    ),
+                  const SizedBox(height: 4),
+                  Row(
                     children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          PrivacyScope.of(context).hideAmounts
-                              ? maskedAmount
-                              : movementAmount(movement),
-                          maxLines: 1,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: amountColor,
-                            decoration: movement.cancelled
-                                ? TextDecoration.lineThrough
-                                : null,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                      if (canEdit)
+                        Expanded(
+                          child: TextButton(
+                            onPressed: onCancel,
+                            style: TextButton.styleFrom(
+                              foregroundColor: scheme.error,
+                            ),
+                            child: const Text('Anular'),
                           ),
                         ),
-                      ),
-                      Text(
-                        movementTitle(movement),
-                        style: theme.textTheme.bodyLarge,
+                      if (canEdit) const SizedBox(width: 8),
+                      Expanded(
+                        child: TextButton(
+                          onPressed: onChanges,
+                          child: const Text('Cambios'),
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            // Filas planas con línea fina, sin la tabla gris dentro de la hoja.
-            Column(
-              children: [
-                for (final item in lines) ...[const Divider(height: 1), item],
-                const Divider(height: 1),
-              ],
-            ),
-            const SizedBox(height: 16),
-            // Una acción principal; anular y el historial, más discretos.
-            if (canEdit)
-              FilledButton(onPressed: onCorrect, child: const Text('Corregir')),
-            if (canRestore)
-              FilledButton(
-                onPressed: onRestore,
-                child: const Text('Restaurar'),
+                ],
               ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                if (canEdit)
-                  Expanded(
-                    child: TextButton(
-                      onPressed: onCancel,
-                      style: TextButton.styleFrom(
-                        foregroundColor: theme.colorScheme.error,
-                      ),
-                      child: const Text('Anular'),
-                    ),
-                  ),
-                if (canEdit) const SizedBox(width: 8),
-                Expanded(
-                  child: TextButton(
-                    onPressed: onChanges,
-                    child: const Text('Cambios'),
-                  ),
-                ),
-              ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// El icono del recibo. Si llega volando desde la fila, se oculta hasta que el
+/// vuelo aterriza; si no, aparece creciendo con el resorte de la app.
+class _PopIn extends StatelessWidget {
+  const _PopIn({
+    required this.child,
+    required this.flying,
+    required this.landingKey,
+  });
+  final Widget child;
+  final ValueListenable<bool> flying;
+  final GlobalKey landingKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final arriving = flying.value;
+    return KeyedSubtree(
+      key: landingKey,
+      child: ValueListenableBuilder<bool>(
+        valueListenable: flying,
+        builder: (context, inFlight, child) =>
+            Opacity(opacity: inFlight ? 0 : 1, child: child),
+        child: arriving
+            ? child
+            : TweenAnimationBuilder<double>(
+                tween: Tween(begin: reduceMotion(context) ? 1 : .6, end: 1),
+                duration: motionDuration(context, PistoMotion.springDuration),
+                curve: PistoMotion.spring,
+                builder: (context, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+                child: child,
+              ),
+      ),
+    );
+  }
+}
+
+/// Línea punteada horizontal: el corte del recibo.
+class _DashedLine extends CustomPainter {
+  const _DashedLine(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    for (double x = 4; x < size.width; x += 9) {
+      canvas.drawLine(
+        Offset(x, size.height / 2),
+        Offset(x + 4, size.height / 2),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedLine oldDelegate) => color != oldDelegate.color;
+}
+
+/// La franja fija de la cuenta elegida (o de todas): su color, su nombre y su
+/// saldo, en pequeño. Es la tarjeta de arriba, recogida.
+class _WalletStrip extends StatelessWidget {
+  const _WalletStrip({
+    required this.account,
+    required this.totals,
+    required this.count,
+    required this.onTap,
+  });
+  final Account? account;
+  final Map<String, BigInt> totals;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = account;
+    final base = value == null
+        ? Theme.of(context).colorScheme.inverseSurface
+        : accountDisplayColor(value.kind, value.color);
+    final ink =
+        1.05 / (base.computeLuminance() + .05) >=
+            (base.computeLuminance() + .05) / .05
+        ? Colors.white
+        : Colors.black;
+    final money = value == null
+        ? (totals.isEmpty ? null : (totals.values.first, totals.keys.first))
+        : (value.balance, value.currency);
+    return Semantics(
+      button: true,
+      label: 'Volver arriba: ${value?.name ?? 'Todas las cuentas'}',
+      excludeSemantics: true,
+      child: Material(
+        color: base,
+        elevation: 6,
+        shadowColor: Colors.black.withValues(alpha: .3),
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+            child: Row(
+              children: [
+                Icon(
+                  value == null
+                      ? Icons.layers_outlined
+                      : accountDisplayIcon(value.kind, value.icon),
+                  size: 18,
+                  color: ink,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    value?.name ?? 'Todas las cuentas · $count',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: ink,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                if (money != null)
+                  MoneyText(
+                    money.$1,
+                    money.$2,
+                    size: 16,
+                    weight: FontWeight.w700,
+                    color: ink,
+                    softColor: ink.withValues(alpha: .7),
+                    hidden: PrivacyScope.of(context).hideTotals,
+                    alignment: Alignment.centerRight,
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

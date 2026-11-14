@@ -5,14 +5,20 @@ import '../../core/charts/chart_format.dart';
 import '../../core/charts/donut.dart';
 import '../../core/money_format.dart';
 import '../../core/widgets/tinted_dot.dart';
+import '../../core/motion/motion.dart';
 import '../categories/category.dart';
+import '../categories/category_dot.dart';
 import '../categories/category_presentation.dart';
 import 'statistics_repository.dart';
 import '../../core/theme/tokens.g.dart';
 
-/// Reparto por categoría: dona con las cinco mayores más «Otras» y, debajo, la
-/// lista completa con importes exactos (la dona solo da la proporción; la lista
-/// es la vista accesible equivalente y lleva al listado de movimientos).
+/// Reparto por categoría.
+///
+/// - Completo (Estadísticas): la lista de categorías de mayor a menor, cada una
+///   con su ficha de color e icono, su importe y una barra que crece al aparecer.
+///   No lleva dona: la lista ya da nombre, proporción e importe exacto, y es la
+///   que lleva al detalle.
+/// - Compacto: dona con las cinco mayores más «Otras» y su leyenda.
 class CategoryBreakdown extends StatefulWidget {
   const CategoryBreakdown({
     super.key,
@@ -187,13 +193,11 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
       children: [
         // La lista de abajo ya da nombre, importe y porcentaje: la leyenda solo
         // se queda donde no hay lista (la versión compacta).
-        if (!widget.compact)
-          Center(child: donut)
-        else if (large) ...[
+        if (widget.compact && large) ...[
           Center(child: donut),
           const SizedBox(height: 8),
           legend,
-        ] else
+        ] else if (widget.compact)
           Row(
             children: [
               donut,
@@ -202,11 +206,18 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
             ],
           ),
         if (!widget.compact) ...[
-          const SizedBox(height: 12),
           for (final (index, row)
               in (_all ? widget.rows : widget.rows.take(_collapsed)).indexed)
             _RankedRow(
               row: row,
+              category: presentedCategory(
+                category: widget.categories
+                    .where((c) => c.id == row.id)
+                    .firstOrNull,
+                name: row.name,
+                kind: widget.kind,
+                id: row.id,
+              ),
               color: colorOf(index < ChartColors.slots ? index : null),
               percent: formatPercent(row.amount, total),
               ratio: chartRatio(
@@ -303,6 +314,7 @@ class _LegendRow extends StatelessWidget {
 class _RankedRow extends StatelessWidget {
   const _RankedRow({
     required this.row,
+    required this.category,
     required this.color,
     required this.percent,
     required this.ratio,
@@ -314,6 +326,9 @@ class _RankedRow extends StatelessWidget {
     this.highlighted = false,
   });
   final CategoryTotal row;
+
+  /// Cómo se dibuja la categoría (su ficha de color e icono).
+  final Category category;
   final Color color;
   final String percent, amount;
   final double ratio;
@@ -342,18 +357,30 @@ class _RankedRow extends StatelessWidget {
     // Dos líneas por categoría: nombre e importe, y la barra con su reparto y su
     // variación al final. Cuántos movimientos son ya se ve al abrir la categoría.
     final detail = [percent, ?changeText].join(' · ');
+    // Crece desde cero al aparecer, una sola vez.
     final bar = ExcludeSemantics(
       child: SizedBox(
         height: 6,
         child: Center(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: ratio,
-              minHeight: highlighted ? 6 : 4,
-              color: color,
-              backgroundColor: theme.colorScheme.outlineVariant.withValues(
-                alpha: .5,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(
+                begin: reduceMotion(context) ? ratio : 0,
+                end: ratio,
+              ),
+              duration: motionDuration(
+                context,
+                const Duration(milliseconds: 700),
+              ),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: highlighted ? 6 : 5,
+                color: color,
+                backgroundColor: theme.colorScheme.outlineVariant.withValues(
+                  alpha: .5,
+                ),
               ),
             ),
           ),
@@ -368,65 +395,78 @@ class _RankedRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        row.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: highlighted ? FontWeight.w700 : null,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      amount,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    if (onTap != null)
-                      Icon(
-                        Icons.chevron_right,
-                        size: 18,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                // Decorativa: el porcentaje ya está en el texto. Sin excluirla,
-                // fusionaría su rol de barra de progreso con el de botón de la
-                // fila. La elegida en la dona engrosa su barra, sin mover la
-                // lista.
-                if (MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
-                  // Con letra grande el texto no cabe junto a la barra: baja.
-                  bar,
-                  const SizedBox(height: 6),
-                  Text(detail, style: muted),
-                ] else
-                  Row(
+                CategoryDot(category: category, size: 38),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: bar),
-                      const SizedBox(width: 12),
-                      // Ancho mínimo fijo y alineado a la derecha: si el texto
-                      // cambiara de ancho de una fila a otra, cada barra
-                      // terminaría en un sitio distinto y dejarían de poder
-                      // compararse a simple vista.
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 100),
-                        child: Text(
-                          detail,
-                          textAlign: TextAlign.end,
-                          style: muted,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              row.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: highlighted
+                                    ? FontWeight.w700
+                                    : null,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            amount,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          if (onTap != null)
+                            Icon(
+                              Icons.chevron_right,
+                              size: 18,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                        ],
                       ),
+                      const SizedBox(height: 6),
+                      // Decorativa: el porcentaje ya está en el texto. Sin excluirla,
+                      // fusionaría su rol de barra de progreso con el de botón de la
+                      // fila. La elegida en la dona engrosa su barra, sin mover la
+                      // lista.
+                      if (MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
+                        // Con letra grande el texto no cabe junto a la barra: baja.
+                        bar,
+                        const SizedBox(height: 6),
+                        Text(detail, style: muted),
+                      ] else
+                        Row(
+                          children: [
+                            Expanded(child: bar),
+                            const SizedBox(width: 12),
+                            // Ancho mínimo fijo y alineado a la derecha: si el texto
+                            // cambiara de ancho de una fila a otra, cada barra
+                            // terminaría en un sitio distinto y dejarían de poder
+                            // compararse a simple vista.
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 100),
+                              child: Text(
+                                detail,
+                                textAlign: TextAlign.end,
+                                style: muted,
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
+                ),
               ],
             ),
           ),

@@ -21,8 +21,10 @@ void main() {
     await tester.pump();
     expect(find.bySemanticsLabel('Pisto'), findsOneWidget);
     expect(find.text('Tu pisto, en orden'), findsOneWidget);
-    expect(find.text('Hecho por Marvin García'), findsOneWidget);
     expect(find.text('Versión 9.9.9 (7)'), findsOneWidget);
+    // Lo de abajo puede quedar fuera de una pantalla baja: se baja hasta ello.
+    await tester.scrollUntilVisible(find.text('Hecho por Marvin García'), 200);
+    expect(find.text('Hecho por Marvin García'), findsOneWidget);
     expect(
       find.textContaining('no guarda importes ni movimientos'),
       findsOneWidget,

@@ -22,8 +22,16 @@ const double _barBottom = 12;
 const double _islandHeight = 60;
 const double _islandRadius = 23;
 const double _islandPadding = 6;
-const double _pillRadius = 13;
-const double _pillSize = 40;
+const double _pillRadius = 15;
+
+/// La píldora envuelve solo el icono de la pestaña activa (ancha y baja); el
+/// nombre va debajo, fuera de ella, con todo el ancho de la pestaña. Metido
+/// dentro de una píldora de 64 px, «Estadísticas» quedaba apretado.
+const double _pillWidth = 54;
+const double _pillHeight = 30;
+
+/// Cuánto sube el icono activo para dejar sitio a su nombre.
+const double _iconLift = 7;
 const double _fadeHeight = 24;
 
 /// One floating island with equally spaced slots; the action shares their baseline.
@@ -34,11 +42,15 @@ class PistoNavBar extends StatelessWidget {
     required this.index,
     required this.onSelected,
     this.onCreate,
+    this.creating = false,
   }) : assert(items.length > 0);
   final List<NavItem> items;
   final int index;
   final ValueChanged<int> onSelected;
   final VoidCallback? onCreate;
+
+  /// La hoja de nuevo movimiento está abierta: el «+» se vuelve «×».
+  final bool creating;
 
   List<BoxShadow> _shadows(bool dark) => dark
       ? const []
@@ -121,23 +133,33 @@ class PistoNavBar extends StatelessWidget {
                       child: LayoutBuilder(
                         builder: (context, box) {
                           final width = box.maxWidth / slots;
-                          final indicatorWidth = math.min(_pillSize, width - 4);
+                          final indicatorWidth = math.min(
+                            _pillWidth,
+                            width - 4,
+                          );
                           return Stack(
                             fit: StackFit.expand,
                             children: [
                               if (index >= 0 && index < items.length)
+                                // Se desliza con un resorte: llega, se pasa un
+                                // poco y se asienta bajo la pestaña elegida.
                                 AnimatedPositioned(
                                   duration: motionDuration(
                                     context,
-                                    PistoMotion.standard,
+                                    PistoMotion.springDuration,
                                   ),
-                                  curve: PistoMotion.curve,
+                                  curve: PistoMotion.spring,
                                   left:
                                       slotIndex(index) * width +
                                       (width - indicatorWidth) / 2,
-                                  top: (box.maxHeight - _pillSize) / 2,
+                                  // Centrada en el icono activo, que sube
+                                  // [_iconLift] para dejar sitio al nombre.
+                                  top:
+                                      box.maxHeight / 2 -
+                                      _iconLift -
+                                      _pillHeight / 2,
                                   width: indicatorWidth,
-                                  height: _pillSize,
+                                  height: _pillHeight,
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
                                       color: scheme.surfaceContainerHighest,
@@ -155,6 +177,7 @@ class PistoNavBar extends StatelessWidget {
                                         child: Center(
                                           child: NewMovementButton(
                                             onPressed: onCreate!,
+                                            open: creating,
                                           ),
                                         ),
                                       ),
@@ -185,26 +208,95 @@ class PistoNavBar extends StatelessWidget {
 }
 
 /// Integrated action: no separate floating layer, cutout or surrounding ring.
-class NewMovementButton extends StatelessWidget {
-  const NewMovementButton({super.key, required this.onPressed});
+///
+/// Al tocarlo suelta un destello de su color que se expande y se desvanece, y
+/// mientras la hoja de nuevo movimiento está abierta ([open]) el «+» gira hasta
+/// ser un «×»; al cerrarla vuelve, con el resorte de la app.
+class NewMovementButton extends StatefulWidget {
+  const NewMovementButton({
+    super.key,
+    required this.onPressed,
+    this.open = false,
+  });
   final VoidCallback onPressed;
+  final bool open;
+
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: newMovementButtonSize,
-    child: IconButton.filled(
-      tooltip: 'Registrar movimiento',
-      onPressed: onPressed,
-      style: IconButton.styleFrom(
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        foregroundColor: Theme.of(context).colorScheme.onPrimary,
-        fixedSize: const Size.square(newMovementButtonSize),
-        minimumSize: const Size.square(newMovementButtonSize),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-      icon: const Icon(Icons.add, size: 24),
-    ),
+  State<NewMovementButton> createState() => _NewMovementButtonState();
+}
+
+class _NewMovementButtonState extends State<NewMovementButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _burst = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
   );
+
+  @override
+  void dispose() {
+    _burst.dispose();
+    super.dispose();
+  }
+
+  void _press() {
+    if (!reduceMotion(context)) _burst.forward(from: 0);
+    widget.onPressed();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox.square(
+      dimension: newMovementButtonSize,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          // El destello: un aro del color de acción que crece y se apaga.
+          IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _burst,
+              builder: (context, _) {
+                final t = Curves.easeOutCubic.transform(_burst.value);
+                if (_burst.value == 0 || _burst.value == 1) {
+                  return const SizedBox.shrink();
+                }
+                final size = newMovementButtonSize * (1 + t * 1.4);
+                return Container(
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: .35 * (1 - t)),
+                    borderRadius: BorderRadius.circular(14 + t * 24),
+                  ),
+                );
+              },
+            ),
+          ),
+          IconButton.filled(
+            tooltip: 'Registrar movimiento',
+            onPressed: _press,
+            style: IconButton.styleFrom(
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
+              fixedSize: const Size.square(newMovementButtonSize),
+              minimumSize: const Size.square(newMovementButtonSize),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: AnimatedRotation(
+              turns: widget.open ? .125 : 0,
+              duration: motionDuration(context, PistoMotion.springDuration),
+              curve: PistoMotion.spring,
+              child: const Icon(Icons.add, size: 24),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _NavButton extends StatefulWidget {
@@ -300,17 +392,85 @@ class _NavButtonState extends State<_NavButton>
               scale: _pressed ? .86 : 1,
               duration: motionDuration(context, PistoMotion.fast),
               curve: PistoMotion.curve,
-              child: ScaleTransition(
-                scale: _popScale,
-                child: TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(end: color),
-                  duration: motionDuration(context, PistoMotion.standard),
-                  builder: (context, value, _) => Icon(
-                    widget.selected ? item.selectedIcon : item.icon,
-                    color: value,
-                    size: 22,
-                  ),
-                ),
+              // La pestaña activa dice su nombre: el icono sube y el nombre
+              // aparece debajo, con el mismo resorte que la píldora. Las demás
+              // quedan solo con su icono, centrado.
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: widget.selected ? 1 : 0),
+                duration: motionDuration(context, PistoMotion.springDuration),
+                curve: PistoMotion.spring,
+                builder: (context, shown, _) {
+                  final visible = shown.clamp(0.0, 1.0);
+                  return SizedBox.expand(
+                    child: Stack(
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.none,
+                      children: [
+                        Transform.translate(
+                          offset: Offset(0, -_iconLift * shown),
+                          child: ScaleTransition(
+                            scale: _popScale,
+                            child: TweenAnimationBuilder<Color?>(
+                              tween: ColorTween(end: color),
+                              duration: motionDuration(
+                                context,
+                                PistoMotion.standard,
+                              ),
+                              builder: (context, value, _) => Icon(
+                                widget.selected ? item.selectedIcon : item.icon,
+                                color: value,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (visible > 0)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            child: IgnorePointer(
+                              child: Align(
+                                alignment: const Alignment(0, 1),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    1,
+                                    0,
+                                    1,
+                                    2,
+                                  ),
+                                  child: Opacity(
+                                    opacity: visible,
+                                    child: Transform.translate(
+                                      offset: Offset(0, 4 * (1 - shown)),
+                                      // Nombres largos («Estadísticas») se
+                                      // encogen un poco antes que cortarse.
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          item.label,
+                                          maxLines: 1,
+                                          textScaler: TextScaler.noScaling,
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            height: 1,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -.1,
+                                            color: scheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ),

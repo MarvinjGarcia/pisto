@@ -10,21 +10,32 @@ import {
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { categoryIcons } from '../categories/icon-catalog.js';
+import { cardDesigns, type CardDesign } from './card-designs.js';
 
 export class UpdateAccountDto {
-  @ApiProperty({ required: false, description: 'Target balance in minor units; creates an adjustment movement when different.' })
+  @ApiProperty({
+    required: false,
+    description:
+      'Target balance in minor units; creates an adjustment movement when different.',
+  })
   @IsOptional()
   @IsString()
   @Matches(/^-?(0|[1-9]\d{0,15})$/)
   balanceMinor?: string;
 
-  @ApiProperty({ required: false, description: 'Balance observed when editing, for conflict detection.' })
+  @ApiProperty({
+    required: false,
+    description: 'Balance observed when editing, for conflict detection.',
+  })
   @IsOptional()
   @IsString()
   @Matches(/^-?(0|[1-9]\d{0,15})$/)
   expectedBalanceMinor?: string;
 
-  @ApiProperty({ required: false, description: 'Stable UUID for retrying this balance adjustment.' })
+  @ApiProperty({
+    required: false,
+    description: 'Stable UUID for retrying this balance adjustment.',
+  })
   @IsOptional()
   @IsUUID('4')
   adjustmentOperationId?: string;
@@ -51,10 +62,10 @@ export class UpdateAccountDto {
   @IsIn(categoryIcons)
   icon?: string;
 
-  @ApiProperty({ enum: ['plain', 'gradient', 'rings', 'waves', 'diagonal', 'dots'], required: false })
+  @ApiProperty({ enum: [...cardDesigns], required: false })
   @IsOptional()
-  @IsIn(['plain', 'gradient', 'rings', 'waves', 'diagonal', 'dots'])
-  cardDesign?: 'plain' | 'gradient' | 'rings' | 'waves' | 'diagonal' | 'dots';
+  @IsIn(cardDesigns)
+  cardDesign?: CardDesign;
 
   @ApiProperty()
   @IsBoolean()

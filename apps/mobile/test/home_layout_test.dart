@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/features/home/home_expense_ring.dart';
+import 'package:money_manager/features/home/home_spend_bar.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/usage_store.dart';
@@ -239,7 +239,7 @@ void main() {
         await capture(tester, '${brightness.name}-overview');
         expect(find.text('Saldo total'), findsOneWidget);
         expect(find.text('Tu mes de un vistazo'), findsOneWidget);
-        expect(find.byType(HomeExpenseRing), findsOneWidget);
+        expect(find.byType(HomeSpendBar), findsOneWidget);
         expect(find.text('Últimos movimientos'), findsOneWidget);
         // Lo que ya no está: categorías y cuentas viven en Estadísticas y Cuentas.
         expect(find.text('Tus gastos'), findsNothing);
@@ -259,7 +259,7 @@ void main() {
     expect(find.textContaining(RegExp(r'\d[\d,]*\.\d\d')), findsNothing);
     expect(find.text('••••'), findsWidgets);
     expect(find.text('Tu mes de un vistazo'), findsOneWidget);
-    expect(find.byType(HomeExpenseRing), findsOneWidget);
+    expect(find.byType(HomeSpendBar), findsOneWidget);
   });
 
   testWidgets('large text fits on a narrow phone', (tester) async {

@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/money.dart';
 import '../../core/money_format.dart';
 import '../../core/motion/haptics.dart';
+import '../../core/motion/motion.dart';
 import '../../core/operation_id.dart';
 import '../../core/usage_store.dart';
 import '../categories/category.dart';
@@ -840,7 +841,8 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   final Map<String, List<String>> _serverNotes = {};
   final Set<String> _notesAsked = {};
 
-  String get _notesKey => '$_kind|${_kind == 'transfer' ? '' : _category ?? ''}';
+  String get _notesKey =>
+      '$_kind|${_kind == 'transfer' ? '' : _category ?? ''}';
 
   /// Lo que ya anotaste en esta categoría (o en otras transferencias). Si el
   /// servidor ya respondió, sale de todo el historial; mientras tanto, o si no
@@ -1231,23 +1233,34 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             child: Text('No hay categorías para esa búsqueda.'),
           )
         else
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final category in visible)
-                ChoiceChip(
-                  avatar: CategoryDot(category: category, size: 24),
-                  label: Text(category.name),
-                  selected: _category == category.id,
-                  onSelected: _locked
-                      ? null
-                      : (_) {
-                          _dismissKeyboard();
-                          setState(() => _category = category.id);
-                        },
-                ),
-            ],
+          // Fichas de color en cuadrícula, como al registrar: se reconocen por
+          // el icono, no hay que leer un muro de chips.
+          LayoutBuilder(
+            builder: (context, box) {
+              final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+              final columns = large || box.maxWidth < 300 ? 3 : 4;
+              final width = (box.maxWidth - (columns - 1) * 6) / columns;
+              return Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final category in visible)
+                    SizedBox(
+                      width: width,
+                      child: _CategoryTile(
+                        category: category,
+                        selected: _category == category.id,
+                        onTap: _locked
+                            ? null
+                            : () {
+                                _dismissKeyboard();
+                                setState(() => _category = category.id);
+                              },
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         if (!searching && total > 8)
           TextButton(
@@ -1444,4 +1457,79 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             },
     ),
   ];
+}
+
+/// Una categoría elegible al corregir: su ficha de color y su nombre. La elegida
+/// lleva fondo tonal, borde de tinta y crece un poco con un resorte.
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
+  final Category category;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: category.name,
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? scheme.surfaceContainerHighest : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: selected
+              ? BorderSide(color: scheme.onSurface, width: 1.5)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey('edit-category-${category.id}'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+            child: Column(
+              children: [
+                AnimatedScale(
+                  scale: selected ? 1.08 : 1,
+                  duration: motionDuration(context, PistoMotion.springDuration),
+                  curve: PistoMotion.spring,
+                  child: CategoryDot(category: category, size: 40),
+                ),
+                const SizedBox(height: 6),
+                // Una palabra larga («Suscripciones») se encoge un poco en vez
+                // de partirse a la mitad; varias palabras bajan de renglón.
+                Builder(
+                  builder: (context) {
+                    final style = theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    );
+                    final name = category.name.trim();
+                    return name.contains(' ')
+                        ? Text(
+                            name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: style,
+                          )
+                        : FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(name, maxLines: 1, style: style),
+                          );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
