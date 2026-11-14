@@ -1,0 +1,58 @@
+{
+  "base": {
+    "isotype": {
+      "x": 0,
+      "y": 0,
+      "width": 339,
+      "height": 412
+    },
+    "wordmark": {
+      "x": 0,
+      "y": 0,
+      "width": 1394,
+      "height": 524
+    }
+  },
+  "patrio": {
+    "isotype": {
+      "x": -36.04,
+      "y": 0,
+      "width": 377.29200000000003,
+      "height": 412
+    },
+    "wordmark": {
+      "x": -36.04,
+      "y": 0,
+      "width": 1430.04,
+      "height": 524
+    }
+  },
+  "navidad": {
+    "isotype": {
+      "x": -63.343,
+      "y": 0,
+      "width": 412.90000000000003,
+      "height": 412
+    },
+    "wordmark": {
+      "x": -63.343,
+      "y": 0,
+      "width": 1457.343,
+      "height": 524
+    }
+  },
+  "verano": {
+    "isotype": {
+      "x": 0,
+      "y": 0,
+      "width": 339,
+      "height": 412
+    },
+    "wordmark": {
+      "x": 0,
+      "y": 0,
+      "width": 1394,
+      "height": 524
+    }
+  }
+}

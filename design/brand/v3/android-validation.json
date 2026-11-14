@@ -1,0 +1,22 @@
+[
+  {
+    "link": true,
+    "compile": true,
+    "variant": "base"
+  },
+  {
+    "link": true,
+    "compile": true,
+    "variant": "patrio"
+  },
+  {
+    "link": true,
+    "compile": true,
+    "variant": "navidad"
+  },
+  {
+    "link": true,
+    "compile": true,
+    "variant": "verano"
+  }
+]

@@ -94,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Center(child: PistoLogo(height: 56)),
+                    const Center(child: PistoLogo(height: 56, seasonal: true)),
                     const SizedBox(height: 8),
                     Text(
                       pistoTagline,

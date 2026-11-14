@@ -82,7 +82,9 @@ class _CelebrationState extends State<_Celebration>
               final enter = still
                   ? 1.0
                   : Curves.easeOutBack.transform((t / .18).clamp(0, 1));
-              final fade = t > .85 ? (1 - (t - .85) / .15).clamp(0.0, 1.0) : 1.0;
+              final fade = t > .85
+                  ? (1 - (t - .85) / .15).clamp(0.0, 1.0)
+                  : 1.0;
               final ring = still ? 0.0 : ((t - .05) / .5).clamp(0.0, 1.0);
               return Opacity(
                 opacity: still ? (t < 1 ? 1 : 0) : fade,
@@ -100,8 +102,9 @@ class _CelebrationState extends State<_Celebration>
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(28),
                                 border: Border.all(
-                                  color: theme.colorScheme.primary
-                                      .withValues(alpha: .6 * (1 - ring)),
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: .6 * (1 - ring),
+                                  ),
                                   width: 3,
                                 ),
                               ),
@@ -134,7 +137,11 @@ class _CelebrationState extends State<_Celebration>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const PistoLogo(height: 54, isotype: true),
+                        const PistoLogo(
+                          height: 54,
+                          isotype: true,
+                          seasonal: true,
+                        ),
                         const SizedBox(height: 14),
                         Text(
                           widget.title,

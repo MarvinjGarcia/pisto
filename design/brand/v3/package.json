@@ -1,0 +1,12 @@
+{
+  "name": "pisto-brand-kit-v3",
+  "version": "3.0.0",
+  "private": true,
+  "description": "D1 + bandera envolvente, regalo navideño y lentes de sol",
+  "scripts": {
+    "build": "node build-kit.cjs",
+    "validate": "node validate-kit.cjs"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": { "sharp": "0.35.5" }
+}

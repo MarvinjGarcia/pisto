@@ -116,11 +116,13 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
         Brightness.light,
         palette: widget.theme.paletteFor(Brightness.light),
         inverse: widget.theme.inverseFor(Brightness.light),
+        season: widget.theme.season?.id,
       ),
       darkTheme: pistoTheme(
         Brightness.dark,
         palette: widget.theme.paletteFor(Brightness.dark),
         inverse: widget.theme.inverseFor(Brightness.dark),
+        season: widget.theme.season?.id,
       ),
       themeMode: widget.theme.mode,
       // Por encima del navegador: llega también a las hojas y los diálogos.

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../brand/pisto_logo.dart';
 import '../motion/page_transitions.dart';
 import 'semantic_colors.dart';
 import 'tokens.g.dart';
@@ -29,10 +30,12 @@ const double pistoFabSize = 56;
 ///
 /// [palette] son los colores del tema elegido (con la temporada aplicada, si
 /// toca); sin él, los del tema por defecto. [inverse], los del modo contrario.
+/// [season], el id de la temporada que se ve hoy, para vestir la marca.
 ThemeData pistoTheme(
   Brightness brightness, {
   PistoPalette? palette,
   PistoPalette? inverse,
+  String? season,
 }) {
   final dark = brightness == Brightness.dark;
   final p = palette ?? (dark ? PistoTokens.dark : PistoTokens.light);
@@ -158,7 +161,10 @@ ThemeData pistoTheme(
       },
     ),
     textTheme: text,
-    extensions: [PistoColors(p, inversePalette: opposite)],
+    extensions: [
+      PistoColors(p, inversePalette: opposite),
+      PistoBrandSeason(season),
+    ],
     appBarTheme: AppBarTheme(
       backgroundColor: p.bg,
       foregroundColor: p.text,

@@ -1,0 +1,37 @@
+{
+  "filesChecked": 340,
+  "pureVectorSVGs": true,
+  "sharedD1Path": true,
+  "sameWordmarkAllSeasons": true,
+  "baseReaderMQLZ": true,
+  "opaqueIcons": true,
+  "transparentWordmarks": true,
+  "androidSafeZone": [
+    {
+      "season": "base",
+      "radiusDp": 31.000335810256086,
+      "limitDp": 33
+    },
+    {
+      "season": "patrio",
+      "radiusDp": 31.0003397416006,
+      "limitDp": 33
+    },
+    {
+      "season": "navidad",
+      "radiusDp": 31.000653723836017,
+      "limitDp": 33
+    },
+    {
+      "season": "verano",
+      "radiusDp": 31.000335810256086,
+      "limitDp": 33
+    }
+  ],
+  "sourceModelHash": "82efe9302df3400bdead3d2a682ce5aa067b6e66735b6523e24c277c1b0ffeca",
+  "limitations": [
+    "No real launcher/device visual test.",
+    "Native launcher season switching requires activity aliases and an app bridge; not installed by this asset package.",
+    "Seasonal flat accessory contours are a cleaned approximation of approved ImageGen previews."
+  ]
+}

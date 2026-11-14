@@ -160,6 +160,7 @@ class _AppIcon extends StatelessWidget {
           child: const PistoLogo(
             height: 50,
             isotype: true,
+            seasonal: true,
             color: PistoTokens.brandLight,
           ),
         ),

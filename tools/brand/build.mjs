@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const KIT = 'design/brand/v2';
+const KIT = 'design/brand/v3';
 const root = new URL('../../', import.meta.url);
 const check = process.argv.includes('--check');
 

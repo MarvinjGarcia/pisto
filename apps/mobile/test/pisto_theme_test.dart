@@ -170,8 +170,8 @@ void main() {
       );
       final size = tester.getSize(find.byType(PistoLogo));
       expect(size.height, 40);
-      // 745 × 312,27 en el kit: unas 2,39 veces más ancho que alto.
-      expect(size.width / size.height, closeTo(745 / 312.27, .05));
+      // El D1 del kit v3: unas 2,66 veces más ancho que alto.
+      expect(size.width / size.height, closeTo(2.66, .05));
       expect(find.bySemanticsLabel('Pisto'), findsOneWidget);
       semantics.dispose();
     });

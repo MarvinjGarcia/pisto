@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'brand_paths.g.dart';
+import 'brand_seasons.g.dart';
 
 /// Convierte datos de trazo SVG con comandos absolutos M, L, Q y Z (los que usa
 /// el kit de marca) en un [Path]. Es deliberadamente estrecho: si el kit cambia a
@@ -37,15 +38,48 @@ Path parseBrandPath(String data) {
 final _wordmark = parseBrandPath(wordmarkPathData);
 final _isotype = parseBrandPath(isotypePathData);
 
+/// Los accesorios de cada temporada (bandera, lazo, lentes) con su color propio.
+/// Vienen en coordenadas del isotipo; en el logotipo la p está 112 más abajo.
+final _isotypeSeasons = {
+  for (final MapEntry(:key, :value) in brandSeasonLayers.entries)
+    key: [for (final (d, color) in value) (parseBrandPath(d), Color(color))],
+};
+final _wordmarkSeasons = {
+  for (final MapEntry(:key, :value) in _isotypeSeasons.entries)
+    key: [
+      for (final (path, color) in value)
+        (path.shift(const Offset(0, 112)), color),
+    ],
+};
+
+/// La temporada que se ve hoy (la ya resuelta, no «auto»), para que la marca
+/// se vista sola donde se le pida. La pone el tema de la app.
+class PistoBrandSeason extends ThemeExtension<PistoBrandSeason> {
+  const PistoBrandSeason(this.id);
+  final String? id;
+
+  @override
+  PistoBrandSeason copyWith({String? id}) => PistoBrandSeason(id ?? this.id);
+
+  @override
+  PistoBrandSeason lerp(PistoBrandSeason? other, double t) =>
+      t < .5 ? this : (other ?? this);
+}
+
 /// La marca de Pisto dibujada como vector: el logotipo («pisto» con la muesca
-/// en la o) o solo el isotipo (la p simple, sin muesca). Se pinta en [color]; por omisión, el color
+/// en la o) o solo el isotipo (la p). Se pinta en [color]; por omisión, el color
 /// de texto del tema (tinta sobre claro, «claro» sobre oscuro, como pide el kit).
+///
+/// Con [seasonal], la p se viste con el accesorio de la temporada del tema. Los
+/// accesorios conservan sus colores; nunca se usa el color de acción en la marca.
 class PistoLogo extends StatelessWidget {
   const PistoLogo({
     super.key,
     this.height = 28,
     this.isotype = false,
     this.color,
+    this.seasonal = false,
+    this.season,
   });
 
   /// Alto del dibujo; el ancho sale de la proporción de la marca.
@@ -55,10 +89,25 @@ class PistoLogo extends StatelessWidget {
   final bool isotype;
   final Color? color;
 
+  /// Vestir la p con la temporada del tema. Solo en tamaños de 32 px o más.
+  final bool seasonal;
+
+  /// Fuerza una temporada (para vistas previas); gana sobre la del tema.
+  final String? season;
+
   @override
   Widget build(BuildContext context) {
-    final path = isotype ? _isotype : _wordmark;
-    final bounds = path.getBounds();
+    final id =
+        season ??
+        (seasonal ? Theme.of(context).extension<PistoBrandSeason>()?.id : null);
+    final base = isotype ? _isotype : _wordmark;
+    final layers =
+        (isotype ? _isotypeSeasons : _wordmarkSeasons)[id] ??
+        const <(Path, Color)>[];
+    var bounds = base.getBounds();
+    for (final (path, _) in layers) {
+      bounds = bounds.expandToInclude(path.getBounds());
+    }
     final width = height * bounds.width / bounds.height;
     return Semantics(
       label: 'Pisto',
@@ -67,8 +116,10 @@ class PistoLogo extends StatelessWidget {
       child: CustomPaint(
         size: Size(width, height),
         painter: _LogoPainter(
-          path,
+          base,
           color ?? Theme.of(context).colorScheme.onSurface,
+          layers,
+          bounds,
         ),
       ),
     );
@@ -76,13 +127,14 @@ class PistoLogo extends StatelessWidget {
 }
 
 class _LogoPainter extends CustomPainter {
-  _LogoPainter(this.path, this.color);
+  _LogoPainter(this.path, this.color, this.layers, this.bounds);
   final Path path;
   final Color color;
+  final List<(Path, Color)> layers;
+  final Rect bounds;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bounds = path.getBounds();
     final scale = size.height / bounds.height;
     canvas
       ..save()
@@ -93,11 +145,19 @@ class _LogoPainter extends CustomPainter {
         Paint()
           ..color = color
           ..isAntiAlias = true,
-      )
-      ..restore();
+      );
+    for (final (layer, tint) in layers) {
+      canvas.drawPath(
+        layer,
+        Paint()
+          ..color = tint
+          ..isAntiAlias = true,
+      );
+    }
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_LogoPainter old) =>
-      old.path != path || old.color != color;
+      old.path != path || old.color != color || !identical(old.layers, layers);
 }

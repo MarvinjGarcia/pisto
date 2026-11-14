@@ -1,0 +1,2147 @@
+{
+  "version": 3,
+  "selection": [
+    "base",
+    "patrio",
+    "navidad",
+    "verano"
+  ],
+  "method": "D1 shared vector master; flat vector accessory reconstruction from selected previews; deterministic PNG/XML exports.",
+  "files": [
+    {
+      "file": "android/adaptive-background.svg",
+      "bytes": 190,
+      "sha256": "e693d96dde20c12019d758083ef04b2ea77ebcbb37d3f575585f6ddb5cc7b25c"
+    },
+    {
+      "file": "android/adaptive-foreground-432.png",
+      "bytes": 5949,
+      "sha256": "742b8f752b3e006e57f7ba6712c39dd8968349ad18eb971cb775c827fec08c5c",
+      "width": 432,
+      "height": 432,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/adaptive-foreground.svg",
+      "bytes": 1439,
+      "sha256": "52d6eaa6e14ef1c47471539841ce574194563d0c8218b406e1b562845786ae86"
+    },
+    {
+      "file": "android/adaptive-monochrome.svg",
+      "bytes": 1439,
+      "sha256": "2a8905f7b9f6a0075c82a0098b08d5d15cd247306f86be44585136308f7b768a"
+    },
+    {
+      "file": "android/app-icon-1024.png",
+      "bytes": 34297,
+      "sha256": "6ef2b9553060438b44225bc832e04b3d52234887d118346e553c2cada67f30d1",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": false
+    },
+    {
+      "file": "android/feature-graphic-1024x500.png",
+      "bytes": 31213,
+      "sha256": "b552e246aafa0459b774e4615fbb74ef70b50e2e59c322485023b3e5c448c74a",
+      "width": 1024,
+      "height": 500,
+      "hasAlpha": true
+    },
+    {
+      "file": "android/legacy/hdpi/ic_launcher.png",
+      "bytes": 1290,
+      "sha256": "fe65cde0028d6325894c48e8b3db9527f9303c175a28cf6df3a2fe22d1ba2971",
+      "width": 72,
+      "height": 72,
+      "hasAlpha": false
+    },
+    {
+      "file": "android/legacy/mdpi/ic_launcher.png",
+      "bytes": 846,
+      "sha256": "ef983c942ef5a63d8545c0f75d8e03092e050eec890167bc2edb9b6afc441658",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": false
+    },
+    {
+      "file": "android/legacy/xhdpi/ic_launcher.png",
+      "bytes": 1706,
+      "sha256": "c7a769163de982f48f2a82db58b0973e627aca56a41c45f3c233492cd2bd762b",
+      "width": 96,
+      "height": 96,
+      "hasAlpha": false
+    },
+    {
+      "file": "android/legacy/xxhdpi/ic_launcher.png",
+      "bytes": 2567,
+      "sha256": "4a15f9e9337c28cd10a7475804291574fa045ce3d28ce9bbe20cd9d0b45820e0",
+      "width": 144,
+      "height": 144,
+      "hasAlpha": false
+    },
+    {
+      "file": "android/legacy/xxxhdpi/ic_launcher.png",
+      "bytes": 3662,
+      "sha256": "159c9eb650c64537d420c83ebdaa3404622e2878ea33195dde9a12f9d3ef64b4",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "android/pisto_adaptive_api26.xml",
+      "bytes": 208,
+      "sha256": "42c3a5655528596886a78b3c0c3f6bd72f9e8b45077e17b01ecf7556ba14d229"
+    },
+    {
+      "file": "android/pisto_adaptive_api33.xml",
+      "bytes": 267,
+      "sha256": "d06c23ee5e1ca58cd4407a30864b9114973d6b6cd4fe1823fd79ade06c5c4b2c"
+    },
+    {
+      "file": "android/pisto_background.xml",
+      "bytes": 132,
+      "sha256": "96d7f53dd00fdc43b86c83959a64263e3877323cb4fec37462508e388f48cfc2"
+    },
+    {
+      "file": "android/pisto_foreground.xml",
+      "bytes": 1565,
+      "sha256": "326f30058f17867e6fecdbc664429229ac8ba78dd5ebe1aacb9c867377949ffe"
+    },
+    {
+      "file": "android/pisto_monochrome.xml",
+      "bytes": 1565,
+      "sha256": "69dbd075121f2f1278118681a9c4234b3944d86b3395630502687d5f9808a915"
+    },
+    {
+      "file": "android/store-icon-512.png",
+      "bytes": 12728,
+      "sha256": "6c919cfe8d59aa02471b08bfbdaf2adfbb8fdbdddf3e4c62e0af1fca0478702b",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "android-validation.json",
+      "bytes": 312,
+      "sha256": "8eacb46b6caf88e8fcc538edcedd2605299458e9c2eb667f4dff4132475bb45f"
+    },
+    {
+      "file": "build-kit.cjs",
+      "bytes": 12250,
+      "sha256": "bd607d8535a0a02262f8377f33b49255a740665cb048eec6fe96366d1633d89f"
+    },
+    {
+      "file": "export-config.json",
+      "bytes": 8451,
+      "sha256": "3fb0b37daabe822d492f2e25b429cb30dff644e60d875d289b6475b449311f66"
+    },
+    {
+      "file": "integration/bounds.json",
+      "bytes": 876,
+      "sha256": "3eae2ea4a5111b2a59bdc92a41e840e842e8224b3b0d500e488bef47998c99d3"
+    },
+    {
+      "file": "integration/brand-v3.json",
+      "bytes": 49961,
+      "sha256": "f99936f873e7108f0289b75fea974d2db0f20881d40e680df87abea09d340bf3"
+    },
+    {
+      "file": "integration/flutter/pisto_brand_data.g.dart",
+      "bytes": 23681,
+      "sha256": "4ce9df0455f32e4945d348ad217fc1a6e54267ff54d272aad1cfb0c972db16d3"
+    },
+    {
+      "file": "integration/flutter/pisto_brand_v3.dart",
+      "bytes": 5449,
+      "sha256": "10483699cc2d8a7111f2125f7acd51ec420ebacd3d88c180225af60caea90ac5"
+    },
+    {
+      "file": "integration/INTEGRACION.md",
+      "bytes": 5274,
+      "sha256": "85dce310e4943b175ee3865e8a01c024e341b3cb711552e2fc7f4c0273ba8e5e"
+    },
+    {
+      "file": "integration/web/brand-v3.generated.ts",
+      "bytes": 23661,
+      "sha256": "7da8612f2316446bef177b36e49c0d8d745cf23e9d42f98ee6f9cb5c10c9c518"
+    },
+    {
+      "file": "integration/web/PistoLogoV3.vue",
+      "bytes": 1247,
+      "sha256": "d3cf1fbc2e4adb914204c8376f5cd92133513574951582a797a5d95e4c05f3fb"
+    },
+    {
+      "file": "masters/app-icon-light.svg",
+      "bytes": 1494,
+      "sha256": "1415e7024081f8e3f80c880fdad04d3bb2a5876ab41b362421651ab5aa7824e4"
+    },
+    {
+      "file": "masters/app-icon.svg",
+      "bytes": 1494,
+      "sha256": "4d695641a38800d83951aaca8ff7a43e76eb0c18334c1a6af9b3e29c8f0fe243"
+    },
+    {
+      "file": "masters/isotype-black.svg",
+      "bytes": 1374,
+      "sha256": "e03ef4970b27593554788e2038dcbc1d8f9fdb8d74b483cfb563be9bb9889336"
+    },
+    {
+      "file": "masters/isotype-ink.svg",
+      "bytes": 1374,
+      "sha256": "91a8d93f5a16ed327ab03da832877300c618f68da71124fb9bc12e708bf2bfcb"
+    },
+    {
+      "file": "masters/isotype-light.svg",
+      "bytes": 1374,
+      "sha256": "02c5a9c61a6798b1b6edbb8cf3ca3e60b44c162d97b09c3374e33a157f9a7b13"
+    },
+    {
+      "file": "masters/isotype-white.svg",
+      "bytes": 1374,
+      "sha256": "d58083b0811882765aca037f5793ec506c3ac601409663bd672bff7be26eacd9"
+    },
+    {
+      "file": "masters/wordmark-black.svg",
+      "bytes": 5589,
+      "sha256": "8e53503364d6e8c9908d77d6be03949e589b7ed062cec114206506c31b8029d3"
+    },
+    {
+      "file": "masters/wordmark-ink.svg",
+      "bytes": 5589,
+      "sha256": "4e80b7563242c8d1178d805bd48cc93228f55ecbdecae14fe6bea623c897e9fd"
+    },
+    {
+      "file": "masters/wordmark-light.svg",
+      "bytes": 5589,
+      "sha256": "b3d63b0e420b986d376919f3b84e860f2136cc704d8f4cc913881b55000ab745"
+    },
+    {
+      "file": "masters/wordmark-white.svg",
+      "bytes": 5589,
+      "sha256": "21061bacc32a80ca430a9a5c151227eb4ed8066671308b95c0801abb411de852"
+    },
+    {
+      "file": "package.json",
+      "bytes": 323,
+      "sha256": "abec494fa1546fcf1617aa75839a7e908db74a6f3eea1028a5b6ac0aec7df12c"
+    },
+    {
+      "file": "png/isotype-black.png",
+      "bytes": 35532,
+      "sha256": "c75a58580c448eff1bf8e4ebd486add39f9c9f0840b71fa04cb11f4289664d30",
+      "width": 1024,
+      "height": 1217,
+      "hasAlpha": true
+    },
+    {
+      "file": "png/isotype-ink.png",
+      "bytes": 43449,
+      "sha256": "b12de86201823d9548aa1e3b56bedd34c90f38aad93d1a1262c3cc28ca4f0842",
+      "width": 1024,
+      "height": 1217,
+      "hasAlpha": true
+    },
+    {
+      "file": "png/isotype-light.png",
+      "bytes": 44070,
+      "sha256": "c0985f7894c3699ca7605b9762325e1a6014c65fa90b80cb1cdec96d7a423b70",
+      "width": 1024,
+      "height": 1217,
+      "hasAlpha": true
+    },
+    {
+      "file": "png/isotype-white.png",
+      "bytes": 27621,
+      "sha256": "9f874d563aff3db792e83e47cd512e79b73100fb2e0148d0d176d42967bfa7c2",
+      "width": 1024,
+      "height": 1217,
+      "hasAlpha": true
+    },
+    {
+      "file": "png/wordmark-black.png",
+      "bytes": 56072,
+      "sha256": "428c1756164c702ebdf2a955d04fb7d4b6105db65d2cd51c29fdbb5fd5d6cdab",
+      "width": 2048,
+      "height": 812,
+      "hasAlpha": true
+    },
+    {
+      "file": "png/wordmark-ink.png",
+      "bytes": 69158,
+      "sha256": "967124d7658b5dddbb115d138c304b7faedffac1d201c84473ed1540baf2f028",
+      "width": 2048,
+      "height": 812,
+      "hasAlpha": true
+    },
+    {
+      "file": "png/wordmark-light.png",
+      "bytes": 70215,
+      "sha256": "ff890a6aeeca79dd0c6cb9d5d36bdc645908baafca48e85ee284c9a6325a5397",
+      "width": 2048,
+      "height": 812,
+      "hasAlpha": true
+    },
+    {
+      "file": "png/wordmark-white.png",
+      "bytes": 50092,
+      "sha256": "abcf53108b4ac8aec46f3066fe3e4049dff90777f5fcc6519a6e1045f31d3ce7",
+      "width": 2048,
+      "height": 812,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/base-dark.png",
+      "bytes": 54921,
+      "sha256": "be77d2cf35b4ca2961fec36aa4b17133c199af019feefc67cc81a3d1b6d6e80b",
+      "width": 1600,
+      "height": 600,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/base-light.png",
+      "bytes": 54347,
+      "sha256": "78233d1c308659ce00f103d48066e2da8fd49614d06b3ce321b6d707716ade9b",
+      "width": 1600,
+      "height": 600,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/navidad-dark.png",
+      "bytes": 62067,
+      "sha256": "602ef5ce47d1cdf000da179c86836ff31b45cb6d2e7ab7b75297e0fa8e242afa",
+      "width": 1600,
+      "height": 600,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/navidad-light.png",
+      "bytes": 61253,
+      "sha256": "1dce8b3f154731aca9f9802458c30ab3fc8ad1a9b3404e70c6ebc7f171b136ad",
+      "width": 1600,
+      "height": 600,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/patrio-dark.png",
+      "bytes": 64621,
+      "sha256": "21ee861ddf5f2f99c9792e2d400ab8f2d20213201b8b4d061b05bd655b5194f9",
+      "width": 1600,
+      "height": 600,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/patrio-light.png",
+      "bytes": 63868,
+      "sha256": "073e6efd3618f6c35dd0c2b8104c281504a1ebe5d5ead638043bde63bf28bc97",
+      "width": 1600,
+      "height": 600,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/sizes.png",
+      "bytes": 36132,
+      "sha256": "243fdc293c01c16e2042ffd703a223441e239aeffb63cee329310c0fcc1c4162",
+      "width": 820,
+      "height": 470,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/verano-dark.png",
+      "bytes": 62540,
+      "sha256": "d65541d410591259134ceeaf650c01b4310e97c0696ed5a08586ca74eda59972",
+      "width": 1600,
+      "height": 600,
+      "hasAlpha": true
+    },
+    {
+      "file": "preview/verano-light.png",
+      "bytes": 61954,
+      "sha256": "f486dff487e352d29d888a4e2ac3589ee30e43be119fe220c87646deae5f7396",
+      "width": 1600,
+      "height": 600,
+      "hasAlpha": true
+    },
+    {
+      "file": "README.md",
+      "bytes": 4674,
+      "sha256": "d2b4b3722966567992faaa3e087efbf72e8fa92a09766805612328549057477a"
+    },
+    {
+      "file": "seasons/navidad/android/adaptive-background.svg",
+      "bytes": 190,
+      "sha256": "e693d96dde20c12019d758083ef04b2ea77ebcbb37d3f575585f6ddb5cc7b25c"
+    },
+    {
+      "file": "seasons/navidad/android/adaptive-foreground-432.png",
+      "bytes": 10146,
+      "sha256": "7b5f915d7d64dfceadaf6b2ad904280e37ac6c5372dc31e824a8532d537e2b0c",
+      "width": 432,
+      "height": 432,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/android/adaptive-foreground.svg",
+      "bytes": 6687,
+      "sha256": "ed92e2005652fe29423f7799aa34b5f16c78127ce7ba1a998c73856038f99f17"
+    },
+    {
+      "file": "seasons/navidad/android/adaptive-monochrome.svg",
+      "bytes": 1439,
+      "sha256": "2a8905f7b9f6a0075c82a0098b08d5d15cd247306f86be44585136308f7b768a"
+    },
+    {
+      "file": "seasons/navidad/android/app-icon-1024.png",
+      "bytes": 45254,
+      "sha256": "7bacbcf00ef4b908b0795e07e39b4863ff4f02d6b210e99b95f54ea54ec7e90f",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/android/feature-graphic-1024x500.png",
+      "bytes": 35860,
+      "sha256": "e54cadf61e9fa4ce3b0ae2aa9e595215354ee7bfcfeb0a8ac74d714dca002b5a",
+      "width": 1024,
+      "height": 500,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/android/legacy/hdpi/ic_launcher.png",
+      "bytes": 1837,
+      "sha256": "646fa993e33c3d40b3502f6a941246f6157eb9b35a627c7b5c42998d0fcedb35",
+      "width": 72,
+      "height": 72,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/android/legacy/mdpi/ic_launcher.png",
+      "bytes": 1181,
+      "sha256": "b2c3980e9cf0e3f6c8e4e4b9b0a7b2fa56ba185edd5b141a4420b3476087e3cc",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/android/legacy/xhdpi/ic_launcher.png",
+      "bytes": 2467,
+      "sha256": "7910b44599c4b8d0905d73cfbe921559288262609caa34ed842c6a3b87109159",
+      "width": 96,
+      "height": 96,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/android/legacy/xxhdpi/ic_launcher.png",
+      "bytes": 3822,
+      "sha256": "45e59896f7cf199c7de203c66dff104b14800ff345c43f63e755b587823268fd",
+      "width": 144,
+      "height": 144,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/android/legacy/xxxhdpi/ic_launcher.png",
+      "bytes": 5426,
+      "sha256": "5841eb7cebcc884a34c60f9fcab4c5517c2a8a29d860490cca8b286dcdc68d81",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/android/pisto_adaptive_api26.xml",
+      "bytes": 208,
+      "sha256": "42c3a5655528596886a78b3c0c3f6bd72f9e8b45077e17b01ecf7556ba14d229"
+    },
+    {
+      "file": "seasons/navidad/android/pisto_adaptive_api33.xml",
+      "bytes": 267,
+      "sha256": "d06c23ee5e1ca58cd4407a30864b9114973d6b6cd4fe1823fd79ade06c5c4b2c"
+    },
+    {
+      "file": "seasons/navidad/android/pisto_background.xml",
+      "bytes": 132,
+      "sha256": "96d7f53dd00fdc43b86c83959a64263e3877323cb4fec37462508e388f48cfc2"
+    },
+    {
+      "file": "seasons/navidad/android/pisto_foreground.xml",
+      "bytes": 6841,
+      "sha256": "0f8a18bbacf683b09a3f2dcd6295993b0b0846b1541433cf6883c62a1c98bf9e"
+    },
+    {
+      "file": "seasons/navidad/android/pisto_monochrome.xml",
+      "bytes": 1565,
+      "sha256": "69dbd075121f2f1278118681a9c4234b3944d86b3395630502687d5f9808a915"
+    },
+    {
+      "file": "seasons/navidad/android/store-icon-512.png",
+      "bytes": 17854,
+      "sha256": "f0679291bb8908174a93f149734bd26df8d459a59dc2998edd17401c069879af",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/layers/flat-folds.svg",
+      "bytes": 2706,
+      "sha256": "0c4abd90854f893ac203d3534a21a3cc6c993aa509c9c916439f96586a839eb8"
+    },
+    {
+      "file": "seasons/navidad/layers/ribbon.svg",
+      "bytes": 2900,
+      "sha256": "8fa55e8a26a35062eb2f415eca13b31e5140ca2fb86d6f91bff801ef06bd77e9"
+    },
+    {
+      "file": "seasons/navidad/masters/app-icon-light.svg",
+      "bytes": 6738,
+      "sha256": "f2c4ed083bd2047bae091a652b508193952d3d8be49daffde15d4bc0c86e8ceb"
+    },
+    {
+      "file": "seasons/navidad/masters/app-icon.svg",
+      "bytes": 6738,
+      "sha256": "bd8cf6b8c4ce5593981232ffc28a3178234f7f7246c15d768bd7edc9428985cf"
+    },
+    {
+      "file": "seasons/navidad/masters/isotype-black.svg",
+      "bytes": 6628,
+      "sha256": "6fdd960550a503a1dc8067ccd9f7e4d494554b1b1a9f062aff6ee4784ba14ec5"
+    },
+    {
+      "file": "seasons/navidad/masters/isotype-ink.svg",
+      "bytes": 6628,
+      "sha256": "f06cf25dc1af5b63e1a4e242bd5e2fe69ac193013019577f1b5cab2519ac9bd4"
+    },
+    {
+      "file": "seasons/navidad/masters/isotype-light.svg",
+      "bytes": 6628,
+      "sha256": "341960d3331533ca87b741326a1f5f815d264d0369cee60e1411d00def848e87"
+    },
+    {
+      "file": "seasons/navidad/masters/isotype-white.svg",
+      "bytes": 6628,
+      "sha256": "69836c72104b930ae506fee9f2bd3c1e2c05bdb0f904a7095fd86a4f0e165135"
+    },
+    {
+      "file": "seasons/navidad/masters/wordmark-black.svg",
+      "bytes": 11047,
+      "sha256": "3ceafe2b34626fd09a1f14abaeae02fa20ad0344f395cd38df4f7f54362925bc"
+    },
+    {
+      "file": "seasons/navidad/masters/wordmark-ink.svg",
+      "bytes": 11047,
+      "sha256": "81713f83bf94a73a06c2be4b687630c45ba50d025ad37bc8527a8397c1c5bb7d"
+    },
+    {
+      "file": "seasons/navidad/masters/wordmark-light.svg",
+      "bytes": 11047,
+      "sha256": "78bd7cb44beb9318ed82bdfbbe67e943b2cecbb3e5d7c9f38f02b08f6c0e190a"
+    },
+    {
+      "file": "seasons/navidad/masters/wordmark-white.svg",
+      "bytes": 11047,
+      "sha256": "8598d98edb62f3c65cab6a237eb8691cbefd03069330261744509f3866813058"
+    },
+    {
+      "file": "seasons/navidad/png/isotype-black.png",
+      "bytes": 49543,
+      "sha256": "5fdb4d8e40ee1b284bae852b76bbb432c30914c93b5f7638bd303a3d46a1762b",
+      "width": 1024,
+      "height": 1022,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/png/isotype-ink.png",
+      "bytes": 54535,
+      "sha256": "6083f24934d62458051af1437cb095eedfc2d8197a32c76632e1a9111ec298e7",
+      "width": 1024,
+      "height": 1022,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/png/isotype-light.png",
+      "bytes": 55329,
+      "sha256": "726ea646d715b52201871ab479834ac8935bdf77af83ffb0be89a08df52b5b68",
+      "width": 1024,
+      "height": 1022,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/png/isotype-white.png",
+      "bytes": 46365,
+      "sha256": "f43ccc3359ef96f0b9230647319cfe509cc408068e05fa893f9b3283aa6b4506",
+      "width": 1024,
+      "height": 1022,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/png/wordmark-black.png",
+      "bytes": 66266,
+      "sha256": "1447c6016b3306ba66ccdc083f3e7f1b79e6ec4c31fe9a72daf0c79f83b294d0",
+      "width": 2048,
+      "height": 778,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/png/wordmark-ink.png",
+      "bytes": 78341,
+      "sha256": "51f145ffbede3287eb0112564accafa32b8eaa458e13010e8ef8e0849017aefe",
+      "width": 2048,
+      "height": 778,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/png/wordmark-light.png",
+      "bytes": 79263,
+      "sha256": "70feb3a2e1575479aa2c940027b19a8281014f1bf7b755709978b367a8373c54",
+      "width": 2048,
+      "height": 778,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/png/wordmark-white.png",
+      "bytes": 61535,
+      "sha256": "bcbca186f4c125dde9a8359f72608d97353bb5ac2292a92aa0d329bf7715c765",
+      "width": 2048,
+      "height": 778,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/splash/bosque-dark.png",
+      "bytes": 43930,
+      "sha256": "89b4d8f0e8cfd36b212d27373e80c531e598b2531f350db2916b39ecf683ea59",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/splash/bosque-dark.svg",
+      "bytes": 6674,
+      "sha256": "10a284fb2deefea5c6cefe2a743aa1c3b93c95d9ecc5fbe5bc982d9d58e51d49"
+    },
+    {
+      "file": "seasons/navidad/splash/bosque-light.png",
+      "bytes": 43758,
+      "sha256": "c67622b00b4f7d099f79c2dcf34783ac0ae32530cf508fdbff10ffad9f92e97c",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/splash/bosque-light.svg",
+      "bytes": 6674,
+      "sha256": "1f35b5a6e0fb608560ab1e7c13c3054f3d712a276132b8a5e1a2df1c3e7a8536"
+    },
+    {
+      "file": "seasons/navidad/splash/grafito-dark.png",
+      "bytes": 43991,
+      "sha256": "bcb7de7e28eb3a5543cc2c6a3d432bfc45a66e64dec7f4798970b5f6794d9a1d",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/splash/grafito-dark.svg",
+      "bytes": 6674,
+      "sha256": "4cf4d14ff4bf54978148590b6c47b4f725f02a971a82b401c1a34bc0011d8e9f"
+    },
+    {
+      "file": "seasons/navidad/splash/grafito-light.png",
+      "bytes": 43532,
+      "sha256": "61b0228c62f540a8579516580f79c3cfb930ca8684deae4220a350b11e738383",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/splash/grafito-light.svg",
+      "bytes": 6674,
+      "sha256": "95b3f227fc0ad356e5275f05164ad761ea80ad6adc0c87bc6d333df628a4be4d"
+    },
+    {
+      "file": "seasons/navidad/splash/papel-dark.png",
+      "bytes": 44266,
+      "sha256": "12a8eb4982085bc2712571911e8ba05dcbcd6e13f0f9d6b8b3042c17ca5f8b61",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/splash/papel-dark.svg",
+      "bytes": 6674,
+      "sha256": "b72c5be52b81c42f6f2957e6c3fba043911c2e71c607631ed3f49e27fa6fb17b"
+    },
+    {
+      "file": "seasons/navidad/splash/papel-light.png",
+      "bytes": 43653,
+      "sha256": "bf65c84a9855575fe526d7b9020ffd50132df989fcbba149948132b83481b621",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/navidad/splash/papel-light.svg",
+      "bytes": 6674,
+      "sha256": "340d242757da2b7f37820ba899a796dfe4b7a55baae772172790f63d6fb37618"
+    },
+    {
+      "file": "seasons/navidad/themes/bosque-dark/isotype.svg",
+      "bytes": 6628,
+      "sha256": "56ea295129c5dc2c1f0d4d933806596a2022647f071ebeee25fa0fef5c133379"
+    },
+    {
+      "file": "seasons/navidad/themes/bosque-dark/wordmark.svg",
+      "bytes": 11047,
+      "sha256": "b127984b437a01f449bddf06c3d608ed2a6892f50b8b2cda331bbaec08550144"
+    },
+    {
+      "file": "seasons/navidad/themes/bosque-light/isotype.svg",
+      "bytes": 6628,
+      "sha256": "775339acdcaa440f93411bd7d9493c20009bfb9bdb54c2618f20afe6cc7d2dfc"
+    },
+    {
+      "file": "seasons/navidad/themes/bosque-light/wordmark.svg",
+      "bytes": 11047,
+      "sha256": "cf714a813f1af470206beefcd41d183c15e58b529690afb10dcbfc7ac928cfe1"
+    },
+    {
+      "file": "seasons/navidad/themes/grafito-dark/isotype.svg",
+      "bytes": 6628,
+      "sha256": "0c8729db02d04e7a41942edcb8e742757f1583afb71d2cac7fd3fa1388a41416"
+    },
+    {
+      "file": "seasons/navidad/themes/grafito-dark/wordmark.svg",
+      "bytes": 11047,
+      "sha256": "c039356e7bb5d70aefea8d96f14b3619062990111ccb242ed2a7727d46778820"
+    },
+    {
+      "file": "seasons/navidad/themes/grafito-light/isotype.svg",
+      "bytes": 6628,
+      "sha256": "27c91b2100c26627a736626404fb0b2ae9db7eeca76d67e4a9dee249188d01f7"
+    },
+    {
+      "file": "seasons/navidad/themes/grafito-light/wordmark.svg",
+      "bytes": 11047,
+      "sha256": "3e4a4967eca25dea00d1159a806335ad28f7d26516d00fd803049edbe8471784"
+    },
+    {
+      "file": "seasons/navidad/themes/papel-dark/isotype.svg",
+      "bytes": 6628,
+      "sha256": "341960d3331533ca87b741326a1f5f815d264d0369cee60e1411d00def848e87"
+    },
+    {
+      "file": "seasons/navidad/themes/papel-dark/wordmark.svg",
+      "bytes": 11047,
+      "sha256": "78bd7cb44beb9318ed82bdfbbe67e943b2cecbb3e5d7c9f38f02b08f6c0e190a"
+    },
+    {
+      "file": "seasons/navidad/themes/papel-light/isotype.svg",
+      "bytes": 6628,
+      "sha256": "f06cf25dc1af5b63e1a4e242bd5e2fe69ac193013019577f1b5cab2519ac9bd4"
+    },
+    {
+      "file": "seasons/navidad/themes/papel-light/wordmark.svg",
+      "bytes": 11047,
+      "sha256": "81713f83bf94a73a06c2be4b687630c45ba50d025ad37bc8527a8397c1c5bb7d"
+    },
+    {
+      "file": "seasons/navidad/web/favicon.ico",
+      "bytes": 2297,
+      "sha256": "e622c1dd4b4e917de78af382f1230395415e1fd06f47d8f9d82a69259d02967b"
+    },
+    {
+      "file": "seasons/navidad/web/favicon.svg",
+      "bytes": 1481,
+      "sha256": "f6ac9d99b455fb6ab4b064873be80f3062b7a594d0315f8582b769e92d393f79"
+    },
+    {
+      "file": "seasons/navidad/web/icon-16.png",
+      "bytes": 308,
+      "sha256": "18d53c76d1d7f63d8498451593b5740454318f0ae0eafabcd7f8a3b960c5da62",
+      "width": 16,
+      "height": 16,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/web/icon-180.png",
+      "bytes": 5063,
+      "sha256": "49938942dc11d72e04d1a29be866929754116f40bca0137e0d9bc43226b4e777",
+      "width": 180,
+      "height": 180,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/web/icon-192.png",
+      "bytes": 5426,
+      "sha256": "5841eb7cebcc884a34c60f9fcab4c5517c2a8a29d860490cca8b286dcdc68d81",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/web/icon-24.png",
+      "bytes": 448,
+      "sha256": "656701cee00ef8e8f3c2abb223a9acb1efa1786281a843b223a52b78d5299335",
+      "width": 24,
+      "height": 24,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/web/icon-32.png",
+      "bytes": 754,
+      "sha256": "59b40748a1d8abdd5f3f9878e59e5f2f4f5e45df09995e42748f0654daa658a8",
+      "width": 32,
+      "height": 32,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/web/icon-48.png",
+      "bytes": 1181,
+      "sha256": "b2c3980e9cf0e3f6c8e4e4b9b0a7b2fa56ba185edd5b141a4420b3476087e3cc",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/web/icon-512.png",
+      "bytes": 17854,
+      "sha256": "f0679291bb8908174a93f149734bd26df8d459a59dc2998edd17401c069879af",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/web/icon-maskable-192.png",
+      "bytes": 5426,
+      "sha256": "5841eb7cebcc884a34c60f9fcab4c5517c2a8a29d860490cca8b286dcdc68d81",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/web/icon-maskable-512.png",
+      "bytes": 17854,
+      "sha256": "f0679291bb8908174a93f149734bd26df8d459a59dc2998edd17401c069879af",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/navidad/web/logo-ink.svg",
+      "bytes": 11047,
+      "sha256": "81713f83bf94a73a06c2be4b687630c45ba50d025ad37bc8527a8397c1c5bb7d"
+    },
+    {
+      "file": "seasons/navidad/web/logo-light.svg",
+      "bytes": 11047,
+      "sha256": "78bd7cb44beb9318ed82bdfbbe67e943b2cecbb3e5d7c9f38f02b08f6c0e190a"
+    },
+    {
+      "file": "seasons/navidad/web/manifest-icons.json",
+      "bytes": 547,
+      "sha256": "6fb00f37804bd4acd356255712ff3a2f46ca25fa9434aad364c70c3f4da5e9a0"
+    },
+    {
+      "file": "seasons/navidad/web/social-preview-1200x630.png",
+      "bytes": 45546,
+      "sha256": "51d42ffac1952fe00862d14738f1e408442bdb2946a3c0e1791af68426f98540",
+      "width": 1200,
+      "height": 630,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/android/adaptive-background.svg",
+      "bytes": 190,
+      "sha256": "e693d96dde20c12019d758083ef04b2ea77ebcbb37d3f575585f6ddb5cc7b25c"
+    },
+    {
+      "file": "seasons/patrio/android/adaptive-foreground-432.png",
+      "bytes": 10692,
+      "sha256": "daab62045a47f6993f3979ea861e13743ea33c27adfc4c430076ad700c82d123",
+      "width": 432,
+      "height": 432,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/android/adaptive-foreground.svg",
+      "bytes": 9044,
+      "sha256": "b172f55b246af4065b058c6e6963bd3625ad86e68ffcf8de8b10b3eef03ff73c"
+    },
+    {
+      "file": "seasons/patrio/android/adaptive-monochrome.svg",
+      "bytes": 1439,
+      "sha256": "2a8905f7b9f6a0075c82a0098b08d5d15cd247306f86be44585136308f7b768a"
+    },
+    {
+      "file": "seasons/patrio/android/app-icon-1024.png",
+      "bytes": 47602,
+      "sha256": "f858d142b364670533000a40f53c9f5dfafeac94a012d9631d245520c63aac72",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/android/feature-graphic-1024x500.png",
+      "bytes": 37030,
+      "sha256": "b2677d6459d5705faaa9d64705bb6dd9e1e061b8bebba43ff84f37b47cba4342",
+      "width": 1024,
+      "height": 500,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/android/legacy/hdpi/ic_launcher.png",
+      "bytes": 1953,
+      "sha256": "002dc3eb8717fa1cc0e8aa0d03672cc79e9fd2e31087ff888f60555ad0cba63f",
+      "width": 72,
+      "height": 72,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/android/legacy/mdpi/ic_launcher.png",
+      "bytes": 1264,
+      "sha256": "bbd4596e588b1058c59f9375f3b6f0a02baf6045b6b7c8436c54f1fffd470595",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/android/legacy/xhdpi/ic_launcher.png",
+      "bytes": 2605,
+      "sha256": "9be8dd639a8dd06637eb6b85111a30f9595b4d3ae6514c8bfbbde2986ce76745",
+      "width": 96,
+      "height": 96,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/android/legacy/xxhdpi/ic_launcher.png",
+      "bytes": 4121,
+      "sha256": "40fb2bac96259a9da9cc08807f8e9617a99b880f8bf8e567341b5732482bd1fc",
+      "width": 144,
+      "height": 144,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/android/legacy/xxxhdpi/ic_launcher.png",
+      "bytes": 5828,
+      "sha256": "1c794aafdd8c4a7091878ad8eca22e7bf248ed166a0d1a9b6e6c6ffc05eb5f46",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/android/pisto_adaptive_api26.xml",
+      "bytes": 208,
+      "sha256": "42c3a5655528596886a78b3c0c3f6bd72f9e8b45077e17b01ecf7556ba14d229"
+    },
+    {
+      "file": "seasons/patrio/android/pisto_adaptive_api33.xml",
+      "bytes": 267,
+      "sha256": "d06c23ee5e1ca58cd4407a30864b9114973d6b6cd4fe1823fd79ade06c5c4b2c"
+    },
+    {
+      "file": "seasons/patrio/android/pisto_background.xml",
+      "bytes": 132,
+      "sha256": "96d7f53dd00fdc43b86c83959a64263e3877323cb4fec37462508e388f48cfc2"
+    },
+    {
+      "file": "seasons/patrio/android/pisto_foreground.xml",
+      "bytes": 9197,
+      "sha256": "cb546953466d8cf6be0a8001c6b61af7c29f61f228a472caaa70ffa1455d94bd"
+    },
+    {
+      "file": "seasons/patrio/android/pisto_monochrome.xml",
+      "bytes": 1565,
+      "sha256": "69dbd075121f2f1278118681a9c4234b3944d86b3395630502687d5f9808a915"
+    },
+    {
+      "file": "seasons/patrio/android/store-icon-512.png",
+      "bytes": 19062,
+      "sha256": "5025f1b7391ca69876d110734f32a6ab5e3d2a3de3635f9cf691294a93d457bf",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/layers/flat-folds.svg",
+      "bytes": 2084,
+      "sha256": "806c1f556fe4503782a74524f8f372e650c327f67f0d04bf17c26769d30adac7"
+    },
+    {
+      "file": "seasons/patrio/layers/turquoise-stripes.svg",
+      "bytes": 4601,
+      "sha256": "70dd0554218082e58ad7c11fdd6211048d5c19830616f19819cb85a5355bc805"
+    },
+    {
+      "file": "seasons/patrio/layers/white-band.svg",
+      "bytes": 1474,
+      "sha256": "d6a0f02cba2abfdfa50a1f220849a9612bbf68cfd93d9e950a036b371df13e25"
+    },
+    {
+      "file": "seasons/patrio/masters/app-icon-light.svg",
+      "bytes": 9097,
+      "sha256": "5a1b438f8491becb88044ec15d26781f9dea23cda52ed10e58ca6428c64092d0"
+    },
+    {
+      "file": "seasons/patrio/masters/app-icon.svg",
+      "bytes": 9097,
+      "sha256": "3f24b09a3b1223a2c4d4b6f70a3240fac3e8d63f309cc41e8a3e7319ac56b040"
+    },
+    {
+      "file": "seasons/patrio/masters/isotype-black.svg",
+      "bytes": 8989,
+      "sha256": "7975efe1d677e2af6e69148fe1bb87cdfd799c102d3049f568ed928872baee7b"
+    },
+    {
+      "file": "seasons/patrio/masters/isotype-ink.svg",
+      "bytes": 8989,
+      "sha256": "465f366c438ddbf49e4b044bb71951f8dad0b3c5e6329eb3f738514f99f4395e"
+    },
+    {
+      "file": "seasons/patrio/masters/isotype-light.svg",
+      "bytes": 8989,
+      "sha256": "e5a15432fe0bc78372ba3bc60052478db3934b43718497baebbd2bf16872e7d3"
+    },
+    {
+      "file": "seasons/patrio/masters/isotype-white.svg",
+      "bytes": 8989,
+      "sha256": "1d74b5659eb8d5046d02d9383b39aad6c55acf9a9426ec51f9a07fd609b23090"
+    },
+    {
+      "file": "seasons/patrio/masters/wordmark-black.svg",
+      "bytes": 13464,
+      "sha256": "38434fcfd67bf24593f7fa38bed2a214714be95e163b02fe9b016bf14d130cd0"
+    },
+    {
+      "file": "seasons/patrio/masters/wordmark-ink.svg",
+      "bytes": 13464,
+      "sha256": "7446e0a93004f6c5c3aee60066d4601588190d30855a29a722bad0c403cdce50"
+    },
+    {
+      "file": "seasons/patrio/masters/wordmark-light.svg",
+      "bytes": 13464,
+      "sha256": "eb0956090c75b9964110cc7db599d03ef052eb1d4a9204eb5741903e07493b2c"
+    },
+    {
+      "file": "seasons/patrio/masters/wordmark-white.svg",
+      "bytes": 13464,
+      "sha256": "f7ce43682bd3f7748f08e0ec6aac0b906fab597061c2324bd89192281302ef9a"
+    },
+    {
+      "file": "seasons/patrio/png/isotype-black.png",
+      "bytes": 107792,
+      "sha256": "b6f1f7c7e5cd7283d66e59b5ab3e2e642e3339e62b05cc760e84cd43ff668be0",
+      "width": 1024,
+      "height": 1107,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/png/isotype-ink.png",
+      "bytes": 117933,
+      "sha256": "3c203727296f023ed9cdcedc8e20e7fcae2d4ca828bd7e2d862d0eedb1d1b66d",
+      "width": 1024,
+      "height": 1107,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/png/isotype-light.png",
+      "bytes": 124519,
+      "sha256": "4e34d32267aac1fcffd5bb056efaddd675c3b3cd38f4c0861ec5110ef120329b",
+      "width": 1024,
+      "height": 1107,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/png/isotype-white.png",
+      "bytes": 103584,
+      "sha256": "192bb30e22c43dcc6a7547e54fdce86295e5e8905236f9c00ada369a3ed6beea",
+      "width": 1024,
+      "height": 1107,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/png/wordmark-black.png",
+      "bytes": 70992,
+      "sha256": "634a82f85bca34301418ecc4f98bd6d3fa657282fc32a815212c6adedcdcf5d8",
+      "width": 2048,
+      "height": 793,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/png/wordmark-ink.png",
+      "bytes": 83056,
+      "sha256": "90e33bb3edbf5d2c87b43128e4c4a5cf11c8859b8c6fec708c5a83ce5f66fbec",
+      "width": 2048,
+      "height": 793,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/png/wordmark-light.png",
+      "bytes": 83448,
+      "sha256": "6486bcd846d9aebe1f90695e8db133568d61a081d70683adb7d956451c173518",
+      "width": 2048,
+      "height": 793,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/png/wordmark-white.png",
+      "bytes": 65560,
+      "sha256": "18fa99e534c461925c6016103c9297929282aa3eed5e47ae4d346d594efebfc7",
+      "width": 2048,
+      "height": 793,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/splash/bosque-dark.png",
+      "bytes": 47091,
+      "sha256": "2a24f4caa9758e658beaabed89012b7ca1543e6960f7c77ab996bd69d503aa6d",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/splash/bosque-dark.svg",
+      "bytes": 9027,
+      "sha256": "e88b14b1fc118bbfd3fd2171109ac160fa42e701f0de0c42b050dcc8ebc9516d"
+    },
+    {
+      "file": "seasons/patrio/splash/bosque-light.png",
+      "bytes": 47394,
+      "sha256": "51d675383100c032ae157403e4721acb22f1d9765cd4107f17f4bef7f735002e",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/splash/bosque-light.svg",
+      "bytes": 9027,
+      "sha256": "4825081187f2729c14d61d7b9642a8aac2b0ca13bf9d3dd191824f124a29f5b7"
+    },
+    {
+      "file": "seasons/patrio/splash/grafito-dark.png",
+      "bytes": 46993,
+      "sha256": "237ca8780f83e6a5dc61acb1ea121724c7b3a2de014d6b3ab5597b78b9567fad",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/splash/grafito-dark.svg",
+      "bytes": 9027,
+      "sha256": "56633b92e992a24dd9c638a5626dd88dd3c49e9e7791a9a8f332401cd4d8b09f"
+    },
+    {
+      "file": "seasons/patrio/splash/grafito-light.png",
+      "bytes": 47321,
+      "sha256": "725355d7451dbb9efe1996542964125116eb30e7dc5fdb99b3317c9824a992cf",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/splash/grafito-light.svg",
+      "bytes": 9027,
+      "sha256": "4cb5dd0e377b395a4bd331750e37e8896332c65cb445195b97adebfe83e390bf"
+    },
+    {
+      "file": "seasons/patrio/splash/papel-dark.png",
+      "bytes": 47351,
+      "sha256": "a5e3a521c510db34b80c44019a00b808a6490066973a440fab65aa1abae919cb",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/splash/papel-dark.svg",
+      "bytes": 9027,
+      "sha256": "057e404c6343c7fec4ff941c166a9b654a5ac396cf5be8f56dd9f11c1b8f5436"
+    },
+    {
+      "file": "seasons/patrio/splash/papel-light.png",
+      "bytes": 47400,
+      "sha256": "a82f6ccba690c4a2b05ec37c8839da5359f0d1b7ff03022f947540cf98a42081",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/patrio/splash/papel-light.svg",
+      "bytes": 9027,
+      "sha256": "6acdb63a7ac26971adb95045344b16b7559af2cb3cb94bce1a259fd4ae553dc4"
+    },
+    {
+      "file": "seasons/patrio/themes/bosque-dark/isotype.svg",
+      "bytes": 8989,
+      "sha256": "13763d16ee7ad18488a192597575d7d728a0e31b787fc2b524f56c90f79b0068"
+    },
+    {
+      "file": "seasons/patrio/themes/bosque-dark/wordmark.svg",
+      "bytes": 13464,
+      "sha256": "2c8ec923047bd1e90a32848119a48e78dbeff02ef40bc3a2f711f7a8bea2d0a5"
+    },
+    {
+      "file": "seasons/patrio/themes/bosque-light/isotype.svg",
+      "bytes": 8989,
+      "sha256": "fab8c891118ab1cb011d8a1e78522ccb2610b2bb3fac8bece099c9d9b65b26f5"
+    },
+    {
+      "file": "seasons/patrio/themes/bosque-light/wordmark.svg",
+      "bytes": 13464,
+      "sha256": "6350f42f0cfd627f8561d192a75f3623d105512946d219bbd1ff19729d4d6c98"
+    },
+    {
+      "file": "seasons/patrio/themes/grafito-dark/isotype.svg",
+      "bytes": 8989,
+      "sha256": "5705e5fb761317420df91aba095a38c65ca7f51b057f5b69c1ecf89390a39b82"
+    },
+    {
+      "file": "seasons/patrio/themes/grafito-dark/wordmark.svg",
+      "bytes": 13464,
+      "sha256": "fffa5ae6cd0bb0f7892988f6c5c69942aafa6f5996ecda85f63e02924a038e7b"
+    },
+    {
+      "file": "seasons/patrio/themes/grafito-light/isotype.svg",
+      "bytes": 8989,
+      "sha256": "40fe12e8b6215c46c0f3529128e5acf1c4cc26134cc9af982b802439168ca6cd"
+    },
+    {
+      "file": "seasons/patrio/themes/grafito-light/wordmark.svg",
+      "bytes": 13464,
+      "sha256": "35b5bd3edd1ab85302e67b169ea6f0400a62af2ad9836658ccce4d268ef39eee"
+    },
+    {
+      "file": "seasons/patrio/themes/papel-dark/isotype.svg",
+      "bytes": 8989,
+      "sha256": "e5a15432fe0bc78372ba3bc60052478db3934b43718497baebbd2bf16872e7d3"
+    },
+    {
+      "file": "seasons/patrio/themes/papel-dark/wordmark.svg",
+      "bytes": 13464,
+      "sha256": "eb0956090c75b9964110cc7db599d03ef052eb1d4a9204eb5741903e07493b2c"
+    },
+    {
+      "file": "seasons/patrio/themes/papel-light/isotype.svg",
+      "bytes": 8989,
+      "sha256": "465f366c438ddbf49e4b044bb71951f8dad0b3c5e6329eb3f738514f99f4395e"
+    },
+    {
+      "file": "seasons/patrio/themes/papel-light/wordmark.svg",
+      "bytes": 13464,
+      "sha256": "7446e0a93004f6c5c3aee60066d4601588190d30855a29a722bad0c403cdce50"
+    },
+    {
+      "file": "seasons/patrio/web/favicon.ico",
+      "bytes": 2427,
+      "sha256": "54f0f00716f84cdb3f5891c93c76adc5d8a1e8d0e62dbc2c5d5f337605a3bc59"
+    },
+    {
+      "file": "seasons/patrio/web/favicon.svg",
+      "bytes": 1481,
+      "sha256": "f6ac9d99b455fb6ab4b064873be80f3062b7a594d0315f8582b769e92d393f79"
+    },
+    {
+      "file": "seasons/patrio/web/icon-16.png",
+      "bytes": 308,
+      "sha256": "18d53c76d1d7f63d8498451593b5740454318f0ae0eafabcd7f8a3b960c5da62",
+      "width": 16,
+      "height": 16,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/web/icon-180.png",
+      "bytes": 5392,
+      "sha256": "8b584f48fc9b1bb1701acc4b1d5f7c1a3c3e880046f149c4338c3ea2ad2226db",
+      "width": 180,
+      "height": 180,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/web/icon-192.png",
+      "bytes": 5828,
+      "sha256": "1c794aafdd8c4a7091878ad8eca22e7bf248ed166a0d1a9b6e6c6ffc05eb5f46",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/web/icon-24.png",
+      "bytes": 448,
+      "sha256": "656701cee00ef8e8f3c2abb223a9acb1efa1786281a843b223a52b78d5299335",
+      "width": 24,
+      "height": 24,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/web/icon-32.png",
+      "bytes": 801,
+      "sha256": "72eb30063e477b794dcabbf0ddf02f9d56d6856cc4e8badf47d5d8b51f2226af",
+      "width": 32,
+      "height": 32,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/web/icon-48.png",
+      "bytes": 1264,
+      "sha256": "bbd4596e588b1058c59f9375f3b6f0a02baf6045b6b7c8436c54f1fffd470595",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/web/icon-512.png",
+      "bytes": 19062,
+      "sha256": "5025f1b7391ca69876d110734f32a6ab5e3d2a3de3635f9cf691294a93d457bf",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/web/icon-maskable-192.png",
+      "bytes": 5828,
+      "sha256": "1c794aafdd8c4a7091878ad8eca22e7bf248ed166a0d1a9b6e6c6ffc05eb5f46",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/web/icon-maskable-512.png",
+      "bytes": 19062,
+      "sha256": "5025f1b7391ca69876d110734f32a6ab5e3d2a3de3635f9cf691294a93d457bf",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/patrio/web/logo-ink.svg",
+      "bytes": 13464,
+      "sha256": "7446e0a93004f6c5c3aee60066d4601588190d30855a29a722bad0c403cdce50"
+    },
+    {
+      "file": "seasons/patrio/web/logo-light.svg",
+      "bytes": 13464,
+      "sha256": "eb0956090c75b9964110cc7db599d03ef052eb1d4a9204eb5741903e07493b2c"
+    },
+    {
+      "file": "seasons/patrio/web/manifest-icons.json",
+      "bytes": 547,
+      "sha256": "6fb00f37804bd4acd356255712ff3a2f46ca25fa9434aad364c70c3f4da5e9a0"
+    },
+    {
+      "file": "seasons/patrio/web/social-preview-1200x630.png",
+      "bytes": 46697,
+      "sha256": "d3a4c0218f71ee8ef0585eaf629cdfb39a9194fdf0738cead0b95fe82ec6db58",
+      "width": 1200,
+      "height": 630,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/android/adaptive-background.svg",
+      "bytes": 190,
+      "sha256": "e693d96dde20c12019d758083ef04b2ea77ebcbb37d3f575585f6ddb5cc7b25c"
+    },
+    {
+      "file": "seasons/verano/android/adaptive-foreground-432.png",
+      "bytes": 9346,
+      "sha256": "5fa68bc249a8e47379a9f4bc8766b0e6412b52fcbb7528ed5062f0845d2ea8f1",
+      "width": 432,
+      "height": 432,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/android/adaptive-foreground.svg",
+      "bytes": 5787,
+      "sha256": "efce5b71bce0ee4201828fc15130b9ceb74bf521d1acc1ed3c21b9bd9bd8bb65"
+    },
+    {
+      "file": "seasons/verano/android/adaptive-monochrome.svg",
+      "bytes": 1439,
+      "sha256": "2a8905f7b9f6a0075c82a0098b08d5d15cd247306f86be44585136308f7b768a"
+    },
+    {
+      "file": "seasons/verano/android/app-icon-1024.png",
+      "bytes": 43821,
+      "sha256": "ecb50e253bb100e9aa572bd8bd75ce11ccd511d90478cee25f8bea621295d12c",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/android/feature-graphic-1024x500.png",
+      "bytes": 35540,
+      "sha256": "792bfa41da8fc21603429006075d829ca0c05972fb1f9b78e5c5f478ac7905ee",
+      "width": 1024,
+      "height": 500,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/android/legacy/hdpi/ic_launcher.png",
+      "bytes": 1798,
+      "sha256": "4f7b72b3393de2ded5b23c0401a26298b602892bf46e0879ba343f5db0451e93",
+      "width": 72,
+      "height": 72,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/android/legacy/mdpi/ic_launcher.png",
+      "bytes": 1136,
+      "sha256": "929ebc41984d51190aab2e355b309b069c76f2abf0cf303e4c87f340ddab4f25",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/android/legacy/xhdpi/ic_launcher.png",
+      "bytes": 2447,
+      "sha256": "b4dbb38ad51f3f5f0724cb69675428bf1e55115ae538d9552f6809ebc3ef787d",
+      "width": 96,
+      "height": 96,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/android/legacy/xxhdpi/ic_launcher.png",
+      "bytes": 3755,
+      "sha256": "dd8f7dbcd7e56dc61b79ae5e21859a709e4e03d78197d411017e7ab2c4b996fd",
+      "width": 144,
+      "height": 144,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/android/legacy/xxxhdpi/ic_launcher.png",
+      "bytes": 5285,
+      "sha256": "c71f53c6a12902115e2334b78ceb9c14b6801f03d68aaaf1a4e4e1c91b2d0a41",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/android/pisto_adaptive_api26.xml",
+      "bytes": 208,
+      "sha256": "42c3a5655528596886a78b3c0c3f6bd72f9e8b45077e17b01ecf7556ba14d229"
+    },
+    {
+      "file": "seasons/verano/android/pisto_adaptive_api33.xml",
+      "bytes": 267,
+      "sha256": "d06c23ee5e1ca58cd4407a30864b9114973d6b6cd4fe1823fd79ade06c5c4b2c"
+    },
+    {
+      "file": "seasons/verano/android/pisto_background.xml",
+      "bytes": 132,
+      "sha256": "96d7f53dd00fdc43b86c83959a64263e3877323cb4fec37462508e388f48cfc2"
+    },
+    {
+      "file": "seasons/verano/android/pisto_foreground.xml",
+      "bytes": 5954,
+      "sha256": "7c341d386256aa40e633bd433002403697c3745e152656e1e4ccf8e5cb9a7dc5"
+    },
+    {
+      "file": "seasons/verano/android/pisto_monochrome.xml",
+      "bytes": 1565,
+      "sha256": "69dbd075121f2f1278118681a9c4234b3944d86b3395630502687d5f9808a915"
+    },
+    {
+      "file": "seasons/verano/android/store-icon-512.png",
+      "bytes": 17320,
+      "sha256": "d3ae45aca92f003153c161087c6957a7acaffc6cd7c56deb7cd53a0fd7d12f5a",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/layers/coral-frame.svg",
+      "bytes": 2642,
+      "sha256": "a0933875cc11139239a0e2e54a21f94301b2323cd15ed6649672c1a91e1b8823"
+    },
+    {
+      "file": "seasons/verano/layers/flat-folds.svg",
+      "bytes": 336,
+      "sha256": "0cfe07fe0412309a732b1884a176caa9cf693ec5c3388e4197cf5326441e4a30"
+    },
+    {
+      "file": "seasons/verano/layers/lens-reflections.svg",
+      "bytes": 817,
+      "sha256": "c2c7c9e096123dda773ed93cde64e3b8a6aaf0d26a52a38bd762027a5f0e407e"
+    },
+    {
+      "file": "seasons/verano/layers/lenses.svg",
+      "bytes": 1271,
+      "sha256": "7eb3925a7a8c87868e5c5258a90bf03857cebd2077531759ce75fbb426a73a36"
+    },
+    {
+      "file": "seasons/verano/masters/app-icon-light.svg",
+      "bytes": 5842,
+      "sha256": "35968e518ccaccafa72bf471f473a1a95e1cc37934ae0dbf95f485746abe2a78"
+    },
+    {
+      "file": "seasons/verano/masters/app-icon.svg",
+      "bytes": 5842,
+      "sha256": "be91ed997c72cc5a2d5c0ae3c0196a49bf7bef8db0cedac6fa1ceeaee4211bb1"
+    },
+    {
+      "file": "seasons/verano/masters/isotype-black.svg",
+      "bytes": 5722,
+      "sha256": "cb5be051c61e88d4759cc56152b71b82cf489ae319ed1bff7dbe19ba0d6cfe98"
+    },
+    {
+      "file": "seasons/verano/masters/isotype-ink.svg",
+      "bytes": 5722,
+      "sha256": "4a1c705967599cc305a686aad4eccd0756496fa291e69b70ffd909c34963fd51"
+    },
+    {
+      "file": "seasons/verano/masters/isotype-light.svg",
+      "bytes": 5722,
+      "sha256": "b371f6b6971889bfa3de20cde3702af64244dc16de6467c50d8c3814608bedf0"
+    },
+    {
+      "file": "seasons/verano/masters/isotype-white.svg",
+      "bytes": 5722,
+      "sha256": "65c57b8d2a779e284fa22e6c21a70806462c8c695f07ed20b881e138262eb174"
+    },
+    {
+      "file": "seasons/verano/masters/wordmark-black.svg",
+      "bytes": 10239,
+      "sha256": "1a050374e8607323aa75e4eb740e8e180765b26b37b81aefa57fdd3590aa6695"
+    },
+    {
+      "file": "seasons/verano/masters/wordmark-ink.svg",
+      "bytes": 10239,
+      "sha256": "a0a0b0382f858cce0bc852008f822ea0494f7bdc94c6904c0bc439746499d36e"
+    },
+    {
+      "file": "seasons/verano/masters/wordmark-light.svg",
+      "bytes": 10239,
+      "sha256": "5129ebeb6cd6b107d45b30b62e7daf91ee958019bc0263bd33ce091d87fbe27b"
+    },
+    {
+      "file": "seasons/verano/masters/wordmark-white.svg",
+      "bytes": 10239,
+      "sha256": "5bc8c72439359258d0010bf2be9ef3e1eabb5ba0c685f647a257f7aa8001a8f9"
+    },
+    {
+      "file": "seasons/verano/png/isotype-black.png",
+      "bytes": 57600,
+      "sha256": "69ba00d51e6ea286b019ad74bd1e1b996b3f9f68d6b976b72df8f39e95546b55",
+      "width": 1024,
+      "height": 1217,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/png/isotype-ink.png",
+      "bytes": 64070,
+      "sha256": "1ce2d538b0b4e3849f8e47a28adbbae1654353283a75693a7c14f6df5229b31b",
+      "width": 1024,
+      "height": 1217,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/png/isotype-light.png",
+      "bytes": 64349,
+      "sha256": "8d838b9256f7fa91d6a59993e990798f47c1aa5322d43b955e208caa92736228",
+      "width": 1024,
+      "height": 1217,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/png/isotype-white.png",
+      "bytes": 49879,
+      "sha256": "e6c8eda7956facf319329e8a3bab5b165c1d8158c00ac0e30e0211a30ebfaa43",
+      "width": 1024,
+      "height": 1217,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/png/wordmark-black.png",
+      "bytes": 68270,
+      "sha256": "50908649e8c51ed4bfb0d691904bd75aa8ee9c62727c53b8395dad9991f1462e",
+      "width": 2048,
+      "height": 812,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/png/wordmark-ink.png",
+      "bytes": 81130,
+      "sha256": "3efc1070a1ed4df6c1d1f9dd6143b1b1b7570412471ca3d3727dfe630da3f72e",
+      "width": 2048,
+      "height": 812,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/png/wordmark-light.png",
+      "bytes": 81874,
+      "sha256": "1236acb9845dd4d1a4ffdd6722a319d3449f67a4d233bde609c2107043f4ffee",
+      "width": 2048,
+      "height": 812,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/png/wordmark-white.png",
+      "bytes": 61584,
+      "sha256": "918b183c57e7607b0c05aaa77e0277d5a2679a2d5e31fc7e2e24cf8b3b00e11e",
+      "width": 2048,
+      "height": 812,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/splash/bosque-dark.png",
+      "bytes": 42602,
+      "sha256": "eebdae802638fa9a1e9fc3d98a9a000f5df2869195f023b7e3ce2a20274a6d91",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/splash/bosque-dark.svg",
+      "bytes": 5772,
+      "sha256": "ee30e0590f17b884ffd3e62d4d0d6d89d0964f72ed0b51376037849ed4fc0800"
+    },
+    {
+      "file": "seasons/verano/splash/bosque-light.png",
+      "bytes": 42986,
+      "sha256": "262fc7180d42206732b7076b84d112ef9b9c06e9b0951961daf90dea455cd4b3",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/splash/bosque-light.svg",
+      "bytes": 5772,
+      "sha256": "a54e32cf6aaad463f41bdfadc56ff97cbf9a37ca8b27977c580223b3fa8fd5b2"
+    },
+    {
+      "file": "seasons/verano/splash/grafito-dark.png",
+      "bytes": 42515,
+      "sha256": "4268b6170de1ef3e65151d7e6c4133793eeb6b2e3d8a8e538478bbd3b9bdd565",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/splash/grafito-dark.svg",
+      "bytes": 5772,
+      "sha256": "343f475d05209c5f8703d7c61471a5603abf64642a70e32ee4218aa43c29cf3d"
+    },
+    {
+      "file": "seasons/verano/splash/grafito-light.png",
+      "bytes": 42575,
+      "sha256": "9fcaf0f4547c542f277e466857d5a1428a4e031dce434d165568c3588b92f90d",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/splash/grafito-light.svg",
+      "bytes": 5772,
+      "sha256": "f1c2ae08c040b99383ef052fa769b2d6ea6e313393f43ba7f29b86417bacba4a"
+    },
+    {
+      "file": "seasons/verano/splash/papel-dark.png",
+      "bytes": 42862,
+      "sha256": "ee04e24a8a7d97485882d7b10df86ff514f3c6f97e4453ab7555106bcc7eac47",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/splash/papel-dark.svg",
+      "bytes": 5772,
+      "sha256": "8e4c224466b7d99ee76f82132ce963081a8883b86d5174043149a0e31403ef4c"
+    },
+    {
+      "file": "seasons/verano/splash/papel-light.png",
+      "bytes": 42860,
+      "sha256": "bcbd163f25332c93cd9a45f11e23793e3819c677e2bb3f977263d6473328a0c5",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "seasons/verano/splash/papel-light.svg",
+      "bytes": 5772,
+      "sha256": "7e4911fbfb5dbb1aadf3d8c5875109063ec8b31e7b62f5fa1359a271cca88b45"
+    },
+    {
+      "file": "seasons/verano/themes/bosque-dark/isotype.svg",
+      "bytes": 5722,
+      "sha256": "d29f7c11c68e6434b950712760e2630018c36b6b0ff835ee5f65ead43648cad6"
+    },
+    {
+      "file": "seasons/verano/themes/bosque-dark/wordmark.svg",
+      "bytes": 10239,
+      "sha256": "7d16b07ef3bc99e597b3eece90bd8804774547b2688a3aa1d2615ea23547cbb9"
+    },
+    {
+      "file": "seasons/verano/themes/bosque-light/isotype.svg",
+      "bytes": 5722,
+      "sha256": "563d5f85061c320e75f4c3685d3ea8da18c2a26fb7bb15b87535f49b16723eae"
+    },
+    {
+      "file": "seasons/verano/themes/bosque-light/wordmark.svg",
+      "bytes": 10239,
+      "sha256": "c4355fe083d5632d3cd68f68f157dbf1457721059dff419088bd00c950fd53ed"
+    },
+    {
+      "file": "seasons/verano/themes/grafito-dark/isotype.svg",
+      "bytes": 5722,
+      "sha256": "5176d22e473047ac915ed5e288e988a46ad33fb2bf5f1ba5e4f906a29183a158"
+    },
+    {
+      "file": "seasons/verano/themes/grafito-dark/wordmark.svg",
+      "bytes": 10239,
+      "sha256": "2d45c9e9efb1d6d119867c71fdc5cb7c780c8a544e3de5b3740b9fd7a69af724"
+    },
+    {
+      "file": "seasons/verano/themes/grafito-light/isotype.svg",
+      "bytes": 5722,
+      "sha256": "484e37fa23ef3e5fe59b46693efcdff299cfa36bc0eb991069ff010396d368f3"
+    },
+    {
+      "file": "seasons/verano/themes/grafito-light/wordmark.svg",
+      "bytes": 10239,
+      "sha256": "dd1ebe104ced4aa727b729fb929785bf69890c83c5dc20bf0d90909b0f8cec7a"
+    },
+    {
+      "file": "seasons/verano/themes/papel-dark/isotype.svg",
+      "bytes": 5722,
+      "sha256": "b371f6b6971889bfa3de20cde3702af64244dc16de6467c50d8c3814608bedf0"
+    },
+    {
+      "file": "seasons/verano/themes/papel-dark/wordmark.svg",
+      "bytes": 10239,
+      "sha256": "5129ebeb6cd6b107d45b30b62e7daf91ee958019bc0263bd33ce091d87fbe27b"
+    },
+    {
+      "file": "seasons/verano/themes/papel-light/isotype.svg",
+      "bytes": 5722,
+      "sha256": "4a1c705967599cc305a686aad4eccd0756496fa291e69b70ffd909c34963fd51"
+    },
+    {
+      "file": "seasons/verano/themes/papel-light/wordmark.svg",
+      "bytes": 10239,
+      "sha256": "a0a0b0382f858cce0bc852008f822ea0494f7bdc94c6904c0bc439746499d36e"
+    },
+    {
+      "file": "seasons/verano/web/favicon.ico",
+      "bytes": 2216,
+      "sha256": "cd824d05909806579e818b2a5da0a224949114ca0505c956dd3a375cea8f1ea9"
+    },
+    {
+      "file": "seasons/verano/web/favicon.svg",
+      "bytes": 1481,
+      "sha256": "f6ac9d99b455fb6ab4b064873be80f3062b7a594d0315f8582b769e92d393f79"
+    },
+    {
+      "file": "seasons/verano/web/icon-16.png",
+      "bytes": 308,
+      "sha256": "18d53c76d1d7f63d8498451593b5740454318f0ae0eafabcd7f8a3b960c5da62",
+      "width": 16,
+      "height": 16,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/web/icon-180.png",
+      "bytes": 4877,
+      "sha256": "8bcec5b4b49d50a5b099354d6d5f90fe826f3b276c3ba4ee8a7231d16efacf09",
+      "width": 180,
+      "height": 180,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/web/icon-192.png",
+      "bytes": 5285,
+      "sha256": "c71f53c6a12902115e2334b78ceb9c14b6801f03d68aaaf1a4e4e1c91b2d0a41",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/web/icon-24.png",
+      "bytes": 448,
+      "sha256": "656701cee00ef8e8f3c2abb223a9acb1efa1786281a843b223a52b78d5299335",
+      "width": 24,
+      "height": 24,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/web/icon-32.png",
+      "bytes": 718,
+      "sha256": "050e10748198f0e41d11966fdce5fea2cb31e6c3996fc561fd7c3015e3262be7",
+      "width": 32,
+      "height": 32,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/web/icon-48.png",
+      "bytes": 1136,
+      "sha256": "929ebc41984d51190aab2e355b309b069c76f2abf0cf303e4c87f340ddab4f25",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/web/icon-512.png",
+      "bytes": 17320,
+      "sha256": "d3ae45aca92f003153c161087c6957a7acaffc6cd7c56deb7cd53a0fd7d12f5a",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/web/icon-maskable-192.png",
+      "bytes": 5285,
+      "sha256": "c71f53c6a12902115e2334b78ceb9c14b6801f03d68aaaf1a4e4e1c91b2d0a41",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/web/icon-maskable-512.png",
+      "bytes": 17320,
+      "sha256": "d3ae45aca92f003153c161087c6957a7acaffc6cd7c56deb7cd53a0fd7d12f5a",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "seasons/verano/web/logo-ink.svg",
+      "bytes": 10239,
+      "sha256": "a0a0b0382f858cce0bc852008f822ea0494f7bdc94c6904c0bc439746499d36e"
+    },
+    {
+      "file": "seasons/verano/web/logo-light.svg",
+      "bytes": 10239,
+      "sha256": "5129ebeb6cd6b107d45b30b62e7daf91ee958019bc0263bd33ce091d87fbe27b"
+    },
+    {
+      "file": "seasons/verano/web/manifest-icons.json",
+      "bytes": 547,
+      "sha256": "6fb00f37804bd4acd356255712ff3a2f46ca25fa9434aad364c70c3f4da5e9a0"
+    },
+    {
+      "file": "seasons/verano/web/social-preview-1200x630.png",
+      "bytes": 45194,
+      "sha256": "d3e897e0f217e49d9776e2b1818107c64133373241bfddb9488ed1a86c882793",
+      "width": 1200,
+      "height": 630,
+      "hasAlpha": true
+    },
+    {
+      "file": "source/approved-base.png",
+      "bytes": 53786,
+      "sha256": "13c219c719c2492c18ec98828a419865ce269f8cdd4bca09933cd2e9f4ee95c9",
+      "width": 1600,
+      "height": 600,
+      "hasAlpha": true
+    },
+    {
+      "file": "source/approved-navidad.png",
+      "bytes": 1124010,
+      "sha256": "812c9c1f0cf39b11a76a6bdb04e98f8f35707b8ffe4671f50e5eba6c2e47e868",
+      "width": 2048,
+      "height": 768,
+      "hasAlpha": false
+    },
+    {
+      "file": "source/approved-patrio.png",
+      "bytes": 1158425,
+      "sha256": "bb1e680fdc23d46cb0d948d1e9993a17e9f9072f6d6c9069c3007dc6e40d2cff",
+      "width": 2048,
+      "height": 768,
+      "hasAlpha": false
+    },
+    {
+      "file": "source/approved-verano.png",
+      "bytes": 1163494,
+      "sha256": "b50b1ad844aa7982c5ef88b5d373945d17d3f9c4a3ab061fe99db597c5651c45",
+      "width": 2048,
+      "height": 768,
+      "hasAlpha": false
+    },
+    {
+      "file": "source/geometry.json",
+      "bytes": 24912,
+      "sha256": "82efe9302df3400bdead3d2a682ce5aa067b6e66735b6523e24c277c1b0ffeca"
+    },
+    {
+      "file": "source/prompts/navidad.txt",
+      "bytes": 1961,
+      "sha256": "d31b43584c8cec5dc53f0b082275446d1d19f59f3d18c073362c0c3008a37247"
+    },
+    {
+      "file": "source/prompts/patrio.txt",
+      "bytes": 2039,
+      "sha256": "293a1c25bdc510381264e1d3f0d9b404be54c886cda03272ed642124ee7b98bd"
+    },
+    {
+      "file": "source/prompts/verano.txt",
+      "bytes": 1931,
+      "sha256": "9b79bf5d447104c20c5c22d400d10f61c0755a83deddc6ece1073bb4653d6692"
+    },
+    {
+      "file": "source/selected-d1.svg",
+      "bytes": 4879,
+      "sha256": "dbc8f1add70dcfdd318cfcfd256ee2b425189c3dcf98bbb8794f5cf729224c68"
+    },
+    {
+      "file": "splash/bosque-dark.png",
+      "bytes": 28625,
+      "sha256": "f1916b0192842c519800ae1c9a1d147f8ac69006376691222cb528edebc33148",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "splash/bosque-dark.svg",
+      "bytes": 1424,
+      "sha256": "80ac299a4a72bc0550e9a367ad8504abbde98574230b94252bf1414288097804"
+    },
+    {
+      "file": "splash/bosque-light.png",
+      "bytes": 28750,
+      "sha256": "a460b9173402a6fc23ae239fe86bd1ae184f77c324f0816e2b131cddc7bec1a6",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "splash/bosque-light.svg",
+      "bytes": 1424,
+      "sha256": "0e672283a67623390446d1690b6eec04f1cd6599093a0a6b5d6fa33ee91fa3a6"
+    },
+    {
+      "file": "splash/grafito-dark.png",
+      "bytes": 28535,
+      "sha256": "2bef4d04a9d826e838a3dc42fa874b454d45c542415497d28b8968df573ac525",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "splash/grafito-dark.svg",
+      "bytes": 1424,
+      "sha256": "3fea340d3999bd7ff7085f893360ff1364c3e5ec58c849f14eb9520cf690b0cf"
+    },
+    {
+      "file": "splash/grafito-light.png",
+      "bytes": 28583,
+      "sha256": "97a9ad5edd8082b2c45701a698de65ecd3e3b51655d59ce2f9a8bdae264378bc",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "splash/grafito-light.svg",
+      "bytes": 1424,
+      "sha256": "efc2ec2a5160e1b7fb0b3dfb5f73192f04cd0209141345c28cba53972a288db2"
+    },
+    {
+      "file": "splash/papel-dark.png",
+      "bytes": 28957,
+      "sha256": "6331d70612394d472f85df0759e017d499f469ece732f27ec7345070b307c471",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "splash/papel-dark.svg",
+      "bytes": 1424,
+      "sha256": "37f66355b364aece1945a30aff21cd3aa92dc26eb8b814fb881f561fe06870af"
+    },
+    {
+      "file": "splash/papel-light.png",
+      "bytes": 28561,
+      "sha256": "2f9bab10ee9acad4e9852b4504ba06b2e856c6cdb8fe216cc78b351b03a13eaf",
+      "width": 1024,
+      "height": 1024,
+      "hasAlpha": true
+    },
+    {
+      "file": "splash/papel-light.svg",
+      "bytes": 1424,
+      "sha256": "c3b20567e9d0d62ebb92e81906f8e1b7895085df21ac57025b29cb1dd74863b3"
+    },
+    {
+      "file": "tests/brand_widget_test.dart",
+      "bytes": 1477,
+      "sha256": "a40d0fe748b2dbbce12ac10044c0987efd0a8be0ff07466b2309d2f7cde3cc9c"
+    },
+    {
+      "file": "tests/verify-web.cjs",
+      "bytes": 1864,
+      "sha256": "74ca4a4d76bc749d4a1563c727d0ef7c4deff8bf6c7d249ae9bbe7aadd36a5e8"
+    },
+    {
+      "file": "themes/bosque-dark/isotype.svg",
+      "bytes": 1374,
+      "sha256": "94b513dd84ffe183068b041cf4a9c7d6702a1269669f0f7e43ce96f0eaccc98b"
+    },
+    {
+      "file": "themes/bosque-dark/wordmark.svg",
+      "bytes": 5589,
+      "sha256": "628213adb4d12197fdfc05c08825c3d1054d273f061ccd5d6993b18339df72b1"
+    },
+    {
+      "file": "themes/bosque-light/isotype.svg",
+      "bytes": 1374,
+      "sha256": "fc45869526f462845fbda3b24538a5bfc76f50718e6e75412d5dbdb17daf34e1"
+    },
+    {
+      "file": "themes/bosque-light/wordmark.svg",
+      "bytes": 5589,
+      "sha256": "4337e7c44fa9a276fdf8c0ab4163de888a76c71758de50754fcaf03189576f70"
+    },
+    {
+      "file": "themes/grafito-dark/isotype.svg",
+      "bytes": 1374,
+      "sha256": "f06181252f93ed21b7cd172238259c21cbe32f9987679bd70c395e83182df1e4"
+    },
+    {
+      "file": "themes/grafito-dark/wordmark.svg",
+      "bytes": 5589,
+      "sha256": "b2c7cc4ce9e89b07ec67d2f50a7b44b63976ec0a664b16f5f8287e296500c4f1"
+    },
+    {
+      "file": "themes/grafito-light/isotype.svg",
+      "bytes": 1374,
+      "sha256": "6008faa9325c5125c8084ef5521511b97718e89cb4a6ce0e69b598020fe6f219"
+    },
+    {
+      "file": "themes/grafito-light/wordmark.svg",
+      "bytes": 5589,
+      "sha256": "caed716a284ab7ea72742e8dac29eb25010143796eb1473cb477af30e343303b"
+    },
+    {
+      "file": "themes/papel-dark/isotype.svg",
+      "bytes": 1374,
+      "sha256": "02c5a9c61a6798b1b6edbb8cf3ca3e60b44c162d97b09c3374e33a157f9a7b13"
+    },
+    {
+      "file": "themes/papel-dark/wordmark.svg",
+      "bytes": 5589,
+      "sha256": "b3d63b0e420b986d376919f3b84e860f2136cc704d8f4cc913881b55000ab745"
+    },
+    {
+      "file": "themes/papel-light/isotype.svg",
+      "bytes": 1374,
+      "sha256": "91a8d93f5a16ed327ab03da832877300c618f68da71124fb9bc12e708bf2bfcb"
+    },
+    {
+      "file": "themes/papel-light/wordmark.svg",
+      "bytes": 5589,
+      "sha256": "4e80b7563242c8d1178d805bd48cc93228f55ecbdecae14fe6bea623c897e9fd"
+    },
+    {
+      "file": "VALIDACION.md",
+      "bytes": 2023,
+      "sha256": "55097be546a168ecda409370813c72c54de96ae92b7dc2fe92a8afa7d6ead216"
+    },
+    {
+      "file": "validate-kit.cjs",
+      "bytes": 4481,
+      "sha256": "23399dcbb3990bd095ed5c00bb608538973c04c9707903c96ae37fd59ef2e272"
+    },
+    {
+      "file": "verify-current-generator.cjs",
+      "bytes": 1448,
+      "sha256": "0160bc55870655ed4e92aaa05dcf433bc926669752b6abe4c2d390b264a3341f"
+    },
+    {
+      "file": "web/favicon.ico",
+      "bytes": 1798,
+      "sha256": "cfd3fc0136d0a8ed8aaf4d6b0a2033f0cf60d8f8ccecfdfa7eec91b99cfa3869"
+    },
+    {
+      "file": "web/favicon.svg",
+      "bytes": 1481,
+      "sha256": "f6ac9d99b455fb6ab4b064873be80f3062b7a594d0315f8582b769e92d393f79"
+    },
+    {
+      "file": "web/icon-16.png",
+      "bytes": 308,
+      "sha256": "18d53c76d1d7f63d8498451593b5740454318f0ae0eafabcd7f8a3b960c5da62",
+      "width": 16,
+      "height": 16,
+      "hasAlpha": false
+    },
+    {
+      "file": "web/icon-180.png",
+      "bytes": 3395,
+      "sha256": "5e7dd49259ae3542f6fccdea09abcbc988fbf21f7a0e276cfee6abff1232cb54",
+      "width": 180,
+      "height": 180,
+      "hasAlpha": false
+    },
+    {
+      "file": "web/icon-192.png",
+      "bytes": 3662,
+      "sha256": "159c9eb650c64537d420c83ebdaa3404622e2878ea33195dde9a12f9d3ef64b4",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "web/icon-24.png",
+      "bytes": 448,
+      "sha256": "656701cee00ef8e8f3c2abb223a9acb1efa1786281a843b223a52b78d5299335",
+      "width": 24,
+      "height": 24,
+      "hasAlpha": false
+    },
+    {
+      "file": "web/icon-32.png",
+      "bytes": 590,
+      "sha256": "91e2eec5ada2287a933207b44a6d5653951371b748dfab073ffe7c353b1f03b2",
+      "width": 32,
+      "height": 32,
+      "hasAlpha": false
+    },
+    {
+      "file": "web/icon-48.png",
+      "bytes": 846,
+      "sha256": "ef983c942ef5a63d8545c0f75d8e03092e050eec890167bc2edb9b6afc441658",
+      "width": 48,
+      "height": 48,
+      "hasAlpha": false
+    },
+    {
+      "file": "web/icon-512.png",
+      "bytes": 12728,
+      "sha256": "6c919cfe8d59aa02471b08bfbdaf2adfbb8fdbdddf3e4c62e0af1fca0478702b",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "web/icon-maskable-192.png",
+      "bytes": 3662,
+      "sha256": "159c9eb650c64537d420c83ebdaa3404622e2878ea33195dde9a12f9d3ef64b4",
+      "width": 192,
+      "height": 192,
+      "hasAlpha": false
+    },
+    {
+      "file": "web/icon-maskable-512.png",
+      "bytes": 12728,
+      "sha256": "6c919cfe8d59aa02471b08bfbdaf2adfbb8fdbdddf3e4c62e0af1fca0478702b",
+      "width": 512,
+      "height": 512,
+      "hasAlpha": false
+    },
+    {
+      "file": "web/logo-ink.svg",
+      "bytes": 5589,
+      "sha256": "4e80b7563242c8d1178d805bd48cc93228f55ecbdecae14fe6bea623c897e9fd"
+    },
+    {
+      "file": "web/logo-light.svg",
+      "bytes": 5589,
+      "sha256": "b3d63b0e420b986d376919f3b84e860f2136cc704d8f4cc913881b55000ab745"
+    },
+    {
+      "file": "web/manifest-icons.json",
+      "bytes": 547,
+      "sha256": "6fb00f37804bd4acd356255712ff3a2f46ca25fa9434aad364c70c3f4da5e9a0"
+    },
+    {
+      "file": "web/social-preview-1200x630.png",
+      "bytes": 40418,
+      "sha256": "7da7cb59b7a45a6ec0dbb2be1b216569d63651debfbcf29bbe09074315629aa7",
+      "width": 1200,
+      "height": 630,
+      "hasAlpha": true
+    }
+  ]
+}

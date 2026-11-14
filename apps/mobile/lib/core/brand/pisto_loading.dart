@@ -61,6 +61,7 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final dressed = theme.extension<PistoBrandSeason>()?.id != null;
     return AnimatedBuilder(
       animation: Listenable.merge([_entry, _pulse]),
       builder: (context, _) {
@@ -94,19 +95,25 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        const PistoLogo(isotype: true, height: 72),
-                        Positioned(
-                          right: 15,
-                          top: 15,
-                          child: Container(
-                            width: 9,
-                            height: 9,
-                            decoration: BoxDecoration(
-                              color: colors.primary,
-                              shape: BoxShape.circle,
+                        const PistoLogo(
+                          isotype: true,
+                          height: 72,
+                          seasonal: true,
+                        ),
+                        // El punto de acción sobra si la p ya va vestida.
+                        if (!dressed)
+                          Positioned(
+                            right: 15,
+                            top: 15,
+                            child: Container(
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color: colors.primary,
+                                shape: BoxShape.circle,
+                              ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),
