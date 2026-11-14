@@ -8,10 +8,27 @@ const tokens = JSON.parse(readFileSync(new URL('design/tokens.json', root), 'utf
 const check = process.argv.includes('--check');
 
 const kebab = (name) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-const keys = Object.keys(tokens.color.light);
-for (const theme of ['light', 'dark']) {
-  const mine = Object.keys(tokens.color[theme]).sort().join();
-  if (mine !== [...keys].sort().join()) throw new Error(`El tema ${theme} no tiene los mismos colores que el claro.`);
+const entries = (object) => Object.entries(object).filter(([key]) => !key.startsWith('$'));
+const themes = entries(tokens.themes);
+const seasons = entries(tokens.seasons);
+const base = tokens.themes[tokens.defaultTheme];
+if (!base) throw new Error(`El tema por defecto «${tokens.defaultTheme}» no existe.`);
+const keys = Object.keys(base.light);
+for (const [id, theme] of themes) {
+  for (const mode of ['light', 'dark']) {
+    const mine = Object.keys(theme[mode]).sort().join();
+    if (mine !== [...keys].sort().join()) throw new Error(`El tema ${id}/${mode} no tiene los mismos colores que ${tokens.defaultTheme}/light.`);
+  }
+}
+// Las temporadas solo cambian la familia del color de acción, igual en todas.
+const accentKeys = Object.keys(seasons[0][1].light);
+for (const [id, season] of seasons) {
+  for (const mode of ['light', 'dark']) {
+    const mine = Object.keys(season[mode]).sort().join();
+    if (mine !== [...accentKeys].sort().join()) throw new Error(`La temporada ${id}/${mode} no cambia los mismos colores que las demás.`);
+    for (const key of accentKeys) if (!keys.includes(key)) throw new Error(`La temporada ${id} usa un color desconocido: ${key}.`);
+  }
+  if (!season.easter && !(season.from && season.to)) throw new Error(`La temporada ${id} no dice cuándo se activa.`);
 }
 
 // ---------------------------------------------------------------- CSS (web)
@@ -35,15 +52,32 @@ const legacy = {
 };
 const extra = ['income', 'negative', 'actionText', 'toastBg', 'toastText', 'toastAction'];
 
-function cssTheme(theme) {
-  const c = tokens.color[theme];
+function cssColors(c, { charts = null } = {}) {
   const lines = [];
-  for (const [name, key] of Object.entries(legacy)) lines.push(`  --color-${name}: ${c[key]};`);
-  for (const key of extra) lines.push(`  --color-${kebab(key)}: ${c[key]};`);
-  tokens.chart.categorical[theme].forEach((hex, i) => lines.push(`  --color-chart-${i + 1}: ${hex};`));
-  lines.push(`  --color-chart-other: ${tokens.chart.other[theme]};`);
+  for (const [name, key] of Object.entries(legacy)) if (key in c) lines.push(`  --color-${name}: ${c[key]};`);
+  for (const key of extra) if (key in c) lines.push(`  --color-${kebab(key)}: ${c[key]};`);
+  if (charts) {
+    tokens.chart.categorical[charts].forEach((hex, i) => lines.push(`  --color-chart-${i + 1}: ${hex};`));
+    lines.push(`  --color-chart-other: ${tokens.chart.other[charts]};`);
+  }
   return lines.join('\n');
 }
+const cssTheme = (mode) => cssColors(base[mode], { charts: mode });
+
+// Otros temas y las temporadas, por atributo en <html> (la web los usará al
+// tener selector; ya quedan generados para no hacer doble trabajo).
+const cssVariants = [
+  ...themes
+    .filter(([id]) => id !== tokens.defaultTheme)
+    .flatMap(([id, theme]) => [
+      `:root[data-palette='${id}'] {\n${cssColors(theme.light)}\n}`,
+      `:root[data-palette='${id}'][data-theme='dark'] {\n${cssColors(theme.dark)}\n}`,
+    ]),
+  ...seasons.flatMap(([id, season]) => [
+    `:root[data-season='${id}'] {\n${cssColors(season.light)}\n}`,
+    `:root[data-season='${id}'][data-theme='dark'] {\n${cssColors(season.dark)}\n}`,
+  ]),
+].join('\n');
 
 const css = `/* GENERADO por tools/design-tokens/build.mjs desde design/tokens.json. No editar a mano. */
 :root {
@@ -62,12 +96,43 @@ ${Object.entries(tokens.radius)
   color-scheme: dark;
 ${cssTheme('dark')}
 }
+${cssVariants}
 `;
 
 // ---------------------------------------------------------------- Dart (móvil)
 const argb = (hex) => `Color(0xFF${hex.slice(1).toUpperCase()})`;
-const paletteDart = (theme) =>
-  `PistoPalette(\n${keys.map((k) => `    ${k}: ${argb(tokens.color[theme][k])},`).join('\n')}\n  )`;
+const paletteDart = (colors, indent = '    ') =>
+  `PistoPalette(\n${keys.map((k) => `${indent}${k}: ${argb(colors[k])},`).join('\n')}\n${indent.slice(2)})`;
+const accentDart = (colors, indent = '      ') =>
+  `PistoAccent(\n${accentKeys.map((k) => `${indent}${k}: ${argb(colors[k])},`).join('\n')}\n${indent.slice(2)})`;
+const dartString = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+const monthDay = (text) => text.split('-').map(Number);
+const themesDart = themes
+  .map(
+    ([id, theme]) => `    PistoThemeTokens(
+      id: ${dartString(id)},
+      name: ${dartString(theme.name)},
+      description: ${dartString(theme.description)},
+      light: ${paletteDart(theme.light, '        ')},
+      dark: ${paletteDart(theme.dark, '        ')},
+    ),`,
+  )
+  .join('\n');
+const seasonsDart = seasons
+  .map(([id, season]) => {
+    const when = season.easter
+      ? `      easterBefore: ${season.easter.before},\n      easterAfter: ${season.easter.after},`
+      : `      fromMonth: ${monthDay(season.from)[0]},\n      fromDay: ${monthDay(season.from)[1]},\n      toMonth: ${monthDay(season.to)[0]},\n      toDay: ${monthDay(season.to)[1]},`;
+    return `    PistoSeasonTokens(
+      id: ${dartString(id)},
+      name: ${dartString(season.name)},
+      description: ${dartString(season.description)},
+${when}
+      light: ${accentDart(season.light, '        ')},
+      dark: ${accentDart(season.dark, '        ')},
+    ),`;
+  })
+  .join('\n');
 
 const dart = `// GENERADO por tools/design-tokens/build.mjs desde design/tokens.json. No editar a mano.
 import 'dart:ui';
@@ -86,9 +151,71 @@ ${keys.map((k) => `    ${k}: Color.lerp(a.${k}, b.${k}, t)!,`).join('\n')}
   );
 }
 
+/// La familia del color de acción que cambia una temporada.
+class PistoAccent {
+  const PistoAccent({
+${accentKeys.map((k) => `    required this.${k},`).join('\n')}
+  });
+  final Color ${accentKeys.join(', ')};
+
+  /// [palette] con esta familia de acción en lugar de la suya.
+  PistoPalette apply(PistoPalette palette) => PistoPalette(
+${keys.map((k) => `    ${k}: ${accentKeys.includes(k) ? k : `palette.${k}`},`).join('\n')}
+  );
+}
+
+/// Un tema: los mismos papeles de color, en claro y en oscuro.
+class PistoThemeTokens {
+  const PistoThemeTokens({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.light,
+    required this.dark,
+  });
+  final String id, name, description;
+  final PistoPalette light, dark;
+}
+
+/// Una temporada: cuándo se activa y qué acento pone sobre el tema elegido.
+/// O tiene fechas fijas (de [fromMonth]/[fromDay] a [toMonth]/[toDay], que
+/// pueden cruzar el año), o va con la Pascua ([easterBefore] días antes y
+/// [easterAfter] después del Domingo de Resurrección).
+class PistoSeasonTokens {
+  const PistoSeasonTokens({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.light,
+    required this.dark,
+    this.fromMonth,
+    this.fromDay,
+    this.toMonth,
+    this.toDay,
+    this.easterBefore,
+    this.easterAfter,
+  });
+  final String id, name, description;
+  final PistoAccent light, dark;
+  final int? fromMonth, fromDay, toMonth, toDay, easterBefore, easterAfter;
+}
+
 abstract final class PistoTokens {
-  static const light = ${paletteDart('light')};
-  static const dark = ${paletteDart('dark')};
+  /// El tema por defecto (${tokens.defaultTheme}).
+  static const light = ${paletteDart(base.light)};
+  static const dark = ${paletteDart(base.dark)};
+
+  static const defaultTheme = ${dartString(tokens.defaultTheme)};
+
+  /// Los temas, en el orden en que se ofrecen.
+  static const themes = <PistoThemeTokens>[
+${themesDart}
+  ];
+
+  /// Las temporadas que se activan solas por fecha.
+  static const seasons = <PistoSeasonTokens>[
+${seasonsDart}
+  ];
 
   /// Series de las gráficas por categoría (la mayor primero) y el gris de «Otras».
   static const chartLight = [${tokens.chart.categorical.light.map(argb).join(', ')}];

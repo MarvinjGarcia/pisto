@@ -6,9 +6,7 @@ import 'package:money_manager/core/widgets/empty_state.dart';
 import 'package:money_manager/features/settings/theme_picker.dart';
 
 void main() {
-  testWidgets('tapping a preview changes the theme and marks it', (
-    tester,
-  ) async {
+  testWidgets('tapping a mode slides the marker to it', (tester) async {
     final theme = ThemeController(persist: false);
     await tester.pumpWidget(
       MaterialApp(
@@ -19,16 +17,22 @@ void main() {
       ),
     );
     expect(theme.mode, ThemeMode.system);
-    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Modo Sistema')),
+      isSemantics(isButton: true, isSelected: true),
+    );
 
     await tester.tap(find.text('Oscuro'));
     await tester.pumpAndSettle();
     expect(theme.mode, ThemeMode.dark);
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Tema Oscuro')),
+      tester.getSemantics(find.bySemanticsLabel('Modo Oscuro')),
       isSemantics(isButton: true, isSelected: true),
     );
-    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Modo Sistema')),
+      isSemantics(isButton: true, isSelected: false),
+    );
   });
 
   testWidgets('the coins fall once and then rest', (tester) async {

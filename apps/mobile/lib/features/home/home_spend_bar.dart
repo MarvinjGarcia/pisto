@@ -4,6 +4,7 @@ import '../../core/charts/chart_format.dart';
 import '../../core/motion/motion.dart';
 import '../../core/money_format.dart';
 import '../../core/privacy.dart';
+import '../../core/theme/tokens.g.dart';
 import '../categories/category.dart';
 import '../statistics/statistics_repository.dart';
 
@@ -26,9 +27,8 @@ List<HomeExpenseGroup> homeExpenseGroups(
       return amount == 0 ? a.name.compareTo(b.name) : amount;
     });
   final dark = brightness == Brightness.dark;
-  final palette = dark
-      ? const [Color(0xff8cba99), Color(0xffd8b56b), Color(0xff929d87)]
-      : const [Color(0xff426049), Color(0xffc49646), Color(0xff929d87)];
+  // Sin color propio, la paleta de las gráficas (validada para distinguirse).
+  final palette = dark ? PistoTokens.chartDark : PistoTokens.chartLight;
   final shown = positive.length > 3 ? positive.take(2) : positive;
   final result = <HomeExpenseGroup>[];
   for (final (i, row) in shown.indexed) {
@@ -51,7 +51,7 @@ List<HomeExpenseGroup> homeExpenseGroups(
         'grouped-other',
         'Otros',
         positive.skip(2).fold(BigInt.zero, (sum, row) => sum + row.amount),
-        dark ? const Color(0xff687362) : const Color(0xffb7bcae),
+        dark ? PistoTokens.chartOtherDark : PistoTokens.chartOtherLight,
       ),
     );
   }

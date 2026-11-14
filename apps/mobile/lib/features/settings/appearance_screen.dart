@@ -17,9 +17,9 @@ class AppearanceScreen extends StatelessWidget {
       SettingsSection(
         first: true,
         icon: Icons.palette_outlined,
-        title: 'Tema',
-        subtitle: 'Se guarda en este dispositivo en cuanto lo eliges.',
-        child: ThemePicker(theme: theme),
+        title: 'Tema y modo',
+        subtitle: 'Tema, modo y temporadas. Se guarda en este dispositivo.',
+        child: AppearanceControls(theme: theme),
       ),
       const PrivacySection(),
     ],

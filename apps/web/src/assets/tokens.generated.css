@@ -69,3 +69,149 @@
   --color-chart-5: #D55181;
   --color-chart-other: #A89F8C;
 }
+:root[data-palette='grafito'] {
+  --color-bg: #F2F3F5;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #E4E7EB;
+  --color-text: #16191E;
+  --color-muted: #4D5562;
+  --color-border: #D3D8DF;
+  --color-input-border: #767E8C;
+  --color-primary: #4C8DFF;
+  --color-primary-hover: #3B7BEE;
+  --color-accent: #1E57C2;
+  --color-active: #DCE8FF;
+  --color-danger: #B4291F;
+  --color-on-primary: #0E1116;
+  --color-chart-income: #157347;
+  --color-chart-expense: #2E333B;
+  --color-income: #157347;
+  --color-negative: #B4291F;
+  --color-action-text: #1E57C2;
+  --color-toast-bg: #16191E;
+  --color-toast-text: #F2F3F5;
+  --color-toast-action: #7FB0FF;
+}
+:root[data-palette='grafito'][data-theme='dark'] {
+  --color-bg: #0F1114;
+  --color-surface: #171A1F;
+  --color-surface-muted: #21252B;
+  --color-text: #EDEFF2;
+  --color-muted: #A8AFBA;
+  --color-border: #2E333A;
+  --color-input-border: #858D99;
+  --color-primary: #6EA3FF;
+  --color-primary-hover: #8AB5FF;
+  --color-accent: #7FB0FF;
+  --color-active: #1A2A45;
+  --color-danger: #FF8F80;
+  --color-on-primary: #0E1116;
+  --color-chart-income: #4FC38A;
+  --color-chart-expense: #DDE1E6;
+  --color-income: #4FC38A;
+  --color-negative: #FF8F80;
+  --color-action-text: #7FB0FF;
+  --color-toast-bg: #EDEFF2;
+  --color-toast-text: #0F1114;
+  --color-toast-action: #1E57C2;
+}
+:root[data-palette='bosque'] {
+  --color-bg: #EEF2EC;
+  --color-surface: #FAFCF8;
+  --color-surface-muted: #DFE7DB;
+  --color-text: #13201A;
+  --color-muted: #45574B;
+  --color-border: #CCD7C7;
+  --color-input-border: #6A7966;
+  --color-primary: #C9773B;
+  --color-primary-hover: #D58A52;
+  --color-accent: #844619;
+  --color-active: #F4DFCD;
+  --color-danger: #B23B2E;
+  --color-on-primary: #13201A;
+  --color-chart-income: #1B6E45;
+  --color-chart-expense: #2F3A33;
+  --color-income: #1B6E45;
+  --color-negative: #B23B2E;
+  --color-action-text: #844619;
+  --color-toast-bg: #13201A;
+  --color-toast-text: #EEF2EC;
+  --color-toast-action: #E59A5E;
+}
+:root[data-palette='bosque'][data-theme='dark'] {
+  --color-bg: #0E1612;
+  --color-surface: #16201B;
+  --color-surface-muted: #1F2B25;
+  --color-text: #E8EFE9;
+  --color-muted: #A9B8AE;
+  --color-border: #2C3A33;
+  --color-input-border: #7E8F84;
+  --color-primary: #E08A4C;
+  --color-primary-hover: #F09C5F;
+  --color-accent: #E89A62;
+  --color-active: #3A2616;
+  --color-danger: #FF8F80;
+  --color-on-primary: #13201A;
+  --color-chart-income: #5CC793;
+  --color-chart-expense: #DCE5DE;
+  --color-income: #5CC793;
+  --color-negative: #FF8F80;
+  --color-action-text: #E89A62;
+  --color-toast-bg: #E8EFE9;
+  --color-toast-text: #0E1612;
+  --color-toast-action: #844619;
+}
+:root[data-season='patrio'] {
+  --color-primary: #22B8D6;
+  --color-primary-hover: #12A5C3;
+  --color-accent: #0A5D70;
+  --color-active: #D3F1F7;
+  --color-on-primary: #0B1A1F;
+  --color-action-text: #0A5D70;
+  --color-toast-action: #5FD3EA;
+}
+:root[data-season='patrio'][data-theme='dark'] {
+  --color-primary: #3CC7E2;
+  --color-primary-hover: #5ED4EA;
+  --color-accent: #5FD3EA;
+  --color-active: #0E3540;
+  --color-on-primary: #0B1A1F;
+  --color-action-text: #5FD3EA;
+  --color-toast-action: #0A5D70;
+}
+:root[data-season='navidad'] {
+  --color-primary: #E2B341;
+  --color-primary-hover: #D1A12E;
+  --color-accent: #1F5C3A;
+  --color-active: #DCEBDD;
+  --color-on-primary: #16120A;
+  --color-action-text: #1F5C3A;
+  --color-toast-action: #EDC35A;
+}
+:root[data-season='navidad'][data-theme='dark'] {
+  --color-primary: #EDC35A;
+  --color-primary-hover: #F5D276;
+  --color-accent: #8FD3A8;
+  --color-active: #173524;
+  --color-on-primary: #16120A;
+  --color-action-text: #8FD3A8;
+  --color-toast-action: #1F5C3A;
+}
+:root[data-season='verano'] {
+  --color-primary: #FF8A6B;
+  --color-primary-hover: #F27556;
+  --color-accent: #8A4B12;
+  --color-active: #FFE3D9;
+  --color-on-primary: #1F120D;
+  --color-action-text: #8A4B12;
+  --color-toast-action: #FFA88F;
+}
+:root[data-season='verano'][data-theme='dark'] {
+  --color-primary: #FF9A7E;
+  --color-primary-hover: #FFB098;
+  --color-accent: #FFB797;
+  --color-active: #3F2219;
+  --color-on-primary: #1F120D;
+  --color-action-text: #FFB797;
+  --color-toast-action: #8A4B12;
+}

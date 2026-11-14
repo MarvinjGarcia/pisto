@@ -26,9 +26,17 @@ const double pistoFabSize = 56;
 /// Como el amarillo de relleno no se lee como texto sobre papel, los textos y
 /// enlaces de acción usan `actionText`, y los controles que Material pinta con
 /// `primary` (progreso, foco, interruptores) se fijan aquí a tinta.
-ThemeData pistoTheme(Brightness brightness) {
+///
+/// [palette] son los colores del tema elegido (con la temporada aplicada, si
+/// toca); sin él, los del tema por defecto. [inverse], los del modo contrario.
+ThemeData pistoTheme(
+  Brightness brightness, {
+  PistoPalette? palette,
+  PistoPalette? inverse,
+}) {
   final dark = brightness == Brightness.dark;
-  final p = dark ? PistoTokens.dark : PistoTokens.light;
+  final p = palette ?? (dark ? PistoTokens.dark : PistoTokens.light);
+  final opposite = inverse ?? (dark ? PistoTokens.light : PistoTokens.dark);
   final scheme = ColorScheme(
     brightness: brightness,
     primary: p.action,
@@ -150,7 +158,7 @@ ThemeData pistoTheme(Brightness brightness) {
       },
     ),
     textTheme: text,
-    extensions: [dark ? PistoColors.dark : PistoColors.light],
+    extensions: [PistoColors(p, inversePalette: opposite)],
     appBarTheme: AppBarTheme(
       backgroundColor: p.bg,
       foregroundColor: p.text,

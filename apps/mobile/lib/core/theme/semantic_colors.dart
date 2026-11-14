@@ -8,11 +8,25 @@ import 'tokens.g.dart';
 /// puede ser: texto sobre papel. Salen de `design/tokens.json`.
 @immutable
 class PistoColors extends ThemeExtension<PistoColors> {
-  const PistoColors(this.palette);
+  const PistoColors(this.palette, {this.inversePalette});
   final PistoPalette palette;
 
-  static const light = PistoColors(PistoTokens.light);
-  static const dark = PistoColors(PistoTokens.dark);
+  /// Los mismos colores en el modo contrario (ver [inverse]).
+  final PistoPalette? inversePalette;
+
+  static const light = PistoColors(
+    PistoTokens.light,
+    inversePalette: PistoTokens.dark,
+  );
+  static const dark = PistoColors(
+    PistoTokens.dark,
+    inversePalette: PistoTokens.light,
+  );
+
+  /// Los colores del mismo tema en el modo contrario: para lo que se pinta «al
+  /// revés», como una ficha rellena de tinta con texto claro.
+  PistoColors get inverse =>
+      PistoColors(inversePalette ?? palette, inversePalette: palette);
 
   Color get income => palette.income;
   Color get negative => palette.negative;
@@ -32,12 +46,20 @@ class PistoColors extends ThemeExtension<PistoColors> {
   }
 
   @override
-  PistoColors copyWith({PistoPalette? palette}) =>
-      PistoColors(palette ?? this.palette);
+  PistoColors copyWith({PistoPalette? palette, PistoPalette? inverse}) =>
+      PistoColors(
+        palette ?? this.palette,
+        inversePalette: inverse ?? inversePalette,
+      );
 
   @override
   PistoColors lerp(ThemeExtension<PistoColors>? other, double t) =>
       other is! PistoColors
       ? this
-      : PistoColors(PistoPalette.lerp(palette, other.palette, t));
+      : PistoColors(
+          PistoPalette.lerp(palette, other.palette, t),
+          inversePalette: inversePalette == null || other.inversePalette == null
+              ? other.inversePalette
+              : PistoPalette.lerp(inversePalette!, other.inversePalette!, t),
+        );
 }

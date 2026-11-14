@@ -111,8 +111,17 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: pistoTheme(Brightness.light),
-      darkTheme: pistoTheme(Brightness.dark),
+      // El tema de color elegido, con la temporada encima si toca.
+      theme: pistoTheme(
+        Brightness.light,
+        palette: widget.theme.paletteFor(Brightness.light),
+        inverse: widget.theme.inverseFor(Brightness.light),
+      ),
+      darkTheme: pistoTheme(
+        Brightness.dark,
+        palette: widget.theme.paletteFor(Brightness.dark),
+        inverse: widget.theme.inverseFor(Brightness.dark),
+      ),
       themeMode: widget.theme.mode,
       // Por encima del navegador: llega también a las hojas y los diálogos.
       builder: (context, child) => ColoredBox(

@@ -43,11 +43,10 @@ class StatTrio extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    // Sobre la ficha de tinta se usan los colores del tema contrario, que son
-    // los que se leen sobre ese fondo.
+    // Sobre la ficha de tinta se usan los colores del modo contrario del mismo
+    // tema, que son los que se leen sobre ese fondo.
     final onPaper = PistoColors.of(context);
-    final onInk = dark ? PistoColors.light : PistoColors.dark;
+    final onInk = onPaper.inverse;
     String money(BigInt value, {bool signed = false}) =>
         hidden ? '••••' : formatAmount(value, currency, signed: signed);
 

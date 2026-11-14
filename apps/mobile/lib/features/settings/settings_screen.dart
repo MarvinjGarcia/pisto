@@ -221,8 +221,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingsSection(
           icon: Icons.palette_outlined,
           title: 'Apariencia',
-          subtitle: 'Se guarda en este dispositivo en cuanto lo eliges.',
-          child: ThemePicker(theme: widget.theme),
+          subtitle: 'Tema, modo y temporadas. Se guarda en este dispositivo.',
+          child: AppearanceControls(theme: widget.theme),
         ),
         // Seguridad y privacidad solo aparecen si este dispositivo las ofrece.
         const BiometricSection(),
