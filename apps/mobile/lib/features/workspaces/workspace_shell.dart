@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/api/response_snapshot.dart';
 import '../../core/auth/session_controller.dart';
 import '../../core/auth/workspace_protection.dart';
 import '../../core/privacy.dart';
@@ -275,45 +276,73 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     }
   }
 
+  /// Elige el espacio entre [spaces] (el recordado o el primero) y prepara su
+  /// privacidad y su protección.
+  Future<void> _apply(List<Workspace> spaces, {String? preferred}) async {
+    final remembered = _selected == null && widget.auth.userId != null
+        ? await _selection.read(widget.auth.userId!)
+        : null;
+    if (!mounted) return;
+    await widget.protection?.load({
+      for (final space in spaces) space.id: space.name,
+    });
+    if (!mounted) return;
+    setState(() {
+      _spaces = spaces;
+      if (!spaces.any((space) => space.id == _selected)) {
+        _selected =
+            spaces.where((space) => space.id == remembered).firstOrNull?.id ??
+            spaces.firstOrNull?.id;
+        if (_selected != null) widget.protection?.restore(_selected!);
+      }
+    });
+    if (_selected != null) await _loadPrivacy(_selected!);
+    if (!mounted) return;
+    if (preferred != null && preferred != _selected) {
+      await _switchSpace(preferred, home: true);
+    }
+    if (widget.auth.userId != null && _selected != null) {
+      await _selection.save(widget.auth.userId!, _selected!);
+    }
+  }
+
   Future<void> _load({String? preferred}) async {
     _connectionNotice?.cancel();
-    _connectionNotice = Timer(const Duration(seconds: 5), () {
-      if (mounted) setState(() => _slowConnection = true);
-    });
-    setState(() {
-      _slowConnection = false;
-      _loading = true;
-      _error = null;
-    });
+    // Al abrir: si hay copia de lo último visto, se entra con ella y el servidor
+    // se consulta detrás, sin pantalla de espera. Solo la primera vez.
+    final cached = _spaces.isEmpty && preferred == null
+        ? await fromSnapshot(widget.repository.workspaces)
+        : null;
+    if (!mounted) return;
+    final fromCopy = cached != null && cached.isNotEmpty;
+    if (fromCopy) {
+      try {
+        await _apply(cached);
+      } catch (_) {
+        /* La copia no sirvió: se espera al servidor. */
+      }
+      if (!mounted) return;
+      setState(() => _loading = false);
+      _syncShortcuts();
+      _runShortcut();
+    } else {
+      _connectionNotice = Timer(const Duration(seconds: 5), () {
+        if (mounted) setState(() => _slowConnection = true);
+      });
+      setState(() {
+        _slowConnection = false;
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final spaces = await widget.repository.workspaces();
-      final remembered = _selected == null && widget.auth.userId != null
-          ? await _selection.read(widget.auth.userId!)
-          : null;
       if (!mounted) return;
-      await widget.protection?.load({
-        for (final space in spaces) space.id: space.name,
-      });
-      if (!mounted) return;
-      setState(() {
-        _spaces = spaces;
-        if (!spaces.any((space) => space.id == _selected)) {
-          _selected =
-              spaces.where((space) => space.id == remembered).firstOrNull?.id ??
-              spaces.firstOrNull?.id;
-          if (_selected != null) widget.protection?.restore(_selected!);
-        }
-      });
-      if (_selected != null) await _loadPrivacy(_selected!);
-      if (!mounted) return;
-      if (preferred != null && preferred != _selected) {
-        await _switchSpace(preferred, home: true);
-      }
-      if (widget.auth.userId != null && _selected != null) {
-        await _selection.save(widget.auth.userId!, _selected!);
-      }
+      await _apply(spaces, preferred: preferred);
     } catch (error) {
-      if (mounted) {
+      // Con la copia en pantalla no se tapa nada: el inicio avisa que es lo
+      // último guardado.
+      if (mounted && !fromCopy) {
         setState(
           () => _error = error is ApiException ? error.message : 'No pudimos cargar tus espacios. Revisa tu conexión e inténtalo de nuevo.',
         );

@@ -11,6 +11,8 @@ import 'core/auth/secure_session_storage.dart';
 import 'core/auth/biometric_lock.dart';
 import 'core/auth/workspace_protection.dart';
 import 'core/api/api_client.dart';
+import 'core/api/response_snapshot.dart';
+import 'core/api/server_warmup.dart';
 import 'core/brand/pisto_logo.dart';
 import 'core/brand/pisto_loading.dart';
 import 'core/theme/pisto_theme.dart';
@@ -24,17 +26,34 @@ import 'features/backups/backup_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Paint a branded first frame while config, secure session and theme load.
+  // El tema va primero (son unas preferencias locales): así la entrada se pinta
+  // ya con el tema y la temporada de la persona, sin cambiar a media animación.
+  final theme = ThemeController();
+  await theme.load();
+  // Paint a branded first frame while config and secure session load.
   // No artificial sleep: the real app replaces this as soon as it is ready.
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: pistoTheme(Brightness.light),
-      darkTheme: pistoTheme(Brightness.dark),
+      theme: pistoTheme(
+        Brightness.light,
+        palette: theme.paletteFor(Brightness.light),
+        inverse: theme.inverseFor(Brightness.light),
+        season: theme.season?.id,
+      ),
+      darkTheme: pistoTheme(
+        Brightness.dark,
+        palette: theme.paletteFor(Brightness.dark),
+        inverse: theme.inverseFor(Brightness.dark),
+        season: theme.season?.id,
+      ),
+      themeMode: theme.mode,
       home: const Scaffold(body: PistoLoadingView()),
     ),
   );
   await AppConfig.load();
+  // Despertar el servidor ya, mientras carga lo demás y la persona se identifica.
+  if (AppConfig.configured) ServerWarmup.instance.start(AppConfig.apiUrl);
   if (!AppConfig.configured) {
     runApp(
       StartupScreen(
@@ -60,9 +79,14 @@ Future<void> main() async {
       Supabase.instance.client,
       redirectTo: AppConfig.authRedirectUrl,
     );
-    final theme = ThemeController();
-    await theme.load();
-    final api = ApiClient(baseUrl: AppConfig.apiUrl, auth: auth);
+    // Lo último que se vio, para abrir sin esperar al servidor.
+    final snapshot = ResponseSnapshot.active = ResponseSnapshot();
+    await snapshot.bind(auth.userId);
+    final api = ApiClient(
+      baseUrl: AppConfig.apiUrl,
+      auth: auth,
+      snapshot: snapshot,
+    );
     final biometricLock = BiometricLock(
       gateway: DeviceBiometrics(),
       preferences: const SecureBiometricPreferences(),
@@ -71,6 +95,7 @@ Future<void> main() async {
     runApp(
       MoneyManagerApp(
         session: SessionController(auth),
+        snapshot: snapshot,
         biometricLock: biometricLock,
         workspaceProtection: WorkspaceProtection(
           biometricLock: biometricLock,

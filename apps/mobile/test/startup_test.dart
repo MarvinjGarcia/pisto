@@ -63,7 +63,8 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Tu dinero, más claro'), findsOneWidget);
         expect(find.text('Despertando el servidor…'), findsOneWidget);
-        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        // Un solo indicador de carga: el punto de la i, no una barra aparte.
+        expect(find.byType(LinearProgressIndicator), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );

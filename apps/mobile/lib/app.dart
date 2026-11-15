@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'core/api/response_snapshot.dart';
 import 'core/auth/session_controller.dart';
 import 'core/auth/biometric_lock.dart';
 import 'core/auth/biometric_gate.dart';
@@ -43,6 +44,7 @@ class MoneyManagerApp extends StatefulWidget {
     this.workspaces,
     this.workspaceSelection,
     this.workspaceProtection,
+    this.snapshot,
   });
   final SessionController session;
   final FinanceRepository repository;
@@ -66,6 +68,9 @@ class MoneyManagerApp extends StatefulWidget {
   final WorkspaceRepository? workspaces;
   final WorkspaceSelection? workspaceSelection;
   final WorkspaceProtection? workspaceProtection;
+
+  /// La copia local de lo último visto; se borra al cerrar sesión.
+  final ResponseSnapshot? snapshot;
   @override
   State<MoneyManagerApp> createState() => _MoneyManagerAppState();
 }
@@ -88,6 +93,7 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
       lock.bind(widget.session.userId);
     }
     widget.workspaceProtection?.bind(widget.session.userId);
+    widget.snapshot?.bind(widget.session.userId);
   }
 
   @override

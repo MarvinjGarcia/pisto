@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/response_snapshot.dart';
 import '../../core/privacy.dart';
+import '../../core/motion/motion.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/tokens.g.dart';
@@ -53,6 +55,13 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+typedef _HomeData = ({
+  List<Account> accounts,
+  List<Category>? categories,
+  Statistics? month,
+  MovementPage? recent,
+});
+
 class _HomeScreenState extends State<HomeScreen> {
   List<Account>? _accounts;
   List<Category> _categories = const [];
@@ -61,6 +70,12 @@ class _HomeScreenState extends State<HomeScreen> {
   MovementPage? _recent;
   String? _currency, _error;
   bool _loading = true, _partial = false;
+
+  /// Se ve la copia guardada (lo último visto), no lo que dice el servidor.
+  bool _fromCopy = false;
+
+  /// La copia sigue en pantalla porque el servidor no contestó.
+  bool _offline = false;
   late PrivacyController _privacy;
   int _generation = 0;
 
@@ -111,32 +126,26 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// [silent]: actualización en segundo plano; si falla se conserva lo que ya hay.
-  Future<void> _load({bool silent = false}) async {
-    final generation = ++_generation;
-    setState(() {
-      _loading = true;
-      if (!silent) _error = null;
-    });
+  /// Todo lo que pinta el inicio, pedido a la vez; solo las cuentas pueden
+  /// hacer fallar la pantalla.
+  Future<_HomeData> _fetch() async {
     final id = widget.workspace.id;
     final now = _now;
     final today = DateTime(now.year, now.month, now.day);
     final monthStart = DateTime(today.year, today.month);
     final statistics = widget.statistics;
     final movements = widget.movements;
-    Future<Statistics?> report(DateTime from, DateTime to) => statistics == null
+    final accountsFuture = widget.finance.accounts(id);
+    final categoriesFuture = _try(() => widget.finance.categories(id));
+    final monthFuture = statistics == null
         ? Future<Statistics?>.value()
         : _try(
             () => statistics.statistics(id, {
-              'from': apiDate(from),
-              'to': apiDate(to),
+              'from': apiDate(monthStart),
+              'to': apiDate(today),
               'granularity': 'month',
             }),
           );
-    // Todo se pide a la vez; solo las cuentas pueden hacer fallar la pantalla.
-    final accountsFuture = widget.finance.accounts(id);
-    final categoriesFuture = _try(() => widget.finance.categories(id));
-    final monthFuture = report(monthStart, today);
     final recentFuture = movements == null
         ? Future<MovementPage?>.value()
         : _try(
@@ -146,29 +155,54 @@ class _HomeScreenState extends State<HomeScreen> {
               'includeCancelled': 'false',
             }),
           );
+    return (
+      accounts: await accountsFuture,
+      categories: await categoriesFuture,
+      month: await monthFuture,
+      recent: await recentFuture,
+    );
+  }
+
+  void _show(_HomeData data, {required bool copy}) {
+    _accounts = data.accounts;
+    _categories = data.categories ?? const [];
+    _month = data.month;
+    _recent = data.recent;
+    // En la copia puede faltar el resumen; no es un fallo del servidor.
+    _partial = !copy && widget.statistics != null && data.month == null;
+    _fromCopy = copy;
+    final codes = accountTotals(data.accounts).keys.toList()..sort();
+    if (!codes.contains(_currency)) {
+      _currency = codes.contains(widget.workspace.currency)
+          ? widget.workspace.currency
+          : codes.firstOrNull;
+    }
+  }
+
+  /// [silent]: actualización en segundo plano; si falla se conserva lo que ya hay.
+  Future<void> _load({bool silent = false}) async {
+    final generation = ++_generation;
+    setState(() {
+      _loading = true;
+      _offline = false;
+      if (!silent) _error = null;
+    });
+    // Al abrir, lo último que se vio mientras el servidor contesta.
+    if (_accounts == null) {
+      final copy = await fromSnapshot(_fetch);
+      if (copy != null && mounted && generation == _generation) {
+        setState(() => _show(copy, copy: true));
+      }
+    }
     try {
-      final accounts = await accountsFuture;
-      final categories = await categoriesFuture;
-      final month = await monthFuture;
-      final recent = await recentFuture;
+      final data = await _fetch();
       if (!mounted || generation != _generation) return;
-      setState(() {
-        _accounts = accounts;
-        _categories = categories ?? const [];
-        _month = month;
-        _recent = recent;
-        _partial = statistics != null && month == null;
-        final codes = accountTotals(accounts).keys.toList()..sort();
-        if (!codes.contains(_currency)) {
-          _currency = codes.contains(widget.workspace.currency)
-              ? widget.workspace.currency
-              : codes.firstOrNull;
-        }
-      });
+      setState(() => _show(data, copy: false));
     } catch (error) {
-      if (mounted &&
-          generation == _generation &&
-          !(silent && _accounts != null)) {
+      if (!mounted || generation != _generation) return;
+      if (_fromCopy) {
+        setState(() => _offline = true);
+      } else if (!(silent && _accounts != null)) {
         setState(
           () => _error = error is ApiException ? error.message : 'No pudimos cargar los saldos. Revisa tu conexión e inténtalo de nuevo.',
         );
@@ -215,6 +249,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Text('Solo lectura', style: muted),
               ),
             ),
+          // Lo último guardado, mientras el servidor contesta (o si no lo hace).
+          AnimatedSize(
+            duration: motionDuration(context, PistoMotion.standard),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _fromCopy
+                ? _CopyNotice(offline: _offline, retry: _load)
+                : const SizedBox(width: double.infinity),
+          ),
           if (currency == null)
             StaggeredEntry(
               key: const ValueKey('home-none'),
@@ -439,4 +482,61 @@ class _NoAccounts extends StatelessWidget {
     actionLabel: onOpenAccounts == null ? null : 'Ir a Cuentas',
     onAction: onOpenAccounts,
   );
+}
+
+/// Avisa que se ve lo último guardado: primero «actualizando», y si el servidor
+/// no contesta, que no hay conexión, con la opción de reintentar.
+class _CopyNotice extends StatelessWidget {
+  const _CopyNotice({required this.offline, required this.retry});
+  final bool offline;
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            SizedBox.square(
+              dimension: 16,
+              child: offline
+                  ? Icon(
+                      Icons.cloud_off_outlined,
+                      size: 16,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    )
+                  : CircularProgressIndicator(
+                      strokeWidth: 2,
+                      value: reduceMotion(context) ? .6 : null,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                offline
+                    ? 'Sin conexión. Es lo último que guardamos.'
+                    : 'Lo último que viste. Actualizando…',
+                style: muted,
+              ),
+            ),
+            if (offline)
+              TextButton(
+                onPressed: retry,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('Reintentar'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

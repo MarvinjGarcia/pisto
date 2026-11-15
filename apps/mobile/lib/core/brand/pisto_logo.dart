@@ -64,6 +64,13 @@ class PistoBrandSeason extends ThemeExtension<PistoBrandSeason> {
   @override
   PistoBrandSeason lerp(PistoBrandSeason? other, double t) =>
       t < .5 ? this : (other ?? this);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PistoBrandSeason && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 /// La marca de Pisto dibujada como vector: el logotipo («pisto» con la muesca
@@ -161,3 +168,43 @@ class _LogoPainter extends CustomPainter {
   bool shouldRepaint(_LogoPainter old) =>
       old.path != path || old.color != color || !identical(old.layers, layers);
 }
+
+/// El logotipo por piezas, para animar la entrada: la p (con su ojo), el punto
+/// de la i y el resto de las letras. Mismas coordenadas que [wordmarkPathData].
+typedef BrandWordmarkParts = ({Path p, Path dot, Path rest});
+
+final BrandWordmarkParts brandWordmarkParts = _splitWordmark();
+
+BrandWordmarkParts _splitWordmark() {
+  final contours = [
+    for (final metric in _wordmark.computeMetrics())
+      metric.extractPath(0, metric.length),
+  ];
+  // La p es el contorno más a la izquierda, y lo que cae dentro de él su ojo.
+  final outer = contours.reduce(
+    (a, b) => a.getBounds().left <= b.getBounds().left ? a : b,
+  );
+  final pBox = outer.getBounds();
+  bool inP(Path contour) => pBox.contains(contour.getBounds().center);
+  final others = contours.where((c) => !inP(c)).toList();
+  // El punto de la i es la pieza suelta más pequeña.
+  double area(Path c) => c.getBounds().width * c.getBounds().height;
+  final dot = others.reduce((a, b) => area(a) <= area(b) ? a : b);
+  Path join(Iterable<Path> pieces) {
+    final path = Path()..fillType = PathFillType.evenOdd;
+    for (final piece in pieces) {
+      path.addPath(piece, Offset.zero);
+    }
+    return path;
+  }
+
+  return (
+    p: join(contours.where(inP)),
+    dot: join([dot]),
+    rest: join(others.where((c) => !identical(c, dot))),
+  );
+}
+
+/// Los accesorios de la temporada [id] sobre la p del logotipo o del isotipo.
+List<(Path, Color)> brandSeasonLayersFor(String? id, {bool isotype = false}) =>
+    (isotype ? _isotypeSeasons : _wordmarkSeasons)[id] ?? const [];

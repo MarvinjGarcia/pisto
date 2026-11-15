@@ -3,14 +3,39 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../api/server_warmup.dart';
 import '../motion/motion.dart';
+import '../theme/tokens.g.dart';
 import 'pisto_logo.dart';
 
-/// Brand entry, not a timer that delays navigation. Disposing this widget as
-/// soon as data arrives immediately ends the animation. No network work here.
+/// Entrada de la marca. No es un temporizador: si los datos llegan antes, el
+/// widget se descarta y la animación termina con él. Nada de red aquí.
+///
+/// Empieza donde termina el arranque de Android 12+ (la p clara sobre el
+/// círculo de tinta del icono): el círculo se recoge, la p toma el color del
+/// tema y se corre a su lugar mientras salen «isto»; el punto de la i cae como
+/// una moneda y, si hay temporada, la p se viste. Mientras se espera, el punto
+/// salta de vez en cuando: es el único indicador de carga.
+///
+/// Se ve una sola vez por apertura: las pantallas de espera que vienen después
+/// (al cambiar de árbol en el arranque, la biometría) siguen donde iba.
 class PistoBrandIntro extends StatefulWidget {
-  const PistoBrandIntro({super.key, this.loading = true});
+  const PistoBrandIntro({super.key, this.loading = true, this.height = 56});
   final bool loading;
+
+  /// Alto del logotipo ya armado.
+  final double height;
+
+  static const entryDuration = Duration(milliseconds: 1500);
+
+  /// Hasta dónde llegó la entrada en esta apertura (0 a 1), compartido por
+  /// todas las pantallas de espera.
+  static double _entryDone = 0;
+
+  /// Para pruebas: que la próxima entrada empiece de cero.
+  @visibleForTesting
+  static void resetEntry() => _entryDone = 0;
+
   @override
   State<PistoBrandIntro> createState() => _PistoBrandIntroState();
 }
@@ -19,41 +44,84 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
     with TickerProviderStateMixin {
   late final _entry = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1500),
+    duration: PistoBrandIntro.entryDuration,
   );
-  late final _pulse = AnimationController(
+  late final _hop = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2400),
+    duration: const Duration(milliseconds: 1800),
   );
-  bool _started = false;
+  final _paintKey = GlobalKey();
+
+  /// Del centro del logotipo al centro de la pantalla, donde Android dibujó su
+  /// icono de arranque. Se mide después de cada cuadro mientras dura la entrada.
+  Offset _toScreenCenter = Offset.zero;
+
+  void _measure() {
+    if (!mounted || _entry.value >= 1) return;
+    final box = _paintKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final center = box.localToGlobal(box.size.center(Offset.zero));
+    final screen = MediaQuery.sizeOf(context).center(Offset.zero);
+    final delta = screen - center;
+    if ((delta - _toScreenCenter).distance > .5) {
+      setState(() => _toScreenCenter = delta);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _entry.addListener(() {
+      if (_entry.value > PistoBrandIntro._entryDone) {
+        PistoBrandIntro._entryDone = _entry.value;
+      }
+    });
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (reduceMotion(context)) {
-      _entry.stop();
-      _entry.value = 1;
-      _pulse.stop();
-      _pulse.value = 0;
-    } else {
-      if (!_started) _entry.forward();
-      if (widget.loading && !_pulse.isAnimating) _pulse.repeat();
+      _entry
+        ..stop()
+        ..value = 1;
+      _hop
+        ..stop()
+        ..value = 0;
+      return;
     }
-    _started = true;
+    if (!_entry.isAnimating && _entry.value < 1) {
+      // Sigue donde iba la pantalla anterior, si la hubo.
+      final done = PistoBrandIntro._entryDone;
+      if (done >= 1) {
+        _entry.value = 1;
+      } else {
+        _entry.forward(from: done);
+      }
+    }
+    _syncHop();
   }
 
   @override
   void didUpdateWidget(covariant PistoBrandIntro oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.loading) _pulse.stop();
-    if (widget.loading && !reduceMotion(context) && !_pulse.isAnimating) {
-      _pulse.repeat();
+    _syncHop();
+  }
+
+  /// El salto solo mientras se carga, y cuando la entrada ya terminó.
+  void _syncHop() {
+    if (!widget.loading || reduceMotion(context)) {
+      _hop.stop();
+      _hop.value = 0;
+    } else if (!_hop.isAnimating) {
+      _hop.repeat();
     }
   }
 
   @override
   void dispose() {
     _entry.dispose();
-    _pulse.dispose();
+    _hop.dispose();
     super.dispose();
   }
 
@@ -61,207 +129,376 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final dressed = theme.extension<PistoBrandSeason>()?.id != null;
+    final season = theme.extension<PistoBrandSeason>()?.id;
+    final layers = brandSeasonLayersFor(season);
+    final parts = brandWordmarkParts;
+    var frame = parts.p.getBounds().expandToInclude(
+      parts.rest.getBounds().expandToInclude(parts.dot.getBounds()),
+    );
+    for (final (path, _) in layers) {
+      frame = frame.expandToInclude(path.getBounds());
+    }
+    final width = widget.height * frame.width / frame.height;
     return AnimatedBuilder(
-      animation: Listenable.merge([_entry, _pulse]),
+      animation: Listenable.merge([_entry, _hop]),
       builder: (context, _) {
-        final entrance = Curves.easeOutCubic.transform(_entry.value);
-        final reveal = const Interval(
-          .18,
-          .8,
+        if (_entry.value < 1) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+        }
+        final tagline = const Interval(
+          .72,
+          1,
           curve: Curves.easeOut,
         ).transform(_entry.value);
-        final pulse = widget.loading && !reduceMotion(context)
-            ? (1 - math.cos(_pulse.value * math.pi * 2)) / 2
-            : 0.0;
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Semantics(
+              label: 'Pisto',
+              image: true,
+              excludeSemantics: true,
+              child: CustomPaint(
+                key: _paintKey,
+                size: Size(width, widget.height),
+                painter: _IntroPainter(
+                  entry: _entry.value,
+                  hop: _entry.value < 1 ? 0 : _hopHeight(_hop.value),
+                  ink: colors.onSurface,
+                  layers: layers,
+                  frame: frame,
+                  toScreenCenter: _toScreenCenter,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             Opacity(
-              opacity: entrance,
-              child: Transform.scale(
-                scale: (.90 + .10 * entrance) * (1 + .025 * pulse),
-                child: ExcludeSemantics(
-                  child: Container(
-                    width: 124,
-                    height: 124,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(36),
-                      border: Border.all(
-                        color: colors.outlineVariant.withValues(alpha: .5),
-                      ),
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        const PistoLogo(
-                          isotype: true,
-                          height: 72,
-                          seasonal: true,
-                        ),
-                        // El punto de acción sobra si la p ya va vestida.
-                        if (!dressed)
-                          Positioned(
-                            right: 15,
-                            top: 15,
-                            child: Container(
-                              width: 9,
-                              height: 9,
-                              decoration: BoxDecoration(
-                                color: colors.primary,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+              opacity: tagline,
+              child: Transform.translate(
+                offset: Offset(0, 6 * (1 - tagline)),
+                child: Text(
+                  'Tu dinero, más claro',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 28),
-            Opacity(
-              opacity: reveal,
-              child: Transform.translate(
-                offset: Offset(0, 8 * (1 - reveal)),
-                child: Column(
-                  children: [
-                    const PistoLogo(height: 36),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Tu dinero, más claro',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (widget.loading) ...[
-              const SizedBox(height: 32),
-              ExcludeSemantics(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(3, (index) {
-                    final opacity = reduceMotion(context)
-                        ? .5
-                        : .3 +
-                              .7 *
-                                  (1 +
-                                      math.sin(
-                                        _pulse.value * math.pi * 2 - index * .8,
-                                      )) /
-                                  2;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: colors.onSurface.withValues(alpha: opacity),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-              ),
-            ],
           ],
         );
       },
     );
   }
+
+  /// Un salto corto al empezar cada vuelta y luego quieto: se lee como «sigue
+  /// vivo», no como un spinner nervioso.
+  static double _hopHeight(double v) {
+    if (v >= .32) return 0;
+    return math.sin(v / .32 * math.pi);
+  }
 }
 
+class _IntroPainter extends CustomPainter {
+  _IntroPainter({
+    required this.entry,
+    required this.hop,
+    required this.ink,
+    required this.layers,
+    required this.frame,
+    required this.toScreenCenter,
+  });
+  final double entry, hop;
+  final Color ink;
+  final List<(Path, Color)> layers;
+  final Rect frame;
+  final Offset toScreenCenter;
+
+  /// El icono de arranque de Android 12+: un círculo de 160 dp con la p de
+  /// unos 106 dp de alto (el primer plano adaptativo, ampliado a 240 dp).
+  static const _splashRadius = 80.0, _splashP = 106.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final parts = brandWordmarkParts;
+    final pBox = parts.p.getBounds();
+    // Fases. Las que mueven usan curvas sin rebote; el rebote es solo del punto.
+    final travel = const Interval(
+      0,
+      .42,
+      curve: Curves.easeInOutCubic,
+    ).transform(entry);
+    final reveal = const Interval(
+      .3,
+      .72,
+      curve: Curves.easeOutCubic,
+    ).transform(entry);
+    final drop = const Interval(
+      .56,
+      .92,
+      curve: Curves.bounceOut,
+    ).transform(entry);
+    final dotIn = const Interval(
+      .56,
+      .64,
+      curve: Curves.easeOut,
+    ).transform(entry);
+    final dress = const Interval(
+      .8,
+      1,
+      curve: Curves.easeOutBack,
+    ).transform(entry);
+    final dressIn = const Interval(
+      .8,
+      .92,
+      curve: Curves.easeOut,
+    ).transform(entry);
+
+    canvas
+      ..save()
+      ..scale(size.height / frame.height)
+      ..translate(-frame.left, -frame.top);
+
+    // La p: del centro (y más grande) a su lugar en la palabra.
+    // Unidades del dibujo por punto de pantalla.
+    final unitsPerDp = frame.height / size.height;
+    final startScale = _splashP * unitsPerDp / pBox.height;
+    final start = frame.center + toScreenCenter * unitsPerDp;
+    final center = Offset.lerp(start, pBox.center, travel)!;
+    final scale = startScale + (1 - startScale) * travel;
+    void atP(void Function() draw, {double extra = 1}) {
+      canvas
+        ..save()
+        ..translate(center.dx, center.dy)
+        ..scale(scale * extra)
+        ..translate(-pBox.center.dx, -pBox.center.dy);
+      draw();
+      canvas.restore();
+    }
+
+    // «isto» sale desde detrás de la p.
+    if (reveal > 0) {
+      canvas
+        ..save()
+        ..clipRect(
+          Rect.fromLTRB(
+            pBox.right - pBox.width * .2,
+            frame.top - frame.height,
+            pBox.right + (frame.right - pBox.right) * reveal,
+            frame.bottom + frame.height,
+          ),
+        )
+        ..translate(-40 * (1 - reveal), 0)
+        ..drawPath(
+          parts.rest,
+          Paint()..color = ink.withValues(alpha: ink.a * reveal),
+        )
+        ..restore();
+    }
+
+    // El punto de la i cae como una moneda; después, salta mientras se espera.
+    if (dotIn > 0) {
+      final fall = -180 * (1 - drop) - 34 * hop;
+      canvas
+        ..save()
+        ..translate(0, fall)
+        ..drawPath(
+          parts.dot,
+          Paint()..color = ink.withValues(alpha: ink.a * dotIn),
+        )
+        ..restore();
+    }
+
+    atP(() => canvas.drawPath(parts.p, Paint()..color = ink));
+
+    // El círculo de tinta del icono de arranque se recoge y va descubriendo la
+    // p en el color del tema: dentro del círculo sigue clara, sin mezclas grises.
+    final close = const Interval(
+      0,
+      .38,
+      curve: Curves.easeInCubic,
+    ).transform(entry);
+    if (close < 1) {
+      final disc = Path()
+        ..addOval(
+          Rect.fromCircle(
+            center: center,
+            radius: _splashRadius * unitsPerDp * (1 - close),
+          ),
+        );
+      canvas
+        ..save()
+        ..clipPath(disc)
+        ..drawPath(disc, Paint()..color = PistoTokens.brandInk);
+      atP(
+        () => canvas.drawPath(parts.p, Paint()..color = PistoTokens.brandLight),
+      );
+      canvas.restore();
+    }
+
+    // La temporada viste la p al final.
+    if (dressIn > 0) {
+      for (final (path, color) in layers) {
+        canvas
+          ..save()
+          ..translate(pBox.center.dx, pBox.center.dy)
+          ..scale(.7 + .3 * dress)
+          ..translate(-pBox.center.dx, -pBox.center.dy)
+          ..drawPath(path, Paint()..color = color.withValues(alpha: dressIn))
+          ..restore();
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_IntroPainter old) =>
+      old.entry != entry ||
+      old.hop != hop ||
+      old.ink != ink ||
+      !identical(old.layers, layers) ||
+      old.frame != frame ||
+      old.toScreenCenter != toScreenCenter;
+}
+
+enum _Stage { preparing, waking, late, almost }
+
+/// La espera mientras carga la app. Dice en qué va, con lo que se sabe: si el
+/// servidor está despertando, cuánto suele tardar (lo midió las veces
+/// anteriores) y cuándo ya contestó.
 class PistoLoadingView extends StatefulWidget {
-  const PistoLoadingView({super.key, this.slow = false});
+  const PistoLoadingView({super.key, this.slow = false, this.warmup});
   final bool slow;
+
+  /// Por omisión, el de la app.
+  final ServerWarmup? warmup;
   @override
   State<PistoLoadingView> createState() => _PistoLoadingViewState();
 }
 
 class _PistoLoadingViewState extends State<PistoLoadingView> {
-  bool _slow = false;
-  Timer? _notice;
+  final _local = Stopwatch()..start();
+  Timer? _tick;
+  bool _wasSlow = false;
+  late _Stage _stage = _currentStage();
+
+  ServerWarmup get _warmup => widget.warmup ?? ServerWarmup.instance;
+
   @override
   void initState() {
     super.initState();
-    _notice = Timer(const Duration(seconds: 5), () {
-      if (mounted) setState(() => _slow = true);
-    });
+    _warmup.addListener(_update);
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => _update());
+  }
+
+  @override
+  void didUpdateWidget(covariant PistoLoadingView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.warmup != widget.warmup) {
+      (oldWidget.warmup ?? ServerWarmup.instance).removeListener(_update);
+      _warmup.addListener(_update);
+    }
+    _update();
   }
 
   @override
   void dispose() {
-    _notice?.cancel();
+    _warmup.removeListener(_update);
+    _tick?.cancel();
     super.dispose();
   }
 
+  void _update() {
+    final stage = _currentStage();
+    if (mounted && stage != _stage) setState(() => _stage = stage);
+  }
+
+  /// El tiempo cuenta desde que abrió la app, no desde esta pantalla.
+  Duration get _elapsed => _warmup.started ? _warmup.elapsed : _local.elapsed;
+
+  _Stage _currentStage() {
+    final elapsed = _elapsed;
+    final slow = widget.slow || elapsed >= ServerWarmup.coldStart;
+    if (slow) _wasSlow = true;
+    if (_warmup.awake) return _wasSlow ? _Stage.almost : _Stage.preparing;
+    if (!slow) return _Stage.preparing;
+    final estimate = _warmup.estimate;
+    final limit = estimate == null
+        ? const Duration(seconds: 90)
+        : estimate * 1.5 + const Duration(seconds: 10);
+    return elapsed > limit ? _Stage.late : _Stage.waking;
+  }
+
+  (String, String?) _copy() {
+    final estimate = _warmup.estimate;
+    return switch (_stage) {
+      _Stage.preparing => ('Preparando tu espacio…', null),
+      _Stage.waking => (
+        'Despertando el servidor…',
+        estimate == null
+            ? 'La primera conexión puede tardar hasta un minuto y medio. Puedes dejar Pisto abierto.'
+            : 'Suele tardar unos ${_seconds(estimate)} segundos. Puedes dejar Pisto abierto.',
+      ),
+      _Stage.late => (
+        'Está tardando más de lo normal…',
+        'Seguimos intentando. Si no tienes conexión, revisa tu internet.',
+      ),
+      _Stage.almost => ('Casi listo…', null),
+    };
+  }
+
+  /// Redondeado a 5 segundos: es una idea, no una promesa.
+  static int _seconds(Duration value) =>
+      math.max(5, (value.inMilliseconds / 5000).round() * 5);
+
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: Theme.of(context).scaffoldBackgroundColor,
-    child: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 340),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const PistoBrandIntro(),
-                const SizedBox(height: 24),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 350),
-                  child: Semantics(
-                    key: ValueKey(widget.slow || _slow),
-                    liveRegion: true,
-                    child: Column(
-                      children: [
-                        Text(
-                          (widget.slow || _slow)
-                              ? 'Despertando el servidor…'
-                              : 'Preparando tu espacio…',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        if (widget.slow || _slow) ...[
-                          const SizedBox(height: 8),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (title, detail) = _copy();
+    return ColoredBox(
+      color: theme.scaffoldBackgroundColor,
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const PistoBrandIntro(),
+                  const SizedBox(height: 36),
+                  AnimatedSwitcher(
+                    duration: motionDuration(context, PistoMotion.standard),
+                    child: Semantics(
+                      key: ValueKey(_stage),
+                      liveRegion: true,
+                      child: Column(
+                        children: [
                           Text(
-                            'La primera conexión puede tardar hasta un minuto y medio. Puedes dejar Pisto abierto.',
+                            title,
                             textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
+                            style: theme.textTheme.titleSmall,
                           ),
+                          if (detail != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              detail,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: SizedBox(
-                    width: 180,
-                    child: LinearProgressIndicator(
-                      minHeight: 3,
-                      value: reduceMotion(context) ? .45 : null,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

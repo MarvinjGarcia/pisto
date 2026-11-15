@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../auth/session_controller.dart';
+import 'response_snapshot.dart';
+import 'server_warmup.dart';
 
 class ApiException implements Exception {
   const ApiException(this.message, {this.status});
@@ -14,10 +16,17 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  ApiClient({required this.baseUrl, required this.auth, http.Client? transport})
-    : _transport = transport ?? http.Client();
+  ApiClient({
+    required this.baseUrl,
+    required this.auth,
+    http.Client? transport,
+    this.snapshot,
+  }) : _transport = transport ?? http.Client();
   final String baseUrl;
   final AuthGateway auth;
+
+  /// Copia de las lecturas del arranque, para abrir sin esperar al servidor.
+  final ResponseSnapshot? snapshot;
   final http.Client _transport;
   // Home loads six resources. Bound reads across screens (and their retries)
   // so a small API instance keeps capacity for health checks and writes.
@@ -92,11 +101,18 @@ class ApiClient {
     bool showValidationMessage = false,
   }) async {
     final read = method.toUpperCase() == 'GET';
+    // Dentro de fromSnapshot: lo último guardado, sin tocar la red.
+    if (read) {
+      final cached = snapshotRead(snapshot, path);
+      if (cached != null) return cached;
+    }
     if (read) await _acquireRead();
     try {
       if (_disposed) throw const ApiException('La conexión se cerró.');
       final token = await auth.accessToken();
       final response = await _send(method, path, token, body);
+      // Contestó: el servidor ya despertó, sea cual sea la respuesta.
+      ServerWarmup.instance.markAwake();
       if (showValidationMessage &&
           [400, 409, 413, 503].contains(response.statusCode)) {
         Object? data;
@@ -149,7 +165,9 @@ class ApiClient {
           status: response.statusCode,
         );
       }
-      return jsonDecode(response.body);
+      final data = jsonDecode(response.body);
+      if (read) snapshot?.keep(path, data);
+      return data;
     } on ApiException {
       rethrow;
     } on TimeoutException {
