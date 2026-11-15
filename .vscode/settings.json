@@ -1,0 +1,6 @@
+{
+  // Fuera del análisis de Dart: el kit de marca trae ejemplos de Flutter sueltos
+  // (la app ya los integró en lib/core/brand) y output/ guarda copias de
+  // auditoría. Ninguno es un paquete de la app.
+  "dart.analysisExcludedFolders": ["design", "output"]
+}
