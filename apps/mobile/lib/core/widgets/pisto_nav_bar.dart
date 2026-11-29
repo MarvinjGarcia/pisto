@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../motion/haptics.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.g.dart';
+import 'pisto_loader.dart';
 
 class NavItem {
   const NavItem({
@@ -43,6 +44,8 @@ class PistoNavBar extends StatelessWidget {
     required this.onSelected,
     this.onCreate,
     this.creating = false,
+    this.waiting = false,
+    this.waitingNote = true,
   }) : assert(items.length > 0);
   final List<NavItem> items;
   final int index;
@@ -51,6 +54,13 @@ class PistoNavBar extends StatelessWidget {
 
   /// La hoja de nuevo movimiento está abierta: el «+» se vuelve «×».
   final bool creating;
+
+  /// El servidor aún no contesta: las demás pestañas y el «+» se ven apagados
+  /// (siguen recibiendo el toque para explicar por qué) y una píldora lo dice.
+  final bool waiting;
+
+  /// Mostrar la píldora con [waiting]. Se esconde cuando un aviso ya lo dice.
+  final bool waitingNote;
 
   List<BoxShadow> _shadows(bool dark) => dark
       ? const []
@@ -102,6 +112,21 @@ class PistoNavBar extends StatelessWidget {
                       ],
                       stops: const [0, .6, 1],
                     ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: -_fadeHeight - 4,
+              child: IgnorePointer(
+                child: Center(
+                  child: AnimatedSwitcher(
+                    duration: motionDuration(context, PistoMotion.standard),
+                    child: waiting && waitingNote
+                        ? const _WaitingPill(key: ValueKey('waiting'))
+                        : const SizedBox.shrink(),
                   ),
                 ),
               ),
@@ -178,6 +203,7 @@ class PistoNavBar extends StatelessWidget {
                                           child: NewMovementButton(
                                             onPressed: onCreate!,
                                             open: creating,
+                                            waiting: waiting,
                                           ),
                                         ),
                                       ),
@@ -185,6 +211,7 @@ class PistoNavBar extends StatelessWidget {
                                       child: _NavButton(
                                         item: items[i],
                                         selected: i == index,
+                                        waiting: waiting && i != index,
                                         onTap: () => onSelected(i),
                                       ),
                                     ),
@@ -207,6 +234,47 @@ class PistoNavBar extends StatelessWidget {
   }
 }
 
+/// «Despertando el servidor…» sobre la barra, mientras las pestañas esperan.
+class _WaitingPill extends StatelessWidget {
+  const _WaitingPill({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 5, 12, 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox.square(
+                dimension: 12,
+                child: PistoLoader(
+                  size: 12,
+                  color: scheme.onSurfaceVariant,
+                  label: 'Esperando al servidor',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Despertando el servidor…',
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Integrated action: no separate floating layer, cutout or surrounding ring.
 ///
 /// Al tocarlo suelta un destello de su color que se expande y se desvanece, y
@@ -217,9 +285,13 @@ class NewMovementButton extends StatefulWidget {
     super.key,
     required this.onPressed,
     this.open = false,
+    this.waiting = false,
   });
   final VoidCallback onPressed;
   final bool open;
+
+  /// Aún no se puede registrar: se ve apagado, sin el color de acción.
+  final bool waiting;
 
   @override
   State<NewMovementButton> createState() => _NewMovementButtonState();
@@ -239,7 +311,7 @@ class _NewMovementButtonState extends State<NewMovementButton>
   }
 
   void _press() {
-    if (!reduceMotion(context)) _burst.forward(from: 0);
+    if (!reduceMotion(context) && !widget.waiting) _burst.forward(from: 0);
     widget.onPressed();
   }
 
@@ -274,11 +346,17 @@ class _NewMovementButtonState extends State<NewMovementButton>
             ),
           ),
           IconButton.filled(
-            tooltip: 'Registrar movimiento',
+            tooltip: widget.waiting
+                ? 'Registrar movimiento (esperando al servidor)'
+                : 'Registrar movimiento',
             onPressed: _press,
             style: IconButton.styleFrom(
-              backgroundColor: scheme.primary,
-              foregroundColor: scheme.onPrimary,
+              backgroundColor: widget.waiting
+                  ? scheme.surfaceContainerHighest
+                  : scheme.primary,
+              foregroundColor: widget.waiting
+                  ? scheme.onSurfaceVariant
+                  : scheme.onPrimary,
               fixedSize: const Size.square(newMovementButtonSize),
               minimumSize: const Size.square(newMovementButtonSize),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -304,10 +382,14 @@ class _NavButton extends StatefulWidget {
     required this.item,
     required this.selected,
     required this.onTap,
+    this.waiting = false,
   });
   final NavItem item;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Se abre cuando conteste el servidor: se ve apagada.
+  final bool waiting;
 
   @override
   State<_NavButton> createState() => _NavButtonState();
@@ -375,6 +457,7 @@ class _NavButtonState extends State<_NavButton>
         button: true,
         selected: widget.selected,
         label: item.label,
+        hint: widget.waiting ? 'Disponible cuando responda el servidor' : null,
         excludeSemantics: true,
         child: InkWell(
           onTap: _tap,
@@ -387,77 +470,83 @@ class _NavButtonState extends State<_NavButton>
                 ? scheme.onSurface.withValues(alpha: .08)
                 : Colors.transparent,
           ),
-          child: Center(
-            child: AnimatedScale(
-              scale: _pressed ? .86 : 1,
-              duration: motionDuration(context, PistoMotion.fast),
-              curve: PistoMotion.curve,
-              // La pestaña activa dice su nombre: el icono sube y el nombre
-              // aparece debajo, con el mismo resorte que la píldora. Las demás
-              // quedan solo con su icono, centrado.
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: widget.selected ? 1 : 0),
-                duration: motionDuration(context, PistoMotion.springDuration),
-                curve: PistoMotion.spring,
-                builder: (context, shown, _) {
-                  final visible = shown.clamp(0.0, 1.0);
-                  return SizedBox.expand(
-                    child: Stack(
-                      alignment: Alignment.center,
-                      clipBehavior: Clip.none,
-                      children: [
-                        Transform.translate(
-                          offset: Offset(0, -_iconLift * shown),
-                          child: ScaleTransition(
-                            scale: _popScale,
-                            child: TweenAnimationBuilder<Color?>(
-                              tween: ColorTween(end: color),
-                              duration: motionDuration(
-                                context,
-                                PistoMotion.standard,
-                              ),
-                              builder: (context, value, _) => Icon(
-                                widget.selected ? item.selectedIcon : item.icon,
-                                color: value,
-                                size: 22,
+          child: AnimatedOpacity(
+            opacity: widget.waiting ? .38 : 1,
+            duration: motionDuration(context, PistoMotion.standard),
+            child: Center(
+              child: AnimatedScale(
+                scale: _pressed ? .86 : 1,
+                duration: motionDuration(context, PistoMotion.fast),
+                curve: PistoMotion.curve,
+                // La pestaña activa dice su nombre: el icono sube y el nombre
+                // aparece debajo, con el mismo resorte que la píldora. Las demás
+                // quedan solo con su icono, centrado.
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: widget.selected ? 1 : 0),
+                  duration: motionDuration(context, PistoMotion.springDuration),
+                  curve: PistoMotion.spring,
+                  builder: (context, shown, _) {
+                    final visible = shown.clamp(0.0, 1.0);
+                    return SizedBox.expand(
+                      child: Stack(
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: [
+                          Transform.translate(
+                            offset: Offset(0, -_iconLift * shown),
+                            child: ScaleTransition(
+                              scale: _popScale,
+                              child: TweenAnimationBuilder<Color?>(
+                                tween: ColorTween(end: color),
+                                duration: motionDuration(
+                                  context,
+                                  PistoMotion.standard,
+                                ),
+                                builder: (context, value, _) => Icon(
+                                  widget.selected
+                                      ? item.selectedIcon
+                                      : item.icon,
+                                  color: value,
+                                  size: 22,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        if (visible > 0)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: 0,
-                            bottom: 0,
-                            child: IgnorePointer(
-                              child: Align(
-                                alignment: const Alignment(0, 1),
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    1,
-                                    0,
-                                    1,
-                                    2,
-                                  ),
-                                  child: Opacity(
-                                    opacity: visible,
-                                    child: Transform.translate(
-                                      offset: Offset(0, 4 * (1 - shown)),
-                                      // Nombres largos («Estadísticas») se
-                                      // encogen un poco antes que cortarse.
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          item.label,
-                                          maxLines: 1,
-                                          textScaler: TextScaler.noScaling,
-                                          style: TextStyle(
-                                            fontSize: 10.5,
-                                            height: 1,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: -.1,
-                                            color: scheme.onSurface,
+                          if (visible > 0)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              top: 0,
+                              bottom: 0,
+                              child: IgnorePointer(
+                                child: Align(
+                                  alignment: const Alignment(0, 1),
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      1,
+                                      0,
+                                      1,
+                                      2,
+                                    ),
+                                    child: Opacity(
+                                      opacity: visible,
+                                      child: Transform.translate(
+                                        offset: Offset(0, 4 * (1 - shown)),
+                                        // Nombres largos («Estadísticas») se
+                                        // encogen un poco antes que cortarse.
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            item.label,
+                                            maxLines: 1,
+                                            textScaler: TextScaler.noScaling,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              height: 1,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: -.1,
+                                              color: scheme.onSurface,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -466,11 +555,11 @@ class _NavButtonState extends State<_NavButton>
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),

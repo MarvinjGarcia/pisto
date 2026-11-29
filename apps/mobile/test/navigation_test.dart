@@ -157,7 +157,6 @@ void main() {
     expect(find.text('Cuentas'), findsOneWidget);
     expect(find.text('Categorías'), findsOneWidget);
     expect(find.text('Apariencia'), findsOneWidget);
-    expect(find.text('Acerca de Pisto'), findsOneWidget);
     // Agrupado: el dinero primero y la app al final. Sin espacios ni respaldos
     // conectados no hay un grupo vacío con título.
     expect(find.text('Tu dinero'), findsOneWidget);
@@ -171,6 +170,14 @@ void main() {
       tester.getTopLeft(find.text('La app')).dy,
       lessThan(tester.getTopLeft(find.text('Apariencia')).dy),
     );
+    // Al final de la lista: se desplaza hasta verlo.
+    await tester.scrollUntilVisible(
+      find.text('Acerca de Pisto'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Junta pisto'), findsOneWidget);
+    expect(find.text('Acerca de Pisto'), findsOneWidget);
   });
 
   testWidgets('without optional modules the bar only shows what exists', (
@@ -338,6 +345,11 @@ void main() {
     await tester.tap(tab('Más'));
     await tester.pumpAndSettle();
     // Al final de «Más»: se centra para que no quede bajo la barra inferior.
+    await tester.scrollUntilVisible(
+      find.text('Acerca de Pisto'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await Scrollable.ensureVisible(
       tester.element(find.text('Acerca de Pisto')),
       alignment: .5,

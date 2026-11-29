@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/api/server_warmup.dart';
 import '../../core/api/response_snapshot.dart';
 import '../../core/auth/session_controller.dart';
 import '../../core/auth/workspace_protection.dart';
 import '../../core/privacy.dart';
+import '../../core/brand/junta_pisto.dart';
 import '../../core/brand/pisto_logo.dart';
 import '../../core/brand/pisto_loading.dart';
 import '../../core/motion/motion.dart';
@@ -22,6 +24,7 @@ import '../about/about_screen.dart';
 import '../accounts/accounts_screen.dart';
 import '../categories/categories_screen.dart';
 import '../home/home_screen.dart';
+import '../junta_pisto/junta_pisto_screen.dart';
 import '../movements/movement_repository.dart';
 import '../movements/movements_preset.dart';
 import '../movements/movements_screen.dart';
@@ -74,6 +77,7 @@ class WorkspaceShell extends StatefulWidget {
     this.workspaceSelection,
     this.protection,
     this.privacy,
+    this.warmup,
   });
   final FinanceRepository repository;
   final AuthGateway auth;
@@ -96,6 +100,9 @@ class WorkspaceShell extends StatefulWidget {
 
   /// Reloj inyectable para las pruebas (caducidad de las pestañas).
   final DateTime Function()? clock;
+
+  /// Si el servidor ya contestó; por omisión, el de la app.
+  final ServerWarmup? warmup;
   @override
   State<WorkspaceShell> createState() => _WorkspaceShellState();
 }
@@ -139,6 +146,20 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   bool _adding = false;
   String? _pendingShortcut;
 
+  /// Lo que la persona pidió abrir mientras el servidor dormía: se hace en
+  /// cuanto conteste. Solo lo último pedido.
+  VoidCallback? _afterWake;
+
+  /// El aviso de «lo abrimos en cuanto responda» está a la vista.
+  bool _waitNoticeShown = false;
+  int _waitNotices = 0;
+
+  ServerWarmup get _warmup => widget.warmup ?? ServerWarmup.instance;
+
+  /// Abierta con lo último guardado y el servidor aún sin contestar: Inicio se
+  /// ve, pero no se abren otros módulos ni se registra (todo esperaría).
+  bool get _asleep => _warmup.sleeping;
+
   DateTime get _now => widget.clock?.call() ?? DateTime.now();
 
   @override
@@ -149,6 +170,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     widget.protection?.addListener(_protectionChanged);
     widget.protection?.onSelect = _switchSpace;
     widget.protection?.canSelect = _canChooseSpace;
+    _warmup.addListener(_serverChanged);
     _load();
     _loadName();
   }
@@ -156,6 +178,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   @override
   void dispose() {
     _connectionNotice?.cancel();
+    _warmup.removeListener(_serverChanged);
     widget.protection?.removeListener(_protectionChanged);
     if (widget.protection?.onSelect == _switchSpace) {
       widget.protection?.onSelect = null;
@@ -223,8 +246,74 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         setState(() => _loading = false);
         _syncShortcuts();
         _runShortcut();
+        _announceJunta();
       }
     }
+  }
+
+  void _serverChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (_asleep) return;
+    final next = _afterWake;
+    _afterWake = null;
+    if (next != null) {
+      ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+      next();
+    }
+    _runShortcut();
+  }
+
+  /// Hace [action] ya, o, si el servidor duerme, lo deja para cuando conteste
+  /// y avisa con [then] («Te llevamos a Movimientos»).
+  void _whenAwake(String then, VoidCallback action) {
+    if (!_asleep) {
+      action();
+      return;
+    }
+    _afterWake = action;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    setState(() => _waitNoticeShown = true);
+    // Un aviso que reemplaza a otro: el cierre del anterior no cuenta.
+    final serial = ++_waitNotices;
+    final notice = messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'El servidor está despertando. $then en cuanto responda.',
+        ),
+        duration: const Duration(minutes: 2),
+        action: SnackBarAction(
+          label: 'Cancelar',
+          onPressed: () => _afterWake = null,
+        ),
+      ),
+    );
+    notice.closed.then((_) {
+      if (mounted && serial == _waitNotices) {
+        setState(() => _waitNoticeShown = false);
+      }
+    });
+  }
+
+  /// Ir a [tab] desde la barra o desde Inicio; si el servidor duerme, espera.
+  void _go(_Tab tab) => tab == _Tab.home
+      ? _select(tab)
+      : _whenAwake('Te llevamos a ${_item(tab).label}', () => _select(tab));
+
+  /// Si se jugó «Junta pisto» en la espera, dice lo juntado al entrar.
+  void _announceJunta() {
+    final currency = _workspace?.currency;
+    if (currency != null) unawaited(JuntaPistoModel.rememberCurrency(currency));
+    final result = JuntaPistoModel.takeResult();
+    if (result == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(JuntaPistoModel.describe(result))));
+    });
   }
 
   /// Muestra «Registrar gasto» en el icono solo a quien puede registrar.
@@ -244,6 +333,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final workspace = _workspace;
     if (_pendingShortcut == null ||
         _loading ||
+        _asleep ||
         !_canAccess ||
         workspace == null) {
       return;
@@ -325,6 +415,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       setState(() => _loading = false);
       _syncShortcuts();
       _runShortcut();
+      _announceJunta();
     } else {
       _connectionNotice = Timer(const Duration(seconds: 5), () {
         if (mounted) setState(() => _slowConnection = true);
@@ -353,6 +444,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         setState(() => _loading = false);
         _syncShortcuts();
         _runShortcut();
+        _announceJunta();
       }
     }
   }
@@ -679,16 +771,19 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         movements: widget.movements,
         onOpenMovements: widget.movements == null
             ? null
-            : () => _select(_Tab.movements),
+            : () => _go(_Tab.movements),
         onOpenStatistics: widget.statistics == null
             ? null
-            : () => _select(_Tab.statistics),
-        onOpenAccounts: () => _open(
-          AccountsScreen(
-            key: ValueKey('${workspace.id}:accounts'),
-            workspace: workspace,
-            repository: widget.repository,
-            movements: widget.movements,
+            : () => _go(_Tab.statistics),
+        onOpenAccounts: () => _whenAwake(
+          'Te llevamos a Cuentas',
+          () => _open(
+            AccountsScreen(
+              key: ValueKey('${workspace.id}:accounts'),
+              workspace: workspace,
+              repository: widget.repository,
+              movements: widget.movements,
+            ),
           ),
         ),
       ),
@@ -820,6 +915,13 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           ),
           MoreEntry(
             group: 'La app',
+            icon: Icons.savings_outlined,
+            title: 'Junta pisto',
+            subtitle: 'El minijuego de la espera, cuando quieras',
+            onTap: () => _open(const JuntaPistoScreen()),
+          ),
+          MoreEntry(
+            group: 'La app',
             icon: Icons.info_outline,
             title: 'Acerca de Pisto',
             subtitle: 'Versión, lema y tus datos',
@@ -943,9 +1045,16 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             ? PistoNavBar(
                 items: tabs.map(_item).toList(),
                 index: tabs.indexOf(_tab),
-                onCreate: showFab ? () => _newMovement(workspace) : null,
+                onCreate: showFab
+                    ? () => _whenAwake(
+                        'Abrimos el registro',
+                        () => _newMovement(workspace),
+                      )
+                    : null,
                 creating: _adding,
-                onSelected: (index) => _select(tabs[index]),
+                waiting: _asleep,
+                waitingNote: !_waitNoticeShown,
+                onSelected: (index) => _go(tabs[index]),
               )
             : null,
       ),
