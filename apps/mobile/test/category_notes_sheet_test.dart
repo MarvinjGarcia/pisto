@@ -17,6 +17,7 @@ import 'package:money_manager/features/statistics/statistics_repository.dart';
 
 import 'statistics_test.dart' show FakeStatistics, emptyNotes;
 import 'widget_test.dart' show FakeAuth;
+import 'package:money_manager/core/widgets/pisto_loader.dart';
 
 CategoryTotal food({String amount = '70000', int count = 11}) => CategoryTotal({
   'currency': 'HNL',
@@ -282,7 +283,7 @@ void main() {
     ) async {
       final gate = repository.notesGate = Completer<CategoryNotes>();
       await open(tester, onOpenMovements: () {}, settle: false);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(PistoLoader), findsOneWidget);
       await tester.tapAt(const Offset(10, 60));
       await tester.pumpAndSettle();
       expect(find.byType(CategoryNotesSheet), findsNothing);

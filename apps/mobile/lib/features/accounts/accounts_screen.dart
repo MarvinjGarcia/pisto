@@ -19,6 +19,7 @@ import 'account_activity.dart';
 import 'account_form.dart';
 import 'account_style.dart';
 import 'account_wallet.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 class AccountsScreen extends StatefulWidget {
   const AccountsScreen({
@@ -197,7 +198,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
               if (_catalog.loading)
                 const Padding(
                   padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: PistoLoader()),
                 )
               else if (_catalog.error != null)
                 ErrorPanel(message: _catalog.error!, retry: _catalog.load)

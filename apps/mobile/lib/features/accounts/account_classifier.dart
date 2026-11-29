@@ -5,6 +5,7 @@ import '../../core/widgets/apply_bar.dart';
 import '../../core/widgets/error_panel.dart';
 import '../workspaces/finance_repository.dart';
 import 'account_style.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 /// Etiquetas cortas para que las cuatro opciones quepan en una línea; «Otra»
 /// significa dejar la cuenta como está.
@@ -135,7 +136,7 @@ class _AccountClassifierScreenState extends State<AccountClassifierScreen> {
       appBar: AppBar(title: const Text('Clasificar cuentas')),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(child: PistoLoader())
             : _error != null && _rows.isEmpty
             ? Center(
                 child: ErrorPanel(message: _error!, retry: _load),
