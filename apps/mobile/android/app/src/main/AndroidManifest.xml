@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Para volver a programar el cambio del icono de temporada tras reiniciar. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:allowBackup="false"
         android:label="Pisto"
@@ -23,10 +25,8 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
+            <!-- El icono del launcher no va aquí sino en los activity-alias de abajo:
+                 uno por temporada, con un solo alias encendido a la vez. -->
             <!-- Enlace del correo de restablecimiento de contraseña (Supabase):
                  pisto://auth-callback. Debe estar en las URL de redirección. -->
             <intent-filter>
@@ -36,6 +36,65 @@
                 <data android:scheme="pisto" android:host="auth-callback"/>
             </intent-filter>
         </activity>
+        <!-- Iconos del launcher. Todos abren MainActivity; AppIconSwitcher enciende
+             el de la temporada (la que ve la app) y apaga los demás. Al instalar,
+             el de la marca base. Los nombres los usa AppIconSwitcher.kt. -->
+        <activity-alias
+            android:name=".LauncherBase"
+            android:targetActivity=".MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherPatrio"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_patrio">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherNavidad"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_navidad">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherVerano"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_verano">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <!-- Cambia el icono en la fecha de la temporada aunque la app no se abra, y
+             vuelve a programarlo tras reiniciar o actualizar la app. -->
+        <receiver
+            android:name=".AppIconReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+        </receiver>
         <!-- Mosaico «Registrar gasto» del panel de Ajustes rápidos: abre la app en el
              registro de un movimiento (QuickAddLauncher). El permiso hace que solo
              el sistema pueda enlazarlo. -->

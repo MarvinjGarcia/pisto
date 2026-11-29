@@ -13,6 +13,7 @@ import 'core/auth/workspace_protection.dart';
 import 'core/api/api_client.dart';
 import 'core/api/response_snapshot.dart';
 import 'core/api/server_warmup.dart';
+import 'core/brand/app_icon.dart';
 import 'core/brand/pisto_logo.dart';
 import 'core/brand/pisto_loading.dart';
 import 'core/theme/pisto_theme.dart';
@@ -30,6 +31,8 @@ Future<void> main() async {
   // ya con el tema y la temporada de la persona, sin cambiar a media animación.
   final theme = ThemeController();
   await theme.load();
+  // El icono del teléfono sigue la temporada de la app.
+  AppIconSync(theme).start();
   // Paint a branded first frame while config and secure session load.
   // No artificial sleep: the real app replaces this as soon as it is ready.
   runApp(
