@@ -109,7 +109,8 @@ describe('TransactionsService with real PostgreSQL semantics', () => {
     service = new TransactionsService({
       withUser,
     } as unknown as DatabaseService);
-  });
+    // Base PGlite con todas las migraciones, como en las estadísticas.
+  }, 30000);
   afterAll(async () => {
     await db?.close();
   });
