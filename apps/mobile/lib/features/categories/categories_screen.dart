@@ -15,6 +15,7 @@ import 'category_dot.dart';
 import 'category_form.dart';
 import 'category_organizer.dart';
 import 'category_suggestions.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({
@@ -219,7 +220,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               if (_catalog.loading)
                 const Padding(
                   padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: PistoLoader()),
                 )
               else if (_catalog.error != null)
                 ErrorPanel(message: _catalog.error!, retry: _catalog.load)

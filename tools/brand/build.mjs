@@ -127,9 +127,36 @@ const copies = [
 ];
 const kitFile = (name) => readFileSync(new URL(`${KIT}/${name}`, root));
 const files = copies.map(([from, to]) => [to, kitFile(from)]);
+const tokens = JSON.parse(readFileSync(new URL('design/tokens.json', root), 'utf8'));
+
+// Iconos de temporada del launcher: la misma familia con el sufijo de la temporada
+// (ic_launcher_navidad, pisto_foreground_navidad…), para los activity-alias que la app
+// enciende según la fecha (ver AppIconSwitcher.kt). Solo cambian el frente y los PNG
+// heredados: el fondo y el monocromo (icono temático) son los de la marca base.
+const seasonIds = Object.keys(tokens.seasons).filter((key) => !key.startsWith('$'));
+for (const id of seasonIds) {
+  const dir = `seasons/${id}/android`;
+  if (!existsSync(new URL(`${KIT}/${dir}`, root))) throw new Error(`El kit no trae el icono de la temporada ${id}.`);
+  for (const shared of ['pisto_background.xml', 'pisto_monochrome.xml']) {
+    if (!kitFile(`${dir}/${shared}`).equals(kitFile(`android/${shared}`))) {
+      throw new Error(`${dir}/${shared} ya no es el de la marca base: hay que copiarlo con sufijo también.`);
+    }
+  }
+  files.push([`${res}/drawable/pisto_foreground_${id}.xml`, kitFile(`${dir}/pisto_foreground.xml`)]);
+  for (const [api, folder] of [['26', 'mipmap-anydpi-v26'], ['33', 'mipmap-anydpi-v33']]) {
+    const xml = kitFile(`${dir}/pisto_adaptive_api${api}.xml`).toString('utf8');
+    if (!xml.includes('@drawable/pisto_foreground"')) throw new Error(`${dir}/pisto_adaptive_api${api}.xml cambió de forma.`);
+    files.push([
+      `${res}/${folder}/ic_launcher_${id}.xml`,
+      Buffer.from(xml.replace('@drawable/pisto_foreground"', `@drawable/pisto_foreground_${id}"`)),
+    ]);
+  }
+  for (const d of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+    files.push([`${res}/mipmap-${d}/ic_launcher_${id}.png`, kitFile(`${dir}/legacy/${d}/ic_launcher.png`)]);
+  }
+}
 
 // Marca de la pantalla de arranque: la capa monocromática (blanca) con el color de la marca.
-const tokens = JSON.parse(readFileSync(new URL('design/tokens.json', root), 'utf8'));
 const monochrome = kitFile('android/pisto_monochrome.xml').toString('utf8');
 if (!monochrome.includes('android:fillColor="#FFFFFF"')) {
   throw new Error('pisto_monochrome.xml ya no es blanco: revisa cómo se deriva la marca de arranque.');

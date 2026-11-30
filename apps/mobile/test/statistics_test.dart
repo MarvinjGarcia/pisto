@@ -15,6 +15,7 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'movements_test.dart' as fixtures show accounts;
 import 'widget_test.dart' show FakeAuth, FakeFinance;
+import 'package:money_manager/core/widgets/pisto_loader.dart';
 
 const hugeIncome = '900719925474099101';
 
@@ -700,13 +701,13 @@ void main() {
         expect(
           find.descendant(
             of: inSheet,
-            matching: find.byType(CircularProgressIndicator),
+            matching: find.byType(PistoLoader),
           ),
           findsOneWidget,
         );
         gate.complete(CategoryNotes(emptyNotes()));
         await tester.pumpAndSettle();
-        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.byType(PistoLoader), findsNothing);
       });
 
       testWidgets('follows the account being viewed', (tester) async {
@@ -892,7 +893,7 @@ void main() {
       repository.queue.add(pending);
       await render(tester, settle: false);
       expect(find.byType(Skeleton), findsWidgets);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(PistoLoader), findsNothing);
       expect(find.bySemanticsLabel('Cargando estadísticas…'), findsOneWidget);
       pending.complete(
         Statistics(

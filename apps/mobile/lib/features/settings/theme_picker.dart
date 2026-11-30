@@ -319,6 +319,14 @@ class SeasonPicker extends StatelessWidget {
             value: auto,
             onChanged: theme.setSeasonFollowsCalendar,
           ),
+          // El icono del launcher sigue a la temporada (core/brand/app_icon.dart).
+          if (Theme.of(context).platform == TargetPlatform.android)
+            Text(
+              'El icono de Pisto en tu teléfono se viste igual. Si cambias la '
+              'temporada aquí, el icono cambia unos minutos después de salir de '
+              'la app.',
+              style: muted,
+            ),
         ],
       );
     },

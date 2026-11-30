@@ -18,6 +18,7 @@ import '../statistics/statistics_repository.dart';
 import '../workspaces/finance_repository.dart';
 import 'home_balance.dart';
 import 'home_month.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 /// Inicio: cuánto tienes, cómo va el mes y lo último que anotaste.
 ///
@@ -511,10 +512,10 @@ class _CopyNotice extends StatelessWidget {
                       size: 16,
                       color: theme.colorScheme.onSurfaceVariant,
                     )
-                  : CircularProgressIndicator(
-                      strokeWidth: 2,
-                      value: reduceMotion(context) ? .6 : null,
+                  : PistoLoader(
+                      size: 16,
                       color: theme.colorScheme.onSurfaceVariant,
+                      label: 'Actualizando',
                     ),
             ),
             const SizedBox(width: 10),

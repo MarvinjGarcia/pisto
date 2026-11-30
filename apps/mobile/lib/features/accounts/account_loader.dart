@@ -4,6 +4,7 @@ import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
 import '../../core/widgets/error_panel.dart';
 import '../workspaces/finance_repository.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 /// Shared fetch lifecycle; each module owns its presentation, not a combined view.
 class AccountLoader extends StatefulWidget {
@@ -51,7 +52,7 @@ class _AccountLoaderState extends State<AccountLoader> {
     future: _future,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(child: CircularProgressIndicator());
+        return const Center(child: PistoLoader());
       }
       if (snapshot.hasError) {
         return Center(

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../api/server_warmup.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.g.dart';
+import 'junta_pisto.dart';
 import 'pisto_logo.dart';
 
 /// Entrada de la marca. No es un temporizador: si los datos llegan antes, el
@@ -364,7 +365,8 @@ enum _Stage { preparing, waking, late, almost }
 
 /// La espera mientras carga la app. Dice en qué va, con lo que se sabe: si el
 /// servidor está despertando, cuánto suele tardar (lo midió las veces
-/// anteriores) y cuándo ya contestó.
+/// anteriores) y cuándo ya contestó. En la espera larga, el logotipo sube y
+/// abajo se puede jugar «Junta pisto» (ver `junta_pisto.dart`).
 class PistoLoadingView extends StatefulWidget {
   const PistoLoadingView({super.key, this.slow = false, this.warmup});
   final bool slow;
@@ -450,53 +452,112 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
   static int _seconds(Duration value) =>
       math.max(5, (value.inMilliseconds / 5000).round() * 5);
 
+  /// El servidor está despertando (o tarda): la espera es larga.
+  bool get _waiting => _stage == _Stage.waking || _stage == _Stage.late;
+
+  /// «Junta pisto» solo en la espera larga, con movimiento permitido y espacio
+  /// para jugar. Si ya se jugaba y el servidor contestó, sigue hasta que la
+  /// pantalla se descarte.
+  bool _showGame(BuildContext context, BoxConstraints box) {
+    if (reduceMotion(context)) return false;
+    if (box.maxHeight < 520) return false;
+    if (MediaQuery.textScalerOf(context).scale(16) > 24) return false;
+    return _waiting ||
+        (_stage == _Stage.almost && JuntaPistoModel.session.started);
+  }
+
+  Widget _status(ThemeData theme, String title, String? detail) =>
+      AnimatedSwitcher(
+        duration: motionDuration(context, PistoMotion.standard),
+        child: Semantics(
+          key: ValueKey(_stage),
+          liveRegion: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleSmall,
+              ),
+              if (detail != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  detail,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final (title, detail) = _copy();
+    final status = _status(theme, title, detail);
     return ColoredBox(
       color: theme.scaffoldBackgroundColor,
       child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 340),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const PistoBrandIntro(),
-                  const SizedBox(height: 36),
-                  AnimatedSwitcher(
-                    duration: motionDuration(context, PistoMotion.standard),
-                    child: Semantics(
-                      key: ValueKey(_stage),
-                      liveRegion: true,
-                      child: Column(
-                        children: [
-                          Text(
-                            title,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleSmall,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final game = _showGame(context, box);
+            return AnimatedSwitcher(
+              duration: motionDuration(context, PistoMotion.slow),
+              switchInCurve: PistoMotion.curve,
+              switchOutCurve: PistoMotion.curve,
+              child: game
+                  ? Column(
+                      key: const ValueKey('junta-pisto'),
+                      children: [
+                        const SizedBox(height: 28),
+                        // El punto ya no salta: ahora caen las monedas.
+                        const PistoBrandIntro(height: 40, loading: false),
+                        const SizedBox(height: 20),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 340),
+                            child: status,
                           ),
-                          if (detail != null) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              detail,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
+                        ),
+                        const SizedBox(height: 20),
+                        Expanded(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 520),
+                              child: JuntaPistoGame(closing: _warmup.awake),
                             ),
-                          ],
-                        ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : Center(
+                      key: const ValueKey('calm'),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 32,
+                          vertical: 40,
+                        ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 340),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const PistoBrandIntro(),
+                              const SizedBox(height: 36),
+                              status,
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );

@@ -14,6 +14,7 @@ import '../workspaces/workspaces_screen.dart' show workspaceRole;
 import 'theme_picker.dart';
 import 'biometric_section.dart';
 import 'settings_repository.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -158,7 +159,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (_loading)
           const Padding(
             padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: PistoLoader()),
           ),
         if (!_ready && !_loading)
           TextButton(onPressed: _load, child: const Text('Reintentar')),

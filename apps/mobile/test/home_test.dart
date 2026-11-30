@@ -15,6 +15,7 @@ import 'movements_test.dart' show record;
 import 'quick_add_test.dart' show ScriptedMovements;
 import 'statistics_test.dart' show FakeStatistics;
 import 'widget_test.dart' show FakeFinance;
+import 'package:money_manager/core/widgets/pisto_loader.dart';
 
 Account account(
   String id,
@@ -424,7 +425,7 @@ void main() {
       await open(tester, finance: FakeFinance()..pending['one'] = pending);
       await tester.pump();
       expect(find.byType(Skeleton), findsWidgets);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(PistoLoader), findsNothing);
       expect(find.bySemanticsLabel('Cargando tu resumen…'), findsOneWidget);
       expect(find.text('Saldo total'), findsNothing);
       pending.complete([account('cash', 'Efectivo', 'HNL', 10000)]);

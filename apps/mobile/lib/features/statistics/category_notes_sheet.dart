@@ -7,6 +7,7 @@ import '../../core/widgets/error_panel.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import 'statistics_repository.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 /// Abre el detalle de una categoría: en qué se fue, nota por nota («Netflix»,
 /// «Spotify»…). [filters] son los de `categoryNotes`; [onOpenMovements] lleva al
@@ -170,7 +171,7 @@ class _CategoryNotesSheetState extends State<CategoryNotesSheet> {
             if (_loading && notes == null)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: PistoLoader()),
               )
             else if (_error != null && notes == null)
               ErrorPanel(message: _error!, retry: _load)

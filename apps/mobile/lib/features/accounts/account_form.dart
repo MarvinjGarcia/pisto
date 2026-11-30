@@ -19,6 +19,7 @@ import '../categories/category_swatches.dart';
 import 'account_style.dart';
 import 'account_wallet.dart';
 import 'account_color_picker.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 const _walletPalette = [
   PaletteColor('#35483c', 'Bosque'),
@@ -858,12 +859,7 @@ class _AccountFormState extends State<AccountForm> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     if (_busy) ...[
-                                      const SizedBox.square(
-                                        dimension: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      ),
+                                      const PistoLoader(size: 16),
                                       const SizedBox(width: 8),
                                     ],
                                     Text(

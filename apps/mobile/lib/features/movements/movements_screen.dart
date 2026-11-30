@@ -31,6 +31,7 @@ import '../../core/widgets/screen_title.dart';
 import 'movement_row.dart';
 import 'movements_preset.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 class MovementsScreen extends StatefulWidget {
   const MovementsScreen({
@@ -458,7 +459,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
               if (!snapshot.hasData) {
                 return const SizedBox(
                   height: 60,
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: PistoLoader()),
                 );
               }
               final revisions = snapshot.data!;
@@ -903,7 +904,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
               if (_loadingMore) {
                 return const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: PistoLoader()),
                 );
               }
               if (_items.isNotEmpty && _items.length >= _total) {

@@ -9,6 +9,7 @@ import 'category_icons.dart';
 import 'category_palette.dart';
 import 'category_style_editor.dart';
 import 'category_suggestions.dart';
+import '../../core/widgets/pisto_loader.dart';
 
 class _Row {
   _Row(this.category, this.suggestion)
@@ -231,7 +232,7 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
       appBar: AppBar(title: const Text('Organizar categorías')),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(child: PistoLoader())
             : _error != null && _rows.isEmpty
             ? Center(
                 child: ErrorPanel(message: _error!, retry: _load),
