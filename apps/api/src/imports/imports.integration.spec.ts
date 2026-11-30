@@ -339,5 +339,7 @@ describe('Money Manager import boundary', () => {
     } finally {
       await db.close();
     }
-  });
+    // Levanta una base PGlite y aplica todas las migraciones: en CI ya pasa de
+    // los 5 s por omisión (y crece con cada migración).
+  }, 30000);
 });

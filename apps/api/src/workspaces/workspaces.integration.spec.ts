@@ -123,5 +123,6 @@ describe('workspace creation boundary', () => {
     } finally {
       await db.close();
     }
-  });
+    // Base PGlite con todas las migraciones: en CI ronda los 5 s por omisión.
+  }, 30000);
 });
