@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
@@ -55,7 +56,8 @@ class AccountCardSwatch extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = Color.lerp(color, Colors.black, .26)!;
-    final ink = 1.05 / (color.computeLuminance() + .05) >=
+    final ink =
+        1.05 / (color.computeLuminance() + .05) >=
             (color.computeLuminance() + .05) / .05
         ? Colors.white
         : Colors.black;
@@ -96,17 +98,17 @@ class AccountCardSwatch extends StatelessWidget {
 
 /// Icono de cada fondo en el selector del editor.
 IconData accountCardDesignIcon(String design) => switch (design) {
-  'gradient' => Icons.gradient,
-  'rings' => Icons.radio_button_unchecked,
-  'waves' => Icons.waves_rounded,
-  'diagonal' => Icons.texture_rounded,
-  'dots' => Icons.grain_rounded,
-  'grid' => Icons.grid_on_rounded,
-  'topo' => Icons.terrain_rounded,
-  'stripes' => Icons.reorder_rounded,
-  'mesh' => Icons.blur_on_rounded,
-  'monogram' => Icons.title_rounded,
-  _ => Icons.crop_square_rounded,
+  'gradient' => LucideIcons.blend,
+  'rings' => LucideIcons.circle,
+  'waves' => LucideIcons.waves,
+  'diagonal' => LucideIcons.slash,
+  'dots' => LucideIcons.grip,
+  'grid' => LucideIcons.grid3x3,
+  'topo' => LucideIcons.mountain,
+  'stripes' => LucideIcons.alignJustify,
+  'mesh' => LucideIcons.spline,
+  'monogram' => LucideIcons.type,
+  _ => LucideIcons.square,
 };
 
 /// Los fondos que se dibujan con trazos sobre el color de la tarjeta.
@@ -226,7 +228,7 @@ class AccountWalletCard extends StatelessWidget {
                               ),
                               child: Icon(
                                 value == null
-                                    ? Icons.layers_outlined
+                                    ? LucideIcons.layers
                                     : accountDisplayIcon(
                                         value.kind,
                                         value.icon,
@@ -646,7 +648,7 @@ class _AccountWalletStackState extends State<AccountWalletStack> {
               IconButton(
                 tooltip: 'Cuenta anterior',
                 onPressed: widget.enabled ? () => _step(-1) : null,
-                icon: const Icon(Icons.chevron_left),
+                icon: const Icon(LucideIcons.chevronLeft),
               ),
               Flexible(
                 child: Text(
@@ -659,7 +661,7 @@ class _AccountWalletStackState extends State<AccountWalletStack> {
               IconButton(
                 tooltip: 'Cuenta siguiente',
                 onPressed: widget.enabled ? () => _step(1) : null,
-                icon: const Icon(Icons.chevron_right),
+                icon: const Icon(LucideIcons.chevronRight),
               ),
             ],
           ),

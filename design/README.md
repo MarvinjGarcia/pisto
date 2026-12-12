@@ -22,5 +22,6 @@
 2. `npm run tokens`. Si algún par deja de cumplir su contraste, el script lo dice y sale con error.
 3. Regenerar capturas con `tools/ux-audit` y revisarlas en claro y oscuro.
 
-La tipografía es **Figtree** (SIL Open Font License). En el móvil vive en
-`apps/mobile/assets/fonts` (con su licencia) y en la web llega por `@fontsource-variable/figtree`.
+La tipografía del móvil es **Gabarito** (SIL Open Font License), en `apps/mobile/assets/fonts` con
+su licencia: cinco pesos fijos (400 a 800) sacados del archivo variable de Google Fonts con fonttools.
+La web sigue con Figtree (`@fontsource-variable/figtree`) hasta que se rediseñe.

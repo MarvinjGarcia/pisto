@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/tinted_dot.dart';
 import '../../core/text.dart';
@@ -23,35 +24,35 @@ class AccountKindStyle {
 const accountKindStyles = <String, AccountKindStyle>{
   'cash': AccountKindStyle(
     'Efectivo',
-    Icons.payments_outlined,
+    LucideIcons.banknote,
     Color(0xFF1D7A50),
     'banknote',
     '#1d7a50',
   ),
   'bank': AccountKindStyle(
     'Cuenta bancaria',
-    Icons.account_balance_outlined,
+    LucideIcons.landmark,
     Color(0xFF2F6FB3),
     'landmark',
     '#2f6fb3',
   ),
   'cooperative': AccountKindStyle(
     'Cooperativa',
-    Icons.groups_outlined,
+    LucideIcons.users,
     Color(0xFF2B7C86),
     'users',
     '#2b7c86',
   ),
   'credit': AccountKindStyle(
     'Tarjeta de crédito',
-    Icons.credit_card_outlined,
+    LucideIcons.creditCard,
     Color(0xFF8A5A9B),
     'credit-card',
     '#8a5a9b',
   ),
   'other': AccountKindStyle(
     'Otra',
-    Icons.account_balance_wallet_outlined,
+    LucideIcons.wallet,
     Color(0xFF6B6B6B),
     'wallet',
     '#6b6b6b',

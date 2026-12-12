@@ -7,6 +7,7 @@ import 'package:money_manager/features/home/home_spend_bar.dart';
 import 'package:money_manager/core/motion/skeleton.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/usage_store.dart';
+import 'package:money_manager/features/home/home_balance.dart';
 import 'package:money_manager/features/home/home_screen.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
@@ -15,6 +16,7 @@ import 'movements_test.dart' show record;
 import 'quick_add_test.dart' show ScriptedMovements;
 import 'statistics_test.dart' show FakeStatistics;
 import 'widget_test.dart' show FakeFinance;
+
 import 'package:money_manager/core/widgets/pisto_loader.dart';
 
 Account account(
@@ -137,18 +139,30 @@ void main() {
     expect(statistics.balanceRequests, isEmpty);
   });
 
-  testWidgets('the accounts moved to Cuentas, one tap from the balance', (
+  testWidgets('the open accounts are stacked as a wallet, the richest first', (
     tester,
   ) async {
     await render(tester);
-    for (final name in ['Efectivo', 'Banco', 'Ahorro aparte']) {
-      expect(find.text(name), findsNothing);
+    for (final name in ['Efectivo', 'Banco', 'Ahorro aparte', 'Dólares']) {
+      expect(find.text(name), findsOneWidget, reason: name);
     }
-    expect(find.text('Cuentas'), findsNothing);
+    expect(find.text('Cuenta vieja'), findsNothing);
+    // Delante va la cuenta con más saldo en lempiras, entera y con su saldo.
+    expect(find.text('Saldo actual'), findsOneWidget);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('Efectivo'), lessThan(top('Banco')));
     await tester.tap(find.text('Saldo total'));
     expect(openAccounts, 1);
     await tester.tap(find.text('L 2,650.00'));
     expect(openAccounts, 2);
+    // Tocar una de atrás la trae al frente, sin salir de Inicio.
+    await tester.tap(find.text('Efectivo'));
+    await tester.pumpAndSettle();
+    expect(openAccounts, 2);
+    expect(top('Banco'), lessThan(top('Efectivo')));
+    // La de delante abre Cuentas.
+    await tester.tap(find.text('Saldo actual'));
+    expect(openAccounts, 3);
   });
 
   testWidgets('loads only the current month summary for the ring', (
@@ -250,7 +264,10 @@ void main() {
       finance: HomeFinance([account('cash', 'Efectivo', 'HNL', 10000)]),
     );
     expect(find.byTooltip('Cambiar moneda'), findsNothing);
-    expect(find.text('HNL'), findsNothing);
+    expect(
+      find.descendant(of: find.byType(HomeBalance), matching: find.text('HNL')),
+      findsNothing,
+    );
   });
 
   testWidgets(

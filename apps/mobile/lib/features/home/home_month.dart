@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/format.dart';
 import '../../core/money_format.dart';
@@ -89,7 +90,7 @@ class HomeMonth extends StatelessWidget {
               child: metric(
                 'Ingresos',
                 totals?.income ?? BigInt.zero,
-                Icons.south_west,
+                LucideIcons.arrowDownLeft,
                 color: PistoColors.of(context).income,
               ),
             ),
@@ -98,7 +99,7 @@ class HomeMonth extends StatelessWidget {
               child: metric(
                 'Gastos',
                 totals?.expense ?? BigInt.zero,
-                Icons.north_east,
+                LucideIcons.arrowUpRight,
               ),
             ),
           ],

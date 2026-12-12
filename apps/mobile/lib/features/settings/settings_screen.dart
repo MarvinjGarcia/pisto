@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/catalogs/currencies.dart';
@@ -166,7 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (_ready)
           SettingsSection(
             first: true,
-            icon: Icons.person_outline,
+            icon: LucideIcons.user,
             title: 'Mi perfil',
             subtitle: 'Cómo te ve Pisto y con qué hora cuenta los días.',
             child: Form(
@@ -211,7 +212,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // es y se llega a él de un toque.
         SettingsSection(
           first: !_ready,
-          icon: Icons.layers_outlined,
+          icon: LucideIcons.layers,
           title: 'Espacio actual',
           subtitle: 'Su nombre y su moneda se cambian en Espacios.',
           child: _SpaceRow(
@@ -220,7 +221,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         SettingsSection(
-          icon: Icons.palette_outlined,
+          icon: LucideIcons.palette,
           title: 'Apariencia',
           subtitle: 'Tema, modo y temporadas. Se guarda en este dispositivo.',
           child: AppearanceControls(theme: widget.theme),
@@ -284,7 +285,7 @@ class _SpaceRow extends StatelessWidget {
                     color: scheme.tertiary,
                   ),
                 ),
-                Icon(Icons.chevron_right, color: scheme.tertiary),
+                Icon(LucideIcons.chevronRight, color: scheme.tertiary),
               ],
             ],
           ),

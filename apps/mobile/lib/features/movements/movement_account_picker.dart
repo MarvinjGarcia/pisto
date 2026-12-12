@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/motion/motion.dart';
 import '../accounts/account_style.dart';
@@ -102,13 +103,13 @@ class MovementAccountPicker extends StatelessWidget {
                                       shape: BoxShape.circle,
                                     ),
                                     child: Icon(
-                                      Icons.check_rounded,
+                                      LucideIcons.check,
                                       size: 18,
                                       color: theme.colorScheme.surface,
                                     ),
                                   )
                                 : Icon(
-                                    Icons.chevron_right_rounded,
+                                    LucideIcons.chevronRight,
                                     key: const ValueKey('available'),
                                     color: theme.colorScheme.onSurfaceVariant,
                                   ),

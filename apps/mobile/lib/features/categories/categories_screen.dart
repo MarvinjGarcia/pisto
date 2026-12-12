@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/catalog_controller.dart';
@@ -160,7 +161,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         onPressed: _busy || _catalog.error != null
                             ? null
                             : () => _edit(),
-                        icon: const Icon(Icons.add),
+                        icon: const Icon(LucideIcons.plus),
                       )
                     : null,
               ),
@@ -196,7 +197,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                           onSelected: (_) => setState(() => _kind = value),
                         ),
                       FilterChip(
-                        avatar: const Icon(Icons.archive_outlined, size: 16),
+                        avatar: const Icon(LucideIcons.archive, size: 16),
                         label: const Text('Archivadas'),
                         selected: _archived,
                         onSelected: (value) =>
@@ -211,7 +212,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     onChanged: (value) => setState(() => _query = value),
                     decoration: const InputDecoration(
                       labelText: 'Buscar categoría',
-                      prefixIcon: Icon(Icons.search),
+                      prefixIcon: Icon(LucideIcons.search),
                     ),
                   ),
                 ],

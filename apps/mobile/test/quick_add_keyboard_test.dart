@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 
@@ -57,7 +58,7 @@ void main() {
     expect(focused(tester), isTrue, reason: 'el teclado se abre solo');
     // Ya no hay teclas dibujadas por la app.
     expect(find.widgetWithText(InkWell, '7'), findsNothing);
-    expect(find.byIcon(Icons.backspace_outlined), findsNothing);
+    expect(find.byIcon(LucideIcons.delete), findsNothing);
     expect(find.bySemanticsLabel('Punto decimal'), findsNothing);
   });
 

@@ -121,7 +121,7 @@ ThemeData pistoTheme(
   );
   // Cifras tabulares (todas del mismo ancho) en texto corrido, títulos y
   // etiquetas: los importes de una lista quedan alineados dígito a dígito. Sin
-  // ellas, «1111» mide 67 px y «8888» 98 px en Figtree. Los titulares grandes
+  // ellas, «1111» sale más estrecho que «8888». Los titulares grandes
   // quedan proporcionales, que es como mejor se ven.
   TextStyle? tabular(TextStyle? style) =>
       style?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
@@ -178,9 +178,9 @@ ThemeData pistoTheme(
       color: p.surface,
       elevation: 0,
       margin: EdgeInsets.zero,
+      // Tarjeta blanca sobre papel, sin contorno: se separa del fondo por tono.
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
-        side: BorderSide(color: p.line),
       ),
     ),
     dividerTheme: DividerThemeData(color: p.line, space: 1, thickness: 1),

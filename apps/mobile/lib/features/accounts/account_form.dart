@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/catalogs/currencies.dart';
@@ -415,7 +416,7 @@ class _AccountFormState extends State<AccountForm> {
                                 onPressed: _busy
                                     ? null
                                     : () => Navigator.pop(context, false),
-                                icon: const Icon(Icons.close),
+                                icon: const Icon(LucideIcons.x),
                               ),
                             ],
                           ),
@@ -432,12 +433,12 @@ class _AccountFormState extends State<AccountForm> {
                         segments: const [
                           ButtonSegment(
                             value: 0,
-                            icon: Icon(Icons.account_balance_wallet_outlined),
+                            icon: Icon(LucideIcons.wallet),
                             label: Text('Cuenta'),
                           ),
                           ButtonSegment(
                             value: 1,
-                            icon: Icon(Icons.palette_outlined),
+                            icon: Icon(LucideIcons.palette),
                             label: Text('Diseño'),
                           ),
                         ],
@@ -669,8 +670,9 @@ class _AccountFormState extends State<AccountForm> {
                                                       ),
                                                 icon: Icon(
                                                   _customColor
-                                                      ? Icons.expand_less
-                                                      : Icons.tune_rounded,
+                                                      ? LucideIcons.chevronUp
+                                                      : LucideIcons
+                                                            .slidersHorizontal,
                                                   size: 18,
                                                 ),
                                                 label: const Text(

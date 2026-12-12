@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/semantic_colors.dart';
 import '../../core/theme/tokens.g.dart';
@@ -75,7 +76,11 @@ class HomeBalance extends StatelessWidget {
                             ),
                           ),
                           if (onOpenAccounts != null)
-                            Icon(Icons.chevron_right, size: 18, color: soft),
+                            Icon(
+                              LucideIcons.chevronRight,
+                              size: 18,
+                              color: soft,
+                            ),
                         ],
                       ),
                     ),
@@ -97,11 +102,7 @@ class HomeBalance extends StatelessWidget {
                 iconSize: 20,
                 visualDensity: VisualDensity.compact,
                 style: IconButton.styleFrom(foregroundColor: foreground),
-                icon: Icon(
-                  hidden
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                ),
+                icon: Icon(hidden ? LucideIcons.eyeOff : LucideIcons.eye),
               ),
           ],
         ),
@@ -160,7 +161,7 @@ class _CurrencySelector extends StatelessWidget {
           children: [
             Text(currency, style: label),
             const SizedBox(width: 4),
-            Icon(Icons.expand_more, size: 18, color: color),
+            Icon(LucideIcons.chevronDown, size: 18, color: color),
           ],
         ),
       ),

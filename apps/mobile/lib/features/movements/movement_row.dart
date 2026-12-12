@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/money_format.dart';
 import '../../core/motion/flight.dart';
@@ -110,9 +111,54 @@ String movementAmount(Movement movement) {
   );
 }
 
+/// Un trozo de la tarjeta blanca de un día: [top] redondea arriba (el
+/// encabezado), [bottom] abajo y deja aire antes del día siguiente, y
+/// [divider] traza la línea fina que separa un movimiento del anterior.
+class DayCard extends StatelessWidget {
+  const DayCard({
+    super.key,
+    required this.child,
+    this.top = false,
+    this.bottom = false,
+    this.divider = false,
+  });
+  final Widget child;
+  final bool top, bottom, divider;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const radius = Radius.circular(22);
+    return Padding(
+      padding: EdgeInsets.only(top: top ? 12 : 0),
+      child: Material(
+        color: theme.colorScheme.surfaceContainerLowest,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: BorderRadius.vertical(
+          top: top ? radius : Radius.zero,
+          bottom: bottom ? radius : Radius.zero,
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottom ? 6 : 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (divider) const Divider(height: 1, indent: 66, endIndent: 14),
+              child,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class DayHeader extends StatelessWidget {
-  const DayHeader({super.key, required this.group});
+  const DayHeader({super.key, required this.group, this.inCard = false});
   final DayGroup group;
+
+  /// Dentro de la tarjeta blanca del día: con margen a los lados y menos aire.
+  final bool inCard;
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +177,9 @@ class DayHeader extends StatelessWidget {
               )
               .join(' · ');
     return Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 4),
+      padding: inCard
+          ? const EdgeInsets.fromLTRB(14, 12, 14, 2)
+          : const EdgeInsets.only(top: 18, bottom: 4),
       child: Row(
         children: [
           Expanded(
@@ -174,7 +222,9 @@ Widget movementLeading(
         borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
       ),
       child: Icon(
-        movement.kind == 'transfer' ? Icons.swap_horiz : Icons.flag_outlined,
+        movement.kind == 'transfer'
+            ? LucideIcons.arrowLeftRight
+            : LucideIcons.flag,
         color: theme.colorScheme.onSurfaceVariant,
       ),
     );
@@ -191,6 +241,7 @@ class MovementRow extends StatelessWidget {
     this.hideAmount = false,
     this.showAccount = true,
     this.flightId,
+    this.inset = 0,
   });
   final Movement movement;
   final Category? category;
@@ -207,6 +258,10 @@ class MovementRow extends StatelessWidget {
   /// Escribe la cuenta en la segunda línea; Inicio la omite (la ve quien abre el
   /// movimiento) para que cada fila diga solo qué fue y de qué categoría.
   final bool showAccount;
+
+  /// Margen a los lados, dentro de una tarjeta; el toque sigue cubriendo todo
+  /// el ancho.
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
@@ -228,7 +283,7 @@ class MovementRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
+        padding: EdgeInsets.symmetric(vertical: 9, horizontal: inset),
         child: Row(
           children: [
             Opacity(

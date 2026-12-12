@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../theme/tokens.g.dart';
 
 /// Aviso tocable en lo alto de una lista que propone una tarea de orden
@@ -9,7 +11,7 @@ class HintBanner extends StatelessWidget {
     required this.title,
     required this.message,
     required this.onTap,
-    this.icon = Icons.auto_awesome_outlined,
+    this.icon = LucideIcons.sparkles,
   });
   final String title, message;
   final IconData icon;
@@ -40,7 +42,7 @@ class HintBanner extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: color),
+              Icon(LucideIcons.chevronRight, color: color),
             ],
           ),
         ),

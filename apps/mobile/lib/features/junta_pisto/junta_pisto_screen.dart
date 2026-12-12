@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/api/server_warmup.dart';
 import '../../core/brand/junta_pisto.dart';
 import '../../core/money_format.dart';
 import '../../core/motion/haptics.dart';
@@ -11,16 +13,21 @@ import '../../core/widgets/screen_title.dart';
 
 enum _Phase { intro, playing, done }
 
-/// «Junta pisto» desde «Más»: el minijuego de la espera, cuando se quiera, en
-/// rondas de [round]. Comparte el récord con el de la espera.
+/// «Junta pisto» desde «Más» o desde la píldora de espera: el minijuego, en
+/// rondas de [round]. Comparte el récord con el de la pantalla de carga.
+///
+/// Con [warmup] (abierto mientras el servidor despierta) dice arriba cómo va y
+/// avisa cuando ya contestó, sin cortar la partida: la persona decide.
 class JuntaPistoScreen extends StatefulWidget {
   const JuntaPistoScreen({
     super.key,
     this.round = const Duration(seconds: 60),
     this.random,
+    this.warmup,
   });
 
   final Duration round;
+  final ServerWarmup? warmup;
 
   /// Para pruebas: azar fijo.
   final math.Random? random;
@@ -91,6 +98,11 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
             subtitle: 'El minijuego de la espera, cuando quieras',
           ),
         ),
+        if (widget.warmup case final warmup?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: _ServerStatus(warmup: warmup),
+          ),
         Expanded(
           child: AnimatedSwitcher(
             duration: motionDuration(context, PistoMotion.standard),
@@ -138,7 +150,7 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
           ),
           _Rule(
             mark: Icon(
-              Icons.receipt_long_outlined,
+              LucideIcons.receiptText,
               color: PistoColors.of(context).negative,
             ),
             label: 'Factura: resta y corta la racha',
@@ -146,7 +158,7 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
             negative: true,
           ),
           _Rule(
-            mark: Icon(Icons.bolt_rounded, color: theme.colorScheme.onSurface),
+            mark: Icon(LucideIcons.zap, color: theme.colorScheme.onSurface),
             label:
                 '${JuntaPistoModel.streakForDouble} seguidas sin factura: '
                 'todo vale doble',
@@ -227,6 +239,91 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Cómo va el servidor mientras se juega. Cuando contesta lo dice una vez
+/// (con un toque háptico) y ofrece volver; no saca a nadie de la partida.
+class _ServerStatus extends StatefulWidget {
+  const _ServerStatus({required this.warmup});
+  final ServerWarmup warmup;
+
+  @override
+  State<_ServerStatus> createState() => _ServerStatusState();
+}
+
+class _ServerStatusState extends State<_ServerStatus> {
+  late bool _ready = !widget.warmup.sleeping;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.warmup.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.warmup.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final ready = !widget.warmup.sleeping;
+    if (ready == _ready || !mounted) return;
+    if (ready) Haptics.saved();
+    setState(() => _ready = ready);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = PistoColors.of(context);
+    final ready = _ready;
+    return Semantics(
+      liveRegion: true,
+      child: AnimatedContainer(
+        duration: motionDuration(context, PistoMotion.standard),
+        curve: PistoMotion.curve,
+        padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+        constraints: const BoxConstraints(minHeight: 48),
+        decoration: BoxDecoration(
+          color: ready
+              ? Color.alphaBlend(
+                  colors.income.withValues(alpha: .12),
+                  scheme.surfaceContainerLowest,
+                )
+              : scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              ready ? LucideIcons.circleCheckBig : LucideIcons.cloudSync,
+              size: 20,
+              color: ready ? colors.income : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                ready
+                    ? 'Pisto ya está listo.'
+                    : 'Despertando el servidor… Te avisamos aquí.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: ready ? scheme.onSurface : scheme.onSurfaceVariant,
+                  fontWeight: ready ? FontWeight.w600 : null,
+                ),
+              ),
+            ),
+            if (ready)
+              TextButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: const Text('Volver a Pisto'),
+              ),
+          ],
         ),
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
@@ -13,8 +14,10 @@ import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/screen_title.dart';
 import '../categories/category.dart';
 import '../categories/category_presentation.dart';
+import '../movements/movement_repository.dart';
 import '../movements/movements_preset.dart';
 import '../workspaces/finance_repository.dart';
+import 'account_split.dart';
 import 'category_breakdown.dart';
 import 'category_notes_sheet.dart';
 import 'flow_bars.dart';
@@ -29,6 +32,7 @@ class StatisticsScreen extends StatefulWidget {
     required this.workspace,
     required this.finance,
     required this.repository,
+    this.movements,
     this.onOpenMovements,
     this.clock,
     this.refresh,
@@ -36,6 +40,10 @@ class StatisticsScreen extends StatefulWidget {
   final Workspace workspace;
   final FinanceRepository finance;
   final StatisticsRepository repository;
+
+  /// Para repartir el gasto (o el ingreso) entre las cuentas; sin él, no se
+  /// muestra ese reparto.
+  final MovementRepository? movements;
 
   /// Lleva a Movimientos con los filtros de una categoría ya puestos.
   final ValueChanged<MovementsPreset>? onOpenMovements;
@@ -428,6 +436,28 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ),
           ],
         ),
+        // Con una cuenta elegida el reparto no diría nada.
+        if (widget.movements != null && _account == null)
+          AccountSplit(
+            repository: widget.movements!,
+            workspace: widget.workspace.id,
+            accounts: _accounts,
+            currency: currency,
+            kind: metric == StatMetric.income ? 'income' : 'expense',
+            from: range.from,
+            to: range.to,
+            refresh: report,
+            onOpen: widget.onOpenMovements == null
+                ? null
+                : (account) => widget.onOpenMovements!(
+                    MovementsPreset(
+                      kind: metric == StatMetric.income ? 'income' : 'expense',
+                      accountId: account.id,
+                      from: range.from,
+                      to: range.to,
+                    ),
+                  ),
+          ),
         const SizedBox(height: 20),
         // Con fuente grande la leyenda baja a otra línea en vez de desbordar.
         Row(
@@ -458,7 +488,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               tooltip: _table ? 'Ocultar tabla' : 'Ver como tabla',
               onPressed: () => setState(() => _table = !_table),
               icon: Icon(
-                _table ? Icons.expand_less : Icons.table_rows_outlined,
+                _table ? LucideIcons.chevronUp : LucideIcons.rows3,
                 size: 22,
               ),
             ),
@@ -718,7 +748,7 @@ class _AccountMenu extends StatelessWidget {
           color: filtered ? scheme.primaryContainer : scheme.surface,
           border: Border.all(color: scheme.outlineVariant),
         ),
-        child: const Icon(Icons.account_balance_wallet_outlined, size: 20),
+        child: const Icon(LucideIcons.wallet, size: 20),
       ),
     );
   }
@@ -750,7 +780,7 @@ class _CurrencyMenu extends StatelessWidget {
         children: [
           Text(currency, style: Theme.of(context).textTheme.labelMedium),
           const SizedBox(width: 4),
-          const Icon(Icons.expand_more, size: 18),
+          const Icon(LucideIcons.chevronDown, size: 18),
         ],
       ),
     ),

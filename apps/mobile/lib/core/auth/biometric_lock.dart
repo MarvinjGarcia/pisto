@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
+/// How long a trip to another app keeps Pisto (and an open protected space)
+/// unlocked. Content is still covered at once in the recent-apps view.
+const backgroundUnlockGracePeriod = Duration(minutes: 5);
+
 abstract interface class BiometricGateway {
   Future<bool> available();
   Future<bool> authenticate();

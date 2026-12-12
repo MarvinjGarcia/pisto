@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/server_warmup.dart';
@@ -21,6 +22,7 @@ import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/pisto_nav_bar.dart';
 import '../../core/widgets/title_bar.dart';
 import '../about/about_screen.dart';
+import '../accounts/account_detail_screen.dart';
 import '../accounts/accounts_screen.dart';
 import '../categories/categories_screen.dart';
 import '../home/home_screen.dart';
@@ -150,6 +152,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   /// cuanto conteste. Solo lo último pedido.
   VoidCallback? _afterWake;
 
+  /// «Junta pisto» abierto desde la espera: lo pendiente aguarda a que salga
+  /// del juego, para no abrir nada encima de la partida.
+  bool _playing = false;
+
   /// El aviso de «lo abrimos en cuanto responda» está a la vista.
   bool _waitNoticeShown = false;
   int _waitNotices = 0;
@@ -254,7 +260,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   void _serverChanged() {
     if (!mounted) return;
     setState(() {});
-    if (_asleep) return;
+    if (_asleep || _playing) return;
     final next = _afterWake;
     _afterWake = null;
     if (next != null) {
@@ -262,6 +268,24 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       next();
     }
     _runShortcut();
+  }
+
+  /// El juego mientras el servidor despierta. Al volver se hace lo que quedó
+  /// pendiente, si el servidor ya contestó.
+  Future<void> _playWhileWaiting() async {
+    if (_playing || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    _playing = true;
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PistoPage(child: JuntaPistoScreen(warmup: _warmup)),
+        ),
+      );
+    } finally {
+      _playing = false;
+    }
+    _serverChanged();
   }
 
   /// Hace [action] ya, o, si el servidor duerme, lo deja para cuando conteste
@@ -280,8 +304,22 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final serial = ++_waitNotices;
     final notice = messenger.showSnackBar(
       SnackBar(
-        content: Text(
-          'El servidor está despertando. $then en cuanto responda.',
+        content: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'El servidor está despertando. $then en cuanto responda.',
+              ),
+            ),
+            // El aviso tapa la píldora de espera: el juego también va aquí.
+            TextButton(
+              onPressed: _playWhileWaiting,
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.inversePrimary,
+              ),
+              child: const Text('Jugar'),
+            ),
+          ],
         ),
         duration: const Duration(minutes: 2),
         action: SnackBarAction(
@@ -334,6 +372,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     if (_pendingShortcut == null ||
         _loading ||
         _asleep ||
+        _playing ||
         !_canAccess ||
         workspace == null) {
       return;
@@ -477,23 +516,27 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   NavItem _item(_Tab tab) => switch (tab) {
     _Tab.home => const NavItem(
       label: 'Inicio',
-      icon: Icons.home_outlined,
-      selectedIcon: Icons.home,
+      icon: LucideIcons.wallet,
+      selectedIcon: LucideIcons.wallet,
+      glyph: NavGlyph.wallet,
     ),
     _Tab.movements => const NavItem(
       label: 'Movimientos',
-      icon: Icons.swap_horiz_rounded,
-      selectedIcon: Icons.swap_horiz_rounded,
+      icon: LucideIcons.arrowLeftRight,
+      selectedIcon: LucideIcons.arrowLeftRight,
+      glyph: NavGlyph.movements,
     ),
     _Tab.statistics => const NavItem(
       label: 'Estadísticas',
-      icon: Icons.bar_chart_outlined,
-      selectedIcon: Icons.bar_chart,
+      icon: LucideIcons.chartColumn,
+      selectedIcon: LucideIcons.chartColumn,
+      glyph: NavGlyph.statistics,
     ),
     _Tab.more => const NavItem(
       label: 'Más',
-      icon: Icons.grid_view_outlined,
-      selectedIcon: Icons.grid_view_rounded,
+      icon: LucideIcons.layoutGrid,
+      selectedIcon: LucideIcons.layoutGrid,
+      glyph: NavGlyph.more,
     ),
   };
 
@@ -665,8 +708,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                     backgroundColor: Theme.of(context).colorScheme.surface,
                     child: Icon(
                       widget.protection?.isProtected(space.id) == true
-                          ? Icons.lock_outline
-                          : Icons.layers_outlined,
+                          ? LucideIcons.lock
+                          : LucideIcons.layers,
                       color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
@@ -675,7 +718,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                     '${space.currency} · ${workspaceRole(space.role)}',
                   ),
                   trailing: space.id == _selected
-                      ? const Icon(Icons.check_circle)
+                      ? const Icon(LucideIcons.circleCheckBig)
                       : null,
                   selected: space.id == _selected,
                   onTap: () => Navigator.pop(context, space.id),
@@ -684,12 +727,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             if (widget.workspaces != null) ...[
               const Divider(),
               ListTile(
-                leading: const Icon(Icons.add),
+                leading: const Icon(LucideIcons.plus),
                 title: const Text('Crear espacio'),
                 onTap: () => Navigator.pop(context, 'create'),
               ),
               ListTile(
-                leading: const Icon(Icons.layers_outlined),
+                leading: const Icon(LucideIcons.layers),
                 title: const Text('Gestionar espacios'),
                 onTap: () => Navigator.pop(context, 'manage'),
               ),
@@ -706,7 +749,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     await _switchSpace(selected);
   }
 
-  Future<void> _newMovement(Workspace workspace) async {
+  Future<void> _newMovement(Workspace workspace, {String? account}) async {
     final repository = widget.movements;
     if (repository == null || _adding || !_canAccess) return;
     _adding = true;
@@ -719,6 +762,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         finance: widget.repository,
         repository: repository,
         usage: _usage,
+        account: account,
         onFirstMovement: () => first = true,
       );
     } finally {
@@ -775,6 +819,27 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         onOpenStatistics: widget.statistics == null
             ? null
             : () => _go(_Tab.statistics),
+        onOpenAccount: (account) => _whenAwake(
+          'Te llevamos a ${account.name}',
+          () => _open(
+            AccountDetailScreen(
+              key: ValueKey('${workspace.id}:account:${account.id}'),
+              workspace: workspace,
+              finance: widget.repository,
+              account: account,
+              movements: widget.movements,
+              onRegister: widget.movements == null
+                  ? null
+                  : (account) => _newMovement(workspace, account: account.id),
+              onOpenMovements: widget.movements == null
+                  ? null
+                  : (account) {
+                      Navigator.of(context).popUntil((r) => r.isFirst);
+                      _openPreset(MovementsPreset(accountId: account.id));
+                    },
+            ),
+          ),
+        ),
         onOpenAccounts: () => _whenAwake(
           'Te llevamos a Cuentas',
           () => _open(
@@ -804,6 +869,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         workspace: workspace,
         finance: widget.repository,
         repository: widget.statistics!,
+        movements: widget.movements,
         onOpenMovements: widget.movements == null ? null : _openPreset,
       ),
       _Tab.more => MoreScreen(
@@ -822,7 +888,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           // app misma.
           MoreEntry(
             group: 'Tu dinero',
-            icon: Icons.account_balance_wallet_outlined,
+            icon: LucideIcons.wallet,
             title: 'Cuentas',
             subtitle: 'Saldos, tipos y archivado',
             preview: AccountsPreview(
@@ -841,7 +907,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           ),
           MoreEntry(
             group: 'Tu dinero',
-            icon: Icons.sell_outlined,
+            icon: LucideIcons.tag,
             title: 'Categorías',
             subtitle: 'Ingresos y gastos, colores e iconos',
             preview: CategoriesPreview(
@@ -859,7 +925,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           if (widget.workspaces != null)
             MoreEntry(
               group: 'Espacios y respaldos',
-              icon: Icons.layers_outlined,
+              icon: LucideIcons.layers,
               title: 'Espacios',
               subtitle: 'Crear, editar y cambiar de espacio',
               onTap: _manageSpaces,
@@ -867,7 +933,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           if (widget.backups != null) ...[
             MoreEntry(
               group: 'Espacios y respaldos',
-              icon: Icons.file_upload_outlined,
+              icon: LucideIcons.upload,
               title: 'Exportar respaldo',
               subtitle: 'Guardar un archivo .pisto.json de este espacio',
               onTap: () => _open(
@@ -881,7 +947,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             if (workspace.canWrite)
               MoreEntry(
                 group: 'Espacios y respaldos',
-                icon: Icons.file_download_outlined,
+                icon: LucideIcons.download,
                 title: 'Importar respaldo',
                 subtitle: 'Restaurar .pisto.json o traer un .mmbackup',
                 onTap: () => _importBackup(workspace),
@@ -889,7 +955,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           ],
           MoreEntry(
             group: 'La app',
-            icon: Icons.settings_outlined,
+            icon: LucideIcons.settings,
             title: widget.settings == null ? 'Apariencia' : 'Configuración',
             subtitle: widget.settings == null
                 ? 'Tema claro u oscuro'
@@ -915,14 +981,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           ),
           MoreEntry(
             group: 'La app',
-            icon: Icons.savings_outlined,
+            icon: LucideIcons.piggyBank,
             title: 'Junta pisto',
             subtitle: 'El minijuego de la espera, cuando quieras',
             onTap: () => _open(const JuntaPistoScreen()),
           ),
           MoreEntry(
             group: 'La app',
-            icon: Icons.info_outline,
+            icon: LucideIcons.info,
             title: 'Acerca de Pisto',
             subtitle: 'Versión, lema y tus datos',
             onTap: () => _open(const AboutScreen()),
@@ -1054,6 +1120,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 creating: _adding,
                 waiting: _asleep,
                 waitingNote: !_waitNoticeShown,
+                onPlay: _playWhileWaiting,
                 onSelected: (index) => _go(tabs[index]),
               )
             : null,
@@ -1127,7 +1194,7 @@ class _TabTitle extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (protected) ...[
-                    Icon(Icons.lock_outline, size: 12, color: muted),
+                    Icon(LucideIcons.lock, size: 12, color: muted),
                     const SizedBox(width: 4),
                   ],
                   Flexible(

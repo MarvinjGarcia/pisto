@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/catalog_controller.dart';
@@ -159,14 +160,14 @@ class _AccountsScreenState extends State<AccountsScreen> {
                         onPressed: _busy || _catalog.error != null
                             ? null
                             : () => _edit(),
-                        icon: const Icon(Icons.add),
+                        icon: const Icon(LucideIcons.plus),
                       )
                     : null,
               ),
               if (canWrite && unclassified > 0 && !_catalog.loading) ...[
                 const SizedBox(height: 12),
                 HintBanner(
-                  icon: Icons.category_outlined,
+                  icon: LucideIcons.shapes,
                   title: unclassified == 1
                       ? '1 cuenta sin tipo'
                       : '$unclassified cuentas sin tipo',
@@ -234,11 +235,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
                       icon: accountKindStyle(selected.kind).icon,
                       label: accountKindStyle(selected.kind).label,
                     ),
-                    _Fact(icon: Icons.public, label: selected.currency),
+                    _Fact(icon: LucideIcons.globe, label: selected.currency),
                     _Fact(
                       icon: selected.included
-                          ? Icons.check_circle_outline
-                          : Icons.remove_circle_outline,
+                          ? LucideIcons.circleCheck
+                          : LucideIcons.circleMinus,
                       label: selected.included
                           ? 'Suma al saldo total'
                           : 'Fuera del saldo total',
@@ -257,13 +258,13 @@ class _AccountsScreenState extends State<AccountsScreen> {
                       FilledButton.icon(
                         style: compactButtonStyle,
                         onPressed: _busy ? null : () => _edit(selected),
-                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        icon: const Icon(LucideIcons.pencil, size: 18),
                         label: const Text('Editar cuenta'),
                       ),
                       TextButton.icon(
                         style: compactButtonStyle,
                         onPressed: _busy ? null : () => _archive(selected),
-                        icon: const Icon(Icons.archive_outlined, size: 18),
+                        icon: const Icon(LucideIcons.archive, size: 18),
                         label: const Text('Archivar cuenta'),
                       ),
                     ],

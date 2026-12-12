@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/text.dart';
 import '../../core/motion/content_transition.dart';
@@ -93,7 +94,7 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
           onSubmitted: (_) => FocusScope.of(context).unfocus(),
           decoration: const InputDecoration(
             hintText: 'Buscar categoría',
-            prefixIcon: Icon(Icons.search_rounded),
+            prefixIcon: Icon(LucideIcons.search),
             isDense: true,
             // Sin etiqueta: relleno propio para que el texto quede centrado.
             contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
@@ -164,8 +165,8 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
                         const SizedBox(width: 8),
                         Icon(
                           expanded == group.key
-                              ? Icons.expand_less
-                              : Icons.expand_more,
+                              ? LucideIcons.chevronUp
+                              : LucideIcons.chevronDown,
                           size: 20,
                         ),
                       ],
@@ -263,7 +264,7 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
                                     child: Padding(
                                       padding: const EdgeInsets.all(3),
                                       child: Icon(
-                                        Icons.check,
+                                        LucideIcons.check,
                                         size: 14,
                                         color: theme.colorScheme.surface,
                                       ),

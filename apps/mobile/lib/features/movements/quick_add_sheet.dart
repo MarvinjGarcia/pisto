@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/amount_input.dart';
 import '../../core/theme/semantic_colors.dart';
@@ -12,6 +13,7 @@ import '../../core/operation_id.dart';
 import '../../core/usage_store.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
+import '../accounts/account_mini_card.dart';
 import '../accounts/account_picker.dart';
 import '../accounts/account_style.dart';
 import '../workspaces/finance_repository.dart';
@@ -37,6 +39,7 @@ Future<bool?> showQuickAdd(
   required MovementRepository repository,
   UsageStore? usage,
   Movement? movement,
+  String? account,
   VoidCallback? onFirstMovement,
 }) {
   final form = QuickAddSheet(
@@ -45,6 +48,7 @@ Future<bool?> showQuickAdd(
     repository: repository,
     usage: usage,
     movement: movement,
+    account: account,
     onFirstMovement: onFirstMovement,
   );
   if (movement == null) {
@@ -93,6 +97,7 @@ class QuickAddSheet extends StatefulWidget {
     required this.repository,
     this.usage,
     this.movement,
+    this.account,
     this.onFirstMovement,
   });
   final Workspace workspace;
@@ -102,6 +107,10 @@ class QuickAddSheet extends StatefulWidget {
 
   /// Movimiento que se corrige; sin él, la pantalla crea uno nuevo.
   final Movement? movement;
+
+  /// Cuenta que viene elegida (al registrar desde el detalle de una cuenta);
+  /// sin ella, la última usada.
+  final String? account;
   final VoidCallback? onFirstMovement;
   @override
   State<QuickAddSheet> createState() => _QuickAddSheetState();
@@ -194,8 +203,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             !_editing &&
             movements != null &&
             movements.every((m) => m.kind == 'opening_balance');
-        _account = accounts.any((a) => a.id == remembered)
-            ? remembered
+        final preferred = widget.account ?? remembered;
+        _account = accounts.any((a) => a.id == preferred)
+            ? preferred
             : accounts.firstOrNull?.id;
         if (_editing) _prefill(accounts);
         _loaded = true;
@@ -617,13 +627,25 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         const Text(
           'Necesitas una cuenta activa. Crea una en Cuentas para registrar tu movimiento.',
         )
-      else
-        _accountMenu(
-          label: _kind == 'transfer' ? 'Cuenta de origen' : 'Cuenta',
-          selected: _account,
-          options: _accounts,
-          onSelected: _setAccount,
+      else ...[
+        // Las cuentas a la vista, como tarjetitas de colores: se elige de un
+        // toque, sin abrir otra hoja.
+        Text(
+          switch (_kind) {
+            'income' => '¿A qué cuenta entra?',
+            _ => '¿De qué cuenta sale?',
+          },
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
+        const SizedBox(height: 8),
+        AccountMiniCardRow(
+          accounts: _accounts,
+          selected: _account,
+          onSelected: _locked ? null : _setAccount,
+        ),
+      ],
     ],
   );
 
@@ -769,7 +791,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, size: 20),
+              const Icon(LucideIcons.chevronRight, size: 20),
             ],
           ),
         ),
@@ -815,7 +837,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: [
-                const Icon(Icons.note_add_outlined, size: 22),
+                const Icon(LucideIcons.filePlus, size: 22),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -828,7 +850,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 ),
                 Text('Añadir nota', style: theme.textTheme.labelMedium),
                 const SizedBox(width: 4),
-                const Icon(Icons.chevron_right_rounded, size: 20),
+                const Icon(LucideIcons.chevronRight, size: 20),
               ],
             ),
           ),
@@ -927,7 +949,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                           onPressed: _busy
                               ? null
                               : () => Navigator.pop(context),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(LucideIcons.x),
                         ),
                       ],
                     ),
@@ -1212,7 +1234,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           decoration: const InputDecoration(
             isDense: true,
             hintText: 'Buscar categoría',
-            prefixIcon: Icon(Icons.search),
+            prefixIcon: Icon(LucideIcons.search),
             // Sin etiqueta: relleno propio para que el texto quede centrado.
             contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           ),
@@ -1320,10 +1342,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                       account == null
                           ? const Padding(
                               padding: EdgeInsets.all(2),
-                              child: Icon(
-                                Icons.account_balance_wallet_outlined,
-                                size: 24,
-                              ),
+                              child: Icon(LucideIcons.wallet, size: 24),
                             )
                           : AccountDot(
                               kind: account.kind,
@@ -1351,16 +1370,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Icon(Icons.expand_more, size: 20),
+                      const Icon(LucideIcons.chevronDown, size: 20),
                     ],
                   ),
                 )
               : Chip(
                   avatar: account == null
-                      ? const Icon(
-                          Icons.account_balance_wallet_outlined,
-                          size: 18,
-                        )
+                      ? const Icon(LucideIcons.wallet, size: 18)
                       : AccountDot(
                           kind: account.kind,
                           icon: account.icon,
@@ -1368,7 +1384,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                           size: 24,
                         ),
                   label: Text(name),
-                  deleteIcon: const Icon(Icons.expand_more, size: 18),
+                  deleteIcon: const Icon(LucideIcons.chevronDown, size: 18),
                   onDeleted: null,
                 ),
         ),
@@ -1414,7 +1430,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       ..._dateChoiceWidgets(),
       if (!_noteOpen)
         ActionChip(
-          avatar: const Icon(Icons.add, size: 18),
+          avatar: const Icon(LucideIcons.plus, size: 18),
           label: const Text('Añadir nota'),
           onPressed: _locked ? null : () => setState(() => _noteOpen = true),
         ),
@@ -1446,7 +1462,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             },
     ),
     ChoiceChip(
-      avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+      avatar: const Icon(LucideIcons.calendar, size: 16),
       label: Text(_picked == null ? 'Otra fecha' : formatDay(_picked!)),
       selected: _when == _When.other,
       onSelected: _locked

@@ -205,7 +205,7 @@ void main() {
         final button = find.widgetWithText(FilledButton, label);
         expect(button, findsOneWidget, reason: label);
         // La pantalla mide 390 con 20 de margen: una barra mediría 350 (el texto de
-        // pruebas es más ancho que Figtree, de ahí un margen holgado).
+        // pruebas es más ancho que Gabarito, de ahí un margen holgado).
         expect(tester.getSize(button).width, lessThan(300), reason: label);
         // Pegado a la derecha, bajo los campos.
         expect(tester.getTopRight(button).dx, closeTo(370, 1), reason: label);

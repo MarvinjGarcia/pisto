@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'category.dart';
 import 'category_palette.dart';
@@ -58,7 +59,7 @@ class CategorySwatches extends StatelessWidget {
                       ),
                       child: color.hex == value
                           ? const Icon(
-                              Icons.check,
+                              LucideIcons.check,
                               size: 18,
                               color: Colors.white,
                             )

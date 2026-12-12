@@ -27,8 +27,8 @@ void main() {
   // Solo al sacar capturas: con letra de verdad en lugar de los cuadros de Ahem.
   setUpAll(() async {
     if (directory.isEmpty) return;
-    final fonts = FontLoader('Figtree')
-      ..addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'));
+    final fonts = FontLoader('Gabarito')
+      ..addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'));
     final icons = FontLoader('MaterialIcons')
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
     await fonts.load();

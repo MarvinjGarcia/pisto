@@ -11,6 +11,7 @@ import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/statistics/category_notes_sheet.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'movements_test.dart' show FakeMovements;
 import 'statistics_test.dart' show FakeStatistics;
@@ -117,7 +118,7 @@ void main() {
         await tester.ensureVisible(find.text('Cambiar espacio'));
         await tester.tap(find.text('Cambiar espacio'));
         await tester.pumpAndSettle();
-        expect(find.byIcon(Icons.check_circle), findsOneWidget);
+        expect(find.byIcon(LucideIcons.circleCheckBig), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Respaldo'),
           140,
@@ -298,7 +299,7 @@ void main() {
       await render(tester);
       await tester.tap(tab('Estadísticas'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.chevron_right).first);
+      await tester.tap(find.byIcon(LucideIcons.chevronRight).first);
       await tester.pumpAndSettle();
       // La categoría abre su detalle por nota; de ahí se va a sus movimientos.
       await tester.tap(

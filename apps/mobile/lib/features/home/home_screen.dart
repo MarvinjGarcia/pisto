@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
@@ -18,13 +19,14 @@ import '../statistics/statistics_repository.dart';
 import '../workspaces/finance_repository.dart';
 import 'home_balance.dart';
 import 'home_month.dart';
+import 'home_wallet.dart';
 import '../../core/widgets/pisto_loader.dart';
 
-/// Inicio: cuánto tienes, cómo va el mes y lo último que anotaste.
+/// Inicio: cuánto tienes, en qué cuentas y lo último que anotaste.
 ///
-/// Tres cosas y una gráfica, sin tarjetas: el saldo total, los ingresos y gastos
-/// del mes con su anillo por categoría, y los últimos tres movimientos. El
-/// detalle (categorías, cuentas, rangos) vive en Estadísticas y en Cuentas.
+/// Arriba el saldo total; debajo, las cuentas apiladas como en una billetera,
+/// con la elegida delante y sus últimos tres movimientos; al final, cómo va el
+/// mes. El detalle (categorías, rangos) vive en Estadísticas y en Cuentas.
 ///
 /// Solo las cuentas son imprescindibles: si una gráfica falla, el resto sigue
 /// visible y se ofrece reintentar.
@@ -37,6 +39,7 @@ class HomeScreen extends StatefulWidget {
     this.movements,
     this.onOpenMovements,
     this.onOpenAccounts,
+    this.onOpenAccount,
     this.onOpenStatistics,
     this.clock,
     this.refresh,
@@ -46,6 +49,10 @@ class HomeScreen extends StatefulWidget {
   final StatisticsRepository? statistics;
   final MovementRepository? movements;
   final VoidCallback? onOpenMovements, onOpenAccounts;
+
+  /// El detalle de una cuenta (al tocar la tarjeta de delante); sin él, la
+  /// tarjeta lleva a Cuentas.
+  final ValueChanged<Account>? onOpenAccount;
   final VoidCallback? onOpenStatistics;
   final DateTime Function()? clock;
 
@@ -61,6 +68,7 @@ typedef _HomeData = ({
   List<Category>? categories,
   Statistics? month,
   MovementPage? recent,
+  String? wallet,
 });
 
 class _HomeScreenState extends State<HomeScreen> {
@@ -69,6 +77,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Statistics? _month;
   MovementPage? _recent;
+
+  /// La cuenta que va delante en la billetera; sus movimientos son los que se
+  /// ven debajo.
+  String? _walletId;
+  bool _walletPicked = false, _recentLoading = false;
+  int _recentGeneration = 0;
   String? _currency, _error;
   bool _loading = true, _partial = false;
 
@@ -147,28 +161,78 @@ class _HomeScreenState extends State<HomeScreen> {
               'granularity': 'month',
             }),
           );
+    // Los movimientos son los de la cuenta de delante, que depende de las
+    // cuentas: se piden en cuanto llegan.
+    final accounts = await accountsFuture;
+    final wallet = _walletFor(accounts);
     final recentFuture = movements == null
         ? Future<MovementPage?>.value()
-        : _try(
-            () => movements.movements(id, {
-              'limit': '3',
-              'offset': '0',
-              'includeCancelled': 'false',
-            }),
-          );
+        : _try(() => movements.movements(id, _recentQuery(wallet)));
     return (
-      accounts: await accountsFuture,
+      accounts: accounts,
       categories: await categoriesFuture,
       month: await monthFuture,
       recent: await recentFuture,
+      wallet: wallet,
     );
+  }
+
+  Map<String, String> _recentQuery(String? wallet) => {
+    'limit': '3',
+    'offset': '0',
+    'includeCancelled': 'false',
+    'accountId': ?wallet,
+  };
+
+  /// La elegida, si sigue abierta; si no, la de más saldo.
+  String? _walletFor(List<Account> accounts) {
+    final current = _walletId;
+    if (current != null &&
+        accounts.any((a) => a.id == current && !a.archived)) {
+      return current;
+    }
+    return defaultWalletAccount(accounts, widget.workspace.currency);
+  }
+
+  /// Trae al frente otra cuenta y carga sus movimientos; mientras llegan, los
+  /// anteriores se ven atenuados.
+  Future<void> _selectWallet(String id) async {
+    if (id == _walletId) return;
+    setState(() {
+      _walletId = id;
+      _walletPicked = true;
+    });
+    await _loadRecent();
+  }
+
+  Future<void> _loadRecent() async {
+    final movements = widget.movements;
+    if (movements == null) return;
+    final generation = ++_recentGeneration;
+    setState(() => _recentLoading = true);
+    final page = await _try(
+      () => movements.movements(widget.workspace.id, _recentQuery(_walletId)),
+    );
+    if (!mounted || generation != _recentGeneration) return;
+    setState(() {
+      _recent = page;
+      _recentLoading = false;
+    });
   }
 
   void _show(_HomeData data, {required bool copy}) {
     _accounts = data.accounts;
     _categories = data.categories ?? const [];
     _month = data.month;
-    _recent = data.recent;
+    // Si mientras cargaba se eligió otra cuenta, lo que llegó es de la anterior.
+    if (_walletId == null || _walletId == data.wallet) {
+      _walletId = data.wallet;
+      _recent = data.recent;
+    } else if (!_recentLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadRecent();
+      });
+    }
     // En la copia puede faltar el resumen; no es un fallo del servidor.
     _partial = !copy && widget.statistics != null && data.month == null;
     _fromCopy = copy;
@@ -236,6 +300,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final now = _now;
     final month = _month;
     final categoriesById = {for (final c in _categories) c.id: c};
+    final wallet = _accounts!.where((a) => !a.archived).toList();
+    final walletName = wallet.length > 1
+        ? wallet.where((a) => a.id == _walletId).firstOrNull?.name
+        : null;
     return PistoRefresh(
       onRefresh: _load,
       child: ListView(
@@ -297,10 +365,80 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
+            if (wallet.isNotEmpty && _walletId != null)
+              StaggeredEntry(
+                key: const ValueKey('home-wallet'),
+                index: 1,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 20),
+                  child: HomeWallet(
+                    accounts: wallet,
+                    selected: _walletId!,
+                    onSelected: _selectWallet,
+                    onOpen:
+                        widget.onOpenAccount ??
+                        (widget.onOpenAccounts == null
+                            ? null
+                            : (_) => widget.onOpenAccounts!()),
+                    onOpenAccounts: widget.onOpenAccounts,
+                  ),
+                ),
+              ),
+            if (_recent != null && (_recent!.items.isNotEmpty || _walletPicked))
+              StaggeredEntry(
+                key: const ValueKey('home-recent'),
+                index: 2,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 24),
+                  child: AnimatedOpacity(
+                    opacity: _recentLoading ? .45 : 1,
+                    duration: motionDuration(context, PistoMotion.fast),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _SectionTitle(
+                          title: 'Últimos movimientos',
+                          trailing: widget.onOpenMovements == null
+                              ? null
+                              : _SectionLink(
+                                  label: 'Ver todos',
+                                  onPressed: widget.onOpenMovements!,
+                                ),
+                        ),
+                        if (walletName != null)
+                          Text('En $walletName', style: muted),
+                        const SizedBox(height: 8),
+                        if (_recent!.items.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text(
+                              'Aún no hay movimientos en esta cuenta.',
+                              style: muted,
+                            ),
+                          ),
+                        for (final (index, movement)
+                            in _recent!.items.take(3).indexed) ...[
+                          if (index > 0) const Divider(indent: 52),
+                          MovementRow(
+                            movement: movement,
+                            hideAmount: _hidden || _privacy.hideAmounts,
+                            showAccount: walletName == null,
+                            category: movementCategory(
+                              movement,
+                              categoriesById,
+                            ),
+                            onTap: widget.onOpenMovements ?? () {},
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             if (month != null)
               StaggeredEntry(
                 key: const ValueKey('home-month'),
-                index: 1,
+                index: 3,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 28),
                   child: HomeMonth(
@@ -314,40 +452,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
           ],
-          if (_recent != null && _recent!.items.isNotEmpty)
-            StaggeredEntry(
-              key: const ValueKey('home-recent'),
-              index: 2,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _SectionTitle(
-                      title: 'Últimos movimientos',
-                      trailing: widget.onOpenMovements == null
-                          ? null
-                          : _SectionLink(
-                              label: 'Ver todos',
-                              onPressed: widget.onOpenMovements!,
-                            ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final (index, movement)
-                        in _recent!.items.take(3).indexed) ...[
-                      if (index > 0) const Divider(indent: 52),
-                      MovementRow(
-                        movement: movement,
-                        hideAmount: _hidden || _privacy.hideAmounts,
-                        showAccount: true,
-                        category: movementCategory(movement, categoriesById),
-                        onTap: widget.onOpenMovements ?? () {},
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -467,7 +571,7 @@ class _SectionLink extends StatelessWidget {
         textStyle: Theme.of(context).textTheme.labelMedium
             ?.copyWith(fontWeight: FontWeight.w600),
       ),
-      icon: const Icon(Icons.chevron_right, size: 18),
+      icon: const Icon(LucideIcons.chevronRight, size: 18),
       label: Text(label),
     ),
   );
@@ -508,7 +612,7 @@ class _CopyNotice extends StatelessWidget {
               dimension: 16,
               child: offline
                   ? Icon(
-                      Icons.cloud_off_outlined,
+                      LucideIcons.cloudOff,
                       size: 16,
                       color: theme.colorScheme.onSurfaceVariant,
                     )

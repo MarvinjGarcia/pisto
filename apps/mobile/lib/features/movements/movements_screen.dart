@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
@@ -73,6 +74,13 @@ class MovementsScreen extends StatefulWidget {
 class _Intro {
   const _Intro();
 }
+
+OutlineInputBorder _searchBorder([Color? focus]) => OutlineInputBorder(
+  borderRadius: BorderRadius.circular(999),
+  borderSide: focus == null
+      ? BorderSide.none
+      : BorderSide(color: focus, width: 1.5),
+);
 
 class _Footer {
   const _Footer();
@@ -672,7 +680,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
             padding: const EdgeInsets.only(bottom: 12),
             child: FilledButton.icon(
               onPressed: busy ? null : () => _form(),
-              icon: const Icon(Icons.add),
+              icon: const Icon(LucideIcons.plus),
               label: const Text('Nuevo movimiento'),
             ),
           ),
@@ -691,6 +699,15 @@ class _MovementsScreenState extends State<MovementsScreen> {
                 },
                 decoration: InputDecoration(
                   isDense: true,
+                  // Una píldora blanca sobre el papel, como las tarjetas.
+                  fillColor: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerLowest,
+                  border: _searchBorder(),
+                  enabledBorder: _searchBorder(),
+                  focusedBorder: _searchBorder(
+                    Theme.of(context).colorScheme.onSurface,
+                  ),
                   // Corto para caber junto al botón de filtros; qué se busca lo
                   // explica el aviso de «sin resultados».
                   hintText: 'Buscar movimientos',
@@ -698,13 +715,13 @@ class _MovementsScreenState extends State<MovementsScreen> {
                     horizontal: 12,
                     vertical: 14,
                   ),
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: const Icon(LucideIcons.search),
                   suffixIcon: _searchField.text.isEmpty
                       ? null
                       : IconButton(
                           tooltip: 'Borrar búsqueda',
                           onPressed: _clearSearch,
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(LucideIcons.x),
                         ),
                 ),
               ),
@@ -762,7 +779,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
                       children: [
                         Expanded(
                           child: _TotalPill(
-                            icon: Icons.south_west_rounded,
+                            icon: LucideIcons.arrowDownLeft,
                             text:
                                 'Ingresos ${privacy.summary(BigInt.parse(total['income_minor'].toString()), total['currency'] as String)}',
                             color: colors.income,
@@ -771,7 +788,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _TotalPill(
-                            icon: Icons.north_east_rounded,
+                            icon: LucideIcons.arrowUpRight,
                             text:
                                 'Gastos ${privacy.summary(BigInt.parse(total['expense_minor'].toString()), total['currency'] as String)}',
                             color: theme.colorScheme.onSurface,
@@ -838,11 +855,15 @@ class _MovementsScreenState extends State<MovementsScreen> {
   @override
   Widget build(BuildContext context) {
     final byId = {for (final c in _categories) c.id: c};
+    final groups = groupByDay(_items);
     final entries = <Object>[
       const _Intro(),
-      for (final group in groupByDay(_items)) ...[group, ...group.items],
+      for (final group in groups) ...[group, ...group.items],
       const _Footer(),
     ];
+    // Cada día es una tarjeta blanca: su encabezado abre la tarjeta y su último
+    // movimiento la cierra. La lista sigue construyéndose fila por fila.
+    final lastOfDay = {for (final group in groups) group.items.last.id};
     final selected = _accounts.where((a) => a.id == _account).firstOrNull;
     return Stack(
       children: [
@@ -863,7 +884,10 @@ class _MovementsScreenState extends State<MovementsScreen> {
                   key: ValueKey('day:$index'),
                   index: index,
                   enabled: _entering,
-                  child: DayHeader(group: entry),
+                  child: DayCard(
+                    top: true,
+                    child: DayHeader(group: entry, inCard: true),
+                  ),
                 );
               }
               if (entry is Movement) {
@@ -875,30 +899,36 @@ class _MovementsScreenState extends State<MovementsScreen> {
                     movement: entry,
                     category: category,
                     flightId: 'movement:${entry.id}',
+                    inset: 14,
                     onTap: () => _showDetail(entry, category),
                   ),
                 );
+                final first = entries[index - 1] is DayGroup;
                 return StaggeredEntry(
                   key: ValueKey('${entry.id}:$index'),
                   index: index,
                   enabled: _entering,
-                  child: _canSwipe(entry)
-                      ? Dismissible(
-                          key: ValueKey('swipe:${entry.id}'),
-                          movementDuration: motionDuration(
-                            context,
-                            const Duration(milliseconds: 200),
-                          ),
-                          resizeDuration: motionDuration(
-                            context,
-                            const Duration(milliseconds: 180),
-                          ),
-                          direction: DismissDirection.endToStart,
-                          background: const _SwipeBackground(),
-                          onDismissed: (_) => _swipeCancel(entry),
-                          child: row,
-                        )
-                      : row,
+                  child: DayCard(
+                    bottom: lastOfDay.contains(entry.id),
+                    divider: !first,
+                    child: _canSwipe(entry)
+                        ? Dismissible(
+                            key: ValueKey('swipe:${entry.id}'),
+                            movementDuration: motionDuration(
+                              context,
+                              const Duration(milliseconds: 200),
+                            ),
+                            resizeDuration: motionDuration(
+                              context,
+                              const Duration(milliseconds: 180),
+                            ),
+                            direction: DismissDirection.endToStart,
+                            background: const _SwipeBackground(),
+                            onDismissed: (_) => _swipeCancel(entry),
+                            child: row,
+                          )
+                        : row,
+                  ),
                 );
               }
               if (_loadingMore) {
@@ -1037,7 +1067,7 @@ class _SwipeBackground extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Icon(Icons.block, color: scheme.onErrorContainer),
+          Icon(LucideIcons.ban, color: scheme.onErrorContainer),
         ],
       ),
     );
@@ -1094,11 +1124,9 @@ class _FiltersButton extends StatelessWidget {
         excludeSemantics: true,
         child: Material(
           key: filtersButtonKey,
-          // Sin filtros, el mismo fondo tonal que el campo de búsqueda.
-          color: on ? scheme.onSurface : scheme.surfaceContainerHighest,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-          ),
+          // Sin filtros, blanco como el campo de búsqueda.
+          color: on ? scheme.onSurface : scheme.surfaceContainerLowest,
+          shape: const CircleBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
@@ -1109,7 +1137,7 @@ class _FiltersButton extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   Icon(
-                    Icons.tune,
+                    LucideIcons.slidersHorizontal,
                     size: 22,
                     color: on ? scheme.surface : scheme.onSurface,
                   ),
@@ -1158,7 +1186,7 @@ class _TotalsNote extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Icon(
-        Icons.info_outline,
+        LucideIcons.info,
         size: 18,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
@@ -1254,7 +1282,7 @@ class _FiltersSheetState extends State<_FiltersSheet> {
             ),
             const SizedBox(width: 4),
             Icon(
-              Icons.expand_more,
+              LucideIcons.chevronDown,
               size: 20,
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -1550,8 +1578,8 @@ class _MovementDetail extends StatelessWidget {
                               ),
                               child: Icon(
                                 movement.kind == 'transfer'
-                                    ? Icons.swap_horiz
-                                    : Icons.flag_outlined,
+                                    ? LucideIcons.arrowLeftRight
+                                    : LucideIcons.flag,
                                 color: muted,
                               ),
                             ),
@@ -1746,7 +1774,7 @@ class _WalletStrip extends StatelessWidget {
               children: [
                 Icon(
                   value == null
-                      ? Icons.layers_outlined
+                      ? LucideIcons.layers
                       : accountDisplayIcon(value.kind, value.icon),
                   size: 18,
                   color: ink,

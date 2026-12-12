@@ -15,6 +15,7 @@ import 'package:money_manager/features/accounts/accounts_screen.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'catalog_test.dart' show CatalogFake, workspace, showForm;
 import 'movements_test.dart' show FakeMovements;
@@ -122,7 +123,7 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.close))
+          .widget<IconButton>(find.widgetWithIcon(IconButton, LucideIcons.x))
           .onPressed,
       isNull,
     );
@@ -244,8 +245,8 @@ void main() {
   });
   setUpAll(() async {
     await (FontLoader(
-      'Figtree',
-    )..addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'))).load();
+      'Gabarito',
+    )..addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'))).load();
     await (FontLoader(
       'MaterialIcons',
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();

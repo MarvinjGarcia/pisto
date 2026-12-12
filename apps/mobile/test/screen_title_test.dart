@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/screen_title.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 void main() {
-  Future<void> render(WidgetTester tester, Widget child) =>
-      tester.pumpWidget(
-        MaterialApp(
-          theme: pistoTheme(Brightness.light),
-          home: Scaffold(body: child),
-        ),
-      );
+  Future<void> render(WidgetTester tester, Widget child) => tester.pumpWidget(
+    MaterialApp(
+      theme: pistoTheme(Brightness.light),
+      home: Scaffold(body: child),
+    ),
+  );
 
   testWidgets('shows the module name as a semantic header', (tester) async {
     final handle = tester.ensureSemantics();
@@ -52,7 +52,7 @@ void main() {
         trailing: IconButton.filled(
           tooltip: 'Nueva cuenta',
           onPressed: () => taps++,
-          icon: const Icon(Icons.add),
+          icon: const Icon(LucideIcons.plus),
         ),
       ),
     );
@@ -74,7 +74,7 @@ void main() {
         'Acerca de Pisto y de todo lo que hace por tu dinero',
         trailing: IconButton.filled(
           onPressed: () {},
-          icon: const Icon(Icons.add),
+          icon: const Icon(LucideIcons.plus),
         ),
       ),
     );

@@ -151,8 +151,8 @@ void main() {
       await tester.tap(find.text('Ingresar'));
       await tester.pumpAndSettle();
       expect(find.text('Saldo total'), findsOneWidget);
-      // El saldo aparece grande; las cuentas ya no se listan en Inicio.
-      expect(find.text('L 25.00'), findsOneWidget);
+      // El saldo total y, debajo, la única cuenta en la billetera.
+      expect(find.text('L 25.00'), findsNWidgets(2));
     },
   );
   testWidgets(

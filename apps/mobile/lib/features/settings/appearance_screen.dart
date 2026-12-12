@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/screen_title.dart';
@@ -16,7 +17,7 @@ class AppearanceScreen extends StatelessWidget {
       const ScreenTitle('Apariencia'),
       SettingsSection(
         first: true,
-        icon: Icons.palette_outlined,
+        icon: LucideIcons.palette,
         title: 'Tema y modo',
         subtitle: 'Tema, modo y temporadas. Se guarda en este dispositivo.',
         child: AppearanceControls(theme: theme),

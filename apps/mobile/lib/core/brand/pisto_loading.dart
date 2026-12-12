@@ -536,28 +536,143 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                         ),
                       ],
                     )
-                  : Center(
+                  : Stack(
                       key: const ValueKey('calm'),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 32,
-                          vertical: 40,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 340),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const PistoBrandIntro(),
-                              const SizedBox(height: 36),
-                              status,
-                            ],
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: Center(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 32,
+                                vertical: 40,
+                              ),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 340,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const PistoBrandIntro(),
+                                    const SizedBox(height: 36),
+                                    status,
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        // Las tarjetas de la billetera asoman desde abajo: lo
+                        // que viene es Inicio. Solo si sobra alto para no
+                        // tapar el mensaje.
+                        if (box.maxHeight >= 560 &&
+                            MediaQuery.textScalerOf(context).scale(16) <= 24)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: -MediaQuery.paddingOf(context).bottom,
+                            child: const Center(child: PeekingCards()),
+                          ),
+                      ],
                     ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// Cuatro tarjetas apiladas que suben una tras otra y se quedan asomando por
+/// el borde de abajo, como la billetera que espera en Inicio. Solo adorno: el
+/// lector de pantalla no las anuncia. Con «reducir animaciones» ya están ahí.
+class PeekingCards extends StatefulWidget {
+  const PeekingCards({super.key});
+
+  static const _colors = [
+    (Color(0xFF3B3A40), Color(0xFF1F1E22)),
+    (Color(0xFF3C9A66), Color(0xFF24764A)),
+    (Color(0xFF8A62E0), Color(0xFF6440BE)),
+    (Color(0xFF2F56B8), Color(0xFF1E3F95)),
+  ];
+
+  @override
+  State<PeekingCards> createState() => _PeekingCardsState();
+}
+
+class _PeekingCardsState extends State<PeekingCards>
+    with SingleTickerProviderStateMixin {
+  late final _rise = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1250),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduceMotion(context)) {
+      _rise.value = 1;
+    } else if (_rise.value == 0 && !_rise.isAnimating) {
+      _rise.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _rise.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const width = 210.0, height = 132.0, step = 20.0;
+    const count = 4;
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: width,
+        height: step * (count - 1) + 46,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (var i = 0; i < count; i++)
+              AnimatedBuilder(
+                animation: _rise,
+                builder: (context, child) {
+                  // Empiezan cuando la p ya se abrió en el logotipo.
+                  final start = .28 + i * .09;
+                  final local = ((_rise.value - start) / .45).clamp(0.0, 1.0);
+                  final eased = PistoMotion.spring.transform(local);
+                  return Positioned(
+                    left: 0,
+                    right: 0,
+                    top: i * step + (1 - eased) * 180,
+                    height: height,
+                    child: Opacity(opacity: local == 0 ? 0 : 1, child: child),
+                  );
+                },
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        PeekingCards._colors[i].$1,
+                        PeekingCards._colors[i].$2,
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: .12),
+                        blurRadius: 10,
+                        offset: const Offset(0, -2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

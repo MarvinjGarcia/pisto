@@ -3,12 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/categories/category.dart';
+import 'package:money_manager/features/accounts/account_mini_card.dart';
 import 'package:money_manager/features/accounts/account_picker.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 import 'package:money_manager/features/movements/movement_type_selector.dart';
 import 'package:money_manager/features/movements/movement_flow.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'amount_helpers.dart';
 
@@ -96,6 +98,34 @@ Category cat(String id, String name, {String kind = 'expense'}) => Category(
   icon: null,
   archived: false,
 );
+
+String? picked;
+
+/// La hoja para elegir cuenta, abierta sola: Registrar ya enseña las cuentas
+/// en fila, y la hoja queda para corregir un movimiento y para el resumen.
+Future<void> openPicker(WidgetTester tester) async {
+  final accounts = await StyledQuickFinance().accounts('ws');
+  picked = null;
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async => picked = await showAccountPicker(
+              context,
+              title: 'Cuenta',
+              accounts: accounts,
+              selected: 'cash',
+            ),
+            child: const Text('Elegir'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Elegir'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   late FakeMovements repository;
@@ -206,19 +236,27 @@ void main() {
     expect(size(), 40);
   });
 
-  testWidgets('the account is a pill with its name, not a card with labels', (
+  testWidgets('the accounts are little cards in a row, chosen with one tap', (
     tester,
   ) async {
     await open(tester);
+    bool chosen(String id) => tester
+        .widget<Semantics>(find.byKey(accountMiniCardKey(id)))
+        .properties
+        .selected!;
     // Las cuentas de prueba se llaman como su id; la elegida por omisión es «cash».
-    expect(find.text('cash'), findsOneWidget);
-    // Ni la etiqueta «Cuenta» ni el tipo y la moneda: eso lo dice la hoja.
-    expect(find.text('Cuenta'), findsNothing);
-    expect(find.textContaining('· HNL'), findsNothing);
-    // En una transferencia la píldora aclara que es la cuenta de origen.
-    await tester.tap(find.byKey(movementTypeOptionKey('transfer')));
+    expect(find.text('¿De qué cuenta sale?'), findsOneWidget);
+    expect(chosen('cash'), isTrue);
+    expect(chosen('bank'), isFalse);
+    // Sin abrir otra hoja: tocar la tarjeta la elige.
+    await tester.tap(find.byKey(accountMiniCardKey('bank')));
     await tester.pumpAndSettle();
-    expect(find.text('Desde '), findsOneWidget);
+    expect(find.byKey(accountPickerSheetKey), findsNothing);
+    expect(chosen('bank'), isTrue);
+    expect(chosen('cash'), isFalse);
+    await tester.tap(find.byKey(movementTypeOptionKey('income')));
+    await tester.pumpAndSettle();
+    expect(find.text('¿A qué cuenta entra?'), findsOneWidget);
   });
 
   testWidgets('the chosen movement type is the one in ink', (tester) async {
@@ -272,10 +310,7 @@ void main() {
   testWidgets('account picker reuses each configured account type', (
     tester,
   ) async {
-    finance = StyledQuickFinance();
-    await open(tester);
-    await tester.tap(find.text('Efectivo').first);
-    await tester.pumpAndSettle();
+    await openPicker(tester);
     expect(find.byKey(accountPickerSheetKey), findsOneWidget);
     expect(
       find.text(
@@ -293,29 +328,26 @@ void main() {
     expect(find.text('Cuenta bancaria · HNL'), findsOneWidget);
     await tester.tap(find.byKey(accountPickerOptionKey('bank')));
     await tester.pumpAndSettle();
-    expect(find.text('Cuenta principal'), findsOneWidget);
+    expect(picked, 'bank');
   });
 
   testWidgets('the account picker has flat rows, the chosen one in ink', (
     tester,
   ) async {
-    finance = StyledQuickFinance();
-    await open(tester);
-    await tester.tap(find.text('Efectivo').first);
-    await tester.pumpAndSettle();
+    await openPicker(tester);
     final sheet = find.byKey(accountPickerSheetKey);
     // Sin la flecha de «navegar» en cada fila: tocar una la elige.
     expect(
       find.descendant(
         of: sheet,
-        matching: find.byIcon(Icons.chevron_right_rounded),
+        matching: find.byIcon(LucideIcons.chevronRight),
       ),
       findsNothing,
     );
     // Solo la elegida lleva marca, y es una palomita de tinta.
     final check = find.descendant(
       of: sheet,
-      matching: find.byIcon(Icons.check_rounded),
+      matching: find.byIcon(LucideIcons.check),
     );
     expect(check, findsOneWidget);
     final disc = tester.widget<Container>(
@@ -415,12 +447,12 @@ void main() {
       expect(
         tester
             .widget<IconButton>(
-              find.widgetWithIcon(IconButton, Icons.arrow_back_rounded),
+              find.widgetWithIcon(IconButton, LucideIcons.arrowLeft),
             )
             .onPressed,
         isNull,
       );
-      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(find.byIcon(LucideIcons.pencil), findsNothing);
       expect(find.text('HNL 12.5'), findsOneWidget);
       await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();

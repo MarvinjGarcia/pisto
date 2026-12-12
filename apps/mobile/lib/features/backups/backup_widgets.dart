@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/motion/motion.dart';
 
@@ -194,10 +195,7 @@ class BackupFileTile extends StatelessWidget {
                 bottomRight: Radius.circular(6),
               ),
             ),
-            child: Icon(
-              Icons.description_outlined,
-              color: scheme.onPrimaryContainer,
-            ),
+            child: Icon(LucideIcons.fileText, color: scheme.onPrimaryContainer),
           ),
           const SizedBox(width: 12),
           Expanded(

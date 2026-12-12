@@ -15,7 +15,9 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'movements_test.dart' as fixtures show accounts;
 import 'widget_test.dart' show FakeAuth, FakeFinance;
+
 import 'package:money_manager/core/widgets/pisto_loader.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 const hugeIncome = '900719925474099101';
 
@@ -152,7 +154,6 @@ class FakeStatistics implements StatisticsRepository {
     if (failNotes) throw Exception('private error');
     return CategoryNotes(notesResponse);
   }
-
 
   /// Respuestas manuales, en el orden en que se pidan.
   final queue = <Completer<Statistics>>[];
@@ -567,7 +568,7 @@ void main() {
       (tester) async {
         await render(tester);
         expect(find.textContaining('100.0 %'), findsWidgets);
-        await tester.tap(find.byIcon(Icons.chevron_right).first);
+        await tester.tap(find.byIcon(LucideIcons.chevronRight).first);
         await tester.pumpAndSettle();
         // Tocar la categoría abre su detalle; todavía no se sale de Estadísticas.
         expect(find.byType(CategoryNotesSheet), findsOneWidget);
@@ -594,7 +595,7 @@ void main() {
     group('category detail', () {
       final inSheet = find.byType(CategoryNotesSheet);
       Future<void> openFirst(WidgetTester tester) async {
-        await tester.tap(find.byIcon(Icons.chevron_right).first);
+        await tester.tap(find.byIcon(LucideIcons.chevronRight).first);
         await tester.pumpAndSettle();
       }
 
@@ -695,14 +696,11 @@ void main() {
       testWidgets('shows progress while it loads', (tester) async {
         final gate = repository.notesGate = Completer<CategoryNotes>();
         await render(tester);
-        await tester.tap(find.byIcon(Icons.chevron_right).first);
+        await tester.tap(find.byIcon(LucideIcons.chevronRight).first);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(
-          find.descendant(
-            of: inSheet,
-            matching: find.byType(PistoLoader),
-          ),
+          find.descendant(of: inSheet, matching: find.byType(PistoLoader)),
           findsOneWidget,
         );
         gate.complete(CategoryNotes(emptyNotes()));

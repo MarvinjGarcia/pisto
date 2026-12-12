@@ -14,6 +14,7 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:money_manager/features/workspaces/workspace_repository.dart';
 import 'package:money_manager/features/workspaces/workspace_selection.dart';
 import 'package:money_manager/features/workspaces/workspaces_screen.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'widget_test.dart' show FakeAuth, FakeFinance;
 
@@ -209,7 +210,7 @@ void main() {
       );
       await openWorkspacePicker(tester);
       expect(find.text('Crear espacio'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.byIcon(LucideIcons.circleCheckBig), findsOneWidget);
       await press(tester, 'Personal');
       expect(
         tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,

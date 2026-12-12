@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../workspaces/finance_repository.dart';
 import 'account_style.dart';
@@ -58,7 +59,7 @@ class _AccountPickerSheet extends StatelessWidget {
                 IconButton(
                   tooltip: 'Cerrar',
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const Icon(LucideIcons.x),
                 ),
               ],
             ),
@@ -143,7 +144,7 @@ class _AccountPickerSheet extends StatelessWidget {
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
-                                  Icons.check_rounded,
+                                  LucideIcons.check,
                                   size: 18,
                                   color: theme.colorScheme.surface,
                                 ),

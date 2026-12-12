@@ -10,6 +10,7 @@ import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'movements_test.dart' show FakeMovements, record;
 import 'widget_test.dart' show FakeFinance;
@@ -91,8 +92,8 @@ void main() {
     role: 'owner',
   );
   setUpAll(() async {
-    final fonts = FontLoader('Figtree')
-      ..addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'));
+    final fonts = FontLoader('Gabarito')
+      ..addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'));
     final icons = FontLoader('MaterialIcons')
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
     await fonts.load();
@@ -138,23 +139,23 @@ void main() {
               items: const [
                 NavItem(
                   label: 'Inicio',
-                  icon: Icons.home_outlined,
-                  selectedIcon: Icons.home,
+                  icon: LucideIcons.house,
+                  selectedIcon: LucideIcons.house,
                 ),
                 NavItem(
                   label: 'Movimientos',
-                  icon: Icons.swap_horiz_rounded,
-                  selectedIcon: Icons.swap_horiz_rounded,
+                  icon: LucideIcons.arrowLeftRight,
+                  selectedIcon: LucideIcons.arrowLeftRight,
                 ),
                 NavItem(
                   label: 'Estadísticas',
-                  icon: Icons.bar_chart_outlined,
-                  selectedIcon: Icons.bar_chart,
+                  icon: LucideIcons.chartColumn,
+                  selectedIcon: LucideIcons.chartColumn,
                 ),
                 NavItem(
                   label: 'Más',
-                  icon: Icons.grid_view_outlined,
-                  selectedIcon: Icons.grid_view_rounded,
+                  icon: LucideIcons.layoutGrid,
+                  selectedIcon: LucideIcons.layoutGrid,
                 ),
               ],
               index: 1,

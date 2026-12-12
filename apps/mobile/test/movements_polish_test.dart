@@ -9,6 +9,7 @@ import 'package:money_manager/features/movements/movement_row.dart';
 import 'package:money_manager/features/movements/movements_preset.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'movements_test.dart' show FakeMovements, record;
 import 'quick_add_test.dart' show ScriptedMovements;
@@ -118,7 +119,7 @@ void main() {
       await open(tester);
       expect(find.text('Gastos L 12.50'), findsOneWidget);
       expect(find.textContaining('excluyen apertura'), findsNothing);
-      await tester.tap(find.byIcon(Icons.info_outline));
+      await tester.tap(find.byIcon(LucideIcons.info));
       await tester.pumpAndSettle();
       expect(find.textContaining('excluyen apertura'), findsOneWidget);
     });
@@ -130,7 +131,7 @@ void main() {
         final scheme = pistoTheme(Brightness.light).colorScheme;
         Color? fill() =>
             tester.widget<Material>(find.byKey(filtersButtonKey)).color;
-        expect(fill(), scheme.surfaceContainerHighest);
+        expect(fill(), scheme.surfaceContainerLowest);
         // En la fila de la búsqueda, a su lado y centrado con el campo.
         final field = tester.getRect(find.byType(TextField));
         final button = tester.getRect(find.byKey(filtersButtonKey));

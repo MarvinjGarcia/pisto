@@ -53,11 +53,17 @@ void main() {
   late DeviceAuthentication device;
   late ProtectionPreferences prefs;
   late WorkspaceProtection protection;
+  late DateTime clock;
   const catalog = {'one': 'Personal', 'two': 'Respaldo'};
   setUp(() {
     device = DeviceAuthentication();
     prefs = ProtectionPreferences();
-    protection = WorkspaceProtection(gateway: device, preferences: prefs);
+    clock = DateTime(2026, 12, 12, 9);
+    protection = WorkspaceProtection(
+      gateway: device,
+      preferences: prefs,
+      now: () => clock,
+    );
     protection.bind('user');
   });
   tearDown(() => protection.dispose());
@@ -80,6 +86,7 @@ void main() {
         gateway: device,
         preferences: prefs,
         biometricLock: lock,
+        now: () => clock,
       )..bind('user');
       prefs.values[('user', 'one')] = true;
       prefs.values[('user', 'two')] = true;
@@ -250,8 +257,41 @@ void main() {
     expect(protection.isProtected('one'), true);
   });
 
+  test('a quick trip to another app keeps the open space', () async {
+    prefs.values[('user', 'one')] = true;
+    await protection.load(catalog);
+    protection.restore('one');
+    await protection.enter('one');
+    expect(device.calls, 1);
+    // Android reports hidden and then paused for one trip away.
+    protection.lock();
+    protection.lock();
+    expect(protection.blocked, true, reason: 'covered in recent apps');
+    clock = clock.add(const Duration(minutes: 4));
+    protection.resume();
+    expect(protection.blocked, false);
+    expect(device.calls, 1);
+  });
+
+  test('grace never restores a space that changed or was not open', () async {
+    prefs.values[('user', 'one')] = true;
+    prefs.values[('user', 'two')] = true;
+    await protection.load(catalog);
+    protection.restore('one');
+    protection.lock();
+    protection.resume();
+    expect(protection.blocked, true, reason: 'was locked before leaving');
+    await protection.enter('one');
+    protection.lock();
+    protection.restore('two');
+    protection.resume();
+    expect(protection.blocked, true, reason: 'selection changed meanwhile');
+    protection.bind('other');
+    expect(protection.allows('one'), false);
+  });
+
   test(
-    'backgrounding revokes the active grant and rejects background results',
+    'a long absence revokes the active grant and rejects background results',
     () async {
       prefs.values[('user', 'one')] = true;
       await protection.load(catalog);
@@ -259,7 +299,9 @@ void main() {
       await protection.enter('one');
       protection.lock();
       expect(protection.blocked, true);
+      clock = clock.add(const Duration(minutes: 5));
       protection.resume();
+      expect(protection.blocked, true);
       device.pending = Completer<bool>();
       final entering = protection.enter('one');
       await Future<void>.delayed(Duration.zero);
@@ -333,6 +375,7 @@ void main() {
           gateway: device,
           preferences: prefs,
           biometricLock: lock,
+          now: () => clock,
         );
         prefs.values[('user', 'one')] = true;
         await render(tester, biometricLock: lock);
@@ -365,7 +408,7 @@ void main() {
     );
 
     testWidgets(
-      'cancelled switching keeps the active selection; success enters and relocks on return',
+      'cancelled switching keeps the active selection; success enters and relocks after a long absence',
       (tester) async {
         prefs.values[('user', 'two')] = true;
         await render(tester);
@@ -387,6 +430,7 @@ void main() {
         );
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         expect(protection.blocked, true);
+        clock = clock.add(const Duration(minutes: 6));
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
@@ -434,6 +478,30 @@ void main() {
       },
     );
 
+    testWidgets('switching apps briefly keeps the space and its routes', (
+      tester,
+    ) async {
+      prefs.values[('user', 'one')] = true;
+      await render(tester, management: true);
+      await press(tester, 'Desbloquear espacio');
+      await openWorkspacePicker(tester);
+      await press(tester, 'Gestionar espacios');
+      final prompts = device.calls;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      // Frames stop while paused; the controller already covers the space.
+      expect(protection.blocked, true);
+      clock = clock.add(const Duration(minutes: 2));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Espacio protegido'), findsNothing);
+      expect(find.text('Espacios'), findsOneWidget);
+      expect(device.calls, prompts);
+    });
+
     testWidgets('cold shortcuts wait for workspace verification', (
       tester,
     ) async {
@@ -456,6 +524,7 @@ void main() {
         await press(tester, 'Gestionar espacios');
         expect(find.text('Espacios'), findsOneWidget);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        clock = clock.add(const Duration(minutes: 6));
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );

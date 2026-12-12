@@ -27,9 +27,9 @@ void main() {
         expect(theme.scaffoldBackgroundColor, palette.bg);
       });
 
-      test('text uses the bundled Figtree family', () {
-        expect(PistoTokens.fontFamily, 'Figtree');
-        expect(theme.textTheme.bodyLarge?.fontFamily, 'Figtree');
+      test('text uses the bundled Gabarito family', () {
+        expect(PistoTokens.fontFamily, 'Gabarito');
+        expect(theme.textTheme.bodyLarge?.fontFamily, 'Gabarito');
         expect(theme.textTheme.headlineMedium?.fontWeight, FontWeight.w700);
       });
 

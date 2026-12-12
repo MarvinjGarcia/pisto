@@ -122,7 +122,7 @@ void main() {
     await tester.fling(find.text('Fila 0'), const Offset(0, 400), 1000);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('p'), findsOneWidget);
+    expect(find.byKey(pistoRefreshMarkKey), findsOneWidget);
     await tester.pumpAndSettle();
     expect(refreshed, 1);
   });

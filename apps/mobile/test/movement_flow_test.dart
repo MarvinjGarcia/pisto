@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 import 'package:money_manager/features/movements/movement_account_picker.dart';
-import 'package:money_manager/features/accounts/account_picker.dart';
+import 'package:money_manager/features/accounts/account_mini_card.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'amount_helpers.dart';
@@ -57,8 +57,8 @@ void main() {
   late FakeMovements repository;
 
   setUpAll(() async {
-    final fonts = FontLoader('Figtree');
-    fonts.addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'));
+    final fonts = FontLoader('Gabarito');
+    fonts.addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'));
     await fonts.load();
     final icons = FontLoader('MaterialIcons');
     icons.addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
@@ -129,10 +129,7 @@ void main() {
       'three uncluttered steps in ${brightness.name}, including keyboard',
       (tester) async {
         await open(tester, brightness: brightness);
-        await tester.tap(find.text('Efectivo').first);
-        await tester.pumpAndSettle();
-        await capture(tester, '${brightness.name}-accounts');
-        await tester.tap(find.byKey(accountPickerOptionKey('cash')));
+        await tester.tap(find.byKey(accountMiniCardKey('cash')));
         await tester.pumpAndSettle();
         await typeAmount(tester, '1250');
         await capture(tester, '${brightness.name}-1');
@@ -247,9 +244,7 @@ void main() {
       await tester.tap(find.text('Transferencia'));
       await tester.pump();
       await typeAmount(tester, '20');
-      await tester.tap(find.text('Efectivo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(accountPickerOptionKey('usd')));
+      await tester.tap(find.byKey(accountMiniCardKey('usd')));
       await tester.pumpAndSettle();
       await nextMovementStep(tester);
       expect(

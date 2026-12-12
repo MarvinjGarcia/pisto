@@ -38,12 +38,7 @@ List<String> suggest(
   String kind = 'expense',
   String? category = 'streaming',
   int limit = maxNoteSuggestions,
-}) => noteSuggestions(
-  history,
-  kind: kind,
-  categoryId: category,
-  limit: limit,
-);
+}) => noteSuggestions(history, kind: kind, categoryId: category, limit: limit);
 
 /// Historial de la prueba de pantalla: lo que el servidor devuelve como
 /// «movimientos recientes» al abrir el registro.
@@ -167,8 +162,8 @@ void main() {
     const canvas = ValueKey('note-suggestions-canvas');
 
     setUpAll(() async {
-      final fonts = FontLoader('Figtree')
-        ..addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'));
+      final fonts = FontLoader('Gabarito')
+        ..addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'));
       final icons = FontLoader('MaterialIcons')
         ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
       await fonts.load();
@@ -289,26 +284,27 @@ void main() {
       expect(tester.widget<ChoiceChip>(chip('Almuerzo')).selected, isTrue);
     });
 
-    testWidgets('typing narrows the suggestions, and a custom note hides them', (
-      tester,
-    ) async {
-      await open(tester, history);
-      await tester.tap(find.text('Añadir nota'));
-      await tester.pumpAndSettle();
-      await tester.enterText(noteField, 'piz');
-      await tester.pumpAndSettle();
-      expect(chip('Pizza'), findsOneWidget);
-      expect(chip('Almuerzo'), findsNothing);
-      // Tocar la que queda completa lo que se estaba escribiendo.
-      await tester.tap(chip('Pizza'));
-      await tester.pumpAndSettle();
-      expect(noteText(tester), 'Pizza');
-      // Una nota propia no se pisa: sin coincidencias no hay sugerencias.
-      await tester.enterText(noteField, 'Pizza con amigos');
-      await tester.pumpAndSettle();
-      expect(find.text('Anotado antes'), findsNothing);
-      expect(noteText(tester), 'Pizza con amigos');
-    });
+    testWidgets(
+      'typing narrows the suggestions, and a custom note hides them',
+      (tester) async {
+        await open(tester, history);
+        await tester.tap(find.text('Añadir nota'));
+        await tester.pumpAndSettle();
+        await tester.enterText(noteField, 'piz');
+        await tester.pumpAndSettle();
+        expect(chip('Pizza'), findsOneWidget);
+        expect(chip('Almuerzo'), findsNothing);
+        // Tocar la que queda completa lo que se estaba escribiendo.
+        await tester.tap(chip('Pizza'));
+        await tester.pumpAndSettle();
+        expect(noteText(tester), 'Pizza');
+        // Una nota propia no se pisa: sin coincidencias no hay sugerencias.
+        await tester.enterText(noteField, 'Pizza con amigos');
+        await tester.pumpAndSettle();
+        expect(find.text('Anotado antes'), findsNothing);
+        expect(noteText(tester), 'Pizza con amigos');
+      },
+    );
 
     testWidgets('with the keyboard up they stay above the buttons', (
       tester,
@@ -358,16 +354,23 @@ void main() {
         expect(repository.saves.single['note'], 'Pupusas');
       });
 
-      testWidgets('asks once per category, however much you go back and forth', (
-        tester,
-      ) async {
-        await open(tester, history, server: {'expense|food': ['Pupusas']});
-        await tester.tap(find.byTooltip('Atrás'));
-        await tester.pumpAndSettle();
-        await nextMovementStep(tester);
-        expect(chip('Pupusas'), findsOneWidget);
-        expect(repository.suggestionCalls, hasLength(1));
-      });
+      testWidgets(
+        'asks once per category, however much you go back and forth',
+        (tester) async {
+          await open(
+            tester,
+            history,
+            server: {
+              'expense|food': ['Pupusas'],
+            },
+          );
+          await tester.tap(find.byTooltip('Atrás'));
+          await tester.pumpAndSettle();
+          await nextMovementStep(tester);
+          expect(chip('Pupusas'), findsOneWidget);
+          expect(repository.suggestionCalls, hasLength(1));
+        },
+      );
 
       testWidgets('no answer falls back to the recent movements', (
         tester,
@@ -392,7 +395,13 @@ void main() {
       testWidgets('after saving and adding another it asks again', (
         tester,
       ) async {
-        await open(tester, history, server: {'expense|food': ['Pupusas']});
+        await open(
+          tester,
+          history,
+          server: {
+            'expense|food': ['Pupusas'],
+          },
+        );
         await tester.tap(chip('Pupusas'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Guardar y añadir otro'));

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class ErrorPanel extends StatelessWidget {
   const ErrorPanel({super.key, required this.message, required this.retry});
@@ -10,7 +11,7 @@ class ErrorPanel extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.cloud_off_outlined, size: 36),
+        const Icon(LucideIcons.cloudOff, size: 36),
         const SizedBox(height: 16),
         Text(message, textAlign: TextAlign.center),
         const SizedBox(height: 16),

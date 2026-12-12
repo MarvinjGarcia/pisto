@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/charts/chart_colors.dart';
 import '../../core/charts/chart_format.dart';
@@ -429,7 +430,7 @@ class _RankedRow extends StatelessWidget {
                           ),
                           if (onTap != null)
                             Icon(
-                              Icons.chevron_right,
+                              LucideIcons.chevronRight,
                               size: 18,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),

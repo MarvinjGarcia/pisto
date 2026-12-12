@@ -421,6 +421,14 @@ class FakeMovements implements MovementRepository {
             return false;
           }
           if (f['kind'] != null && m['kind'] != f['kind']) return false;
+          // Como la API: «from» incluido, «to» excluido.
+          final at = DateTime.parse(m['occurred_at'] as String);
+          if (f['from'] != null && at.isBefore(DateTime.parse(f['from']!))) {
+            return false;
+          }
+          if (f['to'] != null && !at.isBefore(DateTime.parse(f['to']!))) {
+            return false;
+          }
           if (f['categoryId'] != null && m['category_id'] != f['categoryId']) {
             return false;
           }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/motion/content_transition.dart';
 import '../../core/motion/motion.dart';
@@ -49,7 +50,7 @@ class MovementFlow extends StatelessWidget {
                       IconButton(
                         tooltip: 'Atrás',
                         onPressed: onBack,
-                        icon: const Icon(Icons.arrow_back_rounded),
+                        icon: const Icon(LucideIcons.arrowLeft),
                       ),
                       const SizedBox(width: 4),
                     ],
@@ -77,7 +78,7 @@ class MovementFlow extends StatelessWidget {
                     IconButton(
                       tooltip: 'Cerrar',
                       onPressed: onClose,
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(LucideIcons.x),
                     ),
                   ],
                 ),
@@ -247,7 +248,7 @@ class MovementReview extends StatelessWidget {
                 ),
               ),
             const SizedBox(width: 4),
-            const Icon(Icons.chevron_right_rounded, size: 20),
+            const Icon(LucideIcons.chevronRight, size: 20),
           ],
         ],
       ),

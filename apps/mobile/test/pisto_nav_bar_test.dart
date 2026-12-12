@@ -3,23 +3,28 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 const _items = [
-  NavItem(label: 'Inicio', icon: Icons.home_outlined, selectedIcon: Icons.home),
+  NavItem(
+    label: 'Inicio',
+    icon: LucideIcons.house,
+    selectedIcon: LucideIcons.house,
+  ),
   NavItem(
     label: 'Movimientos',
-    icon: Icons.swap_horiz_rounded,
-    selectedIcon: Icons.swap_horiz_rounded,
+    icon: LucideIcons.arrowLeftRight,
+    selectedIcon: LucideIcons.arrowLeftRight,
   ),
   NavItem(
     label: 'Estadísticas',
-    icon: Icons.bar_chart_outlined,
-    selectedIcon: Icons.bar_chart,
+    icon: LucideIcons.chartColumn,
+    selectedIcon: LucideIcons.chartColumn,
   ),
   NavItem(
     label: 'Más',
-    icon: Icons.grid_view_outlined,
-    selectedIcon: Icons.grid_view_rounded,
+    icon: LucideIcons.layoutGrid,
+    selectedIcon: LucideIcons.layoutGrid,
   ),
 ];
 
@@ -219,7 +224,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // La isla es la única caja de la barra con borde en los cuatro lados.
+    // La isla es la única caja de la barra con sombra (en claro) o borde (en
+    // oscuro).
     List<BoxShadow>? islandShadows(WidgetTester tester) {
       final island = find.descendant(
         of: find.byType(PistoNavBar),
@@ -227,7 +233,8 @@ void main() {
           (widget) =>
               widget is DecoratedBox &&
               widget.decoration is BoxDecoration &&
-              (widget.decoration as BoxDecoration).border != null,
+              ((widget.decoration as BoxDecoration).border != null ||
+                  (widget.decoration as BoxDecoration).boxShadow != null),
         ),
       );
       return (tester.widget<DecoratedBox>(island).decoration as BoxDecoration)

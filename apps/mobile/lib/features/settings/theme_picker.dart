@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
@@ -90,9 +91,9 @@ class ThemePicker extends StatelessWidget {
   final ThemeController theme;
 
   static const _modes = [
-    (ThemeMode.system, 'Sistema', Icons.brightness_auto_outlined),
-    (ThemeMode.light, 'Claro', Icons.light_mode_outlined),
-    (ThemeMode.dark, 'Oscuro', Icons.dark_mode_outlined),
+    (ThemeMode.system, 'Sistema', LucideIcons.sunMoon),
+    (ThemeMode.light, 'Claro', LucideIcons.sun),
+    (ThemeMode.dark, 'Oscuro', LucideIcons.moon),
   ];
 
   @override
@@ -231,11 +232,11 @@ class SeasonPicker extends StatelessWidget {
   };
 
   static IconData _icon(String? id) => switch (id) {
-    null => Icons.palette_outlined,
-    'patrio' => Icons.flag_rounded,
-    'navidad' => Icons.star_rounded,
-    'verano' => Icons.wb_sunny_rounded,
-    _ => Icons.auto_awesome_rounded,
+    null => LucideIcons.palette,
+    'patrio' => LucideIcons.flag,
+    'navidad' => LucideIcons.star,
+    'verano' => LucideIcons.sun,
+    _ => LucideIcons.sparkles,
   };
 
   @override
@@ -404,7 +405,7 @@ class _SeasonCoin extends StatelessWidget {
                             border: Border.all(color: scheme.outlineVariant),
                           ),
                           child: Icon(
-                            Icons.event_available,
+                            LucideIcons.calendarCheck,
                             size: 12,
                             color: scheme.onSurface,
                           ),
@@ -489,7 +490,7 @@ class _Option extends StatelessWidget {
                           key: const ValueKey('on'),
                           padding: const EdgeInsets.only(right: 4),
                           child: Icon(
-                            Icons.check_circle,
+                            LucideIcons.circleCheckBig,
                             size: 16,
                             color: scheme.onSurface,
                           ),

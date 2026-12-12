@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
@@ -400,7 +401,7 @@ class _AccountWalletSelectorState extends State<AccountWalletSelector>
             IconButton(
               tooltip: 'Ver todas las cuentas',
               onPressed: widget.enabled ? _choose : null,
-              icon: const Icon(Icons.unfold_more_rounded, size: 20),
+              icon: const Icon(LucideIcons.chevronsUpDown, size: 20),
             ),
           ],
         ),
@@ -494,7 +495,7 @@ class _WalletSheetState extends State<_WalletSheet> {
                   IconButton(
                     tooltip: 'Cerrar selector',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(LucideIcons.x),
                   ),
                 ],
               ),
@@ -504,7 +505,7 @@ class _WalletSheetState extends State<_WalletSheet> {
               child: TextField(
                 decoration: const InputDecoration(
                   hintText: 'Buscar cuenta',
-                  prefixIcon: Icon(Icons.search_rounded),
+                  prefixIcon: Icon(LucideIcons.search),
                 ),
                 onChanged: (value) => setState(() => _query = value),
               ),
@@ -562,7 +563,7 @@ class _WalletSheetState extends State<_WalletSheet> {
                                         radius: 12,
                                         backgroundColor: Colors.white,
                                         child: Icon(
-                                          Icons.check_rounded,
+                                          LucideIcons.check,
                                           size: 16,
                                           color: Colors.black,
                                         ),

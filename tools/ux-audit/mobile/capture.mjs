@@ -263,11 +263,13 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await context.close();
 }
 
-{ // Inicio: the accounts open like a fan under the balance
+{ // Inicio: tocar la tarjeta de delante abre el detalle de la cuenta
   const { context, page } = await open('?in=1');
-  await tap(page, /^\d+ cuentas/);
+  await tap(page, /^Banco Atlántida\s+Cuenta bancaria/);
   await page.waitForTimeout(700);
-  await shot(page, 'summary-wallet');
+  await shot(page, 'account-detail');
+  await scroll(page, 600);
+  await shot(page, 'account-detail-scrolled');
   await context.close();
 }
 
@@ -284,7 +286,8 @@ const sheets = [
   ['accounts-legacy', 'classifier', 'accounts-classified', 'tz-picker'],
   ['home-empty', 'movements-empty', 'statistics-empty'],
   ['accounts-empty', 'categories-empty', 'login-reset', 'new-password'],
-  ['movement-edit', 'about', 'more', 'summary-wallet'],
+  ['movement-edit', 'about', 'more', 'account-detail'],
+  ['account-detail', 'account-detail-scrolled', 'quickadd-empty', 'statistics'],
   ['movements', 'movements-scrolled', 'movements-strip', 'settings'],
 ];
 const sheetPage = await browser.newPage({ viewport: { width: 1600, height: 880 } });

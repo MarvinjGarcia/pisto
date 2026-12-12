@@ -4,6 +4,7 @@ import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:money_manager/features/workspaces/more_previews.dart';
 import 'package:money_manager/features/workspaces/more_screen.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 Account _account(String id, int balance, {String currency = 'HNL'}) =>
     Account.fromJson({
@@ -36,7 +37,7 @@ void main() {
             entries: [
               MoreEntry(
                 group: 'Tu dinero',
-                icon: Icons.wallet_outlined,
+                icon: LucideIcons.wallet,
                 title: 'Cuentas',
                 subtitle: 'Saldos, tipos y archivado',
                 preview: AccountsPreview(
@@ -51,14 +52,14 @@ void main() {
               ),
               MoreEntry(
                 group: 'Tu dinero',
-                icon: Icons.sell_outlined,
+                icon: LucideIcons.tag,
                 title: 'Categorías',
                 subtitle: 'Ingresos y gastos',
                 onTap: () => taps.add('categorías'),
               ),
               MoreEntry(
                 group: 'La app',
-                icon: Icons.settings_outlined,
+                icon: LucideIcons.settings,
                 title: 'Configuración',
                 subtitle: 'Perfil y espacio',
                 onTap: () => taps.add('configuración'),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/motion/motion.dart';
 import '../../core/widgets/screen_title.dart';
@@ -187,7 +188,7 @@ class _ProfileCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+              Icon(LucideIcons.chevronRight, color: scheme.onSurfaceVariant),
             ],
           ),
         ),
@@ -270,7 +271,7 @@ class _Row extends StatelessWidget {
           color: scheme.onSurfaceVariant,
         ),
       ),
-      trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+      trailing: Icon(LucideIcons.chevronRight, color: scheme.onSurfaceVariant),
       onTap: entry.onTap,
     );
   }

@@ -222,13 +222,14 @@ void main() {
       }
     });
 
-    testWidgets('the order is balance, month, then the latest movements', (
+    testWidgets('the order is balance, wallet, latest movements, then month', (
       tester,
     ) async {
       await render(tester);
       double top(String text) => tester.getTopLeft(find.text(text)).dy;
-      expect(top('Saldo total'), lessThan(top('Tu mes de un vistazo')));
-      expect(top('Tu mes de un vistazo'), lessThan(top('Últimos movimientos')));
+      expect(top('Saldo total'), lessThan(top('Saldo actual')));
+      expect(top('Saldo actual'), lessThan(top('Últimos movimientos')));
+      expect(top('Últimos movimientos'), lessThan(top('Tu mes de un vistazo')));
     });
 
     testWidgets('the category and account lists no longer weigh down Inicio', (

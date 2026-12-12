@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/features/workspaces/more_screen.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 void main() {
   final entries = [
     for (final (icon, title, subtitle) in [
-      (Icons.wallet_outlined, 'Cuentas', 'Saldos, tipos y archivado'),
-      (Icons.sell_outlined, 'Categorías', 'Ingresos y gastos'),
-      (Icons.settings_outlined, 'Configuración', 'Perfil y espacio'),
+      (LucideIcons.wallet, 'Cuentas', 'Saldos, tipos y archivado'),
+      (LucideIcons.tag, 'Categorías', 'Ingresos y gastos'),
+      (LucideIcons.settings, 'Configuración', 'Perfil y espacio'),
     ])
       MoreEntry(icon: icon, title: title, subtitle: subtitle, onTap: () {}),
   ];
@@ -47,7 +48,7 @@ void main() {
   group('grouped', () {
     MoreEntry entry(String title, String? group) => MoreEntry(
       group: group,
-      icon: Icons.circle_outlined,
+      icon: LucideIcons.circle,
       title: title,
       subtitle: 'Detalle de $title',
       onTap: () {},
@@ -97,37 +98,42 @@ void main() {
         'La app',
         'Configuración',
       ];
-      expect([for (final text in order) top(text)], [
+      expect([
         for (final text in order) top(text),
-      ]..sort());
+      ], [for (final text in order) top(text)]..sort());
     });
 
-    testWidgets('a thin line separates rows of a group, not one group from the next', (
-      tester,
-    ) async {
-      await renderGroups(tester, items);
-      // Tu dinero: 1 · Espacios y respaldos: 2 · La app: 0.
-      expect(find.byType(Divider), findsNWidgets(3));
-      // Entre el último de un grupo y el título del siguiente hay aire, no línea.
-      double top(String text) => tester.getTopLeft(find.text(text)).dy;
-      expect(top('Espacios y respaldos') - top('Categorías'), greaterThan(40));
-    });
-
-    testWidgets('group titles are headers for screen readers, in sentence case', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      await renderGroups(tester, items);
-      for (final group in ['Tu dinero', 'Espacios y respaldos', 'La app']) {
+    testWidgets(
+      'a thin line separates rows of a group, not one group from the next',
+      (tester) async {
+        await renderGroups(tester, items);
+        // Tu dinero: 1 · Espacios y respaldos: 2 · La app: 0.
+        expect(find.byType(Divider), findsNWidgets(3));
+        // Entre el último de un grupo y el título del siguiente hay aire, no línea.
+        double top(String text) => tester.getTopLeft(find.text(text)).dy;
         expect(
-          tester.getSemantics(find.text(group)),
-          matchesSemantics(label: group, isHeader: true),
+          top('Espacios y respaldos') - top('Categorías'),
+          greaterThan(40),
         );
-        // Ni etiquetas en mayúsculas: la frase se pinta tal cual está escrita.
-        expect(tester.widget<Text>(find.text(group)).data, group);
-      }
-      semantics.dispose();
-    });
+      },
+    );
+
+    testWidgets(
+      'group titles are headers for screen readers, in sentence case',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await renderGroups(tester, items);
+        for (final group in ['Tu dinero', 'Espacios y respaldos', 'La app']) {
+          expect(
+            tester.getSemantics(find.text(group)),
+            matchesSemantics(label: group, isHeader: true),
+          );
+          // Ni etiquetas en mayúsculas: la frase se pinta tal cual está escrita.
+          expect(tester.widget<Text>(find.text(group)).data, group);
+        }
+        semantics.dispose();
+      },
+    );
 
     testWidgets('only consecutive entries are grouped; the caller orders them', (
       tester,
@@ -162,7 +168,7 @@ void main() {
           body: MoreScreen(
             entries: [
               MoreEntry(
-                icon: Icons.info_outline,
+                icon: LucideIcons.info,
                 title: 'Acerca de',
                 subtitle: 'Versión',
                 onTap: () => taps++,
