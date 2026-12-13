@@ -70,6 +70,7 @@ class AboutScreen extends StatelessWidget {
             },
           ),
         ),
+        const SizedBox(height: 12),
         SettingsSection(
           icon: LucideIcons.shield,
           title: 'Tus datos',

@@ -546,9 +546,9 @@ class _Mock extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             bar(22, p.textMuted, height: 4),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             bar(44, p.text, height: 8),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             // Una tarjeta en la superficie del tema, con el verde de ingreso.
             Container(
               height: 24,
@@ -561,7 +561,7 @@ class _Mock extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: bar(26, p.income, height: 5),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             for (var i = 0; i < 2; i++) ...[
               Row(
                 children: [
@@ -577,7 +577,7 @@ class _Mock extends StatelessWidget {
                   Expanded(child: bar(double.infinity, p.line)),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
             ],
             // Un enlace, en el color de texto de acción.
             bar(30, p.actionText, height: 4),

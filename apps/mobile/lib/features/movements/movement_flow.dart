@@ -13,9 +13,14 @@ class MovementFlow extends StatelessWidget {
     required this.content,
     required this.actions,
     required this.onClose,
+    this.title = 'Nuevo movimiento',
+    this.trailing,
   });
 
-  final String workspace;
+  final String workspace, title;
+
+  /// Junto al botón de cerrar (por ejemplo, «Varios»).
+  final Widget? trailing;
   final Widget content, actions;
   final VoidCallback? onClose;
 
@@ -43,7 +48,7 @@ class MovementFlow extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Nuevo movimiento',
+                            title,
                             style: theme.textTheme.titleLarge?.copyWith(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
@@ -60,6 +65,10 @@ class MovementFlow extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (trailing != null) ...[
+                      trailing!,
+                      const SizedBox(width: 8),
+                    ],
                     IconButton.filledTonal(
                       tooltip: 'Cerrar',
                       onPressed: onClose,

@@ -232,7 +232,7 @@ void main() {
       await auth.events.close();
     },
   );
-  testWidgets('spaces are flat rows, the active one marked in ink', (
+  testWidgets('each space is a white card, the active one marked in ink', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -247,10 +247,17 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Sin tarjetas con borde ni botones con contorno: filas con una línea fina.
+    // Cada espacio en su tarjeta blanca (sin borde), como los módulos de Más;
+    // sin botones con contorno.
     expect(find.byType(Card), findsNothing);
     expect(find.byType(OutlinedButton), findsNothing);
-    expect(find.byType(Divider), findsOneWidget);
+    final cards = find.byWidgetPredicate(
+      (w) =>
+          w is Material &&
+          w.borderRadius == BorderRadius.circular(24) &&
+          w.color == theme.colorScheme.surfaceContainerLowest,
+    );
+    expect(cards, findsNWidgets(2));
     // El «+» es redondo; la barra amarilla de ancho completo ya no existe.
     expect(tester.getSize(find.byTooltip('Crear espacio')).width, lessThan(57));
     expect(find.widgetWithText(FilledButton, 'Crear espacio'), findsNothing);

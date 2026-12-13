@@ -3,7 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/core/brand/season_card_decor.dart';
+import 'package:money_manager/core/brand/season_decor.dart';
+import 'package:money_manager/features/home/home_mascot.dart';
 import 'package:money_manager/core/mascot/achievements.dart';
 import 'package:money_manager/core/mascot/mascot.dart';
 import 'package:money_manager/core/motion/celebration.dart';
@@ -156,12 +157,12 @@ void main() {
   });
 
   test('the season decor paints each season and nothing otherwise', () {
-    expect(SeasonCardDecor.decorates('papel'), isFalse);
+    expect(SeasonDecor.decorates('papel'), isFalse);
     for (final season in ['navidad', 'patrio', 'verano']) {
-      expect(SeasonCardDecor.decorates(season), isTrue);
+      expect(SeasonDecor.decorates(season), isTrue);
       for (final t in [0.0, .5, 1.0]) {
         final recorder = ui.PictureRecorder();
-        SeasonCardDecor(
+        SeasonDecor(
           season: season,
           ink: Colors.white,
           progress: t,
@@ -213,5 +214,32 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2300));
     await tester.pump();
     expect(find.text('Segundo'), findsNothing);
+  });
+
+  testWidgets('on Inicio the mascot speaks when tapped and goes quiet', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(const HomeMascot(pose: MascotPose.hello, line: 'Hola, soy Bony.')),
+    );
+    await tester.pump(const Duration(milliseconds: 1600));
+    final bubble = find.text('Hola, soy Bony.');
+    double opacity() => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(of: bubble, matching: find.byType(AnimatedOpacity)),
+        )
+        .opacity;
+    expect(opacity(), 0);
+    await tester.tap(find.bySemanticsLabel(RegExp('^Bony\\. Hola')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(opacity(), 1);
+    await tester.pump(const Duration(seconds: 5));
+    expect(opacity(), 0);
+    // Sin mascota (y sin temporada) no queda nada.
+    await MascotStore.instance.choose(null);
+    await tester.pump();
+    expect(find.byType(GestureDetector), findsNothing);
+    expect(HomeMascot.seasonGreeting('navidad'), isNotNull);
+    expect(HomeMascot.seasonGreeting(null), isNull);
   });
 }

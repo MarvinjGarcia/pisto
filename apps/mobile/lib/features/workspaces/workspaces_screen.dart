@@ -112,29 +112,41 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
             Text(_error!),
             TextButton(onPressed: _load, child: const Text('Reintentar')),
           ],
-          for (final (index, space) in _spaces.indexed) ...[
-            if (index > 0) const Divider(height: 1),
-            _SpaceRow(
-              space: space,
-              active: space.id == widget.active,
-              onOpen: () => Navigator.pop(context, space.id),
-              onEdit: () => _edit(space),
-              protected: widget.protection?.isProtected(space.id) ?? false,
-            ),
-            if (widget.protection != null)
-              SwitchListTile(
-                contentPadding: const EdgeInsets.only(left: 56),
-                title: const Text('Proteger este espacio'),
-                subtitle: const Text(
-                  'Pide huella o bloqueo del teléfono al entrar. Solo para tu usuario en este dispositivo.',
-                ),
-                value: widget.protection!.isProtected(space.id),
-                onChanged: !widget.protection!.ready || widget.protection!.busy
-                    ? null
-                    : (value) =>
-                          widget.protection!.setProtected(space.id, value),
+          // Cada espacio en su tarjeta blanca, con su candado dentro.
+          for (final space in _spaces)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _SpaceCard(
+                children: [
+                  _SpaceRow(
+                    space: space,
+                    active: space.id == widget.active,
+                    onOpen: () => Navigator.pop(context, space.id),
+                    onEdit: () => _edit(space),
+                    protected:
+                        widget.protection?.isProtected(space.id) ?? false,
+                  ),
+                  if (widget.protection != null) ...[
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      contentPadding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
+                      title: const Text('Proteger este espacio'),
+                      subtitle: const Text(
+                        'Pide huella o bloqueo del teléfono al entrar. Solo para tu usuario en este dispositivo.',
+                      ),
+                      value: widget.protection!.isProtected(space.id),
+                      onChanged:
+                          !widget.protection!.ready || widget.protection!.busy
+                          ? null
+                          : (value) => widget.protection!.setProtected(
+                              space.id,
+                              value,
+                            ),
+                    ),
+                  ],
+                ],
               ),
-          ],
+            ),
           if (widget.protection?.message != null)
             Text(
               widget.protection!.message!,
@@ -151,9 +163,36 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
   }
 }
 
-/// Un espacio como fila plana (sin tarjeta con borde): icono, nombre y rol, la
-/// marca de «activo» en tinta (como la pestaña activa de la barra) y sus acciones
-/// como botones de texto debajo.
+/// La tarjeta blanca de un espacio, como los módulos de Más.
+class _SpaceCard extends StatelessWidget {
+  const _SpaceCard({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      // Material, no caja: las filas tocables pintan su tinta encima.
+      color: theme.brightness == Brightness.dark
+          ? scheme.surfaceContainerHigh
+          : scheme.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    );
+  }
+}
+
+/// Un espacio en una fila: icono, nombre y rol, la marca de «activo» en tinta
+/// (como la pestaña activa de la barra) y sus acciones como botones de texto
+/// debajo.
 class _SpaceRow extends StatelessWidget {
   const _SpaceRow({
     required this.space,
@@ -209,7 +248,12 @@ class _SpaceRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(space.name, style: theme.textTheme.titleMedium),
+                    Text(
+                      space.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       '${space.currency} · ${workspaceRole(space.role)}',

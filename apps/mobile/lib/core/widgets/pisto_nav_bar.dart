@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../mascot/mascot.dart';
 import '../motion/haptics.dart';
 import '../motion/motion.dart';
 import '../theme/semantic_colors.dart';
@@ -65,7 +66,7 @@ const double _fadeHeight = 24;
 
 /// Lo que la píldora de espera sobresale por encima de la barra (por encima
 /// también del «+»).
-const double _waitingLift = _fadeHeight + 12;
+const double _waitingLift = _fadeHeight + 18;
 
 /// Los atajos del «+»: el tipo de movimiento, su nombre, su icono y dónde
 /// quedan respecto al centro del botón (en abanico, el del medio más alto).
@@ -122,7 +123,7 @@ class PistoNavBar extends StatefulWidget {
   /// Mostrar la píldora con [waiting]. Se esconde cuando un aviso ya lo dice.
   final bool waitingNote;
 
-  /// Abre «Junta pisto» desde la píldora de espera. Con él la barra crece lo
+  /// Abre los juegos desde la píldora de espera. Con él la barra crece lo
   /// que sobresale la píldora, para que el toque llegue (fuera de sus límites
   /// un widget no recibe toques).
   final VoidCallback? onPlay;
@@ -608,26 +609,30 @@ class _WaitingPill extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = _BarColors(scheme);
-    final label = theme.textTheme.labelMedium;
+    final label = theme.textTheme.labelLarge;
     final status = Semantics(
       liveRegion: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox.square(
-            dimension: 12,
-            child: PistoLoader(
-              size: 12,
-              color: colors.label,
-              label: 'Esperando al servidor',
+          // La mascota bosteza mientras despierta; sin mascota, el cargador.
+          if (MascotStore.instance.kind != null)
+            const PistoMascot(pose: MascotPose.yawn, size: 34)
+          else
+            SizedBox.square(
+              dimension: 14,
+              child: PistoLoader(
+                size: 14,
+                color: colors.label,
+                label: 'Esperando al servidor',
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Text(
             'Despertando el servidor…',
             style: label?.copyWith(
               color: colors.label,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
@@ -641,12 +646,7 @@ class _WaitingPill extends StatelessWidget {
       elevation: colors.dark ? 0 : 4,
       shadowColor: PistoTokens.brandInk.withValues(alpha: .4),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          10,
-          play == null ? 5 : 2,
-          play == null ? 12 : 2,
-          play == null ? 5 : 2,
-        ),
+        padding: EdgeInsets.fromLTRB(6, 3, play == null ? 14 : 4, 3),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -655,7 +655,7 @@ class _WaitingPill extends StatelessWidget {
               const SizedBox(width: 6),
               Semantics(
                 button: true,
-                label: 'Jugar Junta pisto mientras despierta',
+                label: 'Jugar mientras despierta',
                 excludeSemantics: true,
                 child: Material(
                   color: scheme.primary,
@@ -667,7 +667,7 @@ class _WaitingPill extends StatelessWidget {
                       play();
                     },
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 3, 10, 3),
+                      padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [

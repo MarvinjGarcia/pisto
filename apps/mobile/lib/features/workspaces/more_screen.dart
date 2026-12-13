@@ -31,6 +31,13 @@ enum MoreTile {
     Color(0xFFD6F0EE),
     Color(0xFF0F7A73),
   ),
+  inbox(
+    'Por confirmar',
+    'Avisos del banco',
+    LucideIcons.mailCheck,
+    Color(0xFFE3F4D9),
+    Color(0xFF3F7A1F),
+  ),
   backups(
     'Respaldos',
     'Exportar o importar',
@@ -53,9 +60,9 @@ enum MoreTile {
     Color(0xFF1F8A4C),
   ),
   game(
-    'Junta pisto',
-    'El juego de la espera',
-    LucideIcons.play,
+    'Juegos',
+    'La partida del día',
+    LucideIcons.puzzle,
     Color(0xFFFFE7B3),
     Color(0xFFB87A0A),
   ),
@@ -125,6 +132,7 @@ final _tileByIcon = <IconData, MoreTile>{
   LucideIcons.shieldCheck: MoreTile.security,
   LucideIcons.piggyBank: MoreTile.game,
   LucideIcons.play: MoreTile.game,
+  LucideIcons.puzzle: MoreTile.game,
   LucideIcons.info: MoreTile.about,
 };
 

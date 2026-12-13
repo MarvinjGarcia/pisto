@@ -19,6 +19,7 @@ import 'features/workspaces/finance_repository.dart';
 import 'features/workspaces/workspace_shell.dart';
 import 'features/workspaces/workspace_repository.dart';
 import 'features/workspaces/workspace_selection.dart';
+import 'features/inbox/inbox_repository.dart';
 import 'features/movements/movement_repository.dart';
 import 'features/statistics/statistics_repository.dart';
 import 'features/settings/settings_repository.dart';
@@ -32,6 +33,7 @@ class MoneyManagerApp extends StatefulWidget {
     required this.repository,
     required this.theme,
     this.movements,
+    this.inbox,
     this.statistics,
     this.settings,
     this.usage,
@@ -50,6 +52,9 @@ class MoneyManagerApp extends StatefulWidget {
   final FinanceRepository repository;
   final ThemeController theme;
   final MovementRepository? movements;
+
+  /// Los avisos del banco «Por confirmar»; sin él no se ofrece.
+  final InboxRepository? inbox;
   final StatisticsRepository? statistics;
   final SettingsRepository? settings;
   final UsageStore? usage;
@@ -169,6 +174,7 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
               auth: widget.session.gateway,
               theme: widget.theme,
               movements: widget.movements,
+              inbox: widget.inbox,
               statistics: widget.statistics,
               settings: widget.settings,
               backups: widget.backups,

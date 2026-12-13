@@ -58,7 +58,7 @@ void main() {
       'Espacios',
       'Respaldos',
       'Apariencia',
-      'Junta pisto',
+      'Juegos',
       'Acerca de',
     ];
     for (final title in board) {
@@ -66,7 +66,7 @@ void main() {
     }
     // Detalles cortos del tablero, una línea cada uno.
     expect(find.text('Exportar o importar'), findsOneWidget);
-    expect(find.text('El juego de la espera'), findsOneWidget);
+    expect(find.text('La partida del día'), findsOneWidget);
     // Los nombres de grupo ya no se dibujan.
     expect(find.text('Un grupo'), findsNothing);
     // Dos columnas: Cuentas y Categorías comparten fila; Espacios baja.
@@ -88,7 +88,7 @@ void main() {
       ('Categorías', 'Categorías'),
       ('Espacios', 'Espacios'),
       ('Apariencia', 'Configuración'),
-      ('Junta pisto', 'Junta pisto'),
+      ('Juegos', 'Junta pisto'),
       ('Acerca de', 'Acerca de Pisto'),
     ]) {
       await tester.ensureVisible(find.text(tile));

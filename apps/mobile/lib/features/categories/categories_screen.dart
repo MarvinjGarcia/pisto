@@ -12,6 +12,7 @@ import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/hint_banner.dart';
 import '../../core/widgets/screen_title.dart';
 import '../workspaces/finance_repository.dart';
+import '../movements/movement_row.dart';
 import 'category.dart';
 import 'category_dot.dart';
 import 'category_form.dart';
@@ -272,7 +273,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         : [(_kind, null)]) ...[
                   if (label != null && shown.any((c) => c.kind == kind)) ...[
                     Padding(
-                      padding: const EdgeInsets.only(top: 18, bottom: 4),
+                      padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
                       child: Semantics(
                         header: true,
                         child: Text(
@@ -284,15 +285,26 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                       ),
                     ),
                   ],
-                  for (final category in shown.where(
-                    (c) => label == null || c.kind == kind,
+                  // Cada sección en su tarjeta blanca, como los días de
+                  // Movimientos.
+                  for (final (index, category, last) in _indexed(
+                    shown.where((c) => label == null || c.kind == kind),
                   ))
-                    _CategoryRow(
-                      category: category,
-                      canWrite: canWrite,
-                      busy: _busy,
-                      onEdit: () => _edit(category),
-                      onArchive: () => _archive(category),
+                    DayCard(
+                      top: index == 0,
+                      topGap: label == null,
+                      bottom: last,
+                      divider: index > 0,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: index == 0 ? 6 : 0),
+                        child: _CategoryRow(
+                          category: category,
+                          canWrite: canWrite,
+                          busy: _busy,
+                          onEdit: () => _edit(category),
+                          onArchive: () => _archive(category),
+                        ),
+                      ),
                     ),
                 ],
                 Padding(
@@ -314,6 +326,14 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   );
 }
 
+/// Cada elemento con su posición y si es el último.
+Iterable<(int, T, bool)> _indexed<T>(Iterable<T> items) {
+  final list = items.toList();
+  return [
+    for (final (i, item) in list.indexed) (i, item, i == list.length - 1),
+  ];
+}
+
 class _CategoryRow extends StatelessWidget {
   const _CategoryRow({
     required this.category,
@@ -331,7 +351,7 @@ class _CategoryRow extends StatelessWidget {
     return InkWell(
       onTap: canWrite && !category.archived && !busy ? onEdit : null,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.fromLTRB(14, 6, 2, 6),
         child: Row(
           children: [
             Opacity(
@@ -347,7 +367,9 @@ class _CategoryRow extends StatelessWidget {
                     category.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   // El tipo ya lo dice la sección; aquí solo lo que añade algo.
                   if (category.archived)

@@ -26,6 +26,8 @@ import '../accounts/account_style.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
 import 'quick_add_sheet.dart';
+import 'batch/batch_add_sheet.dart';
+import '../../core/mascot/mascot.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/money_text.dart';
 import '../../core/widgets/screen_title.dart';
@@ -295,13 +297,23 @@ class _MovementsScreenState extends State<MovementsScreen> {
   /// Crea a pantalla completa o corrige en una hoja compacta.
   Future<void> _form([Movement? movement]) async {
     if (!widget.workspace.canWrite || _loading || _writing) return;
+    var batch = false;
     await showQuickAdd(
       context,
       workspace: widget.workspace,
       finance: widget.finance,
       repository: widget.repository,
       movement: movement,
+      onBatch: movement == null ? () => batch = true : null,
     );
+    if (batch && mounted) {
+      await showBatchAdd(
+        context,
+        workspace: widget.workspace,
+        finance: widget.finance,
+        repository: widget.repository,
+      );
+    }
     // Se refresca siempre: tras una respuesta incierta el servidor pudo guardar.
     widget.onDataChanged?.call();
     if (mounted) await _load(silent: true);
@@ -892,17 +904,22 @@ class _MovementsScreenState extends State<MovementsScreen> {
                 );
               }
               if (_items.isNotEmpty && _items.length >= _total) {
+                // Al final de la lista la mascota se echa a dormir: no hay más.
                 return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Center(
-                    child: Text(
-                      _total == 1
-                          ? 'Un movimiento en total'
-                          : '$_total movimientos en total',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  padding: const EdgeInsets.fromLTRB(0, 20, 0, 16),
+                  child: Column(
+                    children: [
+                      const PistoMascot(pose: MascotPose.sleep, size: 72),
+                      const SizedBox(height: 4),
+                      Text(
+                        _total == 1
+                            ? 'Un movimiento en total'
+                            : '$_total movimientos en total',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 );
               }

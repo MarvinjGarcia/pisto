@@ -30,7 +30,12 @@ import '../accounts/account_detail_screen.dart';
 import '../accounts/accounts_screen.dart';
 import '../categories/categories_screen.dart';
 import '../home/home_screen.dart';
-import '../junta_pisto/junta_pisto_screen.dart';
+import '../games/games_screen.dart';
+import '../movements/batch/batch_add_sheet.dart';
+import '../games/puzzle_screen.dart';
+import '../games/waiting_games.dart';
+import '../inbox/inbox_repository.dart';
+import '../inbox/pending_screen.dart';
 import '../movements/movement_repository.dart';
 import '../movements/movement_saved.dart';
 import '../movements/movements_preset.dart';
@@ -73,6 +78,7 @@ class WorkspaceShell extends StatefulWidget {
     required this.auth,
     required this.theme,
     this.movements,
+    this.inbox,
     this.statistics,
     this.settings,
     this.usage,
@@ -90,6 +96,9 @@ class WorkspaceShell extends StatefulWidget {
   final AuthGateway auth;
   final ThemeController theme;
   final MovementRepository? movements;
+
+  /// Los avisos del banco «Por confirmar»; sin él no se ofrecen.
+  final InboxRepository? inbox;
   final StatisticsRepository? statistics;
   final SettingsRepository? settings;
   final BackupRepository? backups;
@@ -352,7 +361,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     try {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => PistoPage(child: JuntaPistoScreen(warmup: _warmup)),
+          builder: (_) => PistoPage(child: GamesScreen(warmup: _warmup)),
         ),
       );
     } finally {
@@ -417,13 +426,28 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   void _announceJunta() {
     final currency = _workspace?.currency;
     if (currency != null) unawaited(JuntaPistoModel.rememberCurrency(currency));
+    // Un rompecabezas a medias en la espera: queda guardado para seguir.
+    final unfinished = WaitingGames.takeUnfinished();
     final result = JuntaPistoModel.takeResult();
-    if (result == null) return;
+    if (unfinished == null && result == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(JuntaPistoModel.describe(result))));
+      final messenger = ScaffoldMessenger.of(context);
+      if (unfinished != null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Tu partida de ${unfinished.title} quedó guardada.'),
+            action: SnackBarAction(
+              label: 'Seguir',
+              onPressed: () => _open(PuzzleScreen(game: unfinished)),
+            ),
+          ),
+        );
+      } else if (result != null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(JuntaPistoModel.describe(result))),
+        );
+      }
     });
   }
 
@@ -844,6 +868,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _adding = true;
     setState(() {}); // el «+» se vuelve «×» mientras la hoja está abierta
     var first = false;
+    var batch = false;
     String? saved;
     try {
       await showQuickAdd(
@@ -856,10 +881,16 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         kind: kind,
         onFirstMovement: () => first = true,
         onSaved: (summary) => saved = summary,
+        onBatch: () => batch = true,
       );
     } finally {
       _adding = false;
       if (mounted) setState(() {});
+    }
+    // «Varios» en la hoja: se cerró para anotar muchos de una vez.
+    if (batch && mounted) {
+      await _newBatch(workspace);
+      return;
     }
     // Se refresca siempre: tras una respuesta incierta el servidor pudo haber
     // guardado el movimiento aunque la hoja se cierre sin confirmación.
@@ -878,6 +909,49 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       );
     }
   }
+
+  /// «Anotar varios»: muchos movimientos de una vez, escritos como lista.
+  Future<void> _newBatch(Workspace workspace) async {
+    final repository = widget.movements;
+    if (repository == null || _adding || !_canAccess) return;
+    _adding = true;
+    setState(() {});
+    var count = 0;
+    try {
+      count = await showBatchAdd(
+        context,
+        workspace: workspace,
+        finance: widget.repository,
+        repository: repository,
+        usage: _usage,
+      );
+    } finally {
+      _adding = false;
+      if (mounted) setState(() {});
+    }
+    // Se refresca siempre: pudo guardarse una parte antes de cerrar.
+    _dataChanged();
+    if (count == 0 || !mounted) return;
+    _celebrateStreak();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        movementSavedSnackBar(
+          count == 1 ? '1 movimiento guardado' : '$count movimientos guardados',
+        ),
+      );
+  }
+
+  /// Los avisos del banco que esperan confirmación.
+  Future<void> _openPending(Workspace workspace) => _open(
+    PendingScreen(
+      key: ValueKey('${workspace.id}:pending'),
+      workspace: workspace,
+      finance: widget.repository,
+      inbox: widget.inbox!,
+      movements: widget.movements,
+    ),
+  );
 
   Future<void> _openProfile() async {
     final changeSpace = await showModalBottomSheet<bool>(
@@ -907,6 +981,17 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       _Tab.home => HomeScreen(
         key: ValueKey('$scope:home'),
         refresh: _signals[_Tab.home],
+        banner: widget.inbox == null || !workspace.canWrite
+            ? null
+            : PendingBanner(
+                key: ValueKey('$scope:pending'),
+                load: () => widget.inbox!.pending(workspace.id),
+                refresh: _signals[_Tab.home],
+                onTap: () => _whenAwake(
+                  'Te llevamos a Por confirmar',
+                  () => _openPending(workspace),
+                ),
+              ),
         workspace: workspace,
         finance: widget.repository,
         statistics: widget.statistics,
@@ -1031,6 +1116,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               ),
             ),
           ),
+          if (widget.inbox != null && workspace.canWrite)
+            MoreEntry(
+              tile: MoreTile.inbox,
+              icon: LucideIcons.mailCheck,
+              title: 'Por confirmar',
+              subtitle: 'Avisos del banco por correo',
+              onTap: () => _openPending(workspace),
+            ),
           if (widget.workspaces != null)
             MoreEntry(
               group: 'Espacios y respaldos',
@@ -1073,7 +1166,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             onTap: () => _open(
               widget.settings == null
                   ? AppearanceScreen(theme: widget.theme)
-                  : _settingsScreen(workspace),
+                  : _settingsScreen(workspace, SettingsFocus.appearance),
             ),
           ),
           if (widget.settings != null)
@@ -1082,14 +1175,15 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               icon: LucideIcons.fingerprint,
               title: 'Seguridad',
               subtitle: 'Huella y privacidad',
-              onTap: () => _open(_settingsScreen(workspace)),
+              onTap: () =>
+                  _open(_settingsScreen(workspace, SettingsFocus.security)),
             ),
           MoreEntry(
             group: 'La app',
-            icon: LucideIcons.piggyBank,
-            title: 'Junta pisto',
-            subtitle: 'El minijuego de la espera, cuando quieras',
-            onTap: () => _open(const JuntaPistoScreen()),
+            icon: LucideIcons.puzzle,
+            title: 'Juegos',
+            subtitle: 'La partida del día, tu racha y Junta pisto',
+            onTap: () => _open(const GamesScreen()),
           ),
           MoreEntry(
             group: 'La app',
@@ -1104,20 +1198,22 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     };
   }
 
-  Widget _settingsScreen(Workspace workspace) => SettingsScreen(
-    key: ValueKey('${workspace.id}:settings'),
-    workspace: workspace,
-    repository: widget.settings!,
-    theme: widget.theme,
-    // El espacio se edita en Espacios; al volver, la
-    // configuración muestra cómo quedó el actual.
-    onManageSpaces: widget.workspaces == null
-        ? null
-        : () async {
-            await _manageSpaces();
-            return _workspace;
-          },
-  );
+  Widget _settingsScreen(Workspace workspace, [SettingsFocus? focus]) =>
+      SettingsScreen(
+        key: ValueKey('${workspace.id}:settings:${focus?.name}'),
+        focus: focus,
+        workspace: workspace,
+        repository: widget.settings!,
+        theme: widget.theme,
+        // El espacio se edita en Espacios; al volver, la
+        // configuración muestra cómo quedó el actual.
+        onManageSpaces: widget.workspaces == null
+            ? null
+            : () async {
+                await _manageSpaces();
+                return _workspace;
+              },
+      );
 
   /// Las pestañas ya vistas siguen vivas pero ocultas (sin pintar ni animar).
   Widget _body(Workspace workspace) => TabFade(
@@ -1156,7 +1252,9 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     if (_loading || (_error == null && _workspace != null && !_canAccess)) {
       // Si se vuelve a cargar a mitad de la cortina, no se repite al volver.
       if (_curtainChecked) _curtain = false;
-      return Scaffold(body: PistoLoadingView(slow: _slowConnection));
+      return Scaffold(
+        body: PistoLoadingView(slow: _slowConnection, game: WaitingGames.game),
+      );
     }
     final workspace = _workspace;
     final tabs = _tabs;

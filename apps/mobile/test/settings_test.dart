@@ -20,7 +20,7 @@ extension SettingsScroll on WidgetTester {
         delta,
         scrollable: find
             .descendant(
-              of: find.byType(ListView),
+              of: find.byType(SingleChildScrollView),
               matching: find.byType(Scrollable),
             )
             .first,
@@ -106,6 +106,7 @@ void main() {
     String role = 'owner',
     String key = 'one',
     bool canManage = true,
+    SettingsFocus? focus,
   }) async {
     theme = ThemeController(persist: false);
     spacesOpened = 0;
@@ -114,6 +115,7 @@ void main() {
         home: Scaffold(
           body: SettingsScreen(
             key: ValueKey(key),
+            focus: focus,
             workspace: Workspace(
               id: key,
               name: 'Personal',
@@ -207,13 +209,14 @@ void main() {
         // La pantalla mide 390 con 20 de margen: una barra mediría 350 (el texto de
         // pruebas es más ancho que Gabarito, de ahí un margen holgado).
         expect(tester.getSize(button).width, lessThan(300), reason: label);
-        // Pegado a la derecha, bajo los campos.
-        expect(tester.getTopRight(button).dx, closeTo(370, 1), reason: label);
+        // Pegado a la derecha, bajo los campos (dentro de la tarjeta: 20 de
+        // margen de la pantalla y 16 de la tarjeta).
+        expect(tester.getTopRight(button).dx, closeTo(354, 1), reason: label);
       }
     },
   );
 
-  testWidgets('Configuración is split into titled sections with an icon', (
+  testWidgets('Configuración is split into titled white cards with an icon', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 2400);
@@ -228,9 +231,16 @@ void main() {
     ]) {
       expect(find.text(title), findsOneWidget, reason: title);
     }
-    // Perfil | espacio | apariencia | mascota: una línea entre cada par.
-    // Seguridad y privacidad añaden la suya solo si se muestran (aquí no).
-    expect(find.byType(Divider), findsNWidgets(3));
+    // Perfil, espacio, apariencia y mascota: cada apartado en su tarjeta
+    // blanca, sin líneas entre ellos. Seguridad y privacidad añaden la suya
+    // solo si se muestran (aquí no).
+    expect(find.byType(Divider), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Material && w.borderRadius == BorderRadius.circular(24),
+      ),
+      findsNWidgets(4),
+    );
     final theme = Theme.of(tester.element(find.text('Mi perfil')));
     expect(
       tester.widget<Text>(find.text('Mi perfil')).style?.fontSize,
@@ -269,4 +279,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.profiles, 1);
   });
+
+  for (final focus in SettingsFocus.values) {
+    testWidgets('from Más it opens at its section ($focus)', (tester) async {
+      tester.view.physicalSize = const Size(390, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await render(tester, FakeSettings(), focus: focus);
+      final title = switch (focus) {
+        SettingsFocus.appearance => 'Apariencia',
+        SettingsFocus.security => 'Mascota',
+      };
+      final top = tester.getTopLeft(find.text(title)).dy;
+      // Ya no está «Mi perfil» arriba: la vista bajó hasta el apartado.
+      expect(top, inInclusiveRange(0, 700 - 40));
+      if (focus == SettingsFocus.appearance) {
+        expect(top, greaterThan(40));
+        expect(tester.getTopLeft(find.text('Mi perfil')).dy, lessThan(0));
+      }
+    });
+  }
 }

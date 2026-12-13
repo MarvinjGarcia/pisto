@@ -405,10 +405,8 @@ void main() {
         }
         expect(find.byType(JuntaPistoGame), findsNothing);
         expect(find.text('¡Tiempo!'), findsOneWidget);
-        expect(
-          find.textContaining('¡Nuevo récord! Antes era L 1.00'),
-          findsOneWidget,
-        );
+        expect(find.text('¡Nuevo récord!'), findsOneWidget);
+        expect(find.text('Antes era L 1.00.'), findsOneWidget);
         expect(JuntaPistoModel.record, greaterThan(100));
 
         await tester.tap(find.text('Jugar otra vez'));
@@ -426,7 +424,7 @@ void main() {
       expect(find.textContaining('necesita animaciones'), findsOneWidget);
     });
 
-    testWidgets('«Más» has the entry', (tester) async {
+    testWidgets('«Más» → Juegos has it', (tester) async {
       final auth = FakeAuth('user');
       final theme = ThemeController(persist: false);
       tester.view.physicalSize = const Size(900, 2400);
@@ -444,8 +442,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Más'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Juegos'));
+      // Las miniaturas de Juegos se mueven sin parar: sin pumpAndSettle.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.text('Junta pisto'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(find.text('Jugar'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       theme.dispose();

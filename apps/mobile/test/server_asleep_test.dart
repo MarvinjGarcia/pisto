@@ -10,7 +10,8 @@ import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/shortcuts/app_shortcuts.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
-import 'package:money_manager/features/junta_pisto/junta_pisto_screen.dart';
+import 'package:money_manager/features/games/games_screen.dart';
+import 'package:money_manager/features/games/puzzle_screen.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/statistics/statistics_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -144,6 +145,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
 
+    /// Juegos tiene miniaturas que se mueven sin parar: sin pumpAndSettle.
+    Future<void> games(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
     Future<void> wake(WidgetTester tester) async {
       warmup.markAwake();
       await tester.pump();
@@ -203,21 +210,28 @@ void main() {
       await tester.tap(tab('Movimientos'));
       await settle(tester);
       await tester.tap(find.widgetWithText(TextButton, 'Jugar'));
-      await tester.pumpAndSettle();
-      expect(find.byType(JuntaPistoScreen), findsOneWidget);
+      await games(tester);
+      expect(find.byType(GamesScreen), findsOneWidget);
+      // Elige un juego; el aviso del servidor sigue arriba.
+      await tester.tap(find.text('La ruta del pisto'));
+      await games(tester);
+      expect(find.byType(PuzzleScreen), findsOneWidget);
       expect(
         find.text('Despertando el servidor… Te avisamos aquí.'),
         findsOneWidget,
       );
 
-      await wake(tester);
-      expect(find.byType(JuntaPistoScreen), findsOneWidget);
+      warmup.markAwake();
+      await games(tester);
+      expect(find.byType(PuzzleScreen), findsOneWidget);
       expect(find.text('Pisto ya está listo.'), findsOneWidget);
       expect(find.byType(MovementsScreen), findsNothing);
 
+      // «Volver a Pisto» sale de los juegos hasta la app.
       await tester.tap(find.text('Volver a Pisto'));
       await tester.pumpAndSettle();
-      expect(find.byType(JuntaPistoScreen), findsNothing);
+      expect(find.byType(PuzzleScreen), findsNothing);
+      expect(find.byType(GamesScreen), findsNothing);
       expect(find.byType(MovementsScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -225,8 +239,8 @@ void main() {
     testWidgets('the waiting pill opens the game', (tester) async {
       await render(tester);
       await tester.tap(find.text('Jugar'));
-      await tester.pumpAndSettle();
-      expect(find.byType(JuntaPistoScreen), findsOneWidget);
+      await games(tester);
+      expect(find.byType(GamesScreen), findsOneWidget);
       await tester.binding.handlePopRoute();
       // La píldora de espera anima su cargador: no se asienta.
       await settle(tester);

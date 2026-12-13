@@ -2,19 +2,29 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// El adorno de temporada sobre la tarjeta del frente en la Billetera: copos de
-/// nieve en Navidad, banderines azul y blanco en septiembre y un sol en verano.
-/// Va detrás del texto, con el color de tinta de la tarjeta y poca opacidad,
-/// para no competir con el saldo. Sin temporada no pinta nada.
+/// El adorno de la temporada en Inicio, alrededor de la mascota (junto al
+/// total): copos de nieve en Navidad, banderines azul y blanco en septiembre y
+/// un sol en verano. Va detrás, con el color [ink] y poca opacidad, para no
+/// competir con el saldo. Sin temporada no pinta nada.
 ///
 /// [progress] (0 a 1) es la entrada: los copos bajan un poco, los banderines se
 /// despliegan y el sol sale. Con 1 queda quieto.
-class SeasonCardDecor extends CustomPainter {
-  SeasonCardDecor({required this.season, required this.ink, this.progress = 1});
+class SeasonDecor extends CustomPainter {
+  SeasonDecor({
+    required this.season,
+    required this.ink,
+    this.progress = 1,
+    this.strength = 1,
+  });
 
   final String? season;
   final Color ink;
   final double progress;
+
+  /// Cuánto más fuerte que el trazo base (sobre el papel hace falta más).
+  final double strength;
+
+  double _a(double alpha) => (alpha * strength).clamp(0.0, 1.0);
 
   static bool decorates(String? season) =>
       season == 'navidad' || season == 'patrio' || season == 'verano';
@@ -31,7 +41,7 @@ class SeasonCardDecor extends CustomPainter {
     }
   }
 
-  // Posiciones fijas (relativas) para que la tarjeta no cambie al redibujar.
+  // Posiciones fijas (relativas) para que el adorno no cambie al redibujar.
   static const _flakes = [
     (.58, .18, 7.0),
     (.72, .40, 5.0),
@@ -46,7 +56,7 @@ class SeasonCardDecor extends CustomPainter {
 
   void _snow(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = ink.withValues(alpha: .24)
+      ..color = ink.withValues(alpha: _a(.24))
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
     for (final (i, (x, y, r)) in _flakes.indexed) {
@@ -54,7 +64,7 @@ class SeasonCardDecor extends CustomPainter {
       final t = ((progress - i * .05) / .6).clamp(0.0, 1.0);
       if (t <= 0) continue;
       final at = Offset(size.width * x, size.height * y - 14 * (1 - t));
-      paint.color = ink.withValues(alpha: .24 * t);
+      paint.color = ink.withValues(alpha: _a(.24 * t));
       for (var k = 0; k < 3; k++) {
         final a = k * math.pi / 3;
         final d = Offset(math.cos(a), math.sin(a)) * r;
@@ -68,7 +78,7 @@ class SeasonCardDecor extends CustomPainter {
     final reach = size.width * Curves.easeOut.transform(progress);
     if (reach <= 0) return;
     final string = Paint()
-      ..color = ink.withValues(alpha: .35)
+      ..color = ink.withValues(alpha: _a(.35))
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4;
     // La cuerda cuelga un poco entre las esquinas.
@@ -95,7 +105,16 @@ class SeasonCardDecor extends CustomPainter {
       canvas.drawPath(
         flag,
         Paint()
-          ..color = (index.isEven ? blue : Colors.white).withValues(alpha: .85),
+          ..color = (index.isEven ? blue : Colors.white).withValues(alpha: .9),
+      );
+      // Sobre el papel, el banderín blanco necesita su filo.
+      canvas.drawPath(
+        flag,
+        Paint()
+          ..color = ink.withValues(alpha: _a(.3))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..strokeJoin = StrokeJoin.round,
       );
     }
     canvas.restore();
@@ -103,21 +122,25 @@ class SeasonCardDecor extends CustomPainter {
 
   void _sun(Canvas canvas, Size size) {
     final rise = Curves.easeOutBack.transform(progress.clamp(0.0, 1.0));
-    final center = Offset(size.width - 26, size.height - 6 + 30 * (1 - rise));
-    final paint = Paint()..color = ink.withValues(alpha: .16);
-    canvas.drawCircle(center, 34, paint);
+    // Arriba a la derecha, detrás de la mascota: sale subiendo un poco.
+    final center = Offset(size.width - 22, 22 + 16 * (1 - rise));
+    final paint = Paint()..color = ink.withValues(alpha: _a(.16));
+    canvas.drawCircle(center, 15, paint);
     final rays = Paint()
-      ..color = ink.withValues(alpha: .16)
-      ..strokeWidth = 4
+      ..color = ink.withValues(alpha: _a(.16))
+      ..strokeWidth = 3
       ..strokeCap = StrokeCap.round;
     for (var k = 0; k < 9; k++) {
-      final a = math.pi + k * math.pi / 8;
+      final a = k * math.pi * 2 / 9;
       final d = Offset(math.cos(a), math.sin(a));
-      canvas.drawLine(center + d * 44, center + d * (54 + 6 * rise), rays);
+      canvas.drawLine(center + d * 21, center + d * (25 + 4 * rise), rays);
     }
   }
 
   @override
-  bool shouldRepaint(SeasonCardDecor old) =>
-      old.season != season || old.ink != ink || old.progress != progress;
+  bool shouldRepaint(SeasonDecor old) =>
+      old.season != season ||
+      old.ink != ink ||
+      old.progress != progress ||
+      old.strength != strength;
 }

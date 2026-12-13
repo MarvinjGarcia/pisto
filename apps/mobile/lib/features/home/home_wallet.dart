@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../../core/brand/boot_curtain.dart';
-import '../../core/brand/pisto_logo.dart';
-import '../../core/brand/season_card_decor.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/privacy.dart';
@@ -391,7 +389,6 @@ class _AccountFrontCardState extends State<AccountFrontCard>
     final (:base, :end, :gradient, :ink) = accountCardPaint(account);
     final privacy = PrivacyScope.of(context);
     final soft = ink.withValues(alpha: .76);
-    final season = Theme.of(context).extension<PistoBrandSeason>()?.id;
     return Semantics(
       button: widget.onTap != null,
       label:
@@ -438,114 +435,99 @@ class _AccountFrontCardState extends State<AccountFrontCard>
                       )
                     : null,
               ),
-              child: TweenAnimationBuilder<double>(
-                // El adorno de la temporada entra una vez y se queda quieto.
-                key: ValueKey(season),
-                tween: Tween(begin: 0, end: 1),
-                duration: motionDuration(
-                  context,
-                  const Duration(milliseconds: 1100),
-                ),
-                builder: (context, t, child) => CustomPaint(
-                  painter: SeasonCardDecor.decorates(season)
-                      ? SeasonCardDecor(season: season, ink: ink, progress: t)
-                      : null,
-                  child: child,
-                ),
-                child: CustomPaint(
-                  // El fondo que la persona eligió para esta cuenta.
-                  painter: accountCardPatterned(account.cardDesign)
-                      ? AccountCardPattern(ink, account.cardDesign)
-                      : null,
-                  foregroundPainter: _ShinePainter(_shine),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: ink.withValues(alpha: .18),
-                                borderRadius: BorderRadius.circular(11),
-                              ),
-                              child: Icon(
-                                accountDisplayIcon(account.kind, account.icon),
-                                size: 18,
+              child: CustomPaint(
+                // El fondo que la persona eligió para esta cuenta.
+                painter: accountCardPatterned(account.cardDesign)
+                    ? AccountCardPattern(ink, account.cardDesign)
+                    : null,
+                foregroundPainter: _ShinePainter(_shine),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: ink.withValues(alpha: .18),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: Icon(
+                              accountDisplayIcon(account.kind, account.icon),
+                              size: 18,
+                              color: ink,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              account.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
                                 color: ink,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                account.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: ink,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ink.withValues(alpha: .18),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              account.currency,
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: ink.withValues(alpha: .18),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                account.currency,
-                                style: TextStyle(
-                                  color: ink,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Saldo disponible',
+                        style: TextStyle(
+                          color: soft,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                         ),
-                        const Spacer(),
+                      ),
+                      const SizedBox(height: 2),
+                      MoneyText(
+                        account.balance,
+                        account.currency,
+                        size: 32,
+                        weight: FontWeight.w800,
+                        color: ink,
+                        softColor: soft,
+                        hidden: privacy.hideTotals,
+                      ),
+                      if (widget.footer != null) ...[
+                        const SizedBox(height: 2),
                         Text(
-                          'Saldo disponible',
+                          widget.footer!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: soft,
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        MoneyText(
-                          account.balance,
-                          account.currency,
-                          size: 32,
-                          weight: FontWeight.w800,
-                          color: ink,
-                          softColor: soft,
-                          hidden: privacy.hideTotals,
-                        ),
-                        if (widget.footer != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            widget.footer!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: soft,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ),

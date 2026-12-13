@@ -21,6 +21,7 @@ import 'core/theme/pisto_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/usage_store.dart';
 import 'features/workspaces/finance_repository.dart';
+import 'features/inbox/inbox_repository.dart';
 import 'features/movements/movement_repository.dart';
 import 'features/statistics/statistics_repository.dart';
 import 'features/settings/settings_repository.dart';
@@ -109,6 +110,7 @@ Future<void> main() async {
         ),
         repository: ApiFinanceRepository(api),
         movements: ApiMovementRepository(api),
+        inbox: ApiInboxRepository(api),
         statistics: ApiStatisticsRepository(api),
         settings: ApiSettingsRepository(api),
         backups: ApiBackupRepository(api),

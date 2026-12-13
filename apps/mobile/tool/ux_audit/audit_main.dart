@@ -15,6 +15,7 @@ import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/features/backups/backup_files.dart';
 import 'package:money_manager/features/backups/backup_repository.dart';
 import 'package:money_manager/features/categories/category.dart';
+import 'package:money_manager/features/inbox/inbox_repository.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/settings/settings_repository.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
@@ -568,6 +569,113 @@ typedef _Flow = ({
 
 /// Imita las reglas de la API: fechas civiles locales, ingresos y gastos sin
 /// transferencias ni saldos iniciales, tramos con ceros y saldo con todo.
+/// Avisos del banco «Por confirmar», inventados.
+class FakeInbox implements InboxRepository {
+  FakeInbox() {
+    final now = DateTime.now();
+    DateTime at(int days, int hour, int minute) =>
+        DateTime(now.year, now.month, now.day - days, hour, minute);
+    var n = 0;
+    void add(
+      String provider,
+      String kind,
+      int amount,
+      DateTime when,
+      String description, {
+      String? instrument,
+      String? account,
+      Map<String, dynamic>? duplicate,
+    }) => items.add(
+      PendingMovement({
+        'id': 'p-${n++}',
+        'provider': provider,
+        'kind': kind,
+        'amount_minor': '$amount',
+        'currency': 'HNL',
+        'occurred_at': when.toUtc().toIso8601String(),
+        'description': description,
+        'instrument': instrument,
+        'suggested_account_id': account,
+        'duplicate': duplicate,
+        'related_id': null,
+      }),
+    );
+    add(
+      'bac',
+      'expense',
+      14500,
+      at(0, 10, 32),
+      'Cafe Del Parque',
+      instrument: '4521',
+      account: 'a-card',
+    );
+    add(
+      'bac',
+      'expense',
+      80000,
+      at(0, 8, 10),
+      'Gasolinera Puma Norte',
+      instrument: '4521',
+      account: 'a-card',
+    );
+    add(
+      'atlantida',
+      'expense',
+      124560,
+      at(1, 18, 5),
+      'Supermercado La Colonia',
+      instrument: '3307',
+    );
+    add(
+      'kash',
+      'expense',
+      150000,
+      at(1, 20, 52),
+      'Kash a Ana López',
+      instrument: '9012',
+      account: 'a-cash',
+      duplicate: {
+        'id': 'm-1000',
+        'note': 'Préstamo Ana',
+        'occurred_at': at(1, 21, 0).toUtc().toIso8601String(),
+      },
+    );
+    add(
+      'promerica',
+      'income',
+      1500000,
+      at(2, 14, 16),
+      'Planilla Empresa · Primera Quincena',
+      account: 'a-nom',
+    );
+  }
+  final items = <PendingMovement>[];
+  @override
+  Future<List<PendingMovement>> pending(String workspace) async =>
+      List.of(items);
+  @override
+  Future<void> confirm(String w, String id, Map<String, Object?> data) async =>
+      items.removeWhere((i) => i.id == id);
+  @override
+  Future<void> discard(String w, String id) async {}
+  @override
+  Future<void> restore(String w, String id) async {}
+  @override
+  Future<List<NoticeKey>> keys(String workspace) async => [
+    NoticeKey({
+      'id': 'k-1',
+      'hint': 'Q7xe',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'last_used_at': DateTime.now().toUtc().toIso8601String(),
+    }),
+  ];
+  @override
+  Future<String> createKey(String workspace) async =>
+      'pisto_nk_9fKq2LmZ7vT1sXw4bN8cR3hY6uJ0pE5aDgQ7xe';
+  @override
+  Future<void> revokeKey(String w, String id) async {}
+}
+
 class FakeStatistics implements StatisticsRepository {
   @override
   Future<CategoryNotes> categoryNotes(
@@ -955,6 +1063,7 @@ Future<void> main() async {
       session: SessionController(auth),
       repository: FakeFinance(data),
       movements: FakeMovements(data),
+      inbox: FakeInbox(),
       statistics: FakeStatistics(data),
       settings: FakeSettings(),
       workspaces: FakeWorkspaces(),

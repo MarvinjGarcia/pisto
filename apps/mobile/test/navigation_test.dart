@@ -179,7 +179,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Junta pisto'), findsOneWidget);
+    expect(find.text('Juegos'), findsOneWidget);
     expect(find.text('Acerca de'), findsOneWidget);
   });
 

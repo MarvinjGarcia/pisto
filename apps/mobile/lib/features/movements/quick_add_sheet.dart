@@ -45,6 +45,7 @@ Future<bool?> showQuickAdd(
   String? kind,
   VoidCallback? onFirstMovement,
   ValueChanged<String>? onSaved,
+  VoidCallback? onBatch,
 }) {
   final form = QuickAddSheet(
     workspace: workspace,
@@ -56,6 +57,7 @@ Future<bool?> showQuickAdd(
     kind: kind,
     onFirstMovement: onFirstMovement,
     onSaved: onSaved,
+    onBatch: onBatch,
   );
   if (movement == null) {
     // Una hoja alta sobre la app, con la app atenuada detrás: se ve de dónde
@@ -118,6 +120,7 @@ class QuickAddSheet extends StatefulWidget {
     this.kind,
     this.onFirstMovement,
     this.onSaved,
+    this.onBatch,
   });
   final Workspace workspace;
   final FinanceRepository finance;
@@ -139,6 +142,10 @@ class QuickAddSheet extends StatefulWidget {
   /// Al guardar un movimiento nuevo y cerrar: qué se guardó, para el aviso
   /// («Gasto de L 150.00 en Efectivo»).
   final ValueChanged<String>? onSaved;
+
+  /// «Varios»: cierra esta hoja para anotar muchos de una vez (quien la abrió
+  /// abre el lote al recibir el aviso).
+  final VoidCallback? onBatch;
   @override
   State<QuickAddSheet> createState() => _QuickAddSheetState();
 }
@@ -152,6 +159,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   List<Movement> _recent = [];
   bool _loaded = false, _loadFailed = false, _busy = false;
   bool _noteOpen = false, _showAll = false, _justSaved = false;
+
+  /// Cuántos se guardaron con «Guardar y añadir otro» en esta hoja.
+  int _savedCount = 0;
 
   /// El espacio aún no tiene ningún movimiento «real»: se celebra el primero.
   bool _noHistory = false;
@@ -508,6 +518,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           _noteOpen = false;
           _search.clear();
           _justSaved = true;
+          _savedCount++;
         });
         // El teclado vuelve al importe para seguir anotando sin tocar nada más.
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -564,6 +575,25 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       child: MovementFlow(
         workspace: widget.workspace.name,
         onClose: _busy ? null : () => Navigator.pop(context),
+        trailing: widget.onBatch == null || _justSaved
+            ? null
+            : TextButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        Haptics.selection();
+                        widget.onBatch!();
+                        Navigator.pop(context);
+                      },
+                style: TextButton.styleFrom(
+                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                  foregroundColor: theme.colorScheme.onSurface,
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                icon: const Icon(LucideIcons.listPlus, size: 18),
+                label: const Text('Varios'),
+              ),
         content: _form(theme),
         actions: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -635,7 +665,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       _amountField(theme),
       if (_justSaved)
         Text(
-          'Guardado. Puedes añadir otro.',
+          _savedCount > 1
+              ? '$_savedCount guardados. Puedes añadir otro.'
+              : 'Guardado. Puedes añadir otro.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: PistoColors.of(context).actionText,
@@ -945,7 +977,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                     _amountField(theme),
                     if (_justSaved)
                       Text(
-                        'Guardado. Puedes añadir otro.',
+                        _savedCount > 1
+                            ? '$_savedCount guardados. Puedes añadir otro.'
+                            : 'Guardado. Puedes añadir otro.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: PistoColors.of(context).actionText,

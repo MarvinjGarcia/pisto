@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Los logros pequeños que se celebran una sola vez: una semana registrando
@@ -58,7 +57,7 @@ class Achievements {
       '${day.month.toString().padLeft(2, '0')}-'
       '${day.day.toString().padLeft(2, '0')}';
 
-  @visibleForTesting
+  /// Días seguidos en [days] que terminan en [day] (incluido).
   static int streakEnding(DateTime day, Set<String> days) {
     var count = 0;
     var cursor = DateTime(day.year, day.month, day.day);

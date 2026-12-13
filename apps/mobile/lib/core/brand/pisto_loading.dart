@@ -7,6 +7,7 @@ import '../api/server_warmup.dart';
 import '../mascot/mascot.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.g.dart';
+import '../widgets/pisto_loader.dart';
 import 'junta_pisto.dart';
 import 'pisto_logo.dart';
 
@@ -424,6 +425,19 @@ class _IntroPainter extends CustomPainter {
 
 enum _Stage { preparing, waking, late, almost }
 
+/// El juego de la espera larga, si no es solo «Junta pisto»: lo arma quien
+/// conoce los demás juegos (la app), para que esta pantalla no dependa de
+/// ellos.
+class WaitingGame {
+  const WaitingGame({required this.build, required this.started});
+
+  /// [closing]: el servidor ya contestó y la espera está por terminar.
+  final Widget Function(BuildContext context, bool closing) build;
+
+  /// Si ya se empezó a jugar (entonces sigue aunque el servidor conteste).
+  final bool Function() started;
+}
+
 /// La espera mientras carga la app. Dice en qué va, con lo que se sabe: si el
 /// servidor está despertando, cuánto suele tardar (lo midió las veces
 /// anteriores) y cuándo ya contestó. En la espera larga, el logotipo sube y
@@ -435,8 +449,12 @@ class PistoLoadingView extends StatefulWidget {
     this.warmup,
     this.exit,
     this.logoTarget,
+    this.game,
   });
   final bool slow;
+
+  /// Lo que se juega en la espera larga; por omisión, «Junta pisto».
+  final WaitingGame? game;
 
   /// La salida hacia Inicio, en la cortina del arranque ([BootCurtain]): el
   /// logotipo sube a su sitio, el mensaje se apaga y las tarjetas suben.
@@ -535,7 +553,9 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
     if (box.maxHeight < 520) return false;
     if (MediaQuery.textScalerOf(context).scale(16) > 24) return false;
     return _waiting ||
-        (_stage == _Stage.almost && JuntaPistoModel.session.started);
+        (_stage == _Stage.almost &&
+            (JuntaPistoModel.session.started ||
+                (widget.game?.started() ?? false)));
   }
 
   Widget _status(ThemeData theme, String title, String? detail) =>
@@ -550,7 +570,11 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.titleSmall,
+                style: _waiting
+                    ? theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      )
+                    : theme.textTheme.titleSmall,
               ),
               if (detail != null) ...[
                 const SizedBox(height: 8),
@@ -567,6 +591,97 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
         ),
       );
 
+  /// Junto al juego: el aviso en una tarjeta, grande y con la mascota que
+  /// bosteza (o se preocupa si tarda), para que se lea de un vistazo.
+  Widget _waitingCard(
+    ThemeData theme,
+    String title,
+    String? detail, {
+    bool compact = false,
+  }) {
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final hasMascot = MascotStore.instance.kind != null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: dark
+            ? scheme.surfaceContainerHigh
+            : scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: scheme.outlineVariant),
+        boxShadow: dark
+            ? null
+            : [
+                BoxShadow(
+                  color: PistoTokens.brandInk.withValues(alpha: .08),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          hasMascot ? 8 : 18,
+          compact ? 8 : 12,
+          18,
+          compact ? 10 : 14,
+        ),
+        child: AnimatedSwitcher(
+          duration: motionDuration(context, PistoMotion.standard),
+          child: Semantics(
+            key: ValueKey(_stage),
+            liveRegion: true,
+            child: Row(
+              children: [
+                if (hasMascot)
+                  PistoMascot(
+                    pose: _stage == _Stage.late
+                        ? MascotPose.offline
+                        : MascotPose.yawn,
+                    size: compact ? 64 : 84,
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: PistoLoader(
+                      size: 22,
+                      color: scheme.onSurface,
+                      label: 'Esperando al servidor',
+                    ),
+                  ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (detail != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          detail,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -578,6 +693,7 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
         child: LayoutBuilder(
           builder: (context, box) {
             final game = _showGame(context, box);
+            final short = box.maxHeight < 700;
             return AnimatedSwitcher(
               duration: motionDuration(context, PistoMotion.slow),
               switchInCurve: PistoMotion.curve,
@@ -586,23 +702,34 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                   ? Column(
                       key: const ValueKey('junta-pisto'),
                       children: [
-                        const SizedBox(height: 28),
+                        // En pantallas bajas, menos aire: el juego necesita alto.
+                        SizedBox(height: short ? 10 : 28),
                         // El punto ya no salta: ahora caen las monedas.
-                        const PistoBrandIntro(height: 40, loading: false),
-                        const SizedBox(height: 20),
+                        PistoBrandIntro(
+                          height: short ? 30 : 40,
+                          loading: false,
+                        ),
+                        SizedBox(height: short ? 10 : 20),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 340),
-                            child: status,
+                            constraints: const BoxConstraints(maxWidth: 420),
+                            child: _waitingCard(
+                              theme,
+                              title,
+                              detail,
+                              compact: short,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 12),
                         Expanded(
                           child: Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 520),
-                              child: JuntaPistoGame(closing: _warmup.awake),
+                              child:
+                                  widget.game?.build(context, _warmup.awake) ??
+                                  JuntaPistoGame(closing: _warmup.awake),
                             ),
                           ),
                         ),

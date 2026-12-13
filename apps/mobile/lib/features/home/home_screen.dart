@@ -5,6 +5,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
+import '../../core/brand/pisto_logo.dart';
+import '../../core/brand/season_decor.dart';
+import '../../core/mascot/mascot.dart';
 import '../../core/api/response_snapshot.dart';
 import '../../core/format.dart';
 import '../../core/mascot/achievements.dart';
@@ -23,6 +26,7 @@ import '../movements/movement_row.dart';
 import '../statistics/statistics_period.dart';
 import '../statistics/statistics_repository.dart';
 import '../workspaces/finance_repository.dart';
+import 'home_mascot.dart';
 import 'home_balance.dart';
 import 'home_month.dart';
 import 'home_wallet.dart';
@@ -48,6 +52,7 @@ class HomeScreen extends StatefulWidget {
     this.onOpenStatistics,
     this.clock,
     this.refresh,
+    this.banner,
   });
   final Workspace workspace;
   final FinanceRepository finance;
@@ -64,6 +69,9 @@ class HomeScreen extends StatefulWidget {
   /// Avisa de que los datos pudieron cambiar: la pantalla se actualiza sin
   /// vaciarse ni perder lo que se estaba viendo.
   final Listenable? refresh;
+
+  /// Un aviso bajo la billetera (por ejemplo, «3 movimientos por confirmar»).
+  final Widget? banner;
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -374,25 +382,29 @@ class _HomeScreenState extends State<HomeScreen> {
             StaggeredEntry(
               key: const ValueKey('home-balance'),
               index: 0,
-              child: HomeBalance(
-                currency: currency,
-                currencies: codes,
-                onCurrency: (code) => setState(() => _currency = code),
-                total: totals[currency]!,
+              child: _BalanceWithMascot(
                 hidden: _hidden,
-                onOpenAccounts: widget.onOpenAccounts,
+                over: _monthOver(month, currency),
+                hasWallet: wallet.isNotEmpty,
+                balance: (inset) => HomeBalance(
+                  currency: currency,
+                  currencies: codes,
+                  onCurrency: (code) => setState(() => _currency = code),
+                  total: totals[currency]!,
+                  hidden: _hidden,
+                  onOpenAccounts: widget.onOpenAccounts,
+                  trailingInset: inset,
+                ),
+                month: month == null || _hidden
+                    ? null
+                    : HomeMonthLeft(
+                        statistics: month,
+                        currency: currency,
+                        now: now,
+                        onTap: widget.onOpenStatistics,
+                      ),
               ),
             ),
-            if (month != null && !_hidden)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: HomeMonthLeft(
-                  statistics: month,
-                  currency: currency,
-                  now: now,
-                  onTap: widget.onOpenStatistics,
-                ),
-              ),
             // Lo último guardado, mientras el servidor contesta (o si no lo hace).
             AnimatedSize(
               duration: motionDuration(context, PistoMotion.standard),
@@ -421,6 +433,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
+            ?widget.banner,
             if (wallet.isNotEmpty && _walletId != null)
               StaggeredEntry(
                 key: const ValueKey('home-wallet'),
@@ -508,6 +521,95 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// El mes va en rojo: salió más de lo que entró.
+bool _monthOver(Statistics? month, String currency) {
+  final totals = month?.totalsFor(currency);
+  if (totals == null) return false;
+  return totals.income < totals.expense;
+}
+
+/// El total (y la píldora del mes) con la mascota sentada a la derecha, sobre
+/// la billetera. Con letra muy grande o pantalla angosta la mascota no cabe
+/// junto a la cifra y no se muestra.
+class _BalanceWithMascot extends StatelessWidget {
+  const _BalanceWithMascot({
+    required this.hidden,
+    required this.over,
+    required this.hasWallet,
+    required this.balance,
+    required this.month,
+  });
+  final bool hidden;
+  final bool over;
+  final bool hasWallet;
+  final Widget Function(double inset) balance;
+  final Widget? month;
+
+  static const _tips = [
+    'Toca el total para ver todas tus cuentas.',
+    'Desliza la tarjeta de enfrente para cambiar de cuenta.',
+    'Anota cada gasto al momento y no se te escapa nada.',
+    'Con el ojo de arriba ocultas tus saldos.',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final season = Theme.of(context).extension<PistoBrandSeason>()?.id;
+    final width = MediaQuery.sizeOf(context).width;
+    final fits =
+        width >= 340 && MediaQuery.textScalerOf(context).scale(16) <= 21;
+    return ListenableBuilder(
+      listenable: MascotStore.instance,
+      builder: (context, _) {
+        final mascot = MascotStore.instance.kind != null;
+        final scene = fits && (mascot || SeasonDecor.decorates(season));
+        final inset = scene && mascot ? 84.0 : 0.0;
+        final now = DateTime.now();
+        final day = now.difference(DateTime(now.year)).inDays;
+        final (pose, line) = hidden
+            ? (MascotPose.sleep, 'Shh… tus saldos están ocultos.')
+            : over
+            ? (
+                MascotPose.think,
+                'Este mes salió más de lo que entró. Toca la píldora y ve en qué.',
+              )
+            : (
+                MascotPose.hello,
+                HomeMascot.seasonGreeting(season) ?? _tips[day % _tips.length],
+              );
+        final column = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            balance(inset),
+            if (month != null)
+              Padding(
+                padding: EdgeInsets.only(top: 10, right: inset),
+                child: month,
+              ),
+          ],
+        );
+        if (!scene) return column;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Alto mínimo: la mascota nunca sube hasta el selector de moneda.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 112),
+              child: column,
+            ),
+            Positioned(
+              right: -2,
+              // Sentada sobre la billetera (que empieza 20 más abajo).
+              bottom: hasWallet ? -16 : 0,
+              child: HomeMascot(pose: pose, line: line),
+            ),
+          ],
+        );
+      },
     );
   }
 }

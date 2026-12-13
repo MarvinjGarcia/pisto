@@ -3,13 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/mascot/mascot.dart';
 import '../../core/api/server_warmup.dart';
 import '../../core/brand/junta_pisto.dart';
 import '../../core/money_format.dart';
+import '../../core/motion/count_up.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/screen_title.dart';
+import '../games/game_widgets.dart';
 
 enum _Phase { intro, playing, done }
 
@@ -95,13 +98,13 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
           padding: EdgeInsets.fromLTRB(20, 20, 20, 0),
           child: ScreenTitle(
             'Junta pisto',
-            subtitle: 'El minijuego de la espera, cuando quieras',
+            subtitle: 'Contrarreloj: junta todo lo que puedas',
           ),
         ),
         if (widget.warmup case final warmup?)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: _ServerStatus(warmup: warmup),
+            child: ServerStatusBanner(warmup: warmup),
           ),
         Expanded(
           child: AnimatedSwitcher(
@@ -132,37 +135,61 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // La mascota invita a jugar; las reglas, en su tarjeta blanca.
+          const Center(
+            child: PistoMascot(pose: MascotPose.celebrate, size: 120),
+          ),
+          const SizedBox(height: 8),
           Text(
             'Mueve la alcancía con el dedo y junta todo lo que puedas en '
             '$seconds segundos.',
-            style: theme.textTheme.bodyLarge,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(height: 1.35),
           ),
           const SizedBox(height: 20),
-          _Rule(
-            mark: const _CoinMark(),
-            label: 'Moneda',
-            value: '+${_money(JuntaPistoModel.coinValue)}',
-          ),
-          _Rule(
-            mark: const _BillMark(),
-            label: 'Billete',
-            value: '+${_money(JuntaPistoModel.billValue)}',
-          ),
-          _Rule(
-            mark: Icon(
-              LucideIcons.receiptText,
-              color: PistoColors.of(context).negative,
+          Material(
+            // Material, no caja: las filas tocables pintan su tinta encima.
+            color: theme.brightness == Brightness.dark
+                ? theme.colorScheme.surfaceContainerHigh
+                : theme.colorScheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(24),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+              child: Column(
+                children: [
+                  _Rule(
+                    mark: const _CoinMark(),
+                    label: 'Moneda',
+                    value: '+${_money(JuntaPistoModel.coinValue)}',
+                  ),
+                  _Rule(
+                    mark: const _BillMark(),
+                    label: 'Billete',
+                    value: '+${_money(JuntaPistoModel.billValue)}',
+                  ),
+                  _Rule(
+                    mark: Icon(
+                      LucideIcons.receiptText,
+                      color: PistoColors.of(context).negative,
+                    ),
+                    label: 'Factura: resta y corta la racha',
+                    value: '−${_money(-JuntaPistoModel.receiptValue)}',
+                    negative: true,
+                  ),
+                  _Rule(
+                    mark: Icon(
+                      LucideIcons.zap,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                    label:
+                        '${JuntaPistoModel.streakForDouble} seguidas sin factura: '
+                        'todo vale doble',
+                    value: '×2',
+                  ),
+                ],
+              ),
             ),
-            label: 'Factura: resta y corta la racha',
-            value: '−${_money(-JuntaPistoModel.receiptValue)}',
-            negative: true,
-          ),
-          _Rule(
-            mark: Icon(LucideIcons.zap, color: theme.colorScheme.onSurface),
-            label:
-                '${JuntaPistoModel.streakForDouble} seguidas sin factura: '
-                'todo vale doble',
-            value: '×2',
           ),
           const SizedBox(height: 20),
           if (record != null)
@@ -188,141 +215,163 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
 
   Widget _done(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final previous = _previous;
-    final best = previous == null || _score > previous;
-    final message = _score <= 0
-        ? 'Esta vez la alcancía quedó vacía.'
+    final empty = _score <= 0;
+    final record = !empty && (previous == null || _score > previous);
+    final message = empty
+        ? 'Esta vez la alcancía quedó vacía. ¡Cuidado con las facturas!'
         : previous == null
-        ? 'Tu primer récord.'
-        : best
-        ? '¡Nuevo récord! Antes era ${_money(previous)}.'
-        : 'Tu récord: ${_money(previous)}.';
-    return Center(
+        ? 'Tu primer récord. Ahora a superarlo.'
+        : record
+        ? 'Antes era ${_money(previous)}.'
+        : 'Te faltaron ${_money(previous - _score)} para tu récord.';
+    final best = record ? _score : previous;
+    Widget enter(int index, Widget child) =>
+        GameRise(index: index, child: child);
+    return SingleChildScrollView(
       key: const ValueKey('done'),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Semantics(
-          liveRegion: true,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('¡Tiempo!', style: theme.textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Text('Juntaste', style: theme.textTheme.bodyMedium),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      child: Semantics(
+        liveRegion: true,
+        child: Column(
+          children: [
+            PistoMascot(
+              pose: empty
+                  ? MascotPose.sleep
+                  : record
+                  ? MascotPose.celebrate
+                  : MascotPose.wink,
+              size: 160,
+            ),
+            enter(
+              0,
               Text(
-                _money(_score),
-                style: theme.textTheme.displaySmall?.copyWith(
+                '¡Tiempo!',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+            ),
+            enter(
+              1,
+              CountUp(
+                value: BigInt.from(_score < 0 ? 0 : _score),
+                duration: motionDuration(
+                  context,
+                  const Duration(milliseconds: 1100),
+                ),
+                builder: (context, shown) => Text(
+                  _score < 0 ? _money(_score) : _money(shown.toInt()),
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+            if (record && previous != null) ...[
               const SizedBox(height: 8),
+              enter(
+                2,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '¡Nuevo récord!',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: scheme.onPrimary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            enter(
+              3,
               Text(
                 message,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(
-                  color: best && _score > 0
-                      ? PistoColors.of(context).income
-                      : theme.colorScheme.onSurfaceVariant,
-                  fontWeight: best && _score > 0 ? FontWeight.w600 : null,
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 28),
-              FilledButton(
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                for (final (i, (value, label, color)) in [
+                  (
+                    best == null ? '—' : _money(best),
+                    'tu récord',
+                    scheme.onSurface,
+                  ),
+                  (
+                    '$_rounds',
+                    _rounds == 1 ? 'partida' : 'partidas',
+                    scheme.onSurface,
+                  ),
+                ].indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: enter(
+                      4 + i,
+                      GameCard(
+                        radius: 18,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 8,
+                        ),
+                        child: Column(
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                value,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: color,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              label,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
                 onPressed: _play,
                 child: const Text('Jugar otra vez'),
               ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                child: const Text('Salir'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Cómo va el servidor mientras se juega. Cuando contesta lo dice una vez
-/// (con un toque háptico) y ofrece volver; no saca a nadie de la partida.
-class _ServerStatus extends StatefulWidget {
-  const _ServerStatus({required this.warmup});
-  final ServerWarmup warmup;
-
-  @override
-  State<_ServerStatus> createState() => _ServerStatusState();
-}
-
-class _ServerStatusState extends State<_ServerStatus> {
-  late bool _ready = !widget.warmup.sleeping;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.warmup.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    widget.warmup.removeListener(_changed);
-    super.dispose();
-  }
-
-  void _changed() {
-    final ready = !widget.warmup.sleeping;
-    if (ready == _ready || !mounted) return;
-    if (ready) Haptics.saved();
-    setState(() => _ready = ready);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final colors = PistoColors.of(context);
-    final ready = _ready;
-    return Semantics(
-      liveRegion: true,
-      child: AnimatedContainer(
-        duration: motionDuration(context, PistoMotion.standard),
-        curve: PistoMotion.curve,
-        padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-        constraints: const BoxConstraints(minHeight: 48),
-        decoration: BoxDecoration(
-          color: ready
-              ? Color.alphaBlend(
-                  colors.income.withValues(alpha: .12),
-                  scheme.surfaceContainerLowest,
-                )
-              : scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              ready ? LucideIcons.circleCheckBig : LucideIcons.cloudSync,
-              size: 20,
-              color: ready ? colors.income : scheme.onSurfaceVariant,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                ready
-                    ? 'Pisto ya está listo.'
-                    : 'Despertando el servidor… Te avisamos aquí.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: ready ? scheme.onSurface : scheme.onSurfaceVariant,
-                  fontWeight: ready ? FontWeight.w600 : null,
-                ),
-              ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: const Text('Volver'),
             ),
-            if (ready)
-              TextButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                child: const Text('Volver a Pisto'),
-              ),
           ],
         ),
       ),
