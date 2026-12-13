@@ -138,7 +138,7 @@ void main() {
             bottomNavigationBar: PistoNavBar(
               items: const [
                 NavItem(
-                  label: 'Inicio',
+                  label: 'Billetera',
                   icon: LucideIcons.house,
                   selectedIcon: LucideIcons.house,
                 ),

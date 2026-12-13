@@ -1,14 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 // `fail` de flutter_test taparía el campo heredado de FakeFinance.
 import 'package:flutter_test/flutter_test.dart' hide fail;
-import 'package:money_manager/features/home/home_spend_bar.dart';
 import 'package:money_manager/core/motion/skeleton.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/home/home_balance.dart';
 import 'package:money_manager/features/home/home_screen.dart';
+import 'package:money_manager/features/home/home_wallet.dart';
+import 'package:money_manager/core/format.dart';
+import 'package:money_manager/core/widgets/money_text.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
@@ -129,7 +133,7 @@ void main() {
 
   testWidgets('leads with the total of the included accounts', (tester) async {
     await render(tester);
-    expect(find.text('Saldo total'), findsOneWidget);
+    expect(find.text('Tienes en total'), findsOneWidget);
     // 100.00 + 2,500.00 + 50.00 de una cuenta archivada; la cuenta «aparte» no suma.
     expect(find.text('L 2,650.00'), findsOneWidget);
     // Sin saludo y sin gráfica propia: el mes cuenta cómo va el dinero.
@@ -137,6 +141,23 @@ void main() {
     expect(find.text('Personal'), findsNothing);
     expect(find.textContaining('en 30 días'), findsNothing);
     expect(statistics.balanceRequests, isEmpty);
+    // Grande (42, w800) y sin flecha: el ojo vive en la barra de arriba.
+    final total = tester.widget<MoneyText>(
+      find.descendant(
+        of: find.byType(HomeBalance),
+        matching: find.byType(MoneyText),
+      ),
+    );
+    expect(total.size, 42);
+    expect(total.weight, FontWeight.w800);
+    expect(
+      find.descendant(
+        of: find.byType(HomeBalance),
+        matching: find.byIcon(LucideIcons.chevronRight),
+      ),
+      findsNothing,
+    );
+    expect(find.byTooltip('Ocultar saldos'), findsNothing);
   });
 
   testWidgets('the open accounts are stacked as a wallet, the richest first', (
@@ -147,11 +168,13 @@ void main() {
       expect(find.text(name), findsOneWidget, reason: name);
     }
     expect(find.text('Cuenta vieja'), findsNothing);
-    // Delante va la cuenta con más saldo en lempiras, entera y con su saldo.
-    expect(find.text('Saldo actual'), findsOneWidget);
+    // Delante va la cuenta con más saldo en lempiras, entera y con su saldo;
+    // detrás asoman las otras tres: cuatro tarjetas a la vista.
+    expect(find.text('Saldo disponible'), findsOneWidget);
+    expect(find.byKey(homeWalletFrontKey('bank')), findsOneWidget);
     double top(String text) => tester.getTopLeft(find.text(text)).dy;
     expect(top('Efectivo'), lessThan(top('Banco')));
-    await tester.tap(find.text('Saldo total'));
+    await tester.tap(find.text('Tienes en total'));
     expect(openAccounts, 1);
     await tester.tap(find.text('L 2,650.00'));
     expect(openAccounts, 2);
@@ -160,9 +183,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(openAccounts, 2);
     expect(top('Banco'), lessThan(top('Efectivo')));
+    expect(find.byKey(homeWalletFrontKey('cash')), findsOneWidget);
     // La de delante abre Cuentas.
-    await tester.tap(find.text('Saldo actual'));
+    await tester.tap(find.text('Saldo disponible'));
     expect(openAccounts, 3);
+  });
+
+  group('swiping the front card', () {
+    Finder front(String id) => find.byKey(homeWalletFrontKey(id));
+
+    testWidgets('far to the left brings the next account, the deck cycles', (
+      tester,
+    ) async {
+      await render(tester, withMovements: true);
+      expect(find.text('Movimientos · Banco'), findsOneWidget);
+      // El mazo sigue el orden de Cuentas: después de Banco va Ahorro aparte.
+      await tester.drag(front('bank'), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(front('apart'), findsOneWidget);
+      expect(find.text('Movimientos · Ahorro aparte'), findsOneWidget);
+      await tester.drag(front('apart'), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      await tester.drag(front('usd'), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      // Tras la última vuelve la primera.
+      expect(front('cash'), findsOneWidget);
+      expect(openAccounts, 0);
+    });
+
+    testWidgets('to the right brings the previous one', (tester) async {
+      await render(tester);
+      await tester.drag(front('bank'), const Offset(400, 0));
+      await tester.pumpAndSettle();
+      expect(front('cash'), findsOneWidget);
+    });
+
+    testWidgets('a short slow drag springs back; a quick flick changes', (
+      tester,
+    ) async {
+      await render(tester);
+      // Menos de un cuarto del ancho y despacio: la tarjeta vuelve a su sitio.
+      final rest = tester.getTopLeft(front('bank'));
+      final gesture = await tester.startGesture(
+        tester.getCenter(front('bank')),
+      );
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(const Offset(-10, 0));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(front('bank'), findsOneWidget);
+      expect(tester.getTopLeft(front('bank')), rest);
+      // Un golpe rápido basta aunque sea corto.
+      await tester.fling(front('bank'), const Offset(-80, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(front('apart'), findsOneWidget);
+    });
+
+    testWidgets('screen readers get next and previous actions', (tester) async {
+      final handle = tester.ensureSemantics();
+      await render(tester);
+      expect(
+        tester.getSemantics(front('bank')),
+        isSemantics(
+          customActions: const [
+            CustomSemanticsAction(label: 'Siguiente cuenta'),
+            CustomSemanticsAction(label: 'Cuenta anterior'),
+          ],
+        ),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('with a single account there is nothing to swipe', (
+      tester,
+    ) async {
+      await render(
+        tester,
+        finance: HomeFinance([account('cash', 'Efectivo', 'HNL', 10000)]),
+      );
+      await tester.drag(front('cash'), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(front('cash'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('loads only the current month summary for the ring', (
@@ -178,64 +283,31 @@ void main() {
     );
   });
 
-  testWidgets(
-    'the month shows income, expenses and the category distribution',
-    (tester) async {
-      await render(tester);
-      expect(find.text('Tu mes de un vistazo'), findsOneWidget);
-      expect(find.text('L 9,007,199,254,740,991.01'), findsOneWidget);
-      expect(find.text('Ingresos'), findsOneWidget);
-      expect(find.text('Gastos'), findsOneWidget);
-      expect(find.text('L 12.50'), findsWidgets);
-      // Ya no son tres cifras grandes con su «Neto» y «Este mes» aparte.
-      expect(find.text('Neto'), findsNothing);
-      expect(find.text('Este mes'), findsNothing);
-    },
-  );
-
-  group('the spending bar', () {
-    testWidgets('groups category spending and toggles the selected legend', (
-      tester,
-    ) async {
-      await render(tester);
-      final ring = tester.widget<HomeSpendBar>(find.byType(HomeSpendBar));
-      expect(ring.groups.single.label, 'Comida');
-      expect(ring.groups.single.amount, BigInt.from(1250));
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(HomeSpendBar),
-              matching: find.byType(InkWell),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Comida · 100.0 % del gasto mensual'), findsOneWidget);
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(HomeSpendBar),
-              matching: find.byType(InkWell),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Distribución de tus gastos del mes'), findsOneWidget);
-    });
-
-    testWidgets('without spending it shows an empty state', (tester) async {
-      final stats = FakeStatistics()..empty = true;
-      await render(tester, stats: stats);
-      expect(find.byType(HomeSpendBar), findsNothing);
-      expect(find.text('Aún no hay gastos este mes.'), findsOneWidget);
-    });
-
-    testWidgets('the analysis link opens Estadísticas', (tester) async {
-      await render(tester);
-      await tester.tap(find.text('Ver análisis'));
-      expect(openStatistics, 1);
-    });
+  testWidgets('under the balance, what is left of the month', (tester) async {
+    await render(tester);
+    // 9,007,199,254,740,991.01 que entraron menos 12.50 que salieron.
+    expect(
+      find.text('Te quedan L 9,007,199,254,740,978.51 de octubre'),
+      findsOneWidget,
+    );
+    await tester.tap(find.textContaining('Te quedan'));
+    expect(openStatistics, 1);
+    // Con los saldos ocultos (el ojo de la barra de arriba) tampoco se dice
+    // cuánto queda.
+    privacy.setHideTotals(true);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Te quedan'), findsNothing);
   });
+
+  testWidgets('the month section no longer lives in Inicio', (tester) async {
+    await render(tester);
+    // Solo la píldora de lo que queda; el resumen y su gráfica están en
+    // Estadísticas.
+    expect(find.text('Tu mes de un vistazo'), findsNothing);
+    expect(find.text('Ver análisis'), findsNothing);
+    expect(find.textContaining('Te quedan'), findsOneWidget);
+  });
+
   testWidgets(
     'switching currency shows that currency everywhere without refetching',
     (tester) async {
@@ -250,8 +322,8 @@ void main() {
       // El saldo grande separa el símbolo de la cifra.
       expect(find.text(r'$ 1,200.00'), findsOneWidget);
       expect(find.text('L 2,650.00'), findsNothing);
-      expect(find.text(r'$500.00'), findsOneWidget);
-      expect(find.text(r'$25.00'), findsWidgets);
+      // Lo que queda del mes también va en dólares: 500.00 menos 25.00.
+      expect(find.text(r'Te quedan $475.00 de octubre'), findsOneWidget);
       expect(statistics.requests.length, requests);
     },
   );
@@ -275,24 +347,24 @@ void main() {
     (tester) async {
       await render(tester, withMovements: true);
       expect(find.text('L 2,650.00'), findsOneWidget);
-      await tester.tap(find.byTooltip('Ocultar saldos'));
+      // El ojo está en la barra de arriba (la del armazón); aquí se usa su
+      // controlador.
+      privacy.setHideTotals(true);
       await tester.pumpAndSettle();
       expect(find.text('L 2,650.00'), findsNothing);
-      expect(find.text('Gastos L 12.50'), findsNothing);
-      expect(find.text('Ingresos L 9,007,199,254,740,991.01'), findsNothing);
-      expect(find.text('+L 9,007,199,254,740,978.51'), findsNothing);
+      expect(find.textContaining('Te quedan'), findsNothing);
       expect(find.text('••••'), findsWidgets);
       expect(find.text('−L 12.50'), findsNothing);
-      expect(find.text('Importes ocultos'), findsOneWidget);
+      expect(find.textContaining('L 25.00'), findsNothing);
       expect(find.textContaining('%'), findsNothing);
       expect(await usage.hideBalances(), isTrue);
       // Al volver a abrir la app (otro controlador, el mismo almacén) sigue oculto.
       privacy = PrivacyController(usage);
       await privacy.load();
       await render(tester, key: 'again');
-      expect(find.byTooltip('Mostrar saldos'), findsOneWidget);
+      expect(privacy.hideTotals, isTrue);
       expect(find.text('L 2,650.00'), findsNothing);
-      await tester.tap(find.byTooltip('Mostrar saldos'));
+      privacy.setHideTotals(false);
       await tester.pumpAndSettle();
       expect(find.text('L 2,650.00'), findsOneWidget);
       expect(await usage.hideBalances(), isFalse);
@@ -306,12 +378,12 @@ void main() {
     await render(tester, stats: stats);
     expect(find.text('L 2,650.00'), findsOneWidget);
     expect(find.text('No pudimos cargar todas las gráficas.'), findsOneWidget);
-    expect(find.text('Tu mes de un vistazo'), findsNothing);
+    expect(find.textContaining('Te quedan'), findsNothing);
     stats.failMonth = false;
     await tester.tap(find.text('Reintentar'));
     await tester.pumpAndSettle();
     expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
-    expect(find.text('Tu mes de un vistazo'), findsOneWidget);
+    expect(find.textContaining('Te quedan'), findsOneWidget);
   });
 
   testWidgets('without a statistics module it still shows the balance', (
@@ -320,7 +392,6 @@ void main() {
     await render(tester, withStatistics: false);
     expect(find.text('L 2,650.00'), findsOneWidget);
     expect(find.textContaining('Balance de'), findsNothing);
-    expect(find.byType(HomeSpendBar), findsNothing);
     expect(find.text('No pudimos cargar todas las gráficas.'), findsNothing);
   });
 
@@ -339,12 +410,17 @@ void main() {
 
   testWidgets('latest movements link to the full list', (tester) async {
     await render(tester, withMovements: true);
-    expect(find.text('Últimos movimientos'), findsOneWidget);
+    // El título nombra la cuenta de delante; ya no hay línea «En <cuenta>».
+    expect(find.text('Movimientos · Banco'), findsOneWidget);
+    expect(find.text('Últimos movimientos'), findsNothing);
+    expect(find.textContaining('En Banco'), findsNothing);
     expect(find.text('Almuerzo'), findsNWidgets(2));
-    // Cada fila dice qué fue y de qué categoría; la cuenta se ve al abrirla.
-    expect(find.text('Comida'), findsWidgets);
-    expect(find.textContaining('Efectivo'), findsWidgets);
-    await tester.tap(find.text('Ver todos'));
+    // Cada fila dice de qué categoría y qué día; la cuenta ya la dice el título.
+    expect(
+      find.text('Comida · ${formatDay(DateTime(2026, 10, 9))}'),
+      findsWidgets,
+    );
+    await tester.tap(find.text('Todos'));
     expect(seeAll, 1);
   });
 
@@ -356,7 +432,7 @@ void main() {
     expect(find.textContaining('Crea tu primera cuenta'), findsOneWidget);
     await tester.tap(find.text('Ir a Cuentas'));
     expect(openAccounts, 1);
-    expect(find.text('Saldo total'), findsNothing);
+    expect(find.text('Tienes en total'), findsNothing);
   });
 
   testWidgets('nothing overflows with the font at 200 %', (tester) async {
@@ -387,7 +463,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Saldo total'), findsOneWidget);
+    expect(find.text('Tienes en total'), findsOneWidget);
   });
 
   testWidgets('viewers are told it is read-only', (tester) async {
@@ -444,11 +520,11 @@ void main() {
       expect(find.byType(Skeleton), findsWidgets);
       expect(find.byType(PistoLoader), findsNothing);
       expect(find.bySemanticsLabel('Cargando tu resumen…'), findsOneWidget);
-      expect(find.text('Saldo total'), findsNothing);
+      expect(find.text('Tienes en total'), findsNothing);
       pending.complete([account('cash', 'Efectivo', 'HNL', 10000)]);
       await tester.pumpAndSettle();
       expect(find.byType(Skeleton), findsNothing);
-      expect(find.text('Saldo total'), findsOneWidget);
+      expect(find.text('Tienes en total'), findsOneWidget);
       handle.dispose();
     });
 

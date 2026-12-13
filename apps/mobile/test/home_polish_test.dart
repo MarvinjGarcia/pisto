@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/charts/chart_colors.dart';
 import 'package:money_manager/core/charts/daily_bars.dart';
-import 'package:money_manager/features/home/home_spend_bar.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
-import 'package:money_manager/core/theme/semantic_colors.dart';
 import 'package:money_manager/core/theme/tokens.g.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/categories/category.dart';
@@ -13,7 +11,6 @@ import 'package:money_manager/features/categories/category_dot.dart';
 import 'package:money_manager/features/categories/category_icons.dart';
 import 'package:money_manager/features/categories/category_presentation.dart';
 import 'package:money_manager/features/home/home_balance.dart';
-import 'package:money_manager/features/home/home_month.dart';
 import 'package:money_manager/features/home/home_screen.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/movement_row.dart';
@@ -34,14 +31,6 @@ Category _category(String id, String name, {String? color, String? icon}) =>
       icon: icon,
       archived: false,
     );
-
-Finder _circle(Color color) => find.byWidgetPredicate((widget) {
-  if (widget is! Container) return false;
-  final decoration = widget.decoration;
-  return decoration is BoxDecoration &&
-      decoration.shape == BoxShape.circle &&
-      decoration.color == color;
-});
 
 Finder _box(Color color) => find.byWidgetPredicate((widget) {
   if (widget is! Container) return false;
@@ -122,7 +111,7 @@ void main() {
     });
   });
 
-  group('Inicio', () {
+  group('Billetera', () {
     late FakeStatistics statistics;
     late PrivacyController privacy;
     setUp(() {
@@ -180,69 +169,60 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the month marks expenses in ink, never in red', (
+    testWidgets('the eye is not in Inicio: it moved to the top bar', (
       tester,
     ) async {
       await render(tester);
-      expect(find.text('Gastos'), findsOneWidget);
-      expect(_circle(PistoColors.light.negative), findsNothing);
+      expect(find.byTooltip('Ocultar saldos'), findsNothing);
+      expect(find.byTooltip('Mostrar saldos'), findsNothing);
     });
 
-    testWidgets('the eye sits with the balance', (tester) async {
+    testWidgets('the balance sits in no bordered card', (tester) async {
       await render(tester);
       expect(
         find.descendant(
           of: find.byType(HomeBalance),
-          matching: find.byTooltip('Ocultar saldos'),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.decoration is BoxDecoration &&
+                // Un borde en los cuatro lados es una tarjeta.
+                (widget.decoration as BoxDecoration).border?.isUniform == true,
+          ),
         ),
-        findsOneWidget,
+        findsNothing,
       );
     });
 
-    testWidgets('the balance and the month sit in no bordered card', (
+    testWidgets('the order is balance, what is left, wallet, then movements', (
       tester,
     ) async {
       await render(tester);
-      for (final section in [HomeBalance, HomeMonth]) {
-        expect(
-          find.descendant(
-            of: find.byType(section),
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is Container &&
-                  widget.decoration is BoxDecoration &&
-                  // Un borde en los cuatro lados es una tarjeta.
-                  (widget.decoration as BoxDecoration).border?.isUniform ==
-                      true,
-            ),
-          ),
-          findsNothing,
-          reason: '$section no lleva tarjeta con borde',
-        );
-      }
+      double top(Finder finder) => tester.getTopLeft(finder).dy;
+      expect(
+        top(find.text('Tienes en total')),
+        lessThan(top(find.textContaining('Te quedan'))),
+      );
+      expect(
+        top(find.textContaining('Te quedan')),
+        lessThan(top(find.text('Saldo disponible'))),
+      );
+      expect(
+        top(find.text('Saldo disponible')),
+        lessThan(top(find.text('Movimientos · Banco'))),
+      );
     });
 
-    testWidgets('the order is balance, wallet, latest movements, then month', (
+    testWidgets('the month, categories and accounts no longer weigh it down', (
       tester,
     ) async {
       await render(tester);
-      double top(String text) => tester.getTopLeft(find.text(text)).dy;
-      expect(top('Saldo total'), lessThan(top('Saldo actual')));
-      expect(top('Saldo actual'), lessThan(top('Últimos movimientos')));
-      expect(top('Últimos movimientos'), lessThan(top('Tu mes de un vistazo')));
-    });
-
-    testWidgets('the category and account lists no longer weigh down Inicio', (
-      tester,
-    ) async {
-      await render(tester);
+      expect(find.text('Tu mes de un vistazo'), findsNothing);
       expect(find.text('Tus gastos'), findsNothing);
       expect(find.text('Ver análisis'), findsNothing);
       expect(find.text('Cuentas'), findsNothing);
       expect(find.byType(CategoryBreakdown), findsNothing);
       expect(find.byType(DailyBars), findsNothing);
-      // Una sola gráfica.
-      expect(find.byType(HomeSpendBar), findsOneWidget);
     });
   });
 

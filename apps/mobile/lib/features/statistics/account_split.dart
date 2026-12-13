@@ -5,8 +5,8 @@ import '../accounts/account_mini_card.dart';
 import '../movements/movement_repository.dart';
 import '../workspaces/finance_repository.dart';
 
-/// De qué cuenta salió (o a cuál entró) el dinero del período: una barra
-/// partida con el color de cada cuenta y su porcentaje debajo. Tocar una cuenta
+/// De qué tarjeta salió (o a qué cuenta entró) el dinero del período: una
+/// barra partida con el color de cada cuenta y su porcentaje debajo. Tocar una cuenta
 /// lleva a sus movimientos. Las cifras salen del resumen de movimientos de cada
 /// cuenta; si alguna falla o solo una cuenta tiene movimientos, no se dibuja.
 class AccountSplit extends StatefulWidget {
@@ -125,7 +125,7 @@ class _AccountSplitState extends State<AccountSplit> {
           : _Bar(
               title: widget.kind == 'income'
                   ? 'A qué cuenta entró'
-                  : 'De qué cuenta salió',
+                  : 'De qué tarjeta salió',
               parts: parts,
               onOpen: widget.onOpen,
             ),
@@ -142,6 +142,7 @@ class _Bar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     final total = parts.fold(BigInt.zero, (sum, p) => sum + p.$2);
     // Porcentajes enteros que suman 100: el resto va a los de mayor decimal.
     final exact = [for (final p in parts) p.$2 * BigInt.from(100) / total];
@@ -152,13 +153,9 @@ class _Bar extends StatelessWidget {
     for (var i = 0; i < missing; i++) {
       shares[order[i % order.length]]++;
     }
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(22),
-      ),
+    // Sin caja propia: va dentro de la tarjeta del resumen, bajo las cifras.
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -166,24 +163,26 @@ class _Bar extends StatelessWidget {
             header: true,
             child: Text(
               title,
-              style: theme.textTheme.titleSmall?.copyWith(
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
+                color: muted,
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           ExcludeSemantics(
             child: Row(
               children: [
                 for (final (index, (account, _)) in parts.indexed) ...[
-                  if (index > 0) const SizedBox(width: 4),
+                  if (index > 0) const SizedBox(width: 3),
                   Expanded(
                     flex: shares[index] < 1 ? 1 : shares[index],
                     child: Container(
                       height: 12,
                       decoration: BoxDecoration(
                         color: accountCardPaint(account).base,
-                        borderRadius: BorderRadius.circular(99),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                     ),
                   ),
@@ -191,40 +190,24 @@ class _Bar extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 2),
+          // La leyenda va en el mismo orden que los tramos de la barra.
           Wrap(
             spacing: 4,
-            runSpacing: 0,
             children: [
               for (final (index, (account, _)) in parts.indexed)
                 InkWell(
                   onTap: onOpen == null ? null : () => onOpen!(account),
                   borderRadius: BorderRadius.circular(8),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: accountCardPaint(account).base,
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${account.name} ${shares[index]} %',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                    padding: const EdgeInsets.fromLTRB(0, 4, 8, 4),
+                    child: Text(
+                      '${account.name} ${shares[index]} %',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: muted,
+                      ),
                     ),
                   ),
                 ),

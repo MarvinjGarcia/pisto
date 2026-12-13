@@ -6,6 +6,8 @@ import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/accounts/account_mini_card.dart';
 import 'package:money_manager/features/accounts/account_picker.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
+import 'package:money_manager/features/movements/amount_keypad.dart';
+import 'package:money_manager/features/movements/movement_category_picker.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 import 'package:money_manager/features/movements/movement_type_selector.dart';
 import 'package:money_manager/features/movements/movement_flow.dart';
@@ -139,7 +141,11 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(
+    WidgetTester tester, {
+    String? kind,
+    String? account,
+  }) async {
     tall(tester);
     result = null;
     await tester.pumpWidget(
@@ -153,6 +159,8 @@ void main() {
                 finance: finance,
                 repository: repository,
                 usage: usage,
+                kind: kind,
+                account: account,
               ),
               child: const Text('Abrir'),
             ),
@@ -185,14 +193,13 @@ void main() {
     expect(find.text('Nuevo movimiento'), findsOneWidget);
     expect(primary(tester).onPressed, isNull);
     await type(tester, '1250');
-    expect(find.text('HNL 1,250'), findsOneWidget);
-    await nextMovementStep(tester);
+    // Bajo el importe: la cifra con moneda y separador, y el día.
+    expect(find.text('HNL 1,250 · hoy'), findsOneWidget);
     expect(primary(tester).onPressed, isNull, reason: 'falta la categoría');
     await tester.tap(find.text('Comida'));
     await tester.pump();
-    await nextMovementStep(tester);
     expect(primary(tester).onPressed, isNotNull);
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar gasto'));
     await tester.pumpAndSettle();
     final saved = repository.saves.single;
     expect(saved['kind'], 'expense');
@@ -206,20 +213,22 @@ void main() {
     expect(find.text('Nuevo movimiento'), findsNothing);
   });
 
-  testWidgets('the first step goes straight to the amount, nothing to read', (
+  testWidgets('one screen that goes straight to the amount, nothing to read', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     await open(tester);
     expect(find.text('Empieza por el importe'), findsNothing);
     expect(find.text('Elige el tipo de movimiento y la cuenta.'), findsNothing);
-    expect(find.textContaining('Paso'), findsNothing);
-    // El número de paso no se dibuja como texto, pero se anuncia igualmente.
-    expect(find.bySemanticsLabel('Paso 1 de 3'), findsOneWidget);
-    // El título de las demás pantallas sigue ahí.
-    await type(tester, '5');
-    await nextMovementStep(tester);
-    expect(find.text('¿De qué se trata?'), findsOneWidget);
+    // Ya no hay pasos: ni barras, ni «Continuar», ni «Atrás».
+    expect(find.bySemanticsLabel(RegExp('Paso')), findsNothing);
+    expect(find.text('Continuar'), findsNothing);
+    expect(find.byTooltip('Atrás'), findsNothing);
+    // La categoría, la fecha y la nota están en la misma pantalla.
+    expect(find.text('Categoría'), findsOneWidget);
+    expect(find.text('Hoy'), findsOneWidget);
+    expect(find.text('Guardar gasto'), findsOneWidget);
+    expect(find.text('Guardar y añadir otro'), findsOneWidget);
     semantics.dispose();
   });
 
@@ -228,12 +237,35 @@ void main() {
   ) async {
     await open(tester);
     double size() => tester.widget<TextField>(amountField).style!.fontSize!;
+    // El símbolo de la moneda va en el mismo tamaño y peso que la cifra.
+    TextStyle symbol() => tester.widget<Text>(find.text('L')).style!;
     await type(tester, '123456');
-    expect(size(), 64);
+    expect(size(), 48);
+    expect(symbol().fontSize, 48);
+    expect(symbol().fontWeight, FontWeight.w800);
     await type(tester, '7');
-    expect(size(), 52);
+    expect(size(), 42);
+    expect(symbol().fontSize, 42);
     await type(tester, '89');
-    expect(size(), 40);
+    expect(size(), 34);
+  });
+
+  testWidgets('can start as a transfer out of a given account', (tester) async {
+    await open(tester, kind: 'transfer', account: 'bank');
+    expect(
+      tester
+          .widget<Semantics>(find.byKey(movementTypeOptionKey('transfer')))
+          .properties
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<Semantics>(find.byKey(accountMiniCardKey('bank')))
+          .properties
+          .selected,
+      isTrue,
+    );
   });
 
   testWidgets('the accounts are little cards in a row, chosen with one tap', (
@@ -259,36 +291,60 @@ void main() {
     expect(find.text('¿A qué cuenta entra?'), findsOneWidget);
   });
 
-  testWidgets('the chosen movement type is the one in ink', (tester) async {
+  testWidgets('the chosen movement type is ink on the sliding white pill', (
+    tester,
+  ) async {
     await open(tester);
-    final ink = Theme.of(tester.element(find.byType(MovementTypeSelector)))
-        .colorScheme
-        .onSurface;
-    Color? fill(String kind) =>
-        (tester
-                    .widget<AnimatedContainer>(
-                      find.descendant(
-                        of: find.byKey(movementTypeOptionKey(kind)),
-                        matching: find.byType(AnimatedContainer),
-                      ),
-                    )
-                    .decoration
-                as BoxDecoration)
-            .color;
-    expect(fill('expense'), ink);
-    expect(fill('income'), isNot(ink));
+    final scheme = Theme.of(tester.element(find.byType(MovementTypeSelector)))
+        .colorScheme;
+    Color? text(String kind) => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(movementTypeOptionKey(kind)),
+            matching: find.byType(Text),
+          ),
+        )
+        .style
+        ?.color;
+    final pill = find.descendant(
+      of: find.descendant(
+        of: find.byType(MovementTypeSelector),
+        matching: find.byType(AnimatedAlign),
+      ),
+      matching: find.byType(DecoratedBox),
+    );
+    double pillX() => tester.getCenter(pill).dx;
+    double optionX(String kind) =>
+        tester.getCenter(find.byKey(movementTypeOptionKey(kind))).dx;
+    expect(text('expense'), scheme.onSurface);
+    expect(text('income'), scheme.onSurfaceVariant);
+    expect(pillX(), closeTo(optionX('expense'), 1));
     await tester.tap(find.byKey(movementTypeOptionKey('income')));
     await tester.pumpAndSettle();
-    expect(fill('income'), ink);
-    expect(fill('expense'), isNot(ink));
+    expect(text('income'), scheme.onSurface);
+    expect(text('expense'), scheme.onSurfaceVariant);
+    expect(pillX(), closeTo(optionX('income'), 1));
   });
 
   testWidgets('selects the movement type from three pills', (tester) async {
     await open(tester);
     expect(find.byKey(movementFlowScreenKey), findsOneWidget);
-    expect(find.byType(BottomSheet), findsNothing);
+    // Registrar se abre como una hoja alta sobre la app, no como otra pantalla.
+    expect(
+      find.ancestor(
+        of: find.byKey(movementFlowScreenKey),
+        matching: find.byType(BottomSheet),
+      ),
+      findsOneWidget,
+    );
     expect(find.byType(MovementTypeSelector), findsOneWidget);
-    expect(find.byType(ChoiceChip), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(MovementTypeSelector),
+        matching: find.byType(ChoiceChip),
+      ),
+      findsNothing,
+    );
     expect(
       tester
           .widget<Semantics>(find.byKey(movementTypeOptionKey('expense')))
@@ -366,7 +422,7 @@ void main() {
     await open(tester);
     expect(find.text('bank'), findsOneWidget);
     await fillMovement(tester, amount: '5');
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar gasto'));
     await tester.pumpAndSettle();
     expect(repository.saves.single['accountId'], 'bank');
     expect(await usage.lastAccount('ws'), 'bank');
@@ -397,17 +453,29 @@ void main() {
     ]);
     await open(tester);
     await type(tester, '5');
-    await nextMovementStep(tester);
     final first = tester.getTopLeft(find.text('Cat 10'));
     final second = tester.getTopLeft(find.text('Cat 09'));
     expect(first.dy, second.dy);
     expect(first.dx, lessThan(second.dx));
     expect(find.text('Cat 07'), findsNothing);
-    expect(find.text('Otras categorías'), findsOneWidget);
-    await tester.tap(find.text('Otras categorías'));
+    // Las demás, en «Todas».
+    await tester.tap(find.byKey(movementCategoryAllKey));
     await tester.pumpAndSettle();
-    expect(find.text('Cat 07'), findsOneWidget);
-    expect(find.text('Cat 10'), findsOneWidget);
+    Finder inSheet(String text) =>
+        find.descendant(of: topSheet, matching: find.text(text));
+    expect(inSheet('Otras categorías'), findsOneWidget);
+    await tester.tap(inSheet('Otras categorías'));
+    await tester.pumpAndSettle();
+    expect(inSheet('Cat 07'), findsOneWidget);
+    expect(inSheet('Cat 10'), findsOneWidget);
+    await tester.tap(inSheet('Cat 07'));
+    await tester.pumpAndSettle();
+    // La elegida se trae al frente de la fila (y solo queda la hoja de Registrar).
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Cat 07')).dx,
+      lessThan(tester.getTopLeft(find.text('Cat 10')).dx),
+    );
   });
 
   testWidgets('search finds categories that are not among the most used', (
@@ -419,14 +487,17 @@ void main() {
     ]);
     await open(tester);
     await type(tester, '5');
-    await nextMovementStep(tester);
-    await tester.tap(find.text('Otras categorías'));
+    await tester.tap(find.byKey(movementCategoryAllKey));
+    await tester.pumpAndSettle();
+    Finder inSheet(String text) =>
+        find.descendant(of: topSheet, matching: find.text(text));
+    await tester.tap(inSheet('Otras categorías'));
     await tester.pumpAndSettle();
     expect(find.text('Cat 09'), findsNothing);
     await tester.enterText(searchField, 'cat 09');
     await tester.pump();
-    expect(find.text('Cat 09'), findsOneWidget);
-    expect(find.text('Cat 01'), findsNothing);
+    expect(inSheet('Cat 09'), findsOneWidget);
+    expect(inSheet('Cat 01'), findsNothing);
     await tester.enterText(searchField, 'zzz');
     await tester.pump();
     expect(find.text('No hay categorías para esa búsqueda.'), findsOneWidget);
@@ -438,22 +509,16 @@ void main() {
       repository.fail = true;
       await open(tester);
       await fillMovement(tester, amount: '12.5');
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(repository.saves.single['amountMinor'], '1250');
       expect(find.text('Respuesta incierta'), findsOneWidget);
       expect(find.text('Guardar y añadir otro'), findsNothing);
-      // Bloqueado: el importe ya no se puede cambiar.
-      expect(
-        tester
-            .widget<IconButton>(
-              find.widgetWithIcon(IconButton, LucideIcons.arrowLeft),
-            )
-            .onPressed,
-        isNull,
-      );
+      // Bloqueado: el importe ya no se puede cambiar, ni con el teclado de la hoja.
+      expect(tester.widget<TextField>(amountField).enabled, isFalse);
+      expect(find.byType(AmountKeypad), findsNothing);
       expect(find.byIcon(LucideIcons.pencil), findsNothing);
-      expect(find.text('HNL 12.5'), findsOneWidget);
+      expect(find.text('HNL 12.5 · Comida · hoy'), findsOneWidget);
       await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
       expect(repository.saves[1], repository.saves[0]);
@@ -467,18 +532,13 @@ void main() {
       repository = RejectingMovements();
       await open(tester);
       await fillMovement(tester, amount: '7');
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(find.text('Datos no válidos'), findsOneWidget);
       expect(find.text('Reintentar'), findsNothing);
-      await tester.tap(find.byTooltip('Atrás'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Atrás'));
-      await tester.pumpAndSettle();
+      // Se corrige en la misma pantalla y se vuelve a guardar.
       await type(tester, '5');
-      await nextMovementStep(tester);
-      await nextMovementStep(tester);
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(repository.saves.length, 2);
       expect(repository.saves[1]['amountMinor'], '7500');
@@ -494,9 +554,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Buscar categoría'), findsNothing);
       await type(tester, '5');
-      await nextMovementStep(tester);
-      await nextMovementStep(tester);
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar transferencia'));
       await tester.pumpAndSettle();
       final saved = repository.saves.single;
       expect(saved['kind'], 'transfer');
@@ -517,7 +575,7 @@ void main() {
       expect(find.text('Nuevo movimiento'), findsOneWidget);
       expect(primary(tester).onPressed, isNull);
       await fillMovement(tester, amount: '20');
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(repository.saves.length, 2);
       expect(
@@ -534,12 +592,45 @@ void main() {
     await open(tester);
     await type(tester, '1.239.');
     expect(typedInAmount(tester), '1.23');
-    expect(find.text('HNL 1.23'), findsOneWidget);
-    // Borrar un carácter, como la tecla de retroceso del teclado.
-    await tester.enterText(amountField, '1.2');
+    expect(find.text('HNL 1.23 · hoy'), findsOneWidget);
+    // Borrar un carácter con la tecla de retroceso del teclado de la hoja.
+    await tester.tap(find.byKey(amountKeypadKey(amountKeypadDelete)));
     await tester.pump();
-    expect(find.text('HNL 1.2'), findsOneWidget);
+    expect(typedInAmount(tester), '1.2');
+    // Con tres caracteres o menos la cifra grande basta: abajo, solo el día.
+    expect(find.text('hoy'), findsOneWidget);
   });
+
+  testWidgets(
+    'the sheet keypad types the amount; the device keyboard stays shut',
+    (tester) async {
+      await open(tester);
+      final field = tester.widget<TextField>(amountField);
+      expect(field.keyboardType, TextInputType.none);
+      expect(find.byType(AmountKeypad), findsOneWidget);
+      // El teclado va debajo de las categorías.
+      expect(
+        tester.getTopLeft(find.byType(AmountKeypad)).dy,
+        greaterThan(tester.getBottomLeft(find.text('Comida')).dy),
+      );
+      for (final key in ['4', '0', '.', '5']) {
+        await tester.tap(find.byKey(amountKeypadKey(key)));
+        await tester.pump();
+      }
+      expect(typedInAmount(tester), '40.5');
+      expect(find.text('HNL 40.5 · hoy'), findsOneWidget);
+      await tester.tap(find.text('Comida'));
+      await tester.pump();
+      expect(find.text('HNL 40.5 · Comida · hoy'), findsOneWidget);
+      await tester.tap(find.byKey(amountKeypadKey(amountKeypadDelete)));
+      await tester.tap(find.byKey(amountKeypadKey(amountKeypadDelete)));
+      await tester.pump();
+      expect(typedInAmount(tester), '40');
+      await tester.tap(find.text('Guardar gasto'));
+      await tester.pumpAndSettle();
+      expect(repository.saves.single['amountMinor'], '4000');
+    },
+  );
 
   testWidgets('a failed load offers to retry instead of an empty form', (
     tester,
@@ -555,7 +646,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('cash'), findsOneWidget);
     await type(tester, '5');
-    await nextMovementStep(tester);
     expect(find.text('Comida'), findsOneWidget);
   });
 }

@@ -21,21 +21,40 @@ import 'pisto_logo.dart';
 /// Se ve una sola vez por apertura: las pantallas de espera que vienen después
 /// (al cambiar de árbol en el arranque, la biometría) siguen donde iba.
 class PistoBrandIntro extends StatefulWidget {
-  const PistoBrandIntro({super.key, this.loading = true, this.height = 56});
+  const PistoBrandIntro({
+    super.key,
+    this.loading = true,
+    this.height = 56,
+    this.exit,
+    this.exitTarget,
+  });
   final bool loading;
 
   /// Alto del logotipo ya armado.
   final double height;
 
-  static const entryDuration = Duration(milliseconds: 1500);
+  /// La salida hacia Inicio (0 a 1): el logotipo viaja hasta [exitTarget] (el
+  /// logo del encabezado) encogiéndose a su tamaño, y el lema se apaga.
+  final Animation<double>? exit;
+  final GlobalKey? exitTarget;
+
+  static const entryDuration = Duration(milliseconds: 1100);
 
   /// Hasta dónde llegó la entrada en esta apertura (0 a 1), compartido por
-  /// todas las pantallas de espera.
-  static double _entryDone = 0;
+  /// todas las pantallas de espera: la que viene sigue donde iba la anterior.
+  static final progress = ValueNotifier<double>(0);
+  static double get _entryDone => progress.value;
+  static set _entryDone(double value) => progress.value = value;
+
+  /// Si la entrada llegó a pintarse en esta apertura.
+  static bool shown = false;
 
   /// Para pruebas: que la próxima entrada empiece de cero.
   @visibleForTesting
-  static void resetEntry() => _entryDone = 0;
+  static void resetEntry() {
+    _entryDone = 0;
+    shown = false;
+  }
 
   @override
   State<PistoBrandIntro> createState() => _PistoBrandIntroState();
@@ -72,6 +91,7 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
   @override
   void initState() {
     super.initState();
+    PistoBrandIntro.shown = true;
     _entry.addListener(() {
       if (_entry.value > PistoBrandIntro._entryDone) {
         PistoBrandIntro._entryDone = _entry.value;
@@ -109,6 +129,37 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
     _syncHop();
   }
 
+  /// Dónde estaba el logotipo y adónde va, medidos al empezar la salida.
+  (Rect, Rect)? _flight;
+
+  Matrix4? _exitTransform(double exit) {
+    if (exit <= 0) return null;
+    if (_flight == null) {
+      final from = _paintKey.currentContext?.findRenderObject();
+      final to = widget.exitTarget?.currentContext?.findRenderObject();
+      if (from is! RenderBox || !from.hasSize) return null;
+      final start = from.localToGlobal(Offset.zero) & from.size;
+      final end = to is RenderBox && to.hasSize && to.attached
+          ? to.localToGlobal(Offset.zero) & to.size
+          : start.shift(const Offset(0, -80));
+      _flight = (start, end);
+    }
+    final (start, end) = _flight!;
+    final t = const Interval(
+      0,
+      .78,
+      curve: Curves.easeInOutCubic,
+    ).transform(exit);
+    final scale = 1 + (end.height / start.height - 1) * t;
+    final move = (end.center - start.center) * t;
+    // Alrededor del centro del dibujo: se mueve y se encoge a la vez.
+    final half = start.size.center(Offset.zero);
+    return Matrix4.identity()
+      ..translateByDouble(move.dx + half.dx, move.dy + half.dy, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1)
+      ..translateByDouble(-half.dx, -half.dy, 0, 1);
+  }
+
   /// El salto solo mientras se carga, y cuando la entrada ya terminó.
   void _syncHop() {
     if (!widget.loading || reduceMotion(context)) {
@@ -141,16 +192,20 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
     }
     final width = widget.height * frame.width / frame.height;
     return AnimatedBuilder(
-      animation: Listenable.merge([_entry, _hop]),
+      animation: Listenable.merge([_entry, _hop, ?widget.exit]),
       builder: (context, _) {
         if (_entry.value < 1) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
         }
-        final tagline = const Interval(
-          .72,
-          1,
-          curve: Curves.easeOut,
-        ).transform(_entry.value);
+        final exit = widget.exit?.value ?? 0;
+        final tagline =
+            const Interval(
+              .72,
+              1,
+              curve: Curves.easeOut,
+            ).transform(_entry.value) *
+            (1 - const Interval(0, .3).transform(exit));
+        final flight = _exitTransform(exit);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -158,16 +213,21 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
               label: 'Pisto',
               image: true,
               excludeSemantics: true,
-              child: CustomPaint(
-                key: _paintKey,
-                size: Size(width, widget.height),
-                painter: _IntroPainter(
-                  entry: _entry.value,
-                  hop: _entry.value < 1 ? 0 : _hopHeight(_hop.value),
-                  ink: colors.onSurface,
-                  layers: layers,
-                  frame: frame,
-                  toScreenCenter: _toScreenCenter,
+              child: Transform(
+                transform: flight ?? Matrix4.identity(),
+                child: CustomPaint(
+                  key: _paintKey,
+                  size: Size(width, widget.height),
+                  painter: _IntroPainter(
+                    entry: _entry.value,
+                    hop: _entry.value < 1 || exit > 0
+                        ? 0
+                        : _hopHeight(_hop.value),
+                    ink: colors.onSurface,
+                    layers: layers,
+                    frame: frame,
+                    toScreenCenter: _toScreenCenter,
+                  ),
                 ),
               ),
             ),
@@ -368,8 +428,19 @@ enum _Stage { preparing, waking, late, almost }
 /// anteriores) y cuándo ya contestó. En la espera larga, el logotipo sube y
 /// abajo se puede jugar «Junta pisto» (ver `junta_pisto.dart`).
 class PistoLoadingView extends StatefulWidget {
-  const PistoLoadingView({super.key, this.slow = false, this.warmup});
+  const PistoLoadingView({
+    super.key,
+    this.slow = false,
+    this.warmup,
+    this.exit,
+    this.logoTarget,
+  });
   final bool slow;
+
+  /// La salida hacia Inicio, en la cortina del arranque ([BootCurtain]): el
+  /// logotipo sube a su sitio, el mensaje se apaga y las tarjetas suben.
+  final Animation<double>? exit;
+  final GlobalKey? logoTarget;
 
   /// Por omisión, el de la app.
   final ServerWarmup? warmup;
@@ -554,9 +625,22 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const PistoBrandIntro(),
+                                    PistoBrandIntro(
+                                      exit: widget.exit,
+                                      exitTarget: widget.logoTarget,
+                                    ),
                                     const SizedBox(height: 36),
-                                    status,
+                                    widget.exit == null
+                                        ? status
+                                        : FadeTransition(
+                                            opacity: ReverseAnimation(
+                                              CurvedAnimation(
+                                                parent: widget.exit!,
+                                                curve: const Interval(0, .25),
+                                              ),
+                                            ),
+                                            child: status,
+                                          ),
                                   ],
                                 ),
                               ),
@@ -572,7 +656,9 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                             left: 0,
                             right: 0,
                             bottom: -MediaQuery.paddingOf(context).bottom,
-                            child: const Center(child: PeekingCards()),
+                            child: Center(
+                              child: PeekingCards(exit: widget.exit),
+                            ),
                           ),
                       ],
                     ),
@@ -588,7 +674,17 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
 /// el borde de abajo, como la billetera que espera en Inicio. Solo adorno: el
 /// lector de pantalla no las anuncia. Con «reducir animaciones» ya están ahí.
 class PeekingCards extends StatefulWidget {
-  const PeekingCards({super.key});
+  const PeekingCards({super.key, this.exit});
+
+  /// Al salir hacia Inicio suben hacia donde estará la billetera y se apagan.
+  final Animation<double>? exit;
+
+  /// Hasta dónde subieron en esta apertura: al cambiar de pantalla de espera
+  /// siguen donde iban en lugar de volver a empezar.
+  static double _done = 0;
+
+  @visibleForTesting
+  static void reset() => _done = 0;
 
   static const _colors = [
     (Color(0xFF3B3A40), Color(0xFF1F1E22)),
@@ -603,10 +699,10 @@ class PeekingCards extends StatefulWidget {
 
 class _PeekingCardsState extends State<PeekingCards>
     with SingleTickerProviderStateMixin {
-  late final _rise = AnimationController(
+  late final AnimationController _rise = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1250),
-  );
+    duration: const Duration(milliseconds: 1000),
+  )..addListener(() => PeekingCards._done = _rise.value);
 
   @override
   void didChangeDependencies() {
@@ -614,7 +710,7 @@ class _PeekingCardsState extends State<PeekingCards>
     if (reduceMotion(context)) {
       _rise.value = 1;
     } else if (_rise.value == 0 && !_rise.isAnimating) {
-      _rise.forward();
+      _rise.forward(from: PeekingCards._done);
     }
   }
 
@@ -628,53 +724,74 @@ class _PeekingCardsState extends State<PeekingCards>
   Widget build(BuildContext context) {
     const width = 210.0, height = 132.0, step = 20.0;
     const count = 4;
-    return ExcludeSemantics(
-      child: SizedBox(
-        width: width,
-        height: step * (count - 1) + 46,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            for (var i = 0; i < count; i++)
-              AnimatedBuilder(
-                animation: _rise,
-                builder: (context, child) {
-                  // Empiezan cuando la p ya se abrió en el logotipo.
-                  final start = .28 + i * .09;
-                  final local = ((_rise.value - start) / .45).clamp(0.0, 1.0);
-                  final eased = PistoMotion.spring.transform(local);
-                  return Positioned(
-                    left: 0,
-                    right: 0,
-                    top: i * step + (1 - eased) * 180,
-                    height: height,
-                    child: Opacity(opacity: local == 0 ? 0 : 1, child: child),
-                  );
-                },
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        PeekingCards._colors[i].$1,
-                        PeekingCards._colors[i].$2,
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: .12),
-                        blurRadius: 10,
-                        offset: const Offset(0, -2),
-                      ),
+    final exit = widget.exit;
+    final stack = SizedBox(
+      width: width,
+      height: step * (count - 1) + 46,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (var i = 0; i < count; i++)
+            AnimatedBuilder(
+              animation: _rise,
+              builder: (context, child) {
+                // Empiezan cuando la p ya se abrió en el logotipo.
+                final start = .28 + i * .09;
+                final local = ((_rise.value - start) / .45).clamp(0.0, 1.0);
+                final eased = PistoMotion.spring.transform(local);
+                return Positioned(
+                  left: 0,
+                  right: 0,
+                  top: i * step + (1 - eased) * 180,
+                  height: height,
+                  child: Opacity(opacity: local == 0 ? 0 : 1, child: child),
+                );
+              },
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      PeekingCards._colors[i].$1,
+                      PeekingCards._colors[i].$2,
                     ],
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: .12),
+                      blurRadius: 10,
+                      offset: const Offset(0, -2),
+                    ),
+                  ],
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
+    );
+    return ExcludeSemantics(
+      child: exit == null
+          ? stack
+          : AnimatedBuilder(
+              animation: exit,
+              builder: (context, child) {
+                final up = const Interval(
+                  0,
+                  .8,
+                  curve: Curves.easeInCubic,
+                ).transform(exit.value);
+                return Transform.translate(
+                  offset: Offset(0, -up * 260),
+                  child: Opacity(
+                    opacity: 1 - const Interval(.2, .7).transform(exit.value),
+                    child: child,
+                  ),
+                );
+              },
+              child: stack,
+            ),
     );
   }
 }

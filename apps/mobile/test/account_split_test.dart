@@ -65,7 +65,7 @@ void main() {
   ) async {
     final movements = SplitMovements({'bank': 580, 'visa': 240, 'cash': 181});
     final opened = await render(tester, movements);
-    expect(find.text('De qué cuenta salió'), findsOneWidget);
+    expect(find.text('De qué tarjeta salió'), findsOneWidget);
     expect(find.text('Atlántida 58 %'), findsOneWidget);
     expect(find.text('Visa 24 %'), findsOneWidget);
     expect(find.text('Efectivo 18 %'), findsOneWidget);
@@ -91,6 +91,6 @@ void main() {
     tester,
   ) async {
     await render(tester, SplitMovements({'bank': 580}));
-    expect(find.text('De qué cuenta salió'), findsNothing);
+    expect(find.text('De qué tarjeta salió'), findsNothing);
   });
 }

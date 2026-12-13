@@ -68,13 +68,18 @@ class AccountMiniCard extends StatelessWidget {
             onTap: onTap,
             child: Ink(
               decoration: BoxDecoration(
-                gradient: paint.gradient
-                    ? LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [paint.base, paint.end],
-                      )
-                    : null,
+                // Siempre con degradado, como en el diseño: la tarjetita se
+                // lee como un objeto aunque la cuenta use color liso.
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    paint.base,
+                    paint.gradient
+                        ? paint.end
+                        : Color.lerp(paint.base, Colors.black, .22)!,
+                  ],
+                ),
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),

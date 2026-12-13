@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -20,7 +22,6 @@ import '../workspaces/finance_repository.dart';
 import 'home_balance.dart';
 import 'home_month.dart';
 import 'home_wallet.dart';
-import '../../core/widgets/pisto_loader.dart';
 
 /// Inicio: cuánto tienes, en qué cuentas y lo último que anotaste.
 ///
@@ -318,15 +319,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Text('Solo lectura', style: muted),
               ),
             ),
-          // Lo último guardado, mientras el servidor contesta (o si no lo hace).
-          AnimatedSize(
-            duration: motionDuration(context, PistoMotion.standard),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: _fromCopy
-                ? _CopyNotice(offline: _offline, retry: _load)
-                : const SizedBox(width: double.infinity),
-          ),
           if (currency == null)
             StaggeredEntry(
               key: const ValueKey('home-none'),
@@ -343,10 +335,29 @@ class _HomeScreenState extends State<HomeScreen> {
                 onCurrency: (code) => setState(() => _currency = code),
                 total: totals[currency]!,
                 hidden: _hidden,
-                onToggleHidden: _privacy.enabled ? _privacy.toggleTotals : null,
                 onOpenAccounts: widget.onOpenAccounts,
               ),
             ),
+            if (month != null && !_hidden)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: HomeMonthLeft(
+                  statistics: month,
+                  currency: currency,
+                  now: now,
+                  onTap: widget.onOpenStatistics,
+                ),
+              ),
+            // Lo último guardado, mientras el servidor contesta (o si no lo hace).
+            AnimatedSize(
+              duration: motionDuration(context, PistoMotion.standard),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: _fromCopy
+                  ? _CopyNotice(offline: _offline, retry: _load)
+                  : const SizedBox(width: double.infinity),
+            ),
+
             if (_partial)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -380,7 +391,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         (widget.onOpenAccounts == null
                             ? null
                             : (_) => widget.onOpenAccounts!()),
-                    onOpenAccounts: widget.onOpenAccounts,
                   ),
                 ),
               ),
@@ -397,17 +407,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _SectionTitle(
-                          title: 'Últimos movimientos',
+                          title: walletName == null
+                              ? 'Movimientos'
+                              : 'Movimientos · $walletName',
                           trailing: widget.onOpenMovements == null
                               ? null
                               : _SectionLink(
-                                  label: 'Ver todos',
+                                  label: 'Todos',
                                   onPressed: widget.onOpenMovements!,
                                 ),
                         ),
-                        if (walletName != null)
-                          Text('En $walletName', style: muted),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         if (_recent!.items.isEmpty)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -416,38 +426,33 @@ class _HomeScreenState extends State<HomeScreen> {
                               style: muted,
                             ),
                           ),
+                        // En una tarjeta blanca, como los días de Movimientos.
                         for (final (index, movement)
-                            in _recent!.items.take(3).indexed) ...[
-                          if (index > 0) const Divider(indent: 52),
-                          MovementRow(
-                            movement: movement,
-                            hideAmount: _hidden || _privacy.hideAmounts,
-                            showAccount: walletName == null,
-                            category: movementCategory(
-                              movement,
-                              categoriesById,
+                            in _recent!.items.take(3).indexed)
+                          DayCard(
+                            top: index == 0,
+                            topGap: false,
+                            bottom:
+                                index == math.min(3, _recent!.items.length) - 1,
+                            divider: index > 0,
+                            child: Padding(
+                              padding: EdgeInsets.only(top: index == 0 ? 4 : 0),
+                              child: MovementRow(
+                                movement: movement,
+                                hideAmount: _hidden || _privacy.hideAmounts,
+                                showAccount: walletName == null,
+                                showDate: true,
+                                inset: 14,
+                                category: movementCategory(
+                                  movement,
+                                  categoriesById,
+                                ),
+                                onTap: widget.onOpenMovements ?? () {},
+                              ),
                             ),
-                            onTap: widget.onOpenMovements ?? () {},
                           ),
-                        ],
                       ],
                     ),
-                  ),
-                ),
-              ),
-            if (month != null)
-              StaggeredEntry(
-                key: const ValueKey('home-month'),
-                index: 3,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 28),
-                  child: HomeMonth(
-                    statistics: month,
-                    currency: currency,
-                    categories: _categories,
-                    now: now,
-                    hidden: _hidden,
-                    onOpenStatistics: widget.onOpenStatistics,
                   ),
                 ),
               ),
@@ -540,9 +545,11 @@ class _SectionTitle extends StatelessWidget {
             // encabeza: el título no se lee igual que los nombres de abajo.
             child: Text(
               title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
                 letterSpacing: -.2,
               ),
             ),
@@ -563,16 +570,17 @@ class _SectionLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.centerRight,
-    child: TextButton.icon(
+    child: TextButton(
       onPressed: onPressed,
-      iconAlignment: IconAlignment.end,
       style: TextButton.styleFrom(
-        padding: const EdgeInsets.only(left: 8, right: 2),
-        textStyle: Theme.of(context).textTheme.labelMedium
-            ?.copyWith(fontWeight: FontWeight.w600),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        visualDensity: VisualDensity.compact,
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+          decoration: TextDecoration.underline,
+        ),
       ),
-      icon: const Icon(LucideIcons.chevronRight, size: 18),
-      label: Text(label),
+      child: Text(label),
     ),
   );
 }
@@ -602,33 +610,30 @@ class _CopyNotice extends StatelessWidget {
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    // Una línea discreta bajo el saldo, como en el diseño.
     return Semantics(
       liveRegion: true,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.only(top: 6),
         child: Row(
           children: [
-            SizedBox.square(
-              dimension: 16,
-              child: offline
-                  ? Icon(
-                      LucideIcons.cloudOff,
-                      size: 16,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    )
-                  : PistoLoader(
-                      size: 16,
-                      color: theme.colorScheme.onSurfaceVariant,
-                      label: 'Actualizando',
-                    ),
-            ),
-            const SizedBox(width: 10),
+            if (offline) ...[
+              Icon(
+                LucideIcons.cloudOff,
+                size: 14,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+            ],
             Expanded(
               child: Text(
                 offline
-                    ? 'Sin conexión. Es lo último que guardamos.'
-                    : 'Lo último que viste. Actualizando…',
-                style: muted,
+                    ? 'Sin conexión · es lo último que guardamos'
+                    : 'Datos guardados · se actualizan al responder',
+                style: muted?.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             if (offline)

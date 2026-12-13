@@ -99,6 +99,9 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
   await tap(page, /Registrar movimiento/);
+  await page.waitForTimeout(500);
+  await shot(page, 'fan'); // el «+» abre los tres atajos
+  await tap(page, /^Gasto$/);
   await page.waitForTimeout(800);
   await shot(page, 'quickadd-empty');
   // El importe es un campo de texto con el teclado del dispositivo: se teclea (ya tiene el foco).
@@ -106,6 +109,10 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await page.waitForTimeout(300);
   await tap(page, /Alimentación/);
   await shot(page, 'quickadd-filled');
+  // Al guardar: la palomita que se dibuja y qué se guardó.
+  await tap(page, /^Guardar gasto$/);
+  await page.waitForTimeout(450);
+  await shot(page, 'quickadd-saved');
   await context.close();
 }
 {
@@ -263,9 +270,22 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await context.close();
 }
 
+{ // Inicio: deslizar la tarjeta de delante trae la siguiente
+  const { context, page } = await open('?in=1');
+  await page.mouse.move(300, 470);
+  await page.mouse.down();
+  await page.mouse.move(180, 472, { steps: 6 });
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: join(out, 'm-home-dragging.png') });
+  await page.mouse.move(40, 474, { steps: 4 });
+  await page.mouse.up();
+  await shot(page, 'home-swiped');
+  await context.close();
+}
+
 { // Inicio: tocar la tarjeta de delante abre el detalle de la cuenta
   const { context, page } = await open('?in=1');
-  await tap(page, /^Banco Atlántida\s+Cuenta bancaria/);
+  await tap(page, /^Banco Atlántida, /);
   await page.waitForTimeout(700);
   await shot(page, 'account-detail');
   await scroll(page, 600);

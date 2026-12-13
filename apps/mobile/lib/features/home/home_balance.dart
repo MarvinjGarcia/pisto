@@ -16,7 +16,6 @@ class HomeBalance extends StatelessWidget {
     required this.onCurrency,
     required this.total,
     required this.hidden,
-    this.onToggleHidden,
     this.onOpenAccounts,
   });
 
@@ -28,10 +27,6 @@ class HomeBalance extends StatelessWidget {
   final ValueChanged<String> onCurrency;
   final BigInt total;
   final bool hidden;
-
-  /// El ojo oculta o muestra los saldos; sin él (privacidad desactivada) no se
-  /// dibuja.
-  final VoidCallback? onToggleHidden;
 
   /// Abre Cuentas; sin él, el saldo no es un botón.
   final VoidCallback? onOpenAccounts;
@@ -67,20 +62,16 @@ class HomeBalance extends StatelessWidget {
                           // lugar de empujar el selector de moneda y el ojo.
                           Flexible(
                             child: Text(
-                              'Saldo total',
+                              'Tienes en total',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: soft,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
-                          if (onOpenAccounts != null)
-                            Icon(
-                              LucideIcons.chevronRight,
-                              size: 18,
-                              color: soft,
-                            ),
                         ],
                       ),
                     ),
@@ -95,15 +86,6 @@ class HomeBalance extends StatelessWidget {
                 color: foreground,
                 onSelected: onCurrency,
               ),
-            if (onToggleHidden != null)
-              IconButton(
-                tooltip: hidden ? 'Mostrar saldos' : 'Ocultar saldos',
-                onPressed: onToggleHidden,
-                iconSize: 20,
-                visualDensity: VisualDensity.compact,
-                style: IconButton.styleFrom(foregroundColor: foreground),
-                icon: Icon(hidden ? LucideIcons.eyeOff : LucideIcons.eye),
-              ),
           ],
         ),
         InkWell(
@@ -115,7 +97,8 @@ class HomeBalance extends StatelessWidget {
             total,
             currency,
             key: ValueKey('home-count:$currency'),
-            size: 48,
+            size: 42,
+            weight: FontWeight.w800,
             color: foreground,
             softColor: soft,
             negativeColor: colors.negative,

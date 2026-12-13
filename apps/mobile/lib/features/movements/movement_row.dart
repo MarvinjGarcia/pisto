@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/format.dart';
 import '../../core/money_format.dart';
 import '../../core/motion/flight.dart';
 import '../../core/motion/skeleton.dart';
@@ -121,16 +122,20 @@ class DayCard extends StatelessWidget {
     this.top = false,
     this.bottom = false,
     this.divider = false,
+    this.topGap = true,
   });
   final Widget child;
   final bool top, bottom, divider;
+
+  /// Aire antes de la tarjeta, para separarla del día anterior.
+  final bool topGap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     const radius = Radius.circular(22);
     return Padding(
-      padding: EdgeInsets.only(top: top ? 12 : 0),
+      padding: EdgeInsets.only(top: top && topGap ? 12 : 0),
       child: Material(
         color: theme.colorScheme.surfaceContainerLowest,
         clipBehavior: Clip.antiAlias,
@@ -242,6 +247,8 @@ class MovementRow extends StatelessWidget {
     this.showAccount = true,
     this.flightId,
     this.inset = 0,
+    this.showDate = false,
+    this.accountColors,
   });
   final Movement movement;
   final Category? category;
@@ -263,14 +270,30 @@ class MovementRow extends StatelessWidget {
   /// el ancho.
   final double inset;
 
+  /// La fecha al final del subtítulo («Hogar · 12 dic»), para listas que no
+  /// van agrupadas por día.
+  final bool showDate;
+
+  /// El color de cada cuenta por id: con él la cuenta va bajo el importe, con
+  /// un cuadrito de su color, y el subtítulo dice solo la categoría.
+  final Map<String, Color>? accountColors;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = PistoColors.of(context);
+    final entry = movement.entries.firstOrNull;
+    final tagged =
+        accountColors != null && movement.kind != 'transfer' && entry != null;
+    final tagName = tagged ? entry['account_name'] as String? : null;
+    final tagColor = tagged
+        ? accountColors![entry['account_id']?.toString()]
+        : null;
     final muted = theme.colorScheme.onSurfaceVariant;
     final income = movement.kind == 'income' && !movement.cancelled;
     final amountStyle = theme.textTheme.titleSmall?.copyWith(
-      fontWeight: FontWeight.w700,
+      fontSize: 15,
+      fontWeight: FontWeight.w800,
       fontFeatures: const [FontFeature.tabularFigures()],
       color: movement.cancelled
           ? muted
@@ -283,7 +306,7 @@ class MovementRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 9, horizontal: inset),
+        padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
         child: Row(
           children: [
             Opacity(
@@ -302,6 +325,8 @@ class MovementRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyLarge?.copyWith(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
                       decoration: movement.cancelled
                           ? TextDecoration.lineThrough
                           : null,
@@ -309,20 +334,64 @@ class MovementRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    movementSubtitle(movement, showAccount: showAccount),
+                    [
+                      movementSubtitle(
+                        movement,
+                        showAccount: showAccount && tagName == null,
+                      ),
+                      if (showDate) formatDay(movement.occurred),
+                    ].where((part) => part.isNotEmpty).join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 12.5,
+                      color: muted,
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              hideAmount || PrivacyScope.of(context).hideAmounts
-                  ? maskedAmount
-                  : movementAmount(movement),
-              style: amountStyle,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  hideAmount || PrivacyScope.of(context).hideAmounts
+                      ? maskedAmount
+                      : movementAmount(movement),
+                  style: amountStyle,
+                ),
+                if (tagName != null)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: tagColor ?? muted,
+                            borderRadius: BorderRadius.circular(2.5),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            tagName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ],
         ),

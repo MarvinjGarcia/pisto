@@ -22,25 +22,17 @@ import 'account_wallet.dart';
 import 'account_color_picker.dart';
 import '../../core/widgets/pisto_loader.dart';
 
+/// Los colores de tarjeta del diseño: todos llevan el texto blanco con
+/// contraste de 4,5:1 o más.
 const _walletPalette = [
-  PaletteColor('#35483c', 'Bosque'),
-  PaletteColor('#2c3038', 'Grafito'),
-  PaletteColor('#dcc99c', 'Arena'),
-  PaletteColor('#2f6fb3', 'Azul'),
-  PaletteColor('#8a5a9b', 'Violeta'),
-  PaletteColor('#c2456b', 'Rosa'),
-  PaletteColor('#167d8d', 'Petróleo'),
-  PaletteColor('#368b72', 'Jade'),
-  PaletteColor('#95b8a0', 'Salvia'),
-  PaletteColor('#79a9d1', 'Cielo'),
-  PaletteColor('#464d91', 'Índigo'),
-  PaletteColor('#b4a1d8', 'Lavanda'),
-  PaletteColor('#8c394d', 'Vino'),
-  PaletteColor('#d77357', 'Terracota'),
-  PaletteColor('#dd9842', 'Ámbar'),
-  PaletteColor('#c5b9a9', 'Piedra'),
-  PaletteColor('#f1e9dc', 'Marfil'),
-  PaletteColor('#17191c', 'Negro'),
+  PaletteColor('#1f3fa0', 'Atlántico'),
+  PaletteColor('#6a3fc4', 'Violeta'),
+  PaletteColor('#2e7d4f', 'Bosque'),
+  PaletteColor('#2e3038', 'Grafito'),
+  PaletteColor('#b5532e', 'Terracota'),
+  PaletteColor('#0f6e73', 'Petróleo'),
+  PaletteColor('#8e2f5a', 'Ciruela'),
+  PaletteColor('#8a6a12', 'Bronce'),
 ];
 
 Future<bool?> showAccountEditor(

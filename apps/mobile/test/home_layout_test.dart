@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/features/home/home_spend_bar.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/home/home_screen.dart';
+import 'package:money_manager/features/home/home_wallet.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -180,7 +180,7 @@ void main() {
             bottomNavigationBar: PistoNavBar(
               items: const [
                 NavItem(
-                  label: 'Inicio',
+                  label: 'Billetera',
                   icon: LucideIcons.house,
                   selectedIcon: LucideIcons.house,
                 ),
@@ -234,15 +234,17 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(
-      'home is a balance, a month with one chart and the latest movements in ${brightness.name}',
+      'home is a balance, the wallet and the latest movements in ${brightness.name}',
       (tester) async {
         await open(tester, brightness);
         await capture(tester, '${brightness.name}-overview');
-        expect(find.text('Saldo total'), findsOneWidget);
-        expect(find.text('Tu mes de un vistazo'), findsOneWidget);
-        expect(find.byType(HomeSpendBar), findsOneWidget);
-        expect(find.text('Últimos movimientos'), findsOneWidget);
-        // Lo que ya no está: categorías y cuentas viven en Estadísticas y Cuentas.
+        expect(find.text('Tienes en total'), findsOneWidget);
+        expect(find.textContaining('Te quedan'), findsOneWidget);
+        expect(find.byKey(homeWalletFrontKey('bank')), findsOneWidget);
+        expect(find.text('Movimientos · Cuenta de ahorro'), findsOneWidget);
+        // Lo que ya no está: el mes con su gráfica vive en Estadísticas; las
+        // categorías y la lista de cuentas, en Estadísticas y Cuentas.
+        expect(find.text('Tu mes de un vistazo'), findsNothing);
         expect(find.text('Tus gastos'), findsNothing);
         expect(find.text('Cuentas'), findsNothing);
         await bottom(tester);
@@ -252,15 +254,15 @@ void main() {
     );
   }
 
-  testWidgets('hidden amounts stay masked in the month', (tester) async {
+  testWidgets('hidden amounts stay masked', (tester) async {
     await open(tester, Brightness.light);
-    await tester.tap(find.byTooltip('Ocultar saldos'));
+    // El ojo está en la barra del armazón; aquí se usa su controlador.
+    privacy.setHideTotals(true);
     await tester.pumpAndSettle();
     // Ningún importe con decimales a la vista: solo «••••».
     expect(find.textContaining(RegExp(r'\d[\d,]*\.\d\d')), findsNothing);
     expect(find.text('••••'), findsWidgets);
-    expect(find.text('Tu mes de un vistazo'), findsOneWidget);
-    expect(find.byType(HomeSpendBar), findsOneWidget);
+    expect(find.textContaining('Te quedan'), findsNothing);
   });
 
   testWidgets('large text fits on a narrow phone', (tester) async {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/features/movements/movement_saved.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
@@ -140,8 +141,10 @@ void main() {
   }) async {
     await tester.tap(find.byTooltip('Registrar movimiento'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(newMovementShortcutKey('expense')));
+    await tester.pumpAndSettle();
     await fillMovement(tester, amount: keys);
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar gasto'));
     if (settle) {
       await tester.pumpAndSettle();
     } else {
@@ -177,7 +180,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(movements.filters.last['kind'], 'expense');
       final requests = movements.filters.length;
-      await go(tester, 'Inicio');
+      await go(tester, 'Billetera');
       await go(tester, 'Movimientos');
       expect(movements.filters.length, requests);
       expect(
@@ -218,10 +221,10 @@ void main() {
       await render(tester);
       final pending = Completer<List<Account>>();
       finance.pending['one'] = pending;
-      await tester.tap(tab('Inicio'));
+      await tester.tap(tab('Billetera'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Saldo total'), findsOneWidget);
+      expect(find.text('Tienes en total'), findsOneWidget);
       expect(find.bySemanticsLabel('Cargando tu resumen…'), findsNothing);
       finance.pending.clear();
       pending.complete([]);
@@ -248,14 +251,14 @@ void main() {
     ) async {
       await render(tester, repository: QuickFinance());
       await go(tester, 'Movimientos');
-      await go(tester, 'Inicio');
+      await go(tester, 'Billetera');
       final before = listRequests();
       await quickSave(tester);
       expect(movements.saves, hasLength(1));
       expect(listRequests(), before, reason: 'oculta: aún no se actualiza');
       await go(tester, 'Movimientos');
       expect(listRequests(), before + 1);
-      await go(tester, 'Inicio');
+      await go(tester, 'Billetera');
       await go(tester, 'Movimientos');
       expect(listRequests(), before + 1, reason: 'ya está al día');
     });
@@ -274,7 +277,7 @@ void main() {
           before,
           reason: 'Inicio sigue oculto',
         );
-        await go(tester, 'Inicio');
+        await go(tester, 'Billetera');
         expect(statistics.requests.length, greaterThan(before));
       },
     );
@@ -284,12 +287,12 @@ void main() {
     ) async {
       await render(tester);
       await go(tester, 'Movimientos');
-      await go(tester, 'Inicio');
+      await go(tester, 'Billetera');
       final before = listRequests();
       now = now.add(const Duration(minutes: 4));
       await go(tester, 'Movimientos');
       expect(listRequests(), before, reason: 'todavía reciente');
-      await go(tester, 'Inicio');
+      await go(tester, 'Billetera');
       now = now.add(const Duration(minutes: 6));
       await go(tester, 'Movimientos');
       expect(listRequests(), before + 1);
@@ -439,6 +442,9 @@ void main() {
       await quickSave(tester, settle: false);
       expect(movements.saves, hasLength(1));
       expect(find.text('¡Tu primer movimiento!'), findsNothing);
+      // En su lugar, la palomita y qué se guardó.
+      expect(find.byType(DrawnCheck), findsOneWidget);
+      expect(find.textContaining('Gasto de L 5.00 en'), findsOneWidget);
       await tester.pumpAndSettle();
     });
   });

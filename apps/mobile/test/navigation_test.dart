@@ -9,6 +9,7 @@ import 'package:money_manager/core/brand/pisto_logo.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
+import 'package:money_manager/features/statistics/category_breakdown.dart';
 import 'package:money_manager/features/statistics/category_notes_sheet.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -141,10 +142,10 @@ void main() {
     tester,
   ) async {
     await render(tester);
-    for (final label in ['Inicio', 'Movimientos', 'Estadísticas', 'Más']) {
+    for (final label in ['Billetera', 'Movimientos', 'Estadísticas', 'Más']) {
       expect(tab(label), findsOneWidget);
     }
-    expect(find.text('Saldo total'), findsOneWidget);
+    expect(find.text('Tienes en total'), findsOneWidget);
     await tester.tap(tab('Movimientos'));
     await tester.pumpAndSettle();
     // El botón flotante sustituye al botón «Nuevo movimiento» de la lista.
@@ -152,33 +153,34 @@ void main() {
     expect(find.byTooltip('Registrar movimiento'), findsOneWidget);
     await tester.tap(tab('Estadísticas'));
     await tester.pumpAndSettle();
-    expect(find.text('30 días'), findsOneWidget);
+    expect(find.text('Semana'), findsOneWidget);
     await tester.tap(tab('Más'));
     await tester.pumpAndSettle();
     expect(find.text('Cuentas'), findsOneWidget);
     expect(find.text('Categorías'), findsOneWidget);
     expect(find.text('Apariencia'), findsOneWidget);
-    // Agrupado: el dinero primero y la app al final. Sin espacios ni respaldos
-    // conectados no hay un grupo vacío con título.
-    expect(find.text('Tu dinero'), findsOneWidget);
-    expect(find.text('La app'), findsOneWidget);
-    expect(find.text('Espacios y respaldos'), findsNothing);
+    // Una cuadrícula de fichas sin títulos de grupo: Cuentas y Categorías en la
+    // primera fila; la app (Apariencia, Junta pisto, Acerca de) después. Sin
+    // espacios ni respaldos conectados no hay fichas vacías.
+    expect(find.text('Tu dinero'), findsNothing);
+    expect(find.text('Respaldos'), findsNothing);
+    expect(find.text('Espacios'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Cuentas')).dy,
+      tester.getTopLeft(find.text('Categorías')).dy,
+    );
     expect(
       tester.getTopLeft(find.text('Categorías')).dy,
-      lessThan(tester.getTopLeft(find.text('La app')).dy),
-    );
-    expect(
-      tester.getTopLeft(find.text('La app')).dy,
       lessThan(tester.getTopLeft(find.text('Apariencia')).dy),
     );
-    // Al final de la lista: se desplaza hasta verlo.
+    // Al final de la cuadrícula: se desplaza hasta verlo.
     await tester.scrollUntilVisible(
-      find.text('Acerca de Pisto'),
+      find.text('Acerca de'),
       200,
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Junta pisto'), findsOneWidget);
-    expect(find.text('Acerca de Pisto'), findsOneWidget);
+    expect(find.text('Acerca de'), findsOneWidget);
   });
 
   testWidgets('without optional modules the bar only shows what exists', (
@@ -187,7 +189,7 @@ void main() {
     await render(tester, full: false);
     expect(tab('Movimientos'), findsNothing);
     expect(tab('Estadísticas'), findsNothing);
-    expect(tab('Inicio'), findsOneWidget);
+    expect(tab('Billetera'), findsOneWidget);
     expect(tab('Más'), findsOneWidget);
     expect(find.byTooltip('Registrar movimiento'), findsNothing);
   });
@@ -196,11 +198,11 @@ void main() {
     await render(tester);
     await tester.tap(tab('Estadísticas'));
     await tester.pumpAndSettle();
-    expect(find.text('30 días'), findsOneWidget);
+    expect(find.text('Semana'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('30 días'), findsNothing);
-    expect(find.text('Saldo total'), findsOneWidget);
+    expect(find.text('Semana'), findsNothing);
+    expect(find.text('Tienes en total'), findsOneWidget);
   });
 
   testWidgets('back from a module returns to Más, not to Inicio', (
@@ -276,7 +278,7 @@ void main() {
           'Cuentas',
           'Categorías',
           'Apariencia',
-          'Acerca de Pisto',
+          'Acerca de',
         ]) {
           await tester.ensureVisible(find.text(module));
           await tester.tap(find.text(module));
@@ -299,7 +301,15 @@ void main() {
       await render(tester);
       await tester.tap(tab('Estadísticas'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(LucideIcons.chevronRight).first);
+      // La primera fila de «En qué se fue».
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(CategoryBreakdown),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       // La categoría abre su detalle por nota; de ahí se va a sus movimientos.
       await tester.tap(
@@ -317,7 +327,7 @@ void main() {
       expect(query['from'], isNotNull);
       expect(query['to'], isNotNull);
       // Elegir Movimientos a mano parte de cero.
-      await tester.tap(tab('Inicio'));
+      await tester.tap(tab('Billetera'));
       await tester.pumpAndSettle();
       await tester.tap(tab('Movimientos'));
       await tester.pumpAndSettle();
@@ -331,11 +341,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await render(tester);
-    expect(find.text('Últimos movimientos'), findsOneWidget);
-    await tester.ensureVisible(find.text('Ver todos'));
-    await tester.tap(find.text('Ver todos'));
+    await tester.ensureVisible(find.text('Todos'));
+    await tester.tap(find.text('Todos'));
     await tester.pumpAndSettle();
-    expect(find.text('Todos'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
     expect(find.byTooltip('Filtros'), findsOneWidget);
   });
 
@@ -347,16 +356,16 @@ void main() {
     await tester.pumpAndSettle();
     // Al final de «Más»: se centra para que no quede bajo la barra inferior.
     await tester.scrollUntilVisible(
-      find.text('Acerca de Pisto'),
+      find.text('Acerca de'),
       200,
       scrollable: find.byType(Scrollable).last,
     );
     await Scrollable.ensureVisible(
-      tester.element(find.text('Acerca de Pisto')),
+      tester.element(find.text('Acerca de')),
       alignment: .5,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Acerca de Pisto'));
+    await tester.tap(find.text('Acerca de'));
     await tester.pumpAndSettle();
     expect(find.text('Tu pisto, en orden'), findsOneWidget);
     expect(find.text('Tus datos'), findsOneWidget);
@@ -368,7 +377,7 @@ void main() {
   testWidgets('tapping the current tab refreshes its data', (tester) async {
     await render(tester);
     final before = finance.calls.length;
-    await tester.tap(tab('Inicio'));
+    await tester.tap(tab('Billetera'));
     await tester.pumpAndSettle();
     expect(finance.calls.length, greaterThan(before));
   });
@@ -378,10 +387,15 @@ void main() {
   ) async {
     await render(tester);
     expect(find.byTooltip('Registrar movimiento'), findsOneWidget);
+    // El «+» abre los tres atajos; «Gasto» abre el registro.
     await tester.tap(find.byTooltip('Registrar movimiento'));
     await tester.pumpAndSettle();
+    expect(find.byKey(newMovementShortcutKey('transfer')), findsOneWidget);
+    expect(find.byKey(newMovementShortcutKey('income')), findsOneWidget);
+    await tester.tap(find.byKey(newMovementShortcutKey('expense')));
+    await tester.pumpAndSettle();
     expect(find.text('Nuevo movimiento'), findsOneWidget);
-    expect(find.text('Continuar'), findsOneWidget);
+    expect(find.text('Guardar gasto'), findsOneWidget);
   });
 
   testWidgets('viewers cannot add movements', (tester) async {
@@ -423,17 +437,22 @@ void main() {
           const Size(newMovementButtonSize, newMovementButtonSize),
         );
         expect(fab.top, greaterThan(bar.top));
-        expect(fab.center.dy, closeTo(tester.getCenter(tab('Inicio')).dy, .5));
+        expect(
+          fab.center.dy,
+          closeTo(tester.getCenter(tab('Billetera')).dy, .5),
+        );
         expect(fab.bottom, lessThan(bar.bottom));
-        expect(fab.center.dx, closeTo(bar.center.dx, 0.5));
-        expect(tab('Inicio'), findsOneWidget);
-        // Solo la pestaña activa dice su nombre, bajo su icono.
+        // El «+» queda entre Movimientos y Estadísticas.
+        expect(fab.left, greaterThan(tester.getRect(tab('Movimientos')).right));
+        expect(fab.right, lessThan(tester.getRect(tab('Estadísticas')).left));
+        expect(tab('Billetera'), findsOneWidget);
+        // Solo la pestaña activa dice su nombre, junto a su icono (si cabe).
         expect(
           find.descendant(
             of: find.byType(PistoNavBar),
-            matching: find.text('Inicio'),
+            matching: find.text('Billetera'),
           ),
-          findsOneWidget,
+          size.width >= 390 ? findsOneWidget : findsAtLeast(0),
         );
         expect(
           find.descendant(
@@ -442,11 +461,18 @@ void main() {
           ),
           findsNothing,
         );
-        for (final label in ['Inicio', 'Movimientos', 'Estadísticas', 'Más']) {
+        for (final label in [
+          'Billetera',
+          'Movimientos',
+          'Estadísticas',
+          'Más',
+        ]) {
           final rect = tester.getRect(tab(label));
           expect(rect.overlaps(fab), isFalse, reason: '$label pisa el botón +');
         }
         await tester.tap(find.byType(NewMovementButton));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(newMovementShortcutKey('expense')));
         await tester.pumpAndSettle();
         expect(find.text('Nuevo movimiento'), findsOneWidget);
       });

@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../motion/haptics.dart';
 import '../motion/motion.dart';
+import '../theme/semantic_colors.dart';
 import '../theme/tokens.g.dart';
 import 'pisto_loader.dart';
 
@@ -51,35 +50,44 @@ class _BarColors {
   final Color bar, pill, selected, idle, label;
 }
 
-const double newMovementButtonSize = 48;
-const double _barTop = 12;
-const double _barBottom = 12;
-const double _islandHeight = 60;
-const double _islandRadius = 30;
-const double _islandPadding = 6;
-const double _pillRadius = 16;
-
-/// La píldora envuelve solo el icono de la pestaña activa (ancha y baja); el
-/// nombre va debajo, fuera de ella, con todo el ancho de la pestaña. Metido
-/// dentro de una píldora de 64 px, «Estadísticas» quedaba apretado.
-const double _pillWidth = 54;
-const double _pillHeight = 32;
-
-/// Cuánto sube el icono activo para dejar sitio a su nombre.
-const double _iconLift = 7;
+const double newMovementButtonSize = 52;
+const double _barTop = 10;
+const double _barBottom = 16;
+const double _barSide = 20;
+const double _islandHeight = 62;
+const double _islandRadius = 31;
+const double _islandPadding = 9;
+const double _tabHeight = 44;
 const double _fadeHeight = 24;
 
 /// Lo que la píldora de espera sobresale por encima de la isla.
 const double _waitingLift = _fadeHeight + 4;
 
-/// One floating island with equally spaced slots; the action shares their baseline.
-class PistoNavBar extends StatelessWidget {
+/// Los atajos del «+»: el tipo de movimiento, su nombre, su icono y dónde
+/// quedan respecto al centro del botón (en abanico, el del medio más alto).
+const _shortcuts = [
+  ('expense', 'Gasto', LucideIcons.arrowDown, Offset(-96, -81)),
+  ('transfer', 'Transferir', LucideIcons.arrowLeftRight, Offset(0, -117)),
+  ('income', 'Ingreso', LucideIcons.arrowUp, Offset(96, -81)),
+];
+
+ValueKey<String> newMovementShortcutKey(String kind) =>
+    ValueKey<String>('new-movement-$kind');
+
+/// Una isla de tinta que flota abajo. La pestaña activa es una píldora de papel
+/// con su icono y su nombre; las demás, solo el icono. Al cambiar de pestaña la
+/// píldora se abre en la nueva y se cierra en la anterior con el resorte de la
+/// app. En medio, el «+»: con [onCreateKind] abre tres atajos en abanico
+/// (gasto, transferencia, ingreso) y gira hasta ser una «×».
+class PistoNavBar extends StatefulWidget {
   const PistoNavBar({
     super.key,
     required this.items,
     required this.index,
     required this.onSelected,
     this.onCreate,
+    this.onCreateKind,
+    this.onFanChanged,
     this.creating = false,
     this.waiting = false,
     this.waitingNote = true,
@@ -88,7 +96,16 @@ class PistoNavBar extends StatelessWidget {
   final List<NavItem> items;
   final int index;
   final ValueChanged<int> onSelected;
+
+  /// El «+» sin atajos (o mientras el servidor duerme, para explicarlo).
   final VoidCallback? onCreate;
+
+  /// Con él, el «+» abre los atajos y este recibe el tipo elegido.
+  final ValueChanged<String>? onCreateKind;
+
+  /// Avisa cuando los atajos se abren o se cierran (el botón atrás los cierra
+  /// a ellos, no la pestaña).
+  final ValueChanged<bool>? onFanChanged;
 
   /// La hoja de nuevo movimiento está abierta: el «+» se vuelve «×».
   final bool creating;
@@ -104,6 +121,68 @@ class PistoNavBar extends StatelessWidget {
   /// que sobresale la píldora, para que el toque llegue (fuera de sus límites
   /// un widget no recibe toques).
   final VoidCallback? onPlay;
+
+  @override
+  State<PistoNavBar> createState() => _PistoNavBarState();
+}
+
+class _PistoNavBarState extends State<PistoNavBar>
+    with SingleTickerProviderStateMixin {
+  final _fan = OverlayPortalController();
+  final _anchor = LayerLink();
+  late final AnimationController _fanMotion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+    reverseDuration: const Duration(milliseconds: 200),
+  );
+
+  bool get _fanOpen =>
+      _fan.isShowing && _fanMotion.status != AnimationStatus.reverse;
+
+  @override
+  void dispose() {
+    _fanMotion.dispose();
+    super.dispose();
+  }
+
+  void _toggleFan() {
+    if (_fanOpen) {
+      _closeFan();
+    } else {
+      Haptics.selection();
+      setState(_fan.show);
+      widget.onFanChanged?.call(true);
+      _fanMotion.duration = motionDuration(
+        context,
+        const Duration(milliseconds: 380),
+      );
+      _fanMotion.forward(from: 0);
+    }
+  }
+
+  Future<void> _closeFan() async {
+    if (!_fan.isShowing) return;
+    _fanMotion.reverseDuration = motionDuration(
+      context,
+      const Duration(milliseconds: 200),
+    );
+    await _fanMotion.reverse();
+    if (mounted) setState(_fan.hide);
+    widget.onFanChanged?.call(false);
+  }
+
+  void _pick(String kind) {
+    _closeFan();
+    widget.onCreateKind?.call(kind);
+  }
+
+  void _pressCreate() {
+    if (widget.onCreateKind != null && !widget.waiting) {
+      _toggleFan();
+    } else {
+      widget.onCreate?.call();
+    }
+  }
 
   List<BoxShadow> _shadows(bool dark) => dark
       ? const []
@@ -121,12 +200,8 @@ class PistoNavBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
     final paper = Theme.of(context).scaffoldBackgroundColor;
-    final half = (items.length + 1) ~/ 2;
-    final hasAction = onCreate != null;
-    final slots = items.length + (hasAction ? 1 : 0);
-    int slotIndex(int i) => i + (hasAction && i >= half ? 1 : 0);
-    final note = waiting && waitingNote;
-    final lift = note && onPlay != null ? _waitingLift : 0.0;
+    final note = widget.waiting && widget.waitingNote;
+    final lift = note && widget.onPlay != null ? _waitingLift : 0.0;
     return SafeArea(
       top: false,
       child: SizedBox(
@@ -139,16 +214,7 @@ class PistoNavBar extends StatelessWidget {
               right: 0,
               top: lift,
               bottom: 0,
-              child: _island(
-                context,
-                scheme: scheme,
-                dark: dark,
-                paper: paper,
-                half: half,
-                hasAction: hasAction,
-                slots: slots,
-                slotIndex: slotIndex,
-              ),
+              child: _island(context, scheme: scheme, dark: dark, paper: paper),
             ),
             Positioned(
               left: 0,
@@ -160,7 +226,7 @@ class PistoNavBar extends StatelessWidget {
                   child: note
                       ? _WaitingPill(
                           key: const ValueKey('waiting'),
-                          onPlay: onPlay,
+                          onPlay: widget.onPlay,
                         )
                       : const SizedBox.shrink(),
                 ),
@@ -177,120 +243,228 @@ class PistoNavBar extends StatelessWidget {
     required ColorScheme scheme,
     required bool dark,
     required Color paper,
-    required int half,
-    required bool hasAction,
-    required int slots,
-    required int Function(int) slotIndex,
-  }) => Stack(
-    clipBehavior: Clip.none,
-    children: [
-      Positioned(
-        left: 0,
-        right: 0,
-        top: -_fadeHeight,
-        height: _fadeHeight,
-        child: IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  paper.withValues(alpha: 0),
-                  paper.withValues(alpha: .85),
-                  paper,
-                ],
-                stops: const [0, .6, 1],
-              ),
-            ),
-          ),
-        ),
-      ),
-      Positioned.fill(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, _barTop, 16, _barBottom),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: _BarColors(scheme).bar,
-              borderRadius: BorderRadius.circular(_islandRadius),
-              border: dark ? Border.all(color: scheme.outlineVariant) : null,
-              boxShadow: _shadows(dark),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(_islandRadius),
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(_islandPadding),
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    final width = box.maxWidth / slots;
-                    final indicatorWidth = math.min(_pillWidth, width - 4);
-                    return Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (index >= 0 && index < items.length)
-                          // Se desliza con un resorte: llega, se pasa un
-                          // poco y se asienta bajo la pestaña elegida.
-                          AnimatedPositioned(
-                            duration: motionDuration(
-                              context,
-                              PistoMotion.springDuration,
-                            ),
-                            curve: PistoMotion.spring,
-                            left:
-                                slotIndex(index) * width +
-                                (width - indicatorWidth) / 2,
-                            // Centrada en el icono activo, que sube
-                            // [_iconLift] para dejar sitio al nombre.
-                            top:
-                                box.maxHeight / 2 - _iconLift - _pillHeight / 2,
-                            width: indicatorWidth,
-                            height: _pillHeight,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: _BarColors(scheme).pill,
-                                borderRadius: BorderRadius.circular(
-                                  _pillRadius,
-                                ),
-                              ),
-                            ),
-                          ),
-                        Row(
-                          children: [
-                            for (var i = 0; i < items.length; i++) ...[
-                              if (hasAction && i == half)
-                                Expanded(
-                                  child: Center(
-                                    child: NewMovementButton(
-                                      onPressed: onCreate!,
-                                      open: creating,
-                                      waiting: waiting,
-                                    ),
-                                  ),
-                                ),
-                              Expanded(
-                                child: _NavButton(
-                                  item: items[i],
-                                  selected: i == index,
-                                  waiting: waiting && i != index,
-                                  onTap: () => onSelected(i),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    );
-                  },
+  }) {
+    final items = widget.items;
+    final half = (items.length + 1) ~/ 2;
+    final hasAction = widget.onCreate != null || widget.onCreateKind != null;
+    Widget tab(int i, double labelRoom) => _NavButton(
+      item: items[i],
+      labelRoom: labelRoom,
+      selected: i == widget.index,
+      waiting: widget.waiting && i != widget.index,
+      onTap: () {
+        _closeFan();
+        widget.onSelected(i);
+      },
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          top: -_fadeHeight,
+          height: _fadeHeight,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    paper.withValues(alpha: 0),
+                    paper.withValues(alpha: .85),
+                    paper,
+                  ],
+                  stops: const [0, .6, 1],
                 ),
               ),
             ),
           ),
         ),
+        Positioned.fill(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              _barSide,
+              _barTop,
+              _barSide,
+              _barBottom,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: _BarColors(scheme).bar,
+                borderRadius: BorderRadius.circular(_islandRadius),
+                border: dark ? Border.all(color: scheme.outlineVariant) : null,
+                boxShadow: _shadows(dark),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(_islandRadius),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _islandPadding,
+                  ),
+                  // Las pestañas apagadas miden lo que su icono; lo que sobra es
+                  // para el nombre de la activa (sin cortarlo a la mitad).
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final room =
+                          constraints.maxWidth -
+                          _tabHeight * (items.length - 1) -
+                          (hasAction ? newMovementButtonSize : 0) -
+                          // La píldora: márgenes, icono y separación.
+                          11 -
+                          22 -
+                          6 -
+                          14 -
+                          4;
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          for (var i = 0; i < items.length; i++) ...[
+                            if (hasAction && i == half) _action(context),
+                            tab(i, room),
+                          ],
+                          if (hasAction && half >= items.length)
+                            _action(context),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _action(BuildContext context) => CompositedTransformTarget(
+    link: _anchor,
+    child: OverlayPortal(
+      controller: _fan,
+      overlayChildBuilder: _fanOverlay,
+      child: AnimatedBuilder(
+        animation: _fanMotion,
+        builder: (context, _) => NewMovementButton(
+          onPressed: _pressCreate,
+          open: widget.creating || (_fan.isShowing && _fanMotion.value > .02),
+          waiting: widget.waiting,
+          fan: _fan.isShowing,
+        ),
       ),
-    ],
+    ),
   );
+
+  /// El velo y los tres atajos, encima de todo, saliendo del «+».
+  Widget _fanOverlay(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = PistoColors.of(context);
+    final incomeSoft = Color.alphaBlend(
+      colors.income.withValues(alpha: .16),
+      scheme.surfaceContainerLowest,
+    );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeFan();
+      },
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _closeFan,
+              child: FadeTransition(
+                opacity: _fanMotion,
+                child: ColoredBox(
+                  color: PistoTokens.brandInk.withValues(alpha: .18),
+                ),
+              ),
+            ),
+          ),
+          for (final (index, (kind, label, icon, offset)) in _shortcuts.indexed)
+            CompositedTransformFollower(
+              link: _anchor,
+              targetAnchor: Alignment.center,
+              followerAnchor: Alignment.center,
+              child: AnimatedBuilder(
+                animation: _fanMotion,
+                builder: (context, child) {
+                  final start = index * .12;
+                  final t = PistoMotion.spring.transform(
+                    ((_fanMotion.value - start) / (1 - start)).clamp(0.0, 1.0),
+                  );
+                  return Transform.translate(
+                    offset: offset * t,
+                    child: Opacity(
+                      opacity: _fanMotion.value.clamp(0.0, 1.0),
+                      child: Transform.scale(scale: .5 + .5 * t, child: child),
+                    ),
+                  );
+                },
+                child: FractionalTranslation(
+                  // El círculo queda centrado en su sitio; el nombre, debajo.
+                  translation: const Offset(0, .16),
+                  child: Semantics(
+                    button: true,
+                    label: label,
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      key: newMovementShortcutKey(kind),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _pick(kind),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: kind == 'income'
+                                  ? incomeSoft
+                                  : scheme.surfaceContainerLowest,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: PistoTokens.brandInk.withValues(
+                                    alpha: .18,
+                                  ),
+                                  blurRadius: 18,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              icon,
+                              size: 22,
+                              color: kind == 'income'
+                                  ? colors.income
+                                  : scheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            label,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// «Despertando el servidor…» sobre la barra, mientras las pestañas esperan.
@@ -405,9 +579,13 @@ class NewMovementButton extends StatefulWidget {
     required this.onPressed,
     this.open = false,
     this.waiting = false,
+    this.fan = false,
   });
   final VoidCallback onPressed;
   final bool open;
+
+  /// Los atajos están abiertos: el botón se vuelve de papel con la «×» en tinta.
+  final bool fan;
 
   /// Aún no se puede registrar: se ve apagado, sin el color de acción.
   final bool waiting;
@@ -467,6 +645,8 @@ class _NewMovementButtonState extends State<NewMovementButton>
           IconButton.filled(
             tooltip: widget.waiting
                 ? 'Registrar movimiento (esperando al servidor)'
+                : widget.fan
+                ? 'Cerrar'
                 : 'Registrar movimiento',
             onPressed: _press,
             style: IconButton.styleFrom(
@@ -476,9 +656,13 @@ class _NewMovementButtonState extends State<NewMovementButton>
                       _BarColors(scheme).idle,
                       .3,
                     )
+                  : widget.fan
+                  ? _BarColors(scheme).pill
                   : scheme.primary,
               foregroundColor: widget.waiting
                   ? _BarColors(scheme).idle
+                  : widget.fan
+                  ? _BarColors(scheme).selected
                   : scheme.onPrimary,
               fixedSize: const Size.square(newMovementButtonSize),
               minimumSize: const Size.square(newMovementButtonSize),
@@ -504,7 +688,11 @@ class _NavButton extends StatefulWidget {
     required this.selected,
     required this.onTap,
     this.waiting = false,
+    this.labelRoom = 120,
   });
+
+  /// El ancho que queda para el nombre de la pestaña activa.
+  final double labelRoom;
   final NavItem item;
   final bool selected;
   final VoidCallback onTap;
@@ -572,6 +760,61 @@ class _NavButtonState extends State<_NavButton>
     final colors = _BarColors(scheme);
     final color = widget.selected ? colors.selected : colors.idle;
     final item = widget.item;
+    final duration = motionDuration(context, PistoMotion.springDuration);
+    // Con la letra muy grande el nombre no cabe en la barra: solo el icono.
+    final named =
+        widget.selected &&
+        MediaQuery.textScalerOf(context).scale(13) <= 17 &&
+        widget.labelRoom >= 44;
+    final glyph = ScaleTransition(
+      scale: _popScale,
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(end: color),
+        duration: motionDuration(context, PistoMotion.standard),
+        builder: (context, value, _) => item.glyph == null
+            ? Icon(
+                widget.selected ? item.selectedIcon : item.icon,
+                color: value,
+                size: 22,
+              )
+            : CustomPaint(
+                size: const Size.square(22),
+                painter: _GlyphPainter(
+                  item.glyph!,
+                  value ?? color,
+                  filled: widget.selected,
+                  hole: colors.pill,
+                ),
+              ),
+      ),
+    );
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(11, 0, named ? 14 : 11, 0),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          glyph,
+          if (named) ...[
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: widget.labelRoom),
+              child: Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.fade,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1,
+                  fontWeight: FontWeight.w800,
+                  color: colors.selected,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
     return Tooltip(
       message: item.label,
       excludeFromSemantics: true,
@@ -581,117 +824,48 @@ class _NavButtonState extends State<_NavButton>
         label: item.label,
         hint: widget.waiting ? 'Disponible cuando responda el servidor' : null,
         excludeSemantics: true,
-        child: InkWell(
-          onTap: _tap,
-          onHighlightChanged: (pressed) => setState(() => _pressed = pressed),
-          // La respuesta al toque es el icono que se encoge; el resto de
-          // estados (foco de teclado) conserva una marca discreta.
-          splashFactory: NoSplash.splashFactory,
-          overlayColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.focused)
-                ? scheme.onSurface.withValues(alpha: .08)
-                : Colors.transparent,
-          ),
-          child: AnimatedOpacity(
-            opacity: widget.waiting ? .38 : 1,
-            duration: motionDuration(context, PistoMotion.standard),
-            child: Center(
-              child: AnimatedScale(
-                scale: _pressed ? .86 : 1,
-                duration: motionDuration(context, PistoMotion.fast),
-                curve: PistoMotion.curve,
-                // La pestaña activa dice su nombre: el icono sube y el nombre
-                // aparece debajo, con el mismo resorte que la píldora. Las demás
-                // quedan solo con su icono, centrado.
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: widget.selected ? 1 : 0),
-                  duration: motionDuration(context, PistoMotion.springDuration),
-                  curve: PistoMotion.spring,
-                  builder: (context, shown, _) {
-                    final visible = shown.clamp(0.0, 1.0);
-                    return SizedBox.expand(
-                      child: Stack(
-                        alignment: Alignment.center,
-                        clipBehavior: Clip.none,
-                        children: [
-                          Transform.translate(
-                            offset: Offset(0, -_iconLift * shown),
-                            child: ScaleTransition(
-                              scale: _popScale,
-                              child: TweenAnimationBuilder<Color?>(
-                                tween: ColorTween(end: color),
-                                duration: motionDuration(
-                                  context,
-                                  PistoMotion.standard,
-                                ),
-                                builder: (context, value, _) =>
-                                    item.glyph == null
-                                    ? Icon(
-                                        widget.selected
-                                            ? item.selectedIcon
-                                            : item.icon,
-                                        color: value,
-                                        size: 22,
-                                      )
-                                    : CustomPaint(
-                                        size: const Size.square(22),
-                                        painter: _GlyphPainter(
-                                          item.glyph!,
-                                          value ?? color,
-                                          filled: widget.selected,
-                                          hole: colors.pill,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          ),
-                          if (visible > 0)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: 0,
-                              bottom: 0,
-                              child: IgnorePointer(
-                                child: Align(
-                                  alignment: const Alignment(0, 1),
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      1,
-                                      0,
-                                      1,
-                                      2,
-                                    ),
-                                    child: Opacity(
-                                      opacity: visible,
-                                      child: Transform.translate(
-                                        offset: Offset(0, 4 * (1 - shown)),
-                                        // Nombres largos («Estadísticas») se
-                                        // encogen un poco antes que cortarse.
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            item.label,
-                                            maxLines: 1,
-                                            textScaler: TextScaler.noScaling,
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              height: 1,
-                                              fontWeight: FontWeight.w700,
-                                              letterSpacing: -.1,
-                                              color: colors.label,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    );
-                  },
+        child: AnimatedOpacity(
+          opacity: widget.waiting ? .38 : 1,
+          duration: motionDuration(context, PistoMotion.standard),
+          child: AnimatedScale(
+            scale: _pressed ? .9 : 1,
+            duration: motionDuration(context, PistoMotion.fast),
+            curve: PistoMotion.curve,
+            // La pestaña activa es una píldora de papel con su nombre; al
+            // cambiar, crece en la nueva y se recoge en la anterior.
+            child: AnimatedContainer(
+              duration: duration,
+              curve: PistoMotion.spring,
+              height: _tabHeight,
+              constraints: const BoxConstraints(minWidth: _tabHeight),
+              decoration: BoxDecoration(
+                color: widget.selected
+                    ? colors.pill
+                    : colors.pill.withValues(alpha: 0),
+                borderRadius: BorderRadius.circular(_tabHeight / 2),
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: _tap,
+                  customBorder: const StadiumBorder(),
+                  onHighlightChanged: (pressed) =>
+                      setState(() => _pressed = pressed),
+                  splashFactory: NoSplash.splashFactory,
+                  overlayColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.focused)
+                        ? scheme.onSurface.withValues(alpha: .08)
+                        : Colors.transparent,
+                  ),
+                  // Sin animaciones, sin AnimatedSize: con duración cero se
+                  // vuelve a marcar en su propio layout y falla al cambiar.
+                  child: reduceMotion(context)
+                      ? content
+                      : AnimatedSize(
+                          duration: duration,
+                          curve: PistoMotion.spring,
+                          child: content,
+                        ),
                 ),
               ),
             ),

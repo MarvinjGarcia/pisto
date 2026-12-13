@@ -313,7 +313,18 @@ class FakeFinance implements FinanceRepository {
   FakeFinance(this.data);
   final AuditData data;
   @override
-  Future<List<Workspace>> workspaces() async => [_workspace];
+  Future<List<Workspace>> workspaces() async {
+    // ?slow=ms imita un servidor que tarda en contestar la primera vez, para
+    // ver la pantalla de carga y la cortina del arranque.
+    final slow = int.tryParse(Uri.base.queryParameters['slow'] ?? '');
+    if (slow != null && !_waited) {
+      _waited = true;
+      await Future<void>.delayed(Duration(milliseconds: slow));
+    }
+    return [_workspace];
+  }
+
+  bool _waited = false;
   @override
   Future<List<Account>> accounts(String workspaceId) async => [
     for (final a in data.accounts)

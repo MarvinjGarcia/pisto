@@ -22,7 +22,6 @@ import '../categories/category_dot.dart';
 import '../statistics/statistics_period.dart' show formatRange;
 import '../workspaces/finance_repository.dart';
 import '../accounts/account_style.dart';
-import '../accounts/account_wallet_selector.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
 import 'quick_add_sheet.dart';
@@ -31,7 +30,6 @@ import '../../core/widgets/money_text.dart';
 import '../../core/widgets/screen_title.dart';
 import 'movement_row.dart';
 import 'movements_preset.dart';
-import '../../core/theme/tokens.g.dart';
 import '../../core/widgets/pisto_loader.dart';
 
 class MovementsScreen extends StatefulWidget {
@@ -89,40 +87,16 @@ class _Footer {
 class _MovementsScreenState extends State<MovementsScreen> {
   final _scroll = ScrollController();
 
-  /// La tarjeta de cuenta ya pasó bajo la barra: se muestra su franja fija.
-  bool _strip = false;
-
-  /// Cuánto hay que desplazar para que la tarjeta haya salido de la vista.
-  static const _stripAfter = 190.0;
-
-  void _watchStrip() {
-    if (!_scroll.hasClients) return;
-    final show = _scroll.offset > _stripAfter;
-    if (show != _strip) setState(() => _strip = show);
-  }
-
-  /// Saldo total por moneda para la tarjeta «Todas las cuentas», con la moneda
-  /// del espacio primero.
-  Map<String, BigInt> get _totals {
-    final balances = <String, BigInt>{
-      for (final account in _accounts)
-        if (account.included &&
-            !account.archived &&
-            account.currency == widget.workspace.currency)
-          account.currency: BigInt.zero,
-    };
-    for (final account in _accounts.where((a) => a.included && !a.archived)) {
-      balances[account.currency] =
-          (balances[account.currency] ?? BigInt.zero) + account.balance;
-    }
-    return balances;
-  }
+  /// El color de cada cuenta, para la marca bajo el importe de cada fila.
+  Map<String, Color> get _accountColors => {
+    for (final account in _accounts)
+      account.id: accountDisplayColor(account.kind, account.color),
+  };
 
   final _searchField = TextEditingController();
   Timer? _searchTimer;
   List<Movement> _items = [];
   final _restored = <String>{};
-  List<Map<String, dynamic>> _summary = [];
   List<Account> _accounts = [];
   List<Category> _categories = [];
   int _total = 0;
@@ -139,16 +113,9 @@ class _MovementsScreenState extends State<MovementsScreen> {
   bool _entering = true;
   int _generation = 0;
 
-  /// La pista de deslizar cuentas se ofrece unas pocas veces (y no más cuando la
-  /// persona ya cambió de cuenta).
-  static const _maxWalletHints = 3;
-  bool _walletHint = false;
-  int _walletHintsShown = 0;
-
   @override
   void initState() {
     super.initState();
-    _loadWalletHint();
     final preset = widget.preset;
     if (preset != null) {
       _kind = preset.kind;
@@ -158,7 +125,6 @@ class _MovementsScreenState extends State<MovementsScreen> {
       _to = preset.to;
     }
     _scroll.addListener(_maybeLoadMore);
-    _scroll.addListener(_watchStrip);
     widget.refresh?.addListener(_onRefresh);
     _load();
   }
@@ -180,33 +146,6 @@ class _MovementsScreenState extends State<MovementsScreen> {
     _searchField.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadWalletHint() async {
-    final usage = widget.usage;
-    if (usage == null) return;
-    final shown = await usage.walletHints();
-    if (!mounted || shown >= _maxWalletHints) return;
-    setState(() {
-      _walletHintsShown = shown;
-      _walletHint = true;
-    });
-  }
-
-  void _walletHintPlayed() {
-    _walletHintsShown++;
-    _walletHint = false;
-    final usage = widget.usage;
-    if (usage != null) unawaited(usage.saveWalletHints(_walletHintsShown));
-  }
-
-  /// Cambió de cuenta deslizando o eligiendo: ya sabe cómo, no se insiste.
-  void _walletLearned() {
-    _walletHint = false;
-    final usage = widget.usage;
-    if (usage == null || _walletHintsShown >= _maxWalletHints) return;
-    _walletHintsShown = _maxWalletHints;
-    unawaited(usage.saveWalletHints(_maxWalletHints));
   }
 
   String _message(Object error) => error is ApiException
@@ -273,7 +212,6 @@ class _MovementsScreenState extends State<MovementsScreen> {
         _categories = categories;
         _items = page.items;
         _total = page.total;
-        _summary = page.summary;
       });
     } catch (error) {
       if (mounted &&
@@ -533,13 +471,11 @@ class _MovementsScreenState extends State<MovementsScreen> {
     _load();
   }
 
-  void _selectWalletAccount(String? id) {
+  void _selectAccount(String? id) {
     if (_writing || id == _account) return;
-    _walletLearned();
     setState(() {
       _account = id;
       _items = [];
-      _summary = [];
       _total = 0;
       _restored.clear();
     });
@@ -640,12 +576,9 @@ class _MovementsScreenState extends State<MovementsScreen> {
   }
 
   Widget _intro(BuildContext context) {
-    final theme = Theme.of(context);
     final busy = _loading || _writing;
-    final colors = PistoColors.of(context);
-    final privacy = PrivacyScope.of(context);
-    final balances = _totals;
     final filtersOn = _activeFilters > 0;
+    final scheme = Theme.of(context).colorScheme;
     // Selección única: la píldora de tinta basta, sin la palomita.
     Widget chip(String? value, String label) => Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -656,25 +589,43 @@ class _MovementsScreenState extends State<MovementsScreen> {
         onSelected: busy ? null : (_) => _setKind(value),
       ),
     );
+    // Las cuentas, después de los tipos: un cuadrito de su color y su nombre.
+    // Tocar la elegida la suelta.
+    Widget accountChip(Account account) {
+      final selected = _account == account.id;
+      return Padding(
+        key: ValueKey('movements-account-${account.id}'),
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          showCheckmark: false,
+          avatar: Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: accountDisplayColor(account.kind, account.color),
+              borderRadius: BorderRadius.circular(3),
+              border: selected
+                  ? Border.all(color: scheme.surface, width: 1.5)
+                  : null,
+            ),
+          ),
+          label: Text(account.name),
+          selected: selected,
+          onSelected: busy
+              ? null
+              : (_) => _selectAccount(selected ? null : account.id),
+        ),
+      );
+    }
+
+    final accounts = _accounts
+        .where((a) => !a.archived || a.id == _account)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const ScreenTitle('Movimientos'),
-        const SizedBox(height: 16),
-        if (_accounts.isNotEmpty) ...[
-          AccountWalletSelector(
-            accounts: _accounts
-                .where((a) => !a.archived || a.id == _account)
-                .toList(),
-            selected: _account,
-            enabled: !_writing,
-            onSelected: _selectWalletAccount,
-            totals: balances,
-            hint: _walletHint,
-            onHintPlayed: _walletHintPlayed,
-          ),
-          const SizedBox(height: 16),
-        ],
+        const SizedBox(height: 12),
         if (widget.workspace.canWrite && widget.showCreateButton)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -684,64 +635,59 @@ class _MovementsScreenState extends State<MovementsScreen> {
               label: const Text('Nuevo movimiento'),
             ),
           ),
-        // Búsqueda y filtros en la misma fila: la fila de chips de abajo queda
-        // solo para el tipo de movimiento.
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _searchField,
-                textInputAction: TextInputAction.search,
-                onChanged: _onSearchChanged,
-                onSubmitted: (text) {
-                  _searchTimer?.cancel();
-                  _applySearch(text);
-                },
-                decoration: InputDecoration(
-                  isDense: true,
-                  // Una píldora blanca sobre el papel, como las tarjetas.
-                  fillColor: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerLowest,
-                  border: _searchBorder(),
-                  enabledBorder: _searchBorder(),
-                  focusedBorder: _searchBorder(
-                    Theme.of(context).colorScheme.onSurface,
+        // La búsqueda ocupa el ancho; los filtros avanzados, dentro de ella.
+        TextField(
+          controller: _searchField,
+          textInputAction: TextInputAction.search,
+          onChanged: _onSearchChanged,
+          onSubmitted: (text) {
+            _searchTimer?.cancel();
+            _applySearch(text);
+          },
+          decoration: InputDecoration(
+            isDense: true,
+            // Una píldora blanca sobre el papel, como las tarjetas.
+            fillColor: scheme.surfaceContainerLowest,
+            border: _searchBorder(),
+            enabledBorder: _searchBorder(),
+            focusedBorder: _searchBorder(scheme.onSurface),
+            hintText: 'Buscar: farmacia, salario…',
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 15,
+            ),
+            prefixIcon: const Icon(LucideIcons.search, size: 20),
+            suffixIcon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_searchField.text.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Borrar búsqueda',
+                    onPressed: _clearSearch,
+                    icon: const Icon(LucideIcons.x),
                   ),
-                  // Corto para caber junto al botón de filtros; qué se busca lo
-                  // explica el aviso de «sin resultados».
-                  hintText: 'Buscar movimientos',
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 14,
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: _FiltersButton(
+                    count: filtersOn ? _activeFilters : 0,
+                    onPressed: busy ? null : _openFilters,
                   ),
-                  prefixIcon: const Icon(LucideIcons.search),
-                  suffixIcon: _searchField.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Borrar búsqueda',
-                          onPressed: _clearSearch,
-                          icon: const Icon(LucideIcons.x),
-                        ),
                 ),
-              ),
+              ],
             ),
-            const SizedBox(width: 8),
-            _FiltersButton(
-              count: filtersOn ? _activeFilters : 0,
-              onPressed: busy ? null : _openFilters,
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
           child: Row(
             children: [
               chip(null, 'Todos'),
               chip('expense', 'Gastos'),
               chip('income', 'Ingresos'),
               chip('transfer', 'Transferencias'),
+              for (final account in accounts) accountChip(account),
             ],
           ),
         ),
@@ -756,49 +702,11 @@ class _MovementsScreenState extends State<MovementsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+                Text(_error!, style: TextStyle(color: scheme.error)),
                 TextButton(
                   onPressed: busy ? null : _load,
                   child: const Text('Actualizar'),
                 ),
-              ],
-            ),
-          ),
-        // Lo que suman los movimientos de la lista: dos pastillas, ingresos
-        // en verde y gastos en tinta. El saldo ya lo dice la tarjeta.
-        if (_summary.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (index, total) in _summary.indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _TotalPill(
-                            icon: LucideIcons.arrowDownLeft,
-                            text:
-                                'Ingresos ${privacy.summary(BigInt.parse(total['income_minor'].toString()), total['currency'] as String)}',
-                            color: colors.income,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _TotalPill(
-                            icon: LucideIcons.arrowUpRight,
-                            text:
-                                'Gastos ${privacy.summary(BigInt.parse(total['expense_minor'].toString()), total['currency'] as String)}',
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                        // La aclaración, una sola vez y a un toque.
-                        if (index == 0) const _TotalsNote(),
-                      ],
-                    ),
-                  ),
               ],
             ),
           ),
@@ -864,7 +772,6 @@ class _MovementsScreenState extends State<MovementsScreen> {
     // Cada día es una tarjeta blanca: su encabezado abre la tarjeta y su último
     // movimiento la cierra. La lista sigue construyéndose fila por fila.
     final lastOfDay = {for (final group in groups) group.items.last.id};
-    final selected = _accounts.where((a) => a.id == _account).firstOrNull;
     return Stack(
       children: [
         PistoRefresh(
@@ -900,6 +807,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
                     category: category,
                     flightId: 'movement:${entry.id}',
                     inset: 14,
+                    accountColors: _accountColors,
                     onTap: () => _showDetail(entry, category),
                   ),
                 );
@@ -956,92 +864,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
             },
           ),
         ),
-        // La cuenta que se está mirando, fija arriba cuando su tarjeta ya se
-        // fue con el desplazamiento. Tocarla vuelve arriba.
-        if (_accounts.isNotEmpty)
-          Positioned(
-            top: 4,
-            left: 16,
-            right: 16,
-            child: IgnorePointer(
-              ignoring: !_strip,
-              child: AnimatedSlide(
-                offset: _strip ? Offset.zero : const Offset(0, -1.2),
-                duration: motionDuration(context, PistoMotion.springDuration),
-                curve: PistoMotion.spring,
-                child: AnimatedOpacity(
-                  opacity: _strip ? 1 : 0,
-                  duration: motionDuration(context, PistoMotion.fast),
-                  child: _WalletStrip(
-                    account: selected,
-                    totals: _totals,
-                    count: _accounts.where((a) => !a.archived).length,
-                    onTap: () => _scroll.animateTo(
-                      0,
-                      duration: motionDuration(
-                        context,
-                        const Duration(milliseconds: 420),
-                      ),
-                      curve: PistoMotion.curve,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
       ],
-    );
-  }
-}
-
-/// Un total de la lista (ingresos o gastos) en una pastilla tonal.
-class _TotalPill extends StatelessWidget {
-  const _TotalPill({
-    required this.icon,
-    required this.text,
-    required this.color,
-  });
-  final IconData icon;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          color.withValues(alpha: .08),
-          theme.colorScheme.surfaceContainerLowest,
-        ),
-        borderRadius: BorderRadius.circular(PistoTokens.radiusPill),
-        border: Border.all(color: color.withValues(alpha: .16)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: color),
-            const SizedBox(width: 6),
-            // Si no cabe, el texto se encoge un poco en vez de cortarse.
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  text,
-                  maxLines: 1,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -1172,26 +995,6 @@ class _FiltersButton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Qué dejan fuera los totales de arriba: se lee tocando la «i», para que no
-/// ocupe una línea fija de la pantalla.
-class _TotalsNote extends StatelessWidget {
-  const _TotalsNote();
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'Totales de movimientos activos filtrados; excluyen apertura y transferencias.',
-    triggerMode: TooltipTriggerMode.tap,
-    showDuration: const Duration(seconds: 5),
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Icon(
-        LucideIcons.info,
-        size: 18,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
 }
 
 class _FiltersSheetState extends State<_FiltersSheet> {
@@ -1726,88 +1529,4 @@ class _DashedLine extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedLine oldDelegate) => color != oldDelegate.color;
-}
-
-/// La franja fija de la cuenta elegida (o de todas): su color, su nombre y su
-/// saldo, en pequeño. Es la tarjeta de arriba, recogida.
-class _WalletStrip extends StatelessWidget {
-  const _WalletStrip({
-    required this.account,
-    required this.totals,
-    required this.count,
-    required this.onTap,
-  });
-  final Account? account;
-  final Map<String, BigInt> totals;
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final value = account;
-    final base = value == null
-        ? Theme.of(context).colorScheme.inverseSurface
-        : accountDisplayColor(value.kind, value.color);
-    final ink =
-        1.05 / (base.computeLuminance() + .05) >=
-            (base.computeLuminance() + .05) / .05
-        ? Colors.white
-        : Colors.black;
-    final money = value == null
-        ? (totals.isEmpty ? null : (totals.values.first, totals.keys.first))
-        : (value.balance, value.currency);
-    return Semantics(
-      button: true,
-      label: 'Volver arriba: ${value?.name ?? 'Todas las cuentas'}',
-      excludeSemantics: true,
-      child: Material(
-        color: base,
-        elevation: 6,
-        shadowColor: Colors.black.withValues(alpha: .3),
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
-            child: Row(
-              children: [
-                Icon(
-                  value == null
-                      ? LucideIcons.layers
-                      : accountDisplayIcon(value.kind, value.icon),
-                  size: 18,
-                  color: ink,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    value?.name ?? 'Todas las cuentas · $count',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: ink,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-                if (money != null)
-                  MoneyText(
-                    money.$1,
-                    money.$2,
-                    size: 16,
-                    weight: FontWeight.w700,
-                    color: ink,
-                    softColor: ink.withValues(alpha: .7),
-                    hidden: PrivacyScope.of(context).hideTotals,
-                    alignment: Alignment.centerRight,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

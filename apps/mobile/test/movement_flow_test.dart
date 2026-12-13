@@ -6,8 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
+import 'package:money_manager/features/movements/movement_category_picker.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
-import 'package:money_manager/features/movements/movement_account_picker.dart';
 import 'package:money_manager/features/accounts/account_mini_card.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
@@ -126,7 +126,7 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(
-      'three uncluttered steps in ${brightness.name}, including keyboard',
+      'one uncluttered screen in ${brightness.name}, including keyboard',
       (tester) async {
         await open(tester, brightness: brightness);
         await tester.tap(find.byKey(accountMiniCardKey('cash')));
@@ -145,42 +145,47 @@ void main() {
         );
         await capture(tester, '${brightness.name}-keyboard');
         tester.view.resetViewInsets();
-        await nextMovementStep(tester);
-        expect(find.byKey(amountFieldKey), findsNothing);
-        expect(find.text('Hoy'), findsNothing);
+        await tester.pumpAndSettle();
+        // Todo en la misma pantalla: el importe, la categoría y la fecha.
+        expect(find.byKey(amountFieldKey), findsOneWidget);
+        expect(find.text('Hoy'), findsOneWidget);
         await tester.tap(find.text('Comida'));
         await tester.pumpAndSettle();
         await capture(tester, '${brightness.name}-2');
-        await tester.tap(find.text('Comida y bebida'));
+        // «Todas» abre el selector completo, con búsqueda y grupos.
+        await tester.tap(find.byKey(movementCategoryAllKey));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Café'));
+        final sheet = topSheet;
+        expect(
+          find.descendant(of: sheet, matching: find.text('Buscar categoría')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.descendant(of: sheet, matching: find.text('Comida y bebida')),
+        );
+        await tester.pumpAndSettle();
+        final coffee = find.descendant(of: sheet, matching: find.text('Café'));
+        await tester.ensureVisible(coffee);
         await capture(tester, '${brightness.name}-groups');
-        await nextMovementStep(tester);
-        expect(find.text('Buscar categoría'), findsNothing);
-        await capture(tester, '${brightness.name}-3');
+        await tester.tap(coffee);
+        await tester.pumpAndSettle();
+        // Solo queda la hoja de Registrar.
+        expect(find.byType(BottomSheet), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('Guardar'));
+        await tester.tap(find.text('Guardar gasto'));
         await tester.pumpAndSettle();
         expect(repository.saves.single['amountMinor'], '125000');
+        expect(repository.saves.single['categoryId'], 'coffee');
       },
     );
   }
 
-  testWidgets('system back retains amount, category, date and note', (
+  testWidgets('amount, category, date and note on the same screen', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     await open(tester);
     await fillMovement(tester, amount: '25');
-    await tester.ensureVisible(find.text('Ayer'));
-    await tester.tap(find.text('Ayer'));
-    await tester.ensureVisible(find.text('Añadir nota'));
-    await tester.tap(find.text('Añadir nota'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Nota'), 'Almuerzo');
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Buscar categoría'), findsOneWidget);
     expect(
       tester
           .getSemantics(find.byKey(const ValueKey('movement-category-food')))
@@ -189,49 +194,47 @@ void main() {
           .isSelected,
       ui.Tristate.isTrue,
     );
-    await tester.binding.handlePopRoute();
+    await tester.ensureVisible(find.text('Ayer'));
+    await tester.tap(find.text('Ayer'));
+    await tester.ensureVisible(find.text('Añadir nota'));
+    await tester.tap(find.text('Añadir nota'));
     await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Nota'), 'Almuerzo');
+    await tester.pump();
     expect(typedInAmount(tester), '25');
-    await nextMovementStep(tester);
-    await nextMovementStep(tester);
-    // La nota sigue escrita en su campo (el historial del servidor también la
-    // ofrece como sugerencia, de ahí que se busque en el campo y no en todo).
-    expect(
-      tester
-          .widget<TextField>(find.widgetWithText(TextField, 'Nota'))
-          .controller!
-          .text,
-      'Almuerzo',
-    );
     expect(
       tester
           .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Ayer'))
           .selected,
       isTrue,
     );
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar gasto'));
     await tester.pumpAndSettle();
     expect(repository.saves.single['note'], 'Almuerzo');
+    expect(repository.saves.single['amountMinor'], '2500');
     semantics.dispose();
   });
 
   testWidgets('changing type clears the incompatible category', (tester) async {
     await open(tester);
     await fillMovement(tester);
+    await tester.ensureVisible(find.text('Efectivo'));
     await tester.tap(find.text('Efectivo'));
     await tester.pumpAndSettle();
+    // El teclado de la hoja empujó el tipo hacia arriba: se vuelve a él.
+    await tester.ensureVisible(find.text('Ingreso'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ingreso'));
-    await tester.pump();
-    await nextMovementStep(tester);
+    await tester.pumpAndSettle();
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNull,
     );
     expect(find.text('Comida'), findsNothing);
+    await tester.ensureVisible(find.text('Salario'));
     await tester.tap(find.text('Salario'));
     await tester.pump();
-    await nextMovementStep(tester);
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar ingreso'));
     await tester.pumpAndSettle();
     expect(repository.saves.single['kind'], 'income');
     expect(repository.saves.single['categoryId'], 'salary');
@@ -246,7 +249,6 @@ void main() {
       await typeAmount(tester, '20');
       await tester.tap(find.byKey(accountMiniCardKey('usd')));
       await tester.pumpAndSettle();
-      await nextMovementStep(tester);
       expect(
         find.text(
           'Necesitas otra cuenta activa en USD para hacer esta transferencia.',
@@ -266,14 +268,24 @@ void main() {
   ) async {
     await open(tester);
     await tester.tap(find.text('Transferencia'));
+    await tester.pumpAndSettle();
     await typeAmount(tester, '20');
-    await nextMovementStep(tester);
-    expect(find.byType(MovementAccountPicker), findsOneWidget);
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(find.byKey(movementAccountOptionKey('bank')), findsOneWidget);
-    await tester.tap(find.byKey(movementAccountOptionKey('bank')));
-    await nextMovementStep(tester);
-    expect(find.text('Cuenta de ahorro'), findsOneWidget);
+    final destinations = find.byKey(const ValueKey('transfer-destinations'));
+    expect(find.text('¿A qué cuenta va?'), findsOneWidget);
+    // Ninguna hoja más encima de la de Registrar.
+    expect(find.byType(BottomSheet), findsOneWidget);
+    final bank = find.descendant(
+      of: destinations,
+      matching: find.byKey(accountMiniCardKey('bank')),
+    );
+    expect(bank, findsOneWidget);
+    await tester.ensureVisible(bank);
+    await tester.tap(bank);
+    await tester.pump();
+    await tester.tap(find.text('Guardar transferencia'));
+    await tester.pumpAndSettle();
+    expect(repository.saves.single['kind'], 'transfer');
+    expect(repository.saves.single['destinationAccountId'], 'bank');
   });
 
   testWidgets('no accounts explains how to continue', (tester) async {
@@ -291,12 +303,10 @@ void main() {
   ) async {
     await open(tester, scale: 2);
     await typeAmount(tester, '99');
-    await nextMovementStep(tester);
     await tester.ensureVisible(find.text('Comida'));
     await tester.tap(find.text('Comida'));
     await tester.pump();
-    await nextMovementStep(tester);
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar gasto'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(repository.saves, hasLength(1));
