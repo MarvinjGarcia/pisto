@@ -73,6 +73,12 @@ flutter:
   assets:
     - dart-defines.local.json
     - assets/fonts/OFL.txt
+    # Los personajes del avatar (stickers con fondo transparente).
+    - assets/avatars/
+    # Las mascotas: una imagen por pose y el saludo de cada temporada.
+    - assets/mascots/bony/
+    - assets/mascots/barrito/
+    - assets/mascots/guara/
 
   # Gabarito (SIL Open Font License, assets/fonts/OFL.txt), incluida en la app:
   # nunca se descarga en ejecución.

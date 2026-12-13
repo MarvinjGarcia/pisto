@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/motion/skeleton.dart';
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/catalog_controller.dart';
 import '../../core/motion/content_transition.dart';
@@ -16,7 +17,6 @@ import 'category_dot.dart';
 import 'category_form.dart';
 import 'category_organizer.dart';
 import 'category_suggestions.dart';
-import '../../core/widgets/pisto_loader.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({
@@ -219,14 +219,36 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               ],
               const SizedBox(height: 8),
               if (_catalog.loading)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: PistoLoader()),
+                // Las filas de categorías, mientras llegan.
+                Semantics(
+                  label: 'Cargando categorías',
+                  liveRegion: true,
+                  child: ExcludeSemantics(
+                    child: SkeletonPanel(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < 6; i++)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(
+                                children: [
+                                  const Skeleton(height: 36, circle: true),
+                                  const SizedBox(width: 12),
+                                  Skeleton(width: 90.0 + (i % 3) * 34),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 )
               else if (_catalog.error != null)
                 ErrorPanel(message: _catalog.error!, retry: _catalog.load)
               else if (all.isEmpty)
                 EmptyState(
+                  mascot: MascotPose.think,
                   title: 'Aún no tienes categorías',
                   message: 'Las categorías te dicen en qué gastas y de dónde viene tu dinero: comida, transporte, salario…',
                   actionLabel: canWrite ? 'Crear mi primera categoría' : null,

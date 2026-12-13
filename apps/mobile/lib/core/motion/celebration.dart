@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../brand/pisto_logo.dart';
+import '../mascot/mascot.dart';
 import '../theme/semantic_colors.dart';
 import 'motion.dart';
 
@@ -10,10 +11,14 @@ import 'motion.dart';
 ///
 /// Con «reducir animaciones» la tarjeta aparece y desaparece sin movimiento. Es
 /// un aviso accesible (región viva) con el mismo texto.
+///
+/// Si ya hay una en pantalla, la nueva espera su turno: nunca se enciman. La
+/// mascota elegida hace [pose]; sin mascota se ve el isotipo.
 void showCelebration(
   BuildContext context, {
   required String title,
   String? message,
+  MascotPose pose = MascotPose.celebrate,
 }) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
@@ -22,20 +27,61 @@ void showCelebration(
     builder: (_) => _Celebration(
       title: title,
       message: message,
-      onDone: () => entry.remove(),
+      pose: pose,
+      onDone: () {
+        entry.remove();
+        _release(entry);
+      },
+      onGone: () => _release(entry),
     ),
   );
-  overlay.insert(entry);
+  void show() {
+    if (!overlay.mounted) {
+      if (_waiting.isNotEmpty) _waiting.removeAt(0)();
+      return;
+    }
+    _current = entry;
+    overlay.insert(entry);
+  }
+
+  if (_current != null) {
+    _waiting.add(show);
+  } else {
+    show();
+  }
+}
+
+OverlayEntry? _current;
+final _waiting = <VoidCallback>[];
+
+/// La que estaba en pantalla terminó (o se desmontó): pasa la siguiente.
+void _release(OverlayEntry entry) {
+  if (_current != entry) return;
+  _current = null;
+  if (_waiting.isNotEmpty) _waiting.removeAt(0)();
+}
+
+/// Solo para pruebas: olvida las celebraciones en curso y en espera.
+@visibleForTesting
+void resetCelebrations() {
+  _current = null;
+  _waiting.clear();
 }
 
 class _Celebration extends StatefulWidget {
   const _Celebration({
     required this.title,
     required this.message,
+    required this.pose,
     required this.onDone,
+    required this.onGone,
   });
+
+  /// Se desmontó sin terminar (se cerró la app, cambió la pantalla raíz).
+  final VoidCallback onGone;
   final String title;
   final String? message;
+  final MascotPose pose;
   final VoidCallback onDone;
   @override
   State<_Celebration> createState() => _CelebrationState();
@@ -61,6 +107,8 @@ class _CelebrationState extends State<_Celebration>
 
   @override
   void dispose() {
+    // Si se desmonta antes de terminar, que no trabe a las que esperan.
+    if (!_controller.isCompleted) widget.onGone();
     _controller.dispose();
     super.dispose();
   }
@@ -137,11 +185,15 @@ class _CelebrationState extends State<_Celebration>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const PistoLogo(
-                          height: 54,
-                          isotype: true,
-                          seasonal: true,
-                        ),
+                        // La mascota salta; sin mascota, el isotipo.
+                        if (MascotStore.instance.kind == null)
+                          const PistoLogo(
+                            height: 54,
+                            isotype: true,
+                            seasonal: true,
+                          )
+                        else
+                          PistoMascot(pose: widget.pose, size: 96),
                         const SizedBox(height: 14),
                         Text(
                           widget.title,

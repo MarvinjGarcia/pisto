@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../api/server_warmup.dart';
+import '../mascot/mascot.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.g.dart';
 import 'junta_pisto.dart';
@@ -630,6 +631,17 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                                       exitTarget: widget.logoTarget,
                                     ),
                                     const SizedBox(height: 36),
+                                    // Sin el juego, la mascota bosteza mientras
+                                    // despierta el servidor.
+                                    if (_waiting) ...[
+                                      PistoMascot(
+                                        pose: _stage == _Stage.late
+                                            ? MascotPose.offline
+                                            : MascotPose.yawn,
+                                        size: 104,
+                                      ),
+                                      const SizedBox(height: 12),
+                                    ],
                                     widget.exit == null
                                         ? status
                                         : FadeTransition(

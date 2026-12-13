@@ -423,9 +423,7 @@ void main() {
       ('on a large phone', const Size(412, 892)),
       ('on a small phone', const Size(320, 640)),
     ]) {
-      testWidgets('is integrated and aligned inside the island $name', (
-        tester,
-      ) async {
+      testWidgets('rises from the middle of the bar $name', (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
@@ -437,30 +435,26 @@ void main() {
           const Size(newMovementButtonSize, newMovementButtonSize),
         );
         expect(fab.top, greaterThan(bar.top));
+        // Sobresale: su centro queda por encima del de las pestañas.
         expect(
           fab.center.dy,
-          closeTo(tester.getCenter(tab('Billetera')).dy, .5),
+          lessThan(tester.getCenter(tab('Billetera')).dy - 10),
         );
         expect(fab.bottom, lessThan(bar.bottom));
         // El «+» queda entre Movimientos y Estadísticas.
         expect(fab.left, greaterThan(tester.getRect(tab('Movimientos')).right));
         expect(fab.right, lessThan(tester.getRect(tab('Estadísticas')).left));
         expect(tab('Billetera'), findsOneWidget);
-        // Solo la pestaña activa dice su nombre, junto a su icono (si cabe).
-        expect(
-          find.descendant(
-            of: find.byType(PistoNavBar),
-            matching: find.text('Billetera'),
-          ),
-          size.width >= 390 ? findsOneWidget : findsAtLeast(0),
-        );
-        expect(
-          find.descendant(
-            of: find.byType(PistoNavBar),
-            matching: find.text('Estadísticas'),
-          ),
-          findsNothing,
-        );
+        // Solo iconos: los nombres no se ven (los dice el tooltip).
+        for (final label in ['Billetera', 'Movimientos', 'Estadísticas']) {
+          expect(
+            find.descendant(
+              of: find.byType(PistoNavBar),
+              matching: find.text(label),
+            ),
+            findsNothing,
+          );
+        }
         for (final label in [
           'Billetera',
           'Movimientos',
@@ -470,6 +464,12 @@ void main() {
           final rect = tester.getRect(tab(label));
           expect(rect.overlaps(fab), isFalse, reason: '$label pisa el botón +');
         }
+        // Cambiar de pestaña no mueve el «+» ni las demás pestañas.
+        final more = tester.getRect(tab('Más'));
+        await tester.tap(tab('Estadísticas'));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(find.byType(NewMovementButton)), fab);
+        expect(tester.getRect(tab('Más')), more);
         await tester.tap(find.byType(NewMovementButton));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(newMovementShortcutKey('expense')));

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:money_manager/core/mascot/mascot_store.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/biometric_lock.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
@@ -33,10 +34,15 @@ class AuditAccount {
     this.name,
     this.kind,
     this.currency,
-    this.opening,
-  );
+    this.opening, {
+    this.color,
+    this.design,
+  });
   final String id, name, kind, currency;
   final int opening;
+
+  /// El color y el fondo que la persona eligió para la tarjeta.
+  final String? color, design;
 }
 
 /// `normal` (datos ya ordenados), `legacy` (como una importación: categorías con
@@ -108,10 +114,40 @@ class AuditData {
               AuditAccount('a-fam', 'Préstamo familia', 'other', 'HNL', 0),
             ]
           : const [
-              AuditAccount('a-cash', 'Efectivo', 'cash', 'HNL', 350000),
-              AuditAccount('a-bank', 'Banco Atlántida', 'bank', 'HNL', 4200000),
-              AuditAccount('a-card', 'Tarjeta Visa', 'credit', 'HNL', 0),
-              AuditAccount('a-usd', 'Ahorros USD', 'bank', 'USD', 120000),
+              AuditAccount(
+                'a-cash',
+                'Efectivo',
+                'cash',
+                'HNL',
+                350000,
+                design: 'waves',
+              ),
+              AuditAccount(
+                'a-bank',
+                'Banco Atlántida',
+                'bank',
+                'HNL',
+                4200000,
+                color: '#1f3fa0',
+                design: 'topo',
+              ),
+              AuditAccount(
+                'a-card',
+                'Tarjeta Visa',
+                'credit',
+                'HNL',
+                0,
+                design: 'diagonal',
+              ),
+              AuditAccount(
+                'a-usd',
+                'Ahorros USD',
+                'bank',
+                'USD',
+                120000,
+                color: '#8e2f5a',
+                design: 'gradient',
+              ),
             ],
     );
     const specs = [
@@ -326,7 +362,14 @@ class FakeFinance implements FinanceRepository {
 
   bool _waited = false;
   @override
-  Future<List<Account>> accounts(String workspaceId) async => [
+  Future<List<Account>> accounts(String workspaceId) async {
+    // ?wait=ms deja las pantallas en sus esqueletos de carga ese tiempo.
+    final wait = int.tryParse(Uri.base.queryParameters['wait'] ?? '');
+    if (wait != null) await Future<void>.delayed(Duration(milliseconds: wait));
+    return _accounts();
+  }
+
+  List<Account> _accounts() => [
     for (final a in data.accounts)
       Account(
         id: a.id,
@@ -336,6 +379,8 @@ class FakeFinance implements FinanceRepository {
         included: true,
         archived: false,
         kind: a.kind,
+        color: a.color,
+        cardDesign: a.design ?? 'plain',
       ),
   ];
   @override
@@ -353,6 +398,8 @@ class FakeFinance implements FinanceRepository {
         d['kind'] as String? ?? old.kind,
         old.currency,
         old.opening,
+        color: d['color'] as String? ?? old.color,
+        design: d['cardDesign'] as String? ?? old.design,
       );
     }
     return (await accounts(w)).first;
@@ -772,12 +819,8 @@ class FakeWorkspaces implements WorkspaceRepository {
     String name,
     String currency,
     bool defaults,
-  ) async => Workspace(
-    id: 'ws-new',
-    name: name,
-    currency: currency,
-    role: 'owner',
-  );
+  ) async =>
+      Workspace(id: 'ws-new', name: name, currency: currency, role: 'owner');
   @override
   Future<void> update(String id, String name, String currency) async {}
 }
@@ -893,6 +936,13 @@ Future<void> main() async {
     preferences: _MemoryBiometric(),
   );
   await biometricLock.bind(auth.userId);
+  // ?mascot=barrito|guara|none elige la mascota (sin él, Bony).
+  final mascot = q['mascot'];
+  if (mascot != null) {
+    await MascotStore.instance.choose(
+      MascotKind.values.where((k) => k.name == mascot).firstOrNull,
+    );
+  }
   // ?screen=recovery imita abrir el enlace del correo de restablecimiento.
   if (q['screen'] == 'recovery') {
     Future<void>.delayed(
@@ -918,6 +968,8 @@ Future<void> main() async {
       theme: ThemeController(
         initial: q['theme'] == 'dark' ? ThemeMode.dark : ThemeMode.light,
         persist: false,
+        // ?season=patrio|navidad|verano|none; sin él, la del calendario.
+        season: q['season'] ?? ThemeController.seasonAuto,
       ),
     ),
   );

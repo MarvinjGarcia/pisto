@@ -12,6 +12,7 @@ import '../workspaces/finance_repository.dart';
 import 'privacy_section.dart';
 import 'settings_section.dart';
 import '../workspaces/workspaces_screen.dart' show workspaceRole;
+import 'mascot_picker.dart';
 import 'theme_picker.dart';
 import 'biometric_section.dart';
 import 'settings_repository.dart';
@@ -225,6 +226,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: 'Apariencia',
           subtitle: 'Tema, modo y temporadas. Se guarda en este dispositivo.',
           child: AppearanceControls(theme: widget.theme),
+        ),
+        const SettingsSection(
+          icon: LucideIcons.pawPrint,
+          title: 'Mascota',
+          subtitle: 'Quién te acompaña en la app. Se guarda en este dispositivo.',
+          child: MascotPicker(),
         ),
         // Seguridad y privacidad solo aparecen si este dispositivo las ofrece.
         const BiometricSection(),

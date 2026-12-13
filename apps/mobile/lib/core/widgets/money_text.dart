@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../brand/boot_curtain.dart';
+
 import '../money_format.dart';
 import '../motion/motion.dart';
 import '../privacy.dart';
@@ -83,6 +85,34 @@ class _MoneyTextState extends State<MoneyText> {
   late BigInt _from = widget.countOnAppear ? BigInt.zero : widget.value;
   int _serial = 0;
 
+  /// La cortina del arranque aún tapa la pantalla: la cuenta espera en cero
+  /// para que se vea al abrirse, no detrás.
+  bool _waiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.countOnAppear && BootCurtain.holding.value) {
+      _waiting = true;
+      BootCurtain.holding.addListener(_release);
+    }
+  }
+
+  void _release() {
+    if (BootCurtain.holding.value || !mounted) return;
+    BootCurtain.holding.removeListener(_release);
+    setState(() {
+      _waiting = false;
+      _serial++;
+    });
+  }
+
+  @override
+  void dispose() {
+    BootCurtain.holding.removeListener(_release);
+    super.dispose();
+  }
+
   @override
   void didUpdateWidget(MoneyText old) {
     super.didUpdateWidget(old);
@@ -99,7 +129,21 @@ class _MoneyTextState extends State<MoneyText> {
   @override
   Widget build(BuildContext context) {
     final target = widget.value;
-    final animate = !widget.hidden && !reduceMotion(context) && _from != target;
+    final still = reduceMotion(context);
+    if (_waiting && !still && !widget.hidden) {
+      return Semantics(
+        label: widget.semanticsPrefix == null
+            ? formatAmount(target, widget.currency, signed: widget.signed)
+            : '${widget.semanticsPrefix} ${formatAmount(target, widget.currency, signed: widget.signed)}',
+        excludeSemantics: true,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: widget.alignment,
+          child: _spans(context, _from),
+        ),
+      );
+    }
+    final animate = !widget.hidden && !still && _from != target;
     final prefix = widget.semanticsPrefix;
     final spoken = widget.hidden
         ? 'oculto'
@@ -114,9 +158,14 @@ class _MoneyTextState extends State<MoneyText> {
             ? TweenAnimationBuilder<double>(
                 key: ValueKey(_serial),
                 tween: Tween(begin: 0, end: 1),
+                // La primera cuenta (desde cero) es un poco más larga.
                 duration: motionDuration(
                   context,
-                  const Duration(milliseconds: 700),
+                  Duration(
+                    milliseconds: _from == BigInt.zero && widget.countOnAppear
+                        ? 950
+                        : 700,
+                  ),
                 ),
                 curve: Curves.easeOutCubic,
                 builder: (context, t, _) => _spans(context, _between(t)),

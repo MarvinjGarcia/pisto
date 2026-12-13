@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/core/avatar/avatar.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
@@ -98,16 +99,19 @@ void main() {
     expect(taps, ['perfil']);
   });
 
-  testWidgets('the profile card has the ink avatar and a Perfil button', (
+  testWidgets('the profile card has the avatar and a Perfil button', (
     tester,
   ) async {
     final taps = await render(tester);
     expect(find.text('Personal'), findsOneWidget);
     expect(find.text('M'), findsOneWidget);
-    final avatar = tester.widget<CircleAvatar>(find.byType(CircleAvatar));
-    final scheme = Theme.of(tester.element(find.text('M'))).colorScheme;
-    expect(avatar.backgroundColor, scheme.onSurface);
-    expect(avatar.foregroundColor, scheme.surface);
+    // Sin elegir otro: la inicial en un círculo de tinta.
+    final avatar = find.byType(PistoAvatar);
+    expect(avatar, findsOneWidget);
+    final circle = tester.widget<AnimatedContainer>(
+      find.descendant(of: avatar, matching: find.byType(AnimatedContainer)),
+    );
+    expect((circle.decoration! as BoxDecoration).color, avatarColors.first);
     await tester.tap(find.text('Perfil'));
     await tester.pumpAndSettle();
     expect(taps, ['perfil']);

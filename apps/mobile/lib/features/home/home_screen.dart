@@ -6,8 +6,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/response_snapshot.dart';
+import '../../core/format.dart';
+import '../../core/mascot/achievements.dart';
+import '../../core/motion/celebration.dart';
 import '../../core/privacy.dart';
 import '../../core/motion/motion.dart';
+import '../../core/motion/row_motion.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/tokens.g.dart';
@@ -78,6 +82,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Statistics? _month;
   MovementPage? _recent;
+
+  /// Movimientos que llegaron con la última actualización de la misma cuenta
+  /// (uno recién guardado): entran abriéndose.
+  Set<String> _freshRecent = const {};
+
+  void _setRecent(MovementPage? page, String? wallet) {
+    final old = _recent;
+    final sameWallet = wallet == _recentFor && old != null;
+    _freshRecent = sameWallet && page != null
+        ? {
+            for (final item in page.items.take(3))
+              if (!old.items.any((seen) => seen.id == item.id)) item.id,
+          }
+        : const {};
+    _recent = page;
+    _recentFor = wallet;
+  }
+
+  String? _recentFor;
 
   /// La cuenta que va delante en la billetera; sus movimientos son los que se
   /// ven debajo.
@@ -216,19 +239,41 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (!mounted || generation != _recentGeneration) return;
     setState(() {
-      _recent = page;
+      _setRecent(page, _walletId);
       _recentLoading = false;
     });
+  }
+
+  /// Si el mes pasado entró más de lo que salió, se celebra una sola vez.
+  Future<void> _celebrateGreenMonth(Statistics? month) async {
+    final previous = month?.previous;
+    final start = previous == null ? null : DateTime.tryParse(previous.from);
+    if (previous == null || start == null) return;
+    final now = _now;
+    // Solo un mes que ya terminó.
+    if (DateTime(start.year, start.month + 1).isAfter(now)) return;
+    final green = previous.totals.any(
+      (t) => t.income > BigInt.zero && t.income > t.expense,
+    );
+    if (!green) return;
+    if (!await Achievements.instance.claim('green-${previous.from}')) return;
+    if (!mounted) return;
+    showCelebration(
+      context,
+      title: greenMonthTitle(start, now),
+      message: 'Entró más de lo que salió. Así se junta pisto.',
+    );
   }
 
   void _show(_HomeData data, {required bool copy}) {
     _accounts = data.accounts;
     _categories = data.categories ?? const [];
     _month = data.month;
+    if (!copy) _celebrateGreenMonth(data.month);
     // Si mientras cargaba se eligió otra cuenta, lo que llegó es de la anterior.
     if (_walletId == null || _walletId == data.wallet) {
       _walletId = data.wallet;
-      _recent = data.recent;
+      _setRecent(data.recent, data.wallet);
     } else if (!_recentLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadRecent();
@@ -437,17 +482,21 @@ class _HomeScreenState extends State<HomeScreen> {
                             divider: index > 0,
                             child: Padding(
                               padding: EdgeInsets.only(top: index == 0 ? 4 : 0),
-                              child: MovementRow(
-                                movement: movement,
-                                hideAmount: _hidden || _privacy.hideAmounts,
-                                showAccount: walletName == null,
-                                showDate: true,
-                                inset: 14,
-                                category: movementCategory(
-                                  movement,
-                                  categoriesById,
+                              child: RowMotion(
+                                key: ValueKey('recent:${movement.id}'),
+                                entering: _freshRecent.contains(movement.id),
+                                child: MovementRow(
+                                  movement: movement,
+                                  hideAmount: _hidden || _privacy.hideAmounts,
+                                  showAccount: walletName == null,
+                                  showDate: true,
+                                  inset: 14,
+                                  category: movementCategory(
+                                    movement,
+                                    categoriesById,
+                                  ),
+                                  onTap: widget.onOpenMovements ?? () {},
                                 ),
-                                onTap: widget.onOpenMovements ?? () {},
                               ),
                             ),
                           ),
@@ -463,69 +512,76 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Forma de Inicio mientras llegan los datos: saldo, mes con su gráfica y filas.
+/// Forma de Inicio mientras llegan los datos: el total, la píldora del mes, el
+/// mazo de tarjetas (tres asomando y la de delante) y los últimos movimientos.
 class _HomeSkeleton extends StatelessWidget {
   const _HomeSkeleton();
   @override
-  Widget build(BuildContext context) => SkeletonPage(
+  Widget build(BuildContext context) => const SkeletonPage(
     label: 'Cargando tu resumen…',
     children: [
-      const Skeleton(width: 90, height: 14),
-      const SizedBox(height: 14),
-      const Skeleton(width: 230, height: 46, radius: PistoTokens.radiusMd),
-      const SizedBox(height: 32),
-      const Skeleton(width: 150, height: 16),
-      const SizedBox(height: 18),
-      const Row(
-        children: [
-          Expanded(child: Skeleton(height: 40)),
-          SizedBox(width: 24),
-          Expanded(child: Skeleton(height: 40)),
-        ],
+      // En una lista los bloques se estirarían: cada uno a la izquierda.
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Skeleton(width: 110, height: 13),
       ),
-      const SizedBox(height: 24),
-      Row(
-        children: [
-          SizedBox.square(
-            dimension: 156,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                const Skeleton(height: 156, circle: true),
-                Container(
-                  width: 124,
-                  height: 124,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Theme.of(context).colorScheme.surface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Skeleton(height: 14),
-                SizedBox(height: 10),
-                Skeleton(width: 70, height: 14),
-                SizedBox(height: 20),
-                Skeleton(height: 14),
-                SizedBox(height: 10),
-                Skeleton(width: 70, height: 14),
-              ],
-            ),
-          ),
-        ],
+      SizedBox(height: 12),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Skeleton(width: 220, height: 44, radius: PistoTokens.radiusMd),
       ),
-      const SizedBox(height: 28),
-      const Skeleton(width: 150, height: 16),
-      const SizedBox(height: 12),
-      const Skeleton(height: 48, radius: PistoTokens.radiusMd),
+      SizedBox(height: 14),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Skeleton(width: 170, height: 32, radius: 16),
+      ),
+      SizedBox(height: 26),
+      _DeckSkeleton(),
+      SizedBox(height: 26),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Skeleton(width: 170, height: 16),
+      ),
+      SizedBox(height: 12),
+      MovementSkeleton(rows: 3),
     ],
   );
+}
+
+/// Las cuatro tarjetas del mazo, apiladas como en la billetera.
+class _DeckSkeleton extends StatelessWidget {
+  const _DeckSkeleton();
+  @override
+  Widget build(BuildContext context) {
+    const step = 40.0, front = 200.0;
+    return SizedBox(
+      height: step * 3 + front,
+      child: Stack(
+        children: [
+          for (var i = 0; i < 4; i++)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: i * step,
+              height: front,
+              child: DecoratedBox(
+                // Papel debajo (el bloque es translúcido y no debe sumarse con
+                // el de atrás) y un borde que separa cada tarjeta.
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.surface,
+                    width: 3,
+                  ),
+                ),
+                child: const Skeleton(height: front, radius: 24),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SectionTitle extends StatelessWidget {
@@ -585,11 +641,18 @@ class _SectionLink extends StatelessWidget {
   );
 }
 
+/// Los textos del logro «mes en verde» (para las pruebas).
+String greenMonthTitle(DateTime month, DateTime now) {
+  final name = formatMonthYear(month, now: now);
+  return '¡${name[0].toUpperCase()}${name.substring(1)} cerró en verde!';
+}
+
 class _NoAccounts extends StatelessWidget {
   const _NoAccounts({this.onOpenAccounts});
   final VoidCallback? onOpenAccounts;
   @override
   Widget build(BuildContext context) => EmptyState(
+    mascot: MascotPose.card,
     title: 'Aún no tienes cuentas en este espacio.',
     message: 'Crea tu primera cuenta (efectivo, banco o tarjeta) y empieza a registrar tu dinero.',
     actionLabel: onOpenAccounts == null ? null : 'Ir a Cuentas',

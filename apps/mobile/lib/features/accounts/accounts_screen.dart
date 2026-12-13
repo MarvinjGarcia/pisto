@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/motion/skeleton.dart';
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/catalog_controller.dart';
 import '../../core/motion/content_transition.dart';
@@ -20,7 +21,6 @@ import 'account_activity.dart';
 import 'account_form.dart';
 import 'account_style.dart';
 import 'account_wallet.dart';
-import '../../core/widgets/pisto_loader.dart';
 
 class AccountsScreen extends StatefulWidget {
   const AccountsScreen({
@@ -197,14 +197,27 @@ class _AccountsScreenState extends State<AccountsScreen> {
               ],
               const SizedBox(height: 8),
               if (_catalog.loading)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: PistoLoader()),
+                // Las tarjetas de las cuentas, mientras llegan.
+                Semantics(
+                  label: 'Cargando cuentas',
+                  liveRegion: true,
+                  child: const ExcludeSemantics(
+                    child: Column(
+                      children: [
+                        Skeleton(height: 132, radius: 26),
+                        SizedBox(height: 12),
+                        Skeleton(height: 132, radius: 26),
+                        SizedBox(height: 12),
+                        Skeleton(height: 132, radius: 26),
+                      ],
+                    ),
+                  ),
                 )
               else if (_catalog.error != null)
                 ErrorPanel(message: _catalog.error!, retry: _catalog.load)
               else if (all.isEmpty)
                 EmptyState(
+                  mascot: MascotPose.card,
                   title: 'Crea tu primera cuenta',
                   message: 'Una cuenta es donde está tu dinero: efectivo, una cuenta de banco o una tarjeta. Con ella ya puedes registrar movimientos.',
                   actionLabel: canWrite ? 'Crear mi primera cuenta' : null,
@@ -213,6 +226,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
               else if (shown.isEmpty)
                 EmptyState(
                   compact: true,
+                  mascot: MascotPose.sleep,
                   title: 'No hay cuentas archivadas',
                   message: 'Archivar conserva el historial y los saldos; la cuenta deja de ofrecerse en nuevos movimientos.',
                 )

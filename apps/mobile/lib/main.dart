@@ -6,6 +6,7 @@ import 'app.dart';
 import 'features/workspaces/workspace_repository.dart';
 import 'features/workspaces/workspace_selection.dart';
 import 'core/config.dart';
+import 'core/mascot/mascot_store.dart';
 import 'core/auth/session_controller.dart';
 import 'core/auth/secure_session_storage.dart';
 import 'core/auth/biometric_lock.dart';
@@ -55,6 +56,7 @@ Future<void> main() async {
     ),
   );
   await AppConfig.load();
+  await MascotStore.instance.load();
   // Despertar el servidor ya, mientras carga lo demás y la persona se identifica.
   if (AppConfig.configured) ServerWarmup.instance.start(AppConfig.apiUrl);
   if (!AppConfig.configured) {

@@ -220,12 +220,17 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await render(tester, FakeSettings());
-    for (final title in ['Mi perfil', 'Espacio actual', 'Apariencia']) {
+    for (final title in [
+      'Mi perfil',
+      'Espacio actual',
+      'Apariencia',
+      'Mascota',
+    ]) {
       expect(find.text(title), findsOneWidget, reason: title);
     }
-    // Perfil | espacio | apariencia: una línea entre cada par. Seguridad y
-    // privacidad añaden la suya solo si se muestran (aquí no).
-    expect(find.byType(Divider), findsNWidgets(2));
+    // Perfil | espacio | apariencia | mascota: una línea entre cada par.
+    // Seguridad y privacidad añaden la suya solo si se muestran (aquí no).
+    expect(find.byType(Divider), findsNWidgets(3));
     final theme = Theme.of(tester.element(find.text('Mi perfil')));
     expect(
       tester.widget<Text>(find.text('Mi perfil')).style?.fontSize,

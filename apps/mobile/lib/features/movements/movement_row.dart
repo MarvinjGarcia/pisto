@@ -400,7 +400,8 @@ class MovementRow extends StatelessWidget {
   }
 }
 
-/// Filas de carga con la forma de la lista, mientras llega la primera página.
+/// Filas de carga con la forma de la lista, mientras llega la primera página:
+/// la tarjeta blanca con su icono, nombre, detalle e importe.
 class MovementSkeleton extends StatelessWidget {
   const MovementSkeleton({super.key, this.rows = 6});
   final int rows;
@@ -409,42 +410,52 @@ class MovementSkeleton extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     label: 'Cargando movimientos',
     child: ExcludeSemantics(
-      child: Column(
-        children: [
-          for (var i = 0; i < rows; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
-              child: Row(
-                children: [
-                  const Skeleton(
-                    width: 40,
-                    height: 40,
-                    radius: PistoTokens.radiusMd,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+      child: SkeletonPanel(
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+        child: Column(
+          children: [
+            for (var i = 0; i < rows; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: [
+                    const Skeleton(
+                      width: 40,
+                      height: 40,
+                      radius: PistoTokens.radiusMd,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Skeleton(
+                            width: 110 + (i % 3) * 30,
+                            height: 14,
+                            radius: 6,
+                          ),
+                          const SizedBox(height: 7),
+                          Skeleton(
+                            width: 70 + (i % 2) * 36,
+                            height: 10,
+                            radius: 6,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Skeleton(
-                          width: 120 + (i % 3) * 36,
-                          height: 14,
-                          radius: 6,
-                        ),
-                        const SizedBox(height: 6),
-                        Skeleton(
-                          width: 80 + (i % 2) * 40,
-                          height: 10,
-                          radius: 6,
-                        ),
+                        Skeleton(width: 70, height: 14, radius: 6),
+                        SizedBox(height: 7),
+                        Skeleton(width: 44, height: 10, radius: 4),
                       ],
                     ),
-                  ),
-                  const Skeleton(width: 64, height: 14, radius: 6),
-                ],
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     ),
   );

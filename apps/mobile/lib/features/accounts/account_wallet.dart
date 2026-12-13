@@ -86,7 +86,7 @@ class AccountCardSwatch extends StatelessWidget {
           ),
           child: CustomPaint(
             painter: _patterned.contains(design)
-                ? _WalletPattern(ink, design)
+                ? AccountCardPattern(ink, design)
                 : null,
             child: const SizedBox(width: 68, height: 44),
           ),
@@ -110,6 +110,9 @@ IconData accountCardDesignIcon(String design) => switch (design) {
   'monogram' => LucideIcons.type,
   _ => LucideIcons.square,
 };
+
+/// Si el fondo [design] se dibuja con trazos sobre el color de la tarjeta.
+bool accountCardPatterned(String? design) => _patterned.contains(design);
 
 /// Los fondos que se dibujan con trazos sobre el color de la tarjeta.
 const _patterned = {
@@ -207,7 +210,7 @@ class AccountWalletCard extends StatelessWidget {
               ),
               child: CustomPaint(
                 painter: _patterned.contains(design)
-                    ? _WalletPattern(ink, design)
+                    ? AccountCardPattern(ink, design)
                     : null,
                 child: Padding(
                   padding: EdgeInsets.all(compact ? 17 : 21),
@@ -399,8 +402,10 @@ class AccountWalletCard extends StatelessWidget {
   }
 }
 
-class _WalletPattern extends CustomPainter {
-  const _WalletPattern(this.ink, this.design);
+/// El fondo elegido para la tarjeta de una cuenta (anillos, ondas, puntos…),
+/// trazado muy suave en el color del texto.
+class AccountCardPattern extends CustomPainter {
+  const AccountCardPattern(this.ink, this.design);
   final Color ink;
   final String design;
   @override
@@ -525,7 +530,7 @@ class _WalletPattern extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_WalletPattern oldDelegate) =>
+  bool shouldRepaint(AccountCardPattern oldDelegate) =>
       ink != oldDelegate.ink || design != oldDelegate.design;
 }
 

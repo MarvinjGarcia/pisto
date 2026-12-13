@@ -5,6 +5,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/server_warmup.dart';
+import '../../core/avatar/avatar.dart';
+import '../../core/mascot/achievements.dart';
+import '../../core/mascot/mascot.dart';
 import '../../core/brand/boot_curtain.dart';
 import '../../core/api/response_snapshot.dart';
 import '../../core/auth/session_controller.dart';
@@ -184,6 +187,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   @override
   void initState() {
     super.initState();
+    AvatarStore.instance.load();
+    MascotStore.instance.load();
     _loadedAt[_Tab.home] = _now;
     _shortcuts.listen(_onShortcut);
     widget.protection?.addListener(_protectionChanged);
@@ -194,8 +199,63 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _loadName();
   }
 
+  VoidCallback? _curtainListener;
+  bool _seasonGreetQueued = false;
+
+  /// Al llegar una temporada (la del calendario), la mascota la anuncia una vez
+  /// al año, cuando ya se fue la cortina del arranque.
+  void _greetSeasonLater() {
+    if (!mounted) return;
+    if (!BootCurtain.holding.value) {
+      _greetSeason();
+      return;
+    }
+    void listener() {
+      if (BootCurtain.holding.value) return;
+      BootCurtain.holding.removeListener(listener);
+      _curtainListener = null;
+      _greetSeason();
+    }
+
+    _curtainListener = listener;
+    BootCurtain.holding.addListener(listener);
+  }
+
+  Future<void> _greetSeason() async {
+    final theme = widget.theme;
+    final season = theme.seasonFollowsCalendar ? theme.seasonToday : null;
+    if (season == null || !mounted) return;
+    final key = 'season-${season.id}-${_now.year}';
+    if (!await Achievements.instance.claim(key) || !mounted) return;
+    showCelebration(
+      context,
+      title: '¡Llegó ${season.name}!',
+      message: 'Pisto se viste de temporada. Puedes quitarla en Apariencia.',
+      pose: MascotPose.hello,
+    );
+  }
+
+  /// Una semana registrando todos los días: se celebra una vez por racha.
+  Future<void> _celebrateStreak() async {
+    final now = _now;
+    final streak = await Achievements.instance.recordDay(now);
+    if (streak < Achievements.streakGoal) return;
+    final start = DateTime(now.year, now.month, now.day - (streak - 1));
+    final key = 'streak-${Achievements.dayKey(start)}';
+    if (!await Achievements.instance.claim(key) || !mounted) return;
+    showCelebration(
+      context,
+      title: '¡Una semana seguida!',
+      message: 'Registraste tus movimientos $streak días seguidos.',
+      pose: MascotPose.wink,
+    );
+  }
+
   @override
   void dispose() {
+    if (_curtainListener case final listener?) {
+      BootCurtain.holding.removeListener(listener);
+    }
     _connectionNotice?.cancel();
     _warmup.removeListener(_serverChanged);
     widget.protection?.removeListener(_protectionChanged);
@@ -804,6 +864,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     // Se refresca siempre: tras una respuesta incierta el servidor pudo haber
     // guardado el movimiento aunque la hoja se cierre sin confirmación.
     _dataChanged();
+    if (saved != null) _celebrateStreak();
     if (saved != null && !first && mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -1100,6 +1161,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final workspace = _workspace;
     final tabs = _tabs;
     final showBar = !_loading && _error == null && workspace != null;
+    // Con el espacio ya en pantalla (no durante la espera), la temporada se
+    // anuncia; si la cortina del arranque está encima, espera a que se abra.
+    if (showBar && !_seasonGreetQueued) {
+      _seasonGreetQueued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _greetSeasonLater());
+    }
     final showFab = showBar && widget.movements != null && workspace.canWrite;
     if (!_curtainChecked) {
       _curtainChecked = true;
@@ -1190,19 +1257,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 return IconButton(
                   tooltip: 'Mi cuenta',
                   onPressed: _openProfile,
+                  padding: EdgeInsets.zero,
                   style: IconButton.styleFrom(
                     fixedSize: const Size.square(44),
-                    backgroundColor: scheme.onSurface,
                     foregroundColor: scheme.surface,
                   ),
-                  icon: Text(
-                    avatarInitial(
+                  icon: PistoAvatar(
+                    initial: avatarInitial(
                       _name ?? widget.auth.email ?? workspace?.name,
-                    ),
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: scheme.surface,
                     ),
                   ),
                 );

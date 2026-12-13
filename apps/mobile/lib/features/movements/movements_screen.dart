@@ -11,6 +11,7 @@ import '../../core/usage_store.dart';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 
+import '../../core/motion/row_motion.dart';
 import '../../core/motion/flight.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
@@ -97,6 +98,16 @@ class _MovementsScreenState extends State<MovementsScreen> {
   Timer? _searchTimer;
   List<Movement> _items = [];
   final _restored = <String>{};
+
+  /// Los movimientos que ya se vieron con estos filtros: los que lleguen
+  /// después (uno recién guardado) entran abriéndose en la lista.
+  final _known = <String>{};
+  String? _knownFor;
+  final _fresh = <String>{};
+
+  /// Los que se están anulando desde el detalle: su fila se cierra antes de
+  /// quitarla.
+  final _leaving = <String, Completer<void>>{};
   List<Account> _accounts = [];
   List<Category> _categories = [];
   int _total = 0;
@@ -207,12 +218,26 @@ class _MovementsScreenState extends State<MovementsScreen> {
         if (silent && shown > 25) 'limit': '${shown > 100 ? 100 : shown}',
       });
       if (!mounted || generation != _generation) return;
+      final filters = _filters(0).toString();
+      if (filters != _knownFor) {
+        _knownFor = filters;
+        _known.clear();
+      }
+      final arrived = page.items.map((item) => item.id);
       setState(() {
         _accounts = accounts;
         _categories = categories;
         _items = page.items;
         _total = page.total;
+        _fresh
+          ..clear()
+          ..addAll(
+            _known.isEmpty
+                ? const []
+                : arrived.where((id) => !_known.contains(id)),
+          );
       });
+      _known.addAll(arrived);
     } catch (error) {
       if (mounted &&
           generation == _generation &&
@@ -249,6 +274,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
         _filters(_items.length),
       );
       if (!mounted || generation != _generation) return;
+      _known.addAll(page.items.map((item) => item.id));
       setState(() {
         _items = [..._items, ...page.items];
         // Una página vacía con total mayor es una carrera: se deja de pedir.
@@ -304,6 +330,19 @@ class _MovementsScreenState extends State<MovementsScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    if (!_cancelled && !reduceMotion(context)) {
+      // La fila se cierra y luego sale de la lista (sin «anulados» a la vista
+      // ya no aparecería).
+      final closed = Completer<void>();
+      setState(() => _leaving[movement.id] = closed);
+      await closed.future;
+      if (!mounted) return;
+      setState(() {
+        _leaving.remove(movement.id);
+        _items = _items.where((item) => item.id != movement.id).toList();
+        if (_total > 0) _total--;
+      });
+    }
     await _applyCancel(movement);
   }
 
@@ -743,6 +782,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
                   },
                 )
               : EmptyState(
+                  mascot: MascotPose.hello,
                   title: 'Aún no hay movimientos',
                   message: widget.workspace.canWrite
                       ? 'Registra tu primer gasto o ingreso con el botón «+». Aquí aparecerán agrupados por día.'
@@ -799,16 +839,22 @@ class _MovementsScreenState extends State<MovementsScreen> {
               }
               if (entry is Movement) {
                 final category = movementCategory(entry, byId);
-                final row = ContentTransition(
-                  changeKey: (entry.id, entry.cancelled),
-                  animateOnMount: _restored.remove(entry.id),
-                  child: MovementRow(
-                    movement: entry,
-                    category: category,
-                    flightId: 'movement:${entry.id}',
-                    inset: 14,
-                    accountColors: _accountColors,
-                    onTap: () => _showDetail(entry, category),
+                final row = RowMotion(
+                  key: ValueKey('motion:${entry.id}'),
+                  entering:
+                      _fresh.contains(entry.id) || _restored.contains(entry.id),
+                  leaving: _leaving[entry.id],
+                  child: ContentTransition(
+                    changeKey: (entry.id, entry.cancelled),
+                    animateOnMount: _restored.remove(entry.id),
+                    child: MovementRow(
+                      movement: entry,
+                      category: category,
+                      flightId: 'movement:${entry.id}',
+                      inset: 14,
+                      accountColors: _accountColors,
+                      onTap: () => _showDetail(entry, category),
+                    ),
                   ),
                 );
                 final first = entries[index - 1] is DayGroup;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/avatar/avatar.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/screen_title.dart';
@@ -320,18 +321,7 @@ class _ProfileCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: scheme.onSurface,
-                foregroundColor: scheme.surface,
-                child: Text(
-                  profile.initial,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
+              PistoAvatar(initial: profile.initial, size: 52),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

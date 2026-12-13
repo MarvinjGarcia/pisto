@@ -464,6 +464,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final total = currency == null ? null : report.totalsFor(currency);
     if (currency == null || total == null) {
       return const EmptyState(
+        mascot: MascotPose.think,
         title: 'No hay ingresos o gastos en este período.',
         message: 'Prueba con otro período o registra un movimiento con el botón «+»: aquí verás cómo evolucionan tus ingresos y gastos.',
       );
@@ -899,24 +900,100 @@ String? _periodComparison({
   return '$arrow $amount ${more ? 'más' : 'menos'} · vs. $previousRange';
 }
 
-/// Forma del informe mientras llega: el resumen, los meses y las categorías.
+/// Forma del informe mientras llega: Entró / Salió / Quedó, las barras de los
+/// meses y la lista de categorías, cada una en su tarjeta blanca.
 class _StatsSkeleton extends StatelessWidget {
   const _StatsSkeleton();
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Cargando estadísticas…',
     liveRegion: true,
-    child: const Padding(
-      padding: EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Skeleton(height: 116, radius: 22),
-          SizedBox(height: 12),
-          Skeleton(height: 196, radius: 22),
-          SizedBox(height: 12),
-          Skeleton(height: 180, radius: 22),
-        ],
+    child: ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SkeletonPanel(
+              child: Row(
+                children: [
+                  for (var i = 0; i < 3; i++) ...[
+                    if (i > 0) const SizedBox(width: 14),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Skeleton(width: 46, height: 11),
+                          SizedBox(height: 10),
+                          Skeleton(height: 22),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            SkeletonPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Skeleton(width: 150, height: 15),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    height: 120,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final (i, h) in const [
+                          .45,
+                          .7,
+                          .55,
+                          .9,
+                          .6,
+                          .8,
+                        ].indexed) ...[
+                          if (i > 0) const SizedBox(width: 14),
+                          Expanded(child: Skeleton(height: 120 * h, radius: 8)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            SkeletonPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Skeleton(width: 120, height: 15),
+                  for (var i = 0; i < 4; i++) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        const Skeleton(height: 32, circle: true),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Skeleton(width: 90.0 + i * 18, height: 12),
+                              const SizedBox(height: 8),
+                              Skeleton(height: 6, radius: 3),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Skeleton(width: 56, height: 13),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

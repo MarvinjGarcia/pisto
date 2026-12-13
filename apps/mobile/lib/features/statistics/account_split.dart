@@ -171,23 +171,39 @@ class _Bar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
+          // La barra se llena de izquierda a derecha al aparecer.
           ExcludeSemantics(
-            child: Row(
-              children: [
-                for (final (index, (account, _)) in parts.indexed) ...[
-                  if (index > 0) const SizedBox(width: 3),
-                  Expanded(
-                    flex: shares[index] < 1 ? 1 : shares[index],
-                    child: Container(
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: accountCardPaint(account).base,
-                        borderRadius: BorderRadius.circular(6),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: reduceMotion(context) ? 1 : 0, end: 1),
+              duration: motionDuration(
+                context,
+                const Duration(milliseconds: 750),
+              ),
+              curve: Curves.easeOutCubic,
+              builder: (context, t, child) => ClipRect(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: t,
+                  child: child,
+                ),
+              ),
+              child: Row(
+                children: [
+                  for (final (index, (account, _)) in parts.indexed) ...[
+                    if (index > 0) const SizedBox(width: 3),
+                    Expanded(
+                      flex: shares[index] < 1 ? 1 : shares[index],
+                      child: Container(
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: accountCardPaint(account).base,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           const SizedBox(height: 2),

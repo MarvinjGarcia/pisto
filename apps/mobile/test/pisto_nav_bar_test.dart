@@ -54,14 +54,11 @@ void main() {
   );
   Finder label(String text) =>
       find.descendant(of: find.byType(PistoNavBar), matching: find.text(text));
-  // Cada pestaña lleva su propia píldora (un AnimatedContainer) que se abre al
-  // volverse la activa.
-  Finder pill(String label) =>
-      find.descendant(of: tab(label), matching: find.byType(AnimatedContainer));
-  Color? pillColor(WidgetTester tester, String label) =>
-      (tester.widget<AnimatedContainer>(pill(label)).decoration
-              as BoxDecoration)
-          .color;
+  // Un solo punto que se desliza bajo la pestaña activa.
+  Finder pill() => find.descendant(
+    of: find.byType(PistoNavBar),
+    matching: find.byType(AnimatedPositioned),
+  );
 
   Future<void> render(
     WidgetTester tester, {
@@ -100,62 +97,57 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the active tab is a paper pill with its name; the rest, icons', (
+  testWidgets('only icons, each tab keeps its place; a dot slides', (
     tester,
   ) async {
     await render(tester);
-    final paper = pistoTheme(Brightness.light).colorScheme.surface;
-    expect(label('Billetera'), findsOneWidget);
-    final name = tester.widget<Text>(label('Billetera'));
-    expect(name.style?.fontSize, 13);
-    expect(name.style?.fontWeight, FontWeight.w800);
-    expect(pillColor(tester, 'Billetera'), paper);
-    // Las apagadas: solo el icono, en un círculo de 44 sin relleno.
-    for (final other in ['Movimientos', 'Estadísticas', 'Más']) {
-      expect(label(other), findsNothing, reason: other);
-      expect(tester.getSize(tab(other)), const Size.square(44), reason: other);
-      expect(pillColor(tester, other)?.a, 0, reason: other);
+    final ink = pistoTheme(Brightness.light).colorScheme.onSurface;
+    for (final name in ['Billetera', 'Movimientos', 'Estadísticas', 'Más']) {
+      // Sin texto a la vista; el nombre lo dicen el lector y el tooltip.
+      expect(label(name), findsNothing, reason: name);
+      expect(tab(name), findsOneWidget, reason: name);
+      expect(find.bySemanticsLabel(name), findsOneWidget, reason: name);
     }
-    final home = tester.getSize(tab('Billetera'));
-    expect(home.height, 44);
-    expect(home.width, greaterThan(44));
-    // Al ir a otra, la píldora se abre ahí (con su nombre al lado del icono) y
-    // se recoge en la anterior.
+    final pillBox = tester.widget<DecoratedBox>(
+      find.descendant(of: pill(), matching: find.byType(DecoratedBox)),
+    );
+    expect((pillBox.decoration as BoxDecoration).color, ink);
+    final places = {
+      for (final name in ['Billetera', 'Movimientos', 'Estadísticas', 'Más'])
+        name: tester.getRect(tab(name)),
+    };
+    expect(
+      tester.getCenter(pill()).dx,
+      closeTo(places['Billetera']!.center.dx, .5),
+    );
+    // Al ir a otra, la píldora viaja hasta ella; nada más se mueve.
     await tester.tap(tab('Estadísticas'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    final halfway = tester.getSize(tab('Estadísticas')).width;
+    final halfway = tester.getCenter(pill()).dx;
     await tester.pumpAndSettle();
-    final stats = tester.getSize(tab('Estadísticas')).width;
-    expect(label('Estadísticas'), findsOneWidget);
-    expect(label('Billetera'), findsNothing);
-    expect(tester.getSize(tab('Billetera')), const Size.square(44));
-    expect(pillColor(tester, 'Estadísticas'), paper);
-    expect(
-      tester.getCenter(label('Estadísticas')).dy,
-      closeTo(tester.getCenter(tab('Estadísticas')).dy, 1),
-    );
-    // A mitad de camino todavía no llegó: crece, no salta.
-    expect(halfway, greaterThan(44));
-    expect(halfway, lessThan(stats - 1));
+    final there = places['Estadísticas']!.center.dx;
+    expect(tester.getCenter(pill()).dx, closeTo(there, .5));
+    expect(halfway, greaterThan(places['Billetera']!.center.dx));
+    expect(halfway, lessThan(there - 1));
+    for (final entry in places.entries) {
+      expect(tester.getRect(tab(entry.key)), entry.value, reason: entry.key);
+    }
   });
 
-  testWidgets('with reduced animations the pill lands at once', (tester) async {
+  testWidgets('with reduced animations the dot lands at once', (tester) async {
     await render(tester, reduceMotion: true);
     await tester.tap(tab('Más'));
     await tester.pump();
-    final landed = tester.getSize(tab('Más')).width;
+    final landed = tester.getCenter(pill()).dx;
     await tester.pumpAndSettle();
-    expect(tester.getSize(tab('Más')).width, closeTo(landed, 0.01));
-    expect(landed, greaterThan(44));
+    expect(tester.getCenter(pill()).dx, closeTo(landed, 0.01));
+    expect(landed, closeTo(tester.getCenter(tab('Más')).dx, .5));
   });
 
-  testWidgets('with very large text the active tab keeps only its icon', (
-    tester,
-  ) async {
+  testWidgets('with very large text nothing overflows', (tester) async {
     await render(tester, scale: 1.5);
-    expect(label('Billetera'), findsNothing);
-    expect(tester.getSize(tab('Billetera')), const Size.square(44));
+    expect(tab('Billetera'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -208,13 +200,15 @@ void main() {
 
     for (final brightness in Brightness.values) {
       testWidgets(
-        'an ink island whose slots share a baseline in ${brightness.name}',
+        'a light bar with the + raised in the middle in ${brightness.name}',
         (tester) async {
-          await renderScaffold(tester, pistoTheme(brightness));
+          final theme = pistoTheme(brightness);
+          await renderScaffold(tester, theme);
           final action = tester.getRect(find.byType(NewMovementButton));
           final bar = tester.getRect(find.byType(PistoNavBar));
           expect(action.size, const Size.square(newMovementButtonSize));
           expect(newMovementButtonSize, 52);
+          // Dentro de la barra, para que el toque llegue aunque sobresalga.
           expect(bar.contains(action.topLeft), true);
           expect(bar.contains(action.bottomRight), true);
           expect(find.byType(FloatingActionButton), findsNothing);
@@ -235,6 +229,27 @@ void main() {
           expect(island.left, bar.left + 20);
           expect(island.right, bar.right - 20);
           expect(island.bottom, bar.bottom - 16);
+          final islandBox = tester.widget<DecoratedBox>(
+            find.descendant(
+              of: find.byType(PistoNavBar),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is DecoratedBox &&
+                    widget.decoration is BoxDecoration &&
+                    (widget.decoration as BoxDecoration).borderRadius ==
+                        BorderRadius.circular(31),
+              ),
+            ),
+          );
+          expect(
+            (islandBox.decoration as BoxDecoration).color,
+            brightness == Brightness.light
+                ? theme.colorScheme.surfaceContainerLowest
+                : theme.colorScheme.surfaceContainerHigh,
+          );
+          // El «+» sobresale por arriba de la barra.
+          expect(action.top, lessThan(island.top));
+          expect(action.center.dy, lessThan(island.center.dy));
           final positions = [
             tester.getRect(tab('Billetera')),
             tester.getRect(tab('Movimientos')),
@@ -242,17 +257,22 @@ void main() {
             tester.getRect(tab('Estadísticas')),
             tester.getRect(tab('Más')),
           ];
-          for (final position in positions) {
-            expect(position.center.dy, closeTo(action.center.dy, .5));
+          for (final position in [...positions.take(2), ...positions.skip(3)]) {
+            expect(position.center.dy, closeTo(positions.first.center.dy, .5));
             expect(island.contains(position.center), true);
           }
           // De izquierda a derecha, de un extremo al otro de la isla, sin
           // montarse: el «+» va en medio de las cuatro pestañas.
           for (var i = 1; i < positions.length; i++) {
-            expect(positions[i].left, greaterThan(positions[i - 1].right));
+            expect(
+              positions[i].left,
+              greaterThanOrEqualTo(positions[i - 1].right - .01),
+            );
           }
           expect(positions.first.left, closeTo(island.left + 9, .5));
           expect(positions.last.right, closeTo(island.right - 9, .5));
+          // Los cinco lugares miden lo mismo: el «+» queda en el centro.
+          expect(action.center.dx, closeTo(island.center.dx, .5));
           await tester.tap(find.byTooltip('Registrar movimiento'));
           expect(creates, 1);
         },
@@ -344,6 +364,46 @@ void main() {
     });
   });
 
+  for (final play in [false, true]) {
+    testWidgets('the waiting note sits above the raised + (play: $play)', (
+      tester,
+    ) async {
+      // Más ancha que un teléfono: en las pruebas cada letra mide lo que un
+      // cuadrado y el aviso con «Jugar» no cabría en 390.
+      tester.view.physicalSize = const Size(520, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pistoTheme(Brightness.light),
+          home: Scaffold(
+            bottomNavigationBar: PistoNavBar(
+              items: _items,
+              index: 0,
+              onCreate: () {},
+              onSelected: (_) {},
+              waiting: true,
+              onPlay: play ? () {} : null,
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      final note = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('Despertando el servidor…'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final action = tester.getRect(find.byType(NewMovementButton));
+      // Ni el aviso pisa el «+», ni el «+» (con su aro de 5) el aviso.
+      expect(note.bottom, lessThanOrEqualTo(action.top - 5));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   group('shadows', () {
     Future<void> renderIn(WidgetTester tester, Brightness brightness) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -365,8 +425,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // La isla es la única caja de la barra con sombra (en claro) o borde (en
-    // oscuro).
+    // La barra: la caja redondeada de 31.
     List<BoxShadow>? islandShadows(WidgetTester tester) {
       final island = find.descendant(
         of: find.byType(PistoNavBar),
@@ -374,8 +433,8 @@ void main() {
           (widget) =>
               widget is DecoratedBox &&
               widget.decoration is BoxDecoration &&
-              ((widget.decoration as BoxDecoration).border != null ||
-                  (widget.decoration as BoxDecoration).boxShadow != null),
+              (widget.decoration as BoxDecoration).borderRadius ==
+                  BorderRadius.circular(31),
         ),
       );
       return (tester.widget<DecoratedBox>(island).decoration as BoxDecoration)
