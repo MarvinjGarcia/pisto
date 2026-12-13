@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/semantic_colors.dart';
 import '../../core/theme/tokens.g.dart';
@@ -15,8 +16,8 @@ class HomeBalance extends StatelessWidget {
     required this.onCurrency,
     required this.total,
     required this.hidden,
-    this.onToggleHidden,
     this.onOpenAccounts,
+    this.trailingInset = 0,
   });
 
   final String currency;
@@ -28,12 +29,11 @@ class HomeBalance extends StatelessWidget {
   final BigInt total;
   final bool hidden;
 
-  /// El ojo oculta o muestra los saldos; sin él (privacidad desactivada) no se
-  /// dibuja.
-  final VoidCallback? onToggleHidden;
-
   /// Abre Cuentas; sin él, el saldo no es un botón.
   final VoidCallback? onOpenAccounts;
+
+  /// Lo que se deja libre a la derecha de la cifra (para la mascota).
+  final double trailingInset;
 
   @override
   Widget build(BuildContext context) {
@@ -66,16 +66,16 @@ class HomeBalance extends StatelessWidget {
                           // lugar de empujar el selector de moneda y el ojo.
                           Flexible(
                             child: Text(
-                              'Saldo total',
+                              'Tienes en total',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: soft,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
-                          if (onOpenAccounts != null)
-                            Icon(Icons.chevron_right, size: 18, color: soft),
                         ],
                       ),
                     ),
@@ -90,38 +90,29 @@ class HomeBalance extends StatelessWidget {
                 color: foreground,
                 onSelected: onCurrency,
               ),
-            if (onToggleHidden != null)
-              IconButton(
-                tooltip: hidden ? 'Mostrar saldos' : 'Ocultar saldos',
-                onPressed: onToggleHidden,
-                iconSize: 20,
-                visualDensity: VisualDensity.compact,
-                style: IconButton.styleFrom(foregroundColor: foreground),
-                icon: Icon(
-                  hidden
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                ),
-              ),
           ],
         ),
-        InkWell(
-          onTap: onOpenAccounts,
-          borderRadius: radius,
-          // Al aparecer la cifra cuenta desde cero; si luego cambia (un
-          // movimiento nuevo), rueda del saldo anterior al nuevo.
-          child: MoneyText(
-            total,
-            currency,
-            key: ValueKey('home-count:$currency'),
-            size: 48,
-            color: foreground,
-            softColor: soft,
-            negativeColor: colors.negative,
-            hidden: hidden,
-            countOnAppear: true,
-            semanticsPrefix: 'Saldo total',
-            spacedSymbol: true,
+        Padding(
+          padding: EdgeInsets.only(right: trailingInset),
+          child: InkWell(
+            onTap: onOpenAccounts,
+            borderRadius: radius,
+            // Al aparecer la cifra cuenta desde cero; si luego cambia (un
+            // movimiento nuevo), rueda del saldo anterior al nuevo.
+            child: MoneyText(
+              total,
+              currency,
+              key: ValueKey('home-count:$currency'),
+              size: 42,
+              weight: FontWeight.w800,
+              color: foreground,
+              softColor: soft,
+              negativeColor: colors.negative,
+              hidden: hidden,
+              countOnAppear: true,
+              semanticsPrefix: 'Saldo total',
+              spacedSymbol: true,
+            ),
           ),
         ),
       ],
@@ -160,7 +151,7 @@ class _CurrencySelector extends StatelessWidget {
           children: [
             Text(currency, style: label),
             const SizedBox(width: 4),
-            Icon(Icons.expand_more, size: 18, color: color),
+            Icon(LucideIcons.chevronDown, size: 18, color: color),
           ],
         ),
       ),

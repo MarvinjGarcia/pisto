@@ -228,11 +228,11 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.text('Lo último que viste. Actualizando…'), findsOneWidget);
+    expect(find.text('Datos guardados · se actualizan al responder'), findsOneWidget);
     server.complete(http.Response('', 503));
     await tester.pumpAndSettle();
     expect(
-      find.text('Sin conexión. Es lo último que guardamos.'),
+      find.text('Sin conexión · es lo último que guardamos'),
       findsOneWidget,
     );
     expect(find.text('Reintentar'), findsOneWidget);

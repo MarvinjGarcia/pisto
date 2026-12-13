@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/catalogs/currencies.dart';
@@ -102,7 +103,7 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
             trailing: IconButton.filled(
               tooltip: 'Crear espacio',
               onPressed: () => _edit(),
-              icon: const Icon(Icons.add),
+              icon: const Icon(LucideIcons.plus),
             ),
           ),
           const SizedBox(height: 20),
@@ -111,29 +112,41 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
             Text(_error!),
             TextButton(onPressed: _load, child: const Text('Reintentar')),
           ],
-          for (final (index, space) in _spaces.indexed) ...[
-            if (index > 0) const Divider(height: 1),
-            _SpaceRow(
-              space: space,
-              active: space.id == widget.active,
-              onOpen: () => Navigator.pop(context, space.id),
-              onEdit: () => _edit(space),
-              protected: widget.protection?.isProtected(space.id) ?? false,
-            ),
-            if (widget.protection != null)
-              SwitchListTile(
-                contentPadding: const EdgeInsets.only(left: 56),
-                title: const Text('Proteger este espacio'),
-                subtitle: const Text(
-                  'Pide huella o bloqueo del teléfono al entrar. Solo para tu usuario en este dispositivo.',
-                ),
-                value: widget.protection!.isProtected(space.id),
-                onChanged: !widget.protection!.ready || widget.protection!.busy
-                    ? null
-                    : (value) =>
-                          widget.protection!.setProtected(space.id, value),
+          // Cada espacio en su tarjeta blanca, con su candado dentro.
+          for (final space in _spaces)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _SpaceCard(
+                children: [
+                  _SpaceRow(
+                    space: space,
+                    active: space.id == widget.active,
+                    onOpen: () => Navigator.pop(context, space.id),
+                    onEdit: () => _edit(space),
+                    protected:
+                        widget.protection?.isProtected(space.id) ?? false,
+                  ),
+                  if (widget.protection != null) ...[
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      contentPadding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
+                      title: const Text('Proteger este espacio'),
+                      subtitle: const Text(
+                        'Pide huella o bloqueo del teléfono al entrar. Solo para tu usuario en este dispositivo.',
+                      ),
+                      value: widget.protection!.isProtected(space.id),
+                      onChanged:
+                          !widget.protection!.ready || widget.protection!.busy
+                          ? null
+                          : (value) => widget.protection!.setProtected(
+                              space.id,
+                              value,
+                            ),
+                    ),
+                  ],
+                ],
               ),
-          ],
+            ),
           if (widget.protection?.message != null)
             Text(
               widget.protection!.message!,
@@ -141,7 +154,7 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
             ),
           if (!_loading && _error == null && _spaces.isEmpty)
             const _SpaceNote(
-              icon: Icons.layers_outlined,
+              icon: LucideIcons.layers,
               text: 'Todavía no tienes espacios. Crea el primero para empezar a organizar tu pisto.',
             ),
         ],
@@ -150,9 +163,36 @@ class _WorkspacesScreenState extends State<WorkspacesScreen> {
   }
 }
 
-/// Un espacio como fila plana (sin tarjeta con borde): icono, nombre y rol, la
-/// marca de «activo» en tinta (como la pestaña activa de la barra) y sus acciones
-/// como botones de texto debajo.
+/// La tarjeta blanca de un espacio, como los módulos de Más.
+class _SpaceCard extends StatelessWidget {
+  const _SpaceCard({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      // Material, no caja: las filas tocables pintan su tinta encima.
+      color: theme.brightness == Brightness.dark
+          ? scheme.surfaceContainerHigh
+          : scheme.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    );
+  }
+}
+
+/// Un espacio en una fila: icono, nombre y rol, la marca de «activo» en tinta
+/// (como la pestaña activa de la barra) y sus acciones como botones de texto
+/// debajo.
 class _SpaceRow extends StatelessWidget {
   const _SpaceRow({
     required this.space,
@@ -199,7 +239,7 @@ class _SpaceRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
                 ),
                 child: Icon(
-                  protected ? Icons.lock_outline : Icons.layers_outlined,
+                  protected ? LucideIcons.lock : LucideIcons.layers,
                   color: active ? colors.surface : colors.onSurfaceVariant,
                 ),
               ),
@@ -208,7 +248,12 @@ class _SpaceRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(space.name, style: theme.textTheme.titleMedium),
+                    Text(
+                      space.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       '${space.currency} · ${workspaceRole(space.role)}',
@@ -238,13 +283,13 @@ class _SpaceRow extends StatelessWidget {
                   if (!active)
                     TextButton.icon(
                       onPressed: onOpen,
-                      icon: const Icon(Icons.arrow_forward, size: 18),
+                      icon: const Icon(LucideIcons.arrowRight, size: 18),
                       label: const Text('Abrir espacio'),
                     ),
                   if (canEdit)
                     TextButton.icon(
                       onPressed: onEdit,
-                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      icon: const Icon(LucideIcons.pencil, size: 18),
                       label: const Text('Editar'),
                     ),
                 ],
@@ -443,7 +488,7 @@ class _WorkspaceFormState extends State<_WorkspaceForm> {
             padding: const EdgeInsets.all(20),
             children: [
               _SpaceNote(
-                icon: Icons.layers_outlined,
+                icon: LucideIcons.layers,
                 text: widget.workspace == null
                     ? 'Dale un nombre a tu espacio. Puedes separar tus gastos personales, un viaje o cualquier otro proyecto.'
                     : 'Actualiza los datos de este espacio. Tus cuentas y movimientos se mantienen.',
@@ -461,7 +506,7 @@ class _WorkspaceFormState extends State<_WorkspaceForm> {
                 decoration: const InputDecoration(
                   labelText: 'Nombre del espacio',
                   hintText: 'Por ejemplo, Personal o Viaje',
-                  prefixIcon: Icon(Icons.layers_outlined),
+                  prefixIcon: Icon(LucideIcons.layers),
                 ),
                 onChanged: (_) => setState(() => _dirty = true),
                 validator: (v) =>
@@ -477,7 +522,7 @@ class _WorkspaceFormState extends State<_WorkspaceForm> {
               ),
               const SizedBox(height: 16),
               const _SpaceNote(
-                icon: Icons.info_outline,
+                icon: LucideIcons.info,
                 text: 'La moneda base no convierte automáticamente los saldos de tus cuentas.',
               ),
               if (widget.workspace == null) ...[
@@ -503,7 +548,7 @@ class _WorkspaceFormState extends State<_WorkspaceForm> {
                 ),
                 const SizedBox(height: 12),
                 const _SpaceNote(
-                  icon: Icons.person_outline,
+                  icon: LucideIcons.user,
                   text: 'Serás propietario. No se crean cuentas ni movimientos de ejemplo.',
                 ),
               ],

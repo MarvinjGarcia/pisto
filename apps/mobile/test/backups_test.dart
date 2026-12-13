@@ -131,61 +131,71 @@ Future<void> tap(WidgetTester tester, String label) async {
 
 void main() {
   for (final viewer in [false, true]) {
-    testWidgets('Más shows separate backup actions; viewer=$viewer', (
-      tester,
-    ) async {
-      final auth = FakeAuth('user');
-      final session = SessionController(auth),
-          theme = ThemeController(persist: false);
-      final backups = Backups();
-      await tester.pumpWidget(
-        MoneyManagerApp(
-          session: session,
-          theme: theme,
-          repository: viewer ? ViewerFinance() : RestoredFinance(backups),
-          backups: backups,
-          backupFiles: Files(),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.descendant(
-        of: find.byType(PistoNavBar),
-        matching: find.byTooltip('Más'),
-      ));
-      await tester.pumpAndSettle();
-      expect(find.text('Exportar respaldo'), findsOneWidget);
-      expect(
-        find.text('Importar respaldo'),
-        viewer ? findsNothing : findsOneWidget,
-      );
-      // Los respaldos viven bajo su propio título, tras Cuentas y Categorías.
-      expect(find.text('Espacios y respaldos'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Cuentas')).dy,
-        lessThan(tester.getTopLeft(find.text('Exportar respaldo')).dy),
-      );
-      if (!viewer) {
-        await tap(tester, 'Importar respaldo');
-        await tap(tester, 'Seleccionar archivo');
-        await tap(tester, 'Analizar sin importar');
-        await tap(tester, 'Revisé los saldos y las advertencias');
-        await tap(tester, 'Confirmar importación');
-        await tap(tester, 'Importar');
-        expect(find.byType(ImportBackupScreen), findsNothing);
-        expect(
-          find.text('Respaldo importado. Ya puedes usar su espacio.'),
-          findsOneWidget,
+    testWidgets(
+      'Más reaches export and import through Respaldos; viewer=$viewer',
+      (tester) async {
+        final auth = FakeAuth('user');
+        final session = SessionController(auth),
+            theme = ThemeController(persist: false);
+        final backups = Backups();
+        await tester.pumpWidget(
+          MoneyManagerApp(
+            session: session,
+            theme: theme,
+            repository: viewer ? ViewerFinance() : RestoredFinance(backups),
+            backups: backups,
+            backupFiles: Files(),
+          ),
         );
-        expect(
-          tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
-          'restored',
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(PistoNavBar),
+            matching: find.byTooltip('Más'),
+          ),
         );
-      }
-      await tester.pumpWidget(const SizedBox());
-      session.dispose();
-      theme.dispose();
-      await auth.events.close();
-    });
+        await tester.pumpAndSettle();
+        // Exportar e importar comparten la ficha Respaldos, tras Cuentas y
+        // Categorías. Quien solo ve el espacio solo puede exportar: la ficha abre
+        // la exportación sin hoja de por medio.
+        expect(find.text('Respaldos'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('Cuentas')).dy,
+          lessThan(tester.getTopLeft(find.text('Respaldos')).dy),
+        );
+        if (viewer) {
+          expect(find.text('Exportar respaldo'), findsOneWidget);
+          await tap(tester, 'Respaldos');
+          expect(find.byType(BottomSheet), findsNothing);
+          expect(find.byType(ExportBackupScreen), findsOneWidget);
+        } else {
+          expect(find.text('Exportar o importar'), findsOneWidget);
+          await tap(tester, 'Respaldos');
+          expect(find.text('Exportar respaldo'), findsOneWidget);
+          expect(find.text('Importar respaldo'), findsOneWidget);
+          await tester.tap(find.text('Importar respaldo'));
+          await tester.pumpAndSettle();
+          await tap(tester, 'Seleccionar archivo');
+          await tap(tester, 'Analizar sin importar');
+          await tap(tester, 'Revisé los saldos y las advertencias');
+          await tap(tester, 'Confirmar importación');
+          await tap(tester, 'Importar');
+          expect(find.byType(ImportBackupScreen), findsNothing);
+          expect(
+            find.text('Respaldo importado. Ya puedes usar su espacio.'),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
+            'restored',
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
+        session.dispose();
+        theme.dispose();
+        await auth.events.close();
+      },
+    );
   }
   test('HTTP backup contract uses auth, UTC for native files and explicit confirmation', () async {
     final requests = <http.Request>[];

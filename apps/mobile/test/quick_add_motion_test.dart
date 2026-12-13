@@ -75,15 +75,21 @@ void main() {
     tester,
   ) async {
     await open(tester, FakeMovements());
-    await fill(tester);
-    expect(vibrations, isEmpty, reason: 'escribir no vibra');
+    await fill(tester, keys: '12');
+    // Cada tecla del teclado de la hoja vibra apenas; nada más.
+    expect(vibrations, [
+      'HapticFeedbackType.selectionClick',
+      'HapticFeedbackType.selectionClick',
+    ], reason: 'teclear vibra apenas');
+    vibrations.clear();
     await tester.tap(find.text('Guardar y añadir otro'));
     await tester.pumpAndSettle();
     expect(vibrations, ['HapticFeedbackType.mediumImpact']);
     await fill(tester, keys: '7');
-    await tester.tap(find.text('Guardar'));
+    vibrations.clear();
+    await tester.tap(find.text('Guardar gasto'));
     await tester.pumpAndSettle();
-    expect(vibrations, hasLength(2));
+    expect(vibrations, ['HapticFeedbackType.mediumImpact']);
   });
 
   testWidgets('a rejected save does not vibrate; the retry does', (
@@ -91,10 +97,11 @@ void main() {
   ) async {
     await open(tester, RejectingMovements());
     await fill(tester);
-    await tester.tap(find.text('Guardar'));
+    vibrations.clear();
+    await tester.tap(find.text('Guardar gasto'));
     await tester.pumpAndSettle();
     expect(vibrations, isEmpty);
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar gasto'));
     await tester.pumpAndSettle();
     expect(vibrations, ['HapticFeedbackType.mediumImpact']);
   });
@@ -125,7 +132,7 @@ void main() {
     ) async {
       await open(tester, ScriptedMovements([record()]));
       await fill(tester);
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(firstMovements, 0);
     });
@@ -135,7 +142,7 @@ void main() {
     ) async {
       await open(tester, ScriptedMovements([record(kind: 'opening_balance')]));
       await fill(tester);
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(firstMovements, 1);
     });
@@ -145,7 +152,7 @@ void main() {
     ) async {
       await open(tester, NoHistoryMovements());
       await fill(tester);
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(firstMovements, 0, reason: 'no se asume que esté vacío');
     });
@@ -157,7 +164,7 @@ void main() {
       await open(tester, repository);
       repository.fail = true;
       await fill(tester);
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(firstMovements, 0);
       expect(find.text('Reintentar'), findsWidgets);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/brand/pisto_logo.dart';
 import '../../core/brand/tagline.dart';
@@ -69,30 +70,40 @@ class AboutScreen extends StatelessWidget {
             },
           ),
         ),
+        const SizedBox(height: 12),
         SettingsSection(
-          icon: Icons.shield_outlined,
+          icon: LucideIcons.shield,
           title: 'Tus datos',
           subtitle: 'Qué guarda Pisto y dónde.',
           child: const Column(
             children: [
               _Fact(
-                icon: Icons.cloud_outlined,
+                icon: LucideIcons.cloud,
                 text:
                     'Tus cuentas y movimientos viven en tu espacio de la nube.',
               ),
               _Fact(
-                icon: Icons.smartphone_outlined,
+                icon: LucideIcons.smartphone,
                 text: 'La app no guarda importes ni movimientos en el teléfono; solo recuerda tu sesión y algunas preferencias, como el tema o la última cuenta usada.',
               ),
             ],
           ),
         ),
         SettingsSection(
-          icon: Icons.auto_awesome_outlined,
+          icon: LucideIcons.sparkles,
           title: 'Hecho con',
-          child: const _Fact(
-            icon: Icons.text_fields,
-            text: 'Tipografía Figtree, con licencia SIL Open Font License.',
+          child: const Column(
+            children: [
+              _Fact(
+                icon: LucideIcons.type,
+                text:
+                    'Tipografía Gabarito, con licencia SIL Open Font License.',
+              ),
+              _Fact(
+                icon: LucideIcons.shapes,
+                text: 'Íconos Lucide, con licencia ISC.',
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 36),

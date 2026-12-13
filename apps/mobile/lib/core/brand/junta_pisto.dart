@@ -549,14 +549,41 @@ class _JuntaPistoGameState extends State<JuntaPistoGame>
       color: colors.onSurfaceVariant,
     );
     final figures = const [FontFeature.tabularFigures()];
+    // Sin alto para el marcador y la cancha (por ejemplo, mientras la pantalla
+    // cambia a letra grande) no se dibuja: mejor nada que algo cortado.
+    return LayoutBuilder(
+      builder: (context, box) => box.maxHeight < 220
+          ? const SizedBox.shrink()
+          : _layout(context, model, currency, record, muted, figures),
+    );
+  }
+
+  Widget _layout(
+    BuildContext context,
+    JuntaPistoModel model,
+    String currency,
+    int? record,
+    TextStyle? muted,
+    List<FontFeature> figures,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Semantics(
       label:
           'Juego opcional mientras despierta el servidor: mueve la alcancía '
           'para juntar monedas.',
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+          // El marcador en una tarjeta blanca, como el de los otros juegos.
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            decoration: BoxDecoration(
+              color: theme.brightness == Brightness.dark
+                  ? colors.surfaceContainerHigh
+                  : colors.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(20),
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -579,7 +606,7 @@ class _JuntaPistoGameState extends State<JuntaPistoGame>
                         child: Text(
                           formatAmount(BigInt.from(model.score), currency),
                           style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             fontFeatures: figures,
                           ),
                         ),
@@ -603,15 +630,18 @@ class _JuntaPistoGameState extends State<JuntaPistoGame>
                           currency,
                         ),
                         style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
                           fontFeatures: figures,
                         ),
                       ),
+                      const SizedBox(height: 6),
+                      const SizedBox(height: 18),
                     ],
                   ),
               ],
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           Text(_hint(), textAlign: TextAlign.center, style: muted),
           Expanded(
             child: LayoutBuilder(

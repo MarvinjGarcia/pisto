@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../brand/pisto_loading.dart';
 
@@ -95,7 +96,7 @@ class _WorkspaceProtectionGateState extends State<WorkspaceProtectionGate>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.lock_outline, size: 40),
+                        const Icon(LucideIcons.lock, size: 40),
                         const SizedBox(height: 16),
                         Text(
                           'Espacio protegido',
@@ -124,7 +125,7 @@ class _WorkspaceProtectionGateState extends State<WorkspaceProtectionGate>
                                   _leaving
                               ? null
                               : () => protection.enter(protection.active!),
-                          icon: const Icon(Icons.fingerprint),
+                          icon: const Icon(LucideIcons.fingerprintPattern),
                           label: Text(
                             protection.busy
                                 ? 'Verificando…'
@@ -143,8 +144,8 @@ class _WorkspaceProtectionGateState extends State<WorkspaceProtectionGate>
                                   : () => protection.onSelect?.call(space.key),
                               icon: Icon(
                                 protection.isProtected(space.key)
-                                    ? Icons.lock_outline
-                                    : Icons.layers_outlined,
+                                    ? LucideIcons.lock
+                                    : LucideIcons.layers,
                               ),
                               label: Text('Usar ${space.value}'),
                             ),

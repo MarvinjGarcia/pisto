@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../text.dart';
 
@@ -93,7 +94,7 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   labelText: widget.searchLabel,
-                  prefixIcon: const Icon(Icons.search),
+                  prefixIcon: const Icon(LucideIcons.search),
                 ),
               ),
             ),
@@ -120,7 +121,9 @@ class _PickerSheetState<T> extends State<_PickerSheet<T>> {
                               ? null
                               : Text(item.subtitle!),
                           selected: chosen,
-                          trailing: chosen ? const Icon(Icons.check) : null,
+                          trailing: chosen
+                              ? const Icon(LucideIcons.check)
+                              : null,
                           onTap: () => Navigator.pop(context, item.value),
                         );
                       },

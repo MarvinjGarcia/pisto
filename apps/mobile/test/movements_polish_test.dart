@@ -9,6 +9,7 @@ import 'package:money_manager/features/movements/movement_row.dart';
 import 'package:money_manager/features/movements/movements_preset.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'movements_test.dart' show FakeMovements, record;
 import 'quick_add_test.dart' show ScriptedMovements;
@@ -112,31 +113,41 @@ void main() {
       }
     });
 
-    testWidgets('the totals are one line and the note is behind the i', (
-      tester,
-    ) async {
+    testWidgets('each row names its account under the amount', (tester) async {
       await open(tester);
-      expect(find.text('Gastos L 12.50'), findsOneWidget);
-      expect(find.textContaining('excluyen apertura'), findsNothing);
-      await tester.tap(find.byIcon(Icons.info_outline));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('excluyen apertura'), findsOneWidget);
+      // La cuenta va con su cuadrito de color bajo el importe; el subtítulo
+      // ya no la repite.
+      final amount = tester.getRect(
+        find.text(movementAmount(Movement(record()))).first,
+      );
+      final account = tester.getRect(find.text('Efectivo').first);
+      expect(account.top, greaterThanOrEqualTo(amount.bottom - 1));
+      expect(find.text('Comida · Efectivo'), findsNothing);
+      // Ya no hay píldoras de totales con su nota detrás de una «i».
+      expect(find.text('Gastos L 12.50'), findsNothing);
+      expect(find.byIcon(LucideIcons.info), findsNothing);
     });
 
     testWidgets(
-      'the filters button sits beside the search and fills with ink',
+      'the filters button sits inside the search and fills with ink',
       (tester) async {
         await open(tester);
         final scheme = pistoTheme(Brightness.light).colorScheme;
         Color? fill() =>
             tester.widget<Material>(find.byKey(filtersButtonKey)).color;
-        expect(fill(), scheme.surfaceContainerHighest);
-        // En la fila de la búsqueda, a su lado y centrado con el campo.
+        expect(fill(), scheme.surfaceContainerLowest);
+        // La búsqueda ocupa el ancho y el botón va dentro, a la derecha.
         final field = tester.getRect(find.byType(TextField));
         final button = tester.getRect(find.byKey(filtersButtonKey));
+        expect(
+          find.widgetWithText(TextField, 'Buscar: farmacia, salario…'),
+          findsOneWidget,
+        );
+        expect(field.width, closeTo(390 - 40, 1));
         expect(button.center.dy, closeTo(field.center.dy, 1));
-        expect(button.left, greaterThan(field.right));
-        // La fila de chips ya no lleva «Filtros»: solo los tipos.
+        expect(button.right, lessThanOrEqualTo(field.right));
+        expect(button.left, greaterThan(field.center.dx));
+        // La fila de chips no lleva «Filtros»: solo los tipos y las cuentas.
         expect(find.byType(ActionChip), findsNothing);
         await tester.pumpWidget(const SizedBox());
         await open(
@@ -148,38 +159,38 @@ void main() {
       },
     );
 
-    testWidgets('the balance lives on the «Todas las cuentas» card', (
+    testWidgets('the accounts are chips after the types and filter the list', (
       tester,
     ) async {
       await open(tester);
-      // Ni título con dos puntos ni filas «Saldo total · HNL» bajo la tarjeta:
-      // el saldo lo dice la propia tarjeta.
-      expect(find.textContaining('Saldo total ·'), findsNothing);
-      expect(
-        find.descendant(
-          of: find.byType(AccountWalletCard),
-          matching: find.text('Saldo total'),
-        ),
-        findsOneWidget,
+      // Sin tarjeta «Todas las cuentas»: las cuentas son chips como los tipos.
+      expect(find.text('Todas las cuentas'), findsNothing);
+      expect(find.byType(AccountWalletCard), findsNothing);
+      final account = find.byKey(const ValueKey('movements-account-ws'));
+      expect(account, findsOneWidget);
+      ChoiceChip chip() => tester.widget<ChoiceChip>(
+        find.descendant(of: account, matching: find.byType(ChoiceChip)),
       );
-    });
-
-    testWidgets('once the card scrolls away a strip keeps the account on top', (
-      tester,
-    ) async {
-      await open(tester);
-      // Una pantalla baja, para que la lista tenga por dónde desplazarse.
-      tester.view.physicalSize = const Size(390, 560);
+      expect(chip().selected, isFalse);
+      expect(
+        tester.getTopLeft(account).dx,
+        greaterThan(
+          tester
+              .getTopRight(find.widgetWithText(ChoiceChip, 'Transferencias'))
+              .dx,
+        ),
+      );
+      await tester.ensureVisible(account);
       await tester.pumpAndSettle();
-      final strip = find.bySemanticsLabel(RegExp('^Volver arriba'));
-      final scrollable = find.byType(Scrollable).first;
-      await tester.drag(scrollable, const Offset(0, -320));
+      await tester.tap(account);
       await tester.pumpAndSettle();
-      expect(strip, findsOneWidget);
-      // Tocarla vuelve arriba y la franja se retira.
-      await tester.tap(strip);
+      expect(repository.filters.last['accountId'], 'ws');
+      expect(chip().selected, isTrue);
+      // Tocar otra vez la elegida la suelta.
+      await tester.tap(account);
       await tester.pumpAndSettle();
-      expect(tester.state<ScrollableState>(scrollable).position.pixels, 0);
+      expect(repository.filters.last.containsKey('accountId'), isFalse);
+      expect(chip().selected, isFalse);
     });
 
     group('the filters sheet', () {

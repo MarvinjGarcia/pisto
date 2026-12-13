@@ -35,6 +35,12 @@ String formatWeekday(DateTime date, {DateTime? now}) {
   ).format(date);
 }
 
+/// «5:00 p. m.».
+String formatTime(DateTime date) {
+  _ensure();
+  return DateFormat('h:mm a', appLocale).format(date);
+}
+
 /// «9 oct 2026, 5:00 p. m.».
 String formatDateTime(DateTime date) {
   _ensure();

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/auth/session_controller.dart';
 import '../../core/brand/pisto_logo.dart';
@@ -88,7 +89,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
                         labelText: 'Contraseña nueva',
-                        prefixIcon: const Icon(Icons.lock_outline),
+                        prefixIcon: const Icon(LucideIcons.lock),
                         suffixIcon: IconButton(
                           tooltip: _hidden
                               ? 'Mostrar contraseña'
@@ -97,9 +98,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                               ? null
                               : () => setState(() => _hidden = !_hidden),
                           icon: Icon(
-                            _hidden
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                            _hidden ? LucideIcons.eye : LucideIcons.eyeOff,
                           ),
                         ),
                       ),
@@ -118,7 +117,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                       onFieldSubmitted: (_) => _save(),
                       decoration: const InputDecoration(
                         labelText: 'Confirmar contraseña',
-                        prefixIcon: Icon(Icons.lock_outline),
+                        prefixIcon: Icon(LucideIcons.lock),
                       ),
                       validator: (value) => value != _password.text
                           ? 'Las contraseñas no coinciden.'

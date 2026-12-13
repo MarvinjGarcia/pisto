@@ -1,7 +1,86 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/avatar/avatar.dart';
 import '../../core/motion/motion.dart';
+import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/screen_title.dart';
+
+/// Las fichas de «Más», en el orden del tablero. Cada una trae su nombre, una
+/// línea corta de detalle, su icono y su color: un fondo suave y un trazo fuerte
+/// del mismo tono, como el de una categoría.
+enum MoreTile {
+  accounts(
+    'Cuentas',
+    'Saldos y tarjetas',
+    LucideIcons.creditCard,
+    Color(0xFFDCE6FF),
+    Color(0xFF2F5FE0),
+  ),
+  categories(
+    'Categorías',
+    'Ingresos y gastos',
+    LucideIcons.shapes,
+    Color(0xFFFDE8CF),
+    Color(0xFFC26A12),
+  ),
+  spaces(
+    'Espacios',
+    'Crear y cambiar',
+    LucideIcons.users,
+    Color(0xFFD6F0EE),
+    Color(0xFF0F7A73),
+  ),
+  inbox(
+    'Por confirmar',
+    'Avisos del banco',
+    LucideIcons.mailCheck,
+    Color(0xFFE3F4D9),
+    Color(0xFF3F7A1F),
+  ),
+  backups(
+    'Respaldos',
+    'Exportar o importar',
+    LucideIcons.download,
+    Color(0xFFECE8E1),
+    Color(0xFF45413B),
+  ),
+  appearance(
+    'Apariencia',
+    'Tema y temporadas',
+    LucideIcons.sun,
+    Color(0xFFFFF1D6),
+    Color(0xFFB87A0A),
+  ),
+  security(
+    'Seguridad',
+    'Huella y privacidad',
+    LucideIcons.fingerprint,
+    Color(0xFFDDF3E4),
+    Color(0xFF1F8A4C),
+  ),
+  game(
+    'Juegos',
+    'La partida del día',
+    LucideIcons.puzzle,
+    Color(0xFFFFE7B3),
+    Color(0xFFB87A0A),
+  ),
+  about(
+    'Acerca de',
+    'Versión y novedades',
+    LucideIcons.info,
+    Color(0xFFECE3FB),
+    Color(0xFF6A3FC4),
+  );
+
+  const MoreTile(this.title, this.detail, this.icon, this.soft, this.strong);
+  final String title, detail;
+  final IconData icon;
+
+  /// Fondo del cuadro del icono y trazo del icono, en claro.
+  final Color soft, strong;
+}
 
 class MoreEntry {
   const MoreEntry({
@@ -11,19 +90,51 @@ class MoreEntry {
     required this.onTap,
     this.group,
     this.preview,
+    this.tile,
   });
   final IconData icon;
   final String title, subtitle;
   final VoidCallback onTap;
 
-  /// Bajo qué título se agrupa («Tu dinero», «La app»…). Las entradas seguidas
-  /// con el mismo grupo van juntas; sin grupo, la lista no lleva títulos.
+  /// Ya no se dibuja: la cuadrícula de «Más» no lleva títulos de grupo. Se
+  /// conserva para no romper a quien todavía lo pasa.
   final String? group;
 
-  /// Un vistazo a lo que hay dentro (las tarjetas de tus cuentas, los iconos de
-  /// tus categorías). Con él la entrada se dibuja como ficha en lugar de fila.
+  /// Una línea viva que sustituye a [subtitle] en la ficha («4 tarjetas»,
+  /// «47 con ícono»). La ficha le da el estilo discreto del detalle.
   final Widget? preview;
+
+  /// En qué ficha va. Varias entradas con la misma ficha se juntan en una sola,
+  /// que al tocarla ofrece las opciones en una hoja (Respaldos: exportar o
+  /// importar). Con [tile] la ficha usa el [title] y el [subtitle] de la
+  /// entrada; sin él se deduce del [icon] y lleva el nombre y el detalle del
+  /// tablero.
+  final MoreTile? tile;
+
+  MoreTile? get _kind => tile ?? _tileByIcon[icon];
 }
+
+/// La ficha de las entradas que no la dicen, según su icono (los que usaba la
+/// lista de antes y los del tablero).
+final _tileByIcon = <IconData, MoreTile>{
+  LucideIcons.wallet: MoreTile.accounts,
+  LucideIcons.creditCard: MoreTile.accounts,
+  LucideIcons.tag: MoreTile.categories,
+  LucideIcons.shapes: MoreTile.categories,
+  LucideIcons.layers: MoreTile.spaces,
+  LucideIcons.users: MoreTile.spaces,
+  LucideIcons.upload: MoreTile.backups,
+  LucideIcons.download: MoreTile.backups,
+  LucideIcons.settings: MoreTile.appearance,
+  LucideIcons.palette: MoreTile.appearance,
+  LucideIcons.sun: MoreTile.appearance,
+  LucideIcons.fingerprint: MoreTile.security,
+  LucideIcons.shieldCheck: MoreTile.security,
+  LucideIcons.piggyBank: MoreTile.game,
+  LucideIcons.play: MoreTile.game,
+  LucideIcons.puzzle: MoreTile.game,
+  LucideIcons.info: MoreTile.about,
+};
 
 /// Quién eres, arriba del todo de «Más»: tocarlo abre tu perfil.
 class MoreProfile {
@@ -39,94 +150,160 @@ class MoreProfile {
 
 /// Pestaña «Más»: agrupa los módulos que no se usan a diario.
 ///
-/// - Arriba, si se da [profile], una tarjeta con tu nombre y espacio.
-/// - Las entradas con vista previa son fichas, de dos en dos: así Cuentas y
-///   Categorías enseñan lo que tienen dentro (tus tarjetas, tus iconos).
-/// - El resto son filas planas separadas por una línea fina, con el icono en un
-///   cuadro tonal. El título de cada grupo es una frase corta y discreta (nada de
-///   etiquetas en mayúsculas), y la línea fina solo separa filas del mismo
-///   grupo: entre un grupo y otro basta el aire.
+/// - Arriba, si se da [profile], una tarjeta blanca con tu inicial en un
+///   círculo de tinta, tu nombre, tu espacio y un botón «Perfil».
+/// - Debajo, una cuadrícula de fichas de dos en dos: cada una con su icono en un
+///   cuadro de color suave, el nombre y una línea de detalle. Las entradas de
+///   la misma [MoreTile] comparten ficha y se eligen en una hoja.
+/// - Al final, si se da [onSignOut], «Cerrar sesión» en rojo, centrado y sin
+///   caja.
 class MoreScreen extends StatelessWidget {
-  const MoreScreen({super.key, required this.entries, this.profile});
+  const MoreScreen({
+    super.key,
+    required this.entries,
+    this.profile,
+    this.onSignOut,
+  });
   final List<MoreEntry> entries;
   final MoreProfile? profile;
 
-  /// Las entradas en bloques de grupo consecutivo, en el orden dado.
-  List<(String?, List<MoreEntry>)> get _groups {
-    final groups = <(String?, List<MoreEntry>)>[];
+  /// Cierra la sesión. Sin él no se ofrece al final de la pantalla (sigue en la
+  /// hoja del perfil).
+  final VoidCallback? onSignOut;
+
+  /// Las fichas en el orden de su primera entrada.
+  List<_TileData> get _tiles {
+    final tiles = <_TileData>[];
+    final byKind = <MoreTile, _TileData>{};
     for (final entry in entries) {
-      if (groups.isNotEmpty && groups.last.$1 == entry.group) {
-        groups.last.$2.add(entry);
-      } else {
-        groups.add((entry.group, [entry]));
+      final kind = entry._kind;
+      final shared = kind == null ? null : byKind[kind];
+      if (shared != null) {
+        shared.entries.add(entry);
+        continue;
       }
+      final tile = _TileData(kind, [entry]);
+      tiles.add(tile);
+      if (kind != null) byKind[kind] = tile;
     }
-    return groups;
+    return tiles;
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final person = profile;
+    final tiles = _tiles;
+    final signOut = onSignOut;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
       children: [
         const ScreenTitle('Más'),
         if (person != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           _ProfileCard(profile: person),
         ],
-        const SizedBox(height: 8),
-        for (final (index, (group, items)) in _groups.indexed) ...[
-          if (group != null)
-            Padding(
-              padding: EdgeInsets.only(top: index == 0 ? 8 : 24, bottom: 6),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  group,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+        const SizedBox(height: 14),
+        for (var i = 0; i < tiles.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _Tile(tile: tiles[i])),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: i + 1 < tiles.length
+                        ? _Tile(tile: tiles[i + 1])
+                        : const SizedBox.shrink(),
                   ),
-                ),
+                ],
               ),
-            )
-          else if (index > 0)
-            const SizedBox(height: 24),
-          ..._block(items),
-        ],
+            ),
+          ),
+        if (signOut != null)
+          Center(
+            child: TextButton(
+              onPressed: signOut,
+              style: TextButton.styleFrom(
+                foregroundColor: PistoColors.of(context).negative,
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                textStyle: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
+              ),
+              child: const Text('Cerrar sesión'),
+            ),
+          ),
       ],
     );
   }
+}
 
-  /// Las fichas de un grupo, de dos en dos, y luego sus filas.
-  List<Widget> _block(List<MoreEntry> items) {
-    final tiles = items.where((e) => e.preview != null).toList();
-    final rows = items.where((e) => e.preview == null).toList();
-    return [
-      for (var i = 0; i < tiles.length; i += 2)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: _Tile(entry: tiles[i])),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: i + 1 < tiles.length
-                      ? _Tile(entry: tiles[i + 1])
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ),
-          ),
-        ),
-      for (final (position, entry) in rows.indexed) ...[
-        if (position > 0) const Divider(height: 1),
-        _Row(entry: entry),
-      ],
-    ];
+/// Una ficha de la cuadrícula: una entrada, o varias de la misma [MoreTile].
+class _TileData {
+  _TileData(this.kind, this.entries);
+  final MoreTile? kind;
+  final List<MoreEntry> entries;
+
+  MoreEntry get _first => entries.first;
+
+  /// ¿Usa el nombre y el detalle del tablero en lugar de los de la entrada?
+  bool get _fromBoard =>
+      kind != null && (entries.length > 1 || _first.tile == null);
+
+  String get title => _fromBoard ? kind!.title : _first.title;
+  IconData get icon => _fromBoard ? kind!.icon : _first.icon;
+
+  String get detail {
+    if (!_fromBoard) return _first.subtitle;
+    // Si de varias acciones solo queda una (quien solo ve un espacio puede
+    // exportar pero no importar), el detalle dice cuál.
+    if (kind == MoreTile.backups && entries.length == 1) return _first.title;
+    return kind!.detail;
+  }
+
+  /// La línea viva de una ficha de una sola entrada, si la tiene.
+  Widget? get preview => entries.length == 1 ? _first.preview : null;
+}
+
+/// Los dos tonos del cuadro del icono. En oscuro el fondo pastel deslumbraría:
+/// el trazo se aclara y el fondo es ese mismo trazo muy diluido sobre la ficha.
+(Color, Color) _tone(BuildContext context, MoreTile? kind) {
+  final scheme = Theme.of(context).colorScheme;
+  if (kind == null) {
+    return (scheme.surfaceContainerHighest, scheme.onSurface);
+  }
+  if (Theme.of(context).brightness == Brightness.light) {
+    return (kind.soft, kind.strong);
+  }
+  final strong = Color.lerp(kind.strong, Colors.white, .4)!;
+  return (
+    Color.alphaBlend(
+      strong.withValues(alpha: .2),
+      scheme.surfaceContainerLowest,
+    ),
+    strong,
+  );
+}
+
+class _IconSquare extends StatelessWidget {
+  const _IconSquare({required this.kind, required this.icon});
+  final MoreTile? kind;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final (soft, strong) = _tone(context, kind);
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: soft,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, size: 20, color: strong),
+    );
   }
 }
 
@@ -148,23 +325,11 @@ class _ProfileCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: scheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: scheme.outlineVariant),
+            borderRadius: BorderRadius.circular(22),
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: scheme.primaryContainer,
-                foregroundColor: scheme.onPrimaryContainer,
-                child: Text(
-                  profile.initial,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+              PistoAvatar(initial: profile.initial, size: 52),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -174,20 +339,44 @@ class _ProfileCard extends StatelessWidget {
                       profile.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onSurface,
+                      ),
                     ),
                     Text(
                       profile.detail,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 12),
+              // Solo dibujo: toda la tarjeta abre el perfil.
+              Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Perfil',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -196,44 +385,76 @@ class _ProfileCard extends StatelessWidget {
   }
 }
 
-/// Una entrada con vista previa: ficha con lo que hay dentro, el nombre y una
-/// línea de detalle.
+/// Una ficha: el icono en su cuadro de color, el nombre y una línea de detalle.
+/// Con una sola entrada la abre; con varias, ofrece elegir en una hoja.
 class _Tile extends StatelessWidget {
-  const _Tile({required this.entry});
-  final MoreEntry entry;
+  const _Tile({required this.tile});
+  final _TileData tile;
+
+  Future<void> _open(BuildContext context) async {
+    if (tile.entries.length == 1) {
+      tile.entries.first.onTap();
+      return;
+    }
+    final chosen = await showModalBottomSheet<MoreEntry>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => _ChoicesSheet(tile: tile),
+    );
+    chosen?.onTap();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
+    final detail = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: scheme.onSurfaceVariant,
+    );
+    final preview = tile.preview;
     return MergeSemantics(
       child: Semantics(
         button: true,
         child: _Pressable(
-          onTap: entry.onTap,
+          onTap: () => _open(context),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+            constraints: const BoxConstraints(minHeight: 84),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: scheme.surfaceContainerLowest,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: scheme.outlineVariant),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ExcludeSemantics(child: entry.preview!),
+                _IconSquare(kind: tile.kind, icon: tile.icon),
                 const Spacer(),
-                const SizedBox(height: 12),
-                Text(entry.title, style: theme.textTheme.titleSmall),
-                const SizedBox(height: 2),
+                const SizedBox(height: 10),
                 Text(
-                  entry.subtitle,
-                  maxLines: 2,
+                  tile.title,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.onSurface,
                   ),
                 ),
+                if (preview != null)
+                  DefaultTextStyle.merge(
+                    style: detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    child: preview,
+                  )
+                else
+                  Text(
+                    tile.detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: detail,
+                  ),
               ],
             ),
           ),
@@ -243,35 +464,55 @@ class _Tile extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({required this.entry});
-  final MoreEntry entry;
+/// Las opciones de una ficha que junta varias entradas: devuelve la elegida.
+class _ChoicesSheet extends StatelessWidget {
+  const _ChoicesSheet({required this.tile});
+  final _TileData tile;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      minVerticalPadding: 12,
-      leading: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                tile.title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final entry in tile.entries)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: _IconSquare(kind: tile.kind, icon: entry.icon),
+                title: Text(
+                  entry.title,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  entry.subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  color: scheme.onSurfaceVariant,
+                ),
+                onTap: () => Navigator.pop(context, entry),
+              ),
+          ],
         ),
-        child: Icon(entry.icon, size: 20, color: scheme.onSurface),
       ),
-      title: Text(entry.title, style: theme.textTheme.bodyLarge),
-      subtitle: Text(
-        entry.subtitle,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: scheme.onSurfaceVariant,
-        ),
-      ),
-      trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
-      onTap: entry.onTap,
     );
   }
 }

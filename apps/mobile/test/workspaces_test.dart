@@ -14,6 +14,7 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:money_manager/features/workspaces/workspace_repository.dart';
 import 'package:money_manager/features/workspaces/workspace_selection.dart';
 import 'package:money_manager/features/workspaces/workspaces_screen.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'widget_test.dart' show FakeAuth, FakeFinance;
 
@@ -209,7 +210,7 @@ void main() {
       );
       await openWorkspacePicker(tester);
       expect(find.text('Crear espacio'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.byIcon(LucideIcons.circleCheckBig), findsOneWidget);
       await press(tester, 'Personal');
       expect(
         tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
@@ -231,7 +232,7 @@ void main() {
       await auth.events.close();
     },
   );
-  testWidgets('spaces are flat rows, the active one marked in ink', (
+  testWidgets('each space is a white card, the active one marked in ink', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -246,10 +247,17 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Sin tarjetas con borde ni botones con contorno: filas con una línea fina.
+    // Cada espacio en su tarjeta blanca (sin borde), como los módulos de Más;
+    // sin botones con contorno.
     expect(find.byType(Card), findsNothing);
     expect(find.byType(OutlinedButton), findsNothing);
-    expect(find.byType(Divider), findsOneWidget);
+    final cards = find.byWidgetPredicate(
+      (w) =>
+          w is Material &&
+          w.borderRadius == BorderRadius.circular(24) &&
+          w.color == theme.colorScheme.surfaceContainerLowest,
+    );
+    expect(cards, findsNWidgets(2));
     // El «+» es redondo; la barra amarilla de ancho completo ya no existe.
     expect(tester.getSize(find.byTooltip('Crear espacio')).width, lessThan(57));
     expect(find.widgetWithText(FilledButton, 'Crear espacio'), findsNothing);

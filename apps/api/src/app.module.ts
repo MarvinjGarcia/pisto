@@ -12,6 +12,7 @@ import { StatisticsModule } from './statistics/statistics.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { WorkspacesModule } from './workspaces/workspaces.module.js';
 import { McpModule } from './mcp/mcp.module.js';
+import { InboxModule } from './inbox/inbox.module.js';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { McpModule } from './mcp/mcp.module.js';
     SettingsModule,
     WorkspacesModule,
     McpModule,
+    InboxModule,
   ],
   controllers: [AppController],
   providers: [AppService],

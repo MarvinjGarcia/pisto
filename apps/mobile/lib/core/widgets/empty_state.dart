@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../mascot/mascot.dart';
 import '../motion/motion.dart';
+
+export '../mascot/mascot.dart' show MascotPose;
 
 /// Pila de monedas dibujada con trazos finos: la ilustración de los estados
 /// vacíos. Usa colores del tema para verse bien en claro y oscuro y no depende
@@ -188,8 +191,12 @@ class EmptyState extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.compact = false,
+    this.mascot = MascotPose.search,
   });
   final String title, message;
+
+  /// Qué hace la mascota elegida; sin mascota, la pila de monedas.
+  final MascotPose mascot;
   final String? actionLabel;
   final VoidCallback? onAction;
 
@@ -207,7 +214,12 @@ class EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CoinIllustration(size: compact ? 72 : 112),
+          ListenableBuilder(
+            listenable: MascotStore.instance,
+            builder: (context, _) => MascotStore.instance.kind == null
+                ? CoinIllustration(size: compact ? 72 : 112)
+                : PistoMascot(pose: mascot, size: compact ? 92 : 140),
+          ),
           const SizedBox(height: 16),
           Semantics(
             header: true,

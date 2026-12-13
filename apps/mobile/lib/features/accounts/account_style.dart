@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/tinted_dot.dart';
 import '../../core/text.dart';
@@ -23,38 +24,38 @@ class AccountKindStyle {
 const accountKindStyles = <String, AccountKindStyle>{
   'cash': AccountKindStyle(
     'Efectivo',
-    Icons.payments_outlined,
-    Color(0xFF1D7A50),
+    LucideIcons.banknote,
+    Color(0xFF2E7D4F),
     'banknote',
-    '#1d7a50',
+    '#2e7d4f',
   ),
   'bank': AccountKindStyle(
     'Cuenta bancaria',
-    Icons.account_balance_outlined,
-    Color(0xFF2F6FB3),
+    LucideIcons.landmark,
+    Color(0xFF1F3FA0),
     'landmark',
-    '#2f6fb3',
+    '#1f3fa0',
   ),
   'cooperative': AccountKindStyle(
     'Cooperativa',
-    Icons.groups_outlined,
-    Color(0xFF2B7C86),
+    LucideIcons.users,
+    Color(0xFF0F6E73),
     'users',
-    '#2b7c86',
+    '#0f6e73',
   ),
   'credit': AccountKindStyle(
     'Tarjeta de crédito',
-    Icons.credit_card_outlined,
-    Color(0xFF8A5A9B),
+    LucideIcons.creditCard,
+    Color(0xFF2E3038),
     'credit-card',
-    '#8a5a9b',
+    '#2e3038',
   ),
   'other': AccountKindStyle(
     'Otra',
-    Icons.account_balance_wallet_outlined,
-    Color(0xFF6B6B6B),
+    LucideIcons.wallet,
+    Color(0xFF6A3FC4),
     'wallet',
-    '#6b6b6b',
+    '#6a3fc4',
   ),
 };
 

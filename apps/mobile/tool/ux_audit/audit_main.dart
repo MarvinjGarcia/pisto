@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:money_manager/core/mascot/mascot_store.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/biometric_lock.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
@@ -14,6 +15,7 @@ import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/features/backups/backup_files.dart';
 import 'package:money_manager/features/backups/backup_repository.dart';
 import 'package:money_manager/features/categories/category.dart';
+import 'package:money_manager/features/inbox/inbox_repository.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/settings/settings_repository.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
@@ -33,10 +35,15 @@ class AuditAccount {
     this.name,
     this.kind,
     this.currency,
-    this.opening,
-  );
+    this.opening, {
+    this.color,
+    this.design,
+  });
   final String id, name, kind, currency;
   final int opening;
+
+  /// El color y el fondo que la persona eligió para la tarjeta.
+  final String? color, design;
 }
 
 /// `normal` (datos ya ordenados), `legacy` (como una importación: categorías con
@@ -108,10 +115,40 @@ class AuditData {
               AuditAccount('a-fam', 'Préstamo familia', 'other', 'HNL', 0),
             ]
           : const [
-              AuditAccount('a-cash', 'Efectivo', 'cash', 'HNL', 350000),
-              AuditAccount('a-bank', 'Banco Atlántida', 'bank', 'HNL', 4200000),
-              AuditAccount('a-card', 'Tarjeta Visa', 'credit', 'HNL', 0),
-              AuditAccount('a-usd', 'Ahorros USD', 'bank', 'USD', 120000),
+              AuditAccount(
+                'a-cash',
+                'Efectivo',
+                'cash',
+                'HNL',
+                350000,
+                design: 'waves',
+              ),
+              AuditAccount(
+                'a-bank',
+                'Banco Atlántida',
+                'bank',
+                'HNL',
+                4200000,
+                color: '#1f3fa0',
+                design: 'topo',
+              ),
+              AuditAccount(
+                'a-card',
+                'Tarjeta Visa',
+                'credit',
+                'HNL',
+                0,
+                design: 'diagonal',
+              ),
+              AuditAccount(
+                'a-usd',
+                'Ahorros USD',
+                'bank',
+                'USD',
+                120000,
+                color: '#8e2f5a',
+                design: 'gradient',
+              ),
             ],
     );
     const specs = [
@@ -313,9 +350,27 @@ class FakeFinance implements FinanceRepository {
   FakeFinance(this.data);
   final AuditData data;
   @override
-  Future<List<Workspace>> workspaces() async => [_workspace];
+  Future<List<Workspace>> workspaces() async {
+    // ?slow=ms imita un servidor que tarda en contestar la primera vez, para
+    // ver la pantalla de carga y la cortina del arranque.
+    final slow = int.tryParse(Uri.base.queryParameters['slow'] ?? '');
+    if (slow != null && !_waited) {
+      _waited = true;
+      await Future<void>.delayed(Duration(milliseconds: slow));
+    }
+    return [_workspace];
+  }
+
+  bool _waited = false;
   @override
-  Future<List<Account>> accounts(String workspaceId) async => [
+  Future<List<Account>> accounts(String workspaceId) async {
+    // ?wait=ms deja las pantallas en sus esqueletos de carga ese tiempo.
+    final wait = int.tryParse(Uri.base.queryParameters['wait'] ?? '');
+    if (wait != null) await Future<void>.delayed(Duration(milliseconds: wait));
+    return _accounts();
+  }
+
+  List<Account> _accounts() => [
     for (final a in data.accounts)
       Account(
         id: a.id,
@@ -325,6 +380,8 @@ class FakeFinance implements FinanceRepository {
         included: true,
         archived: false,
         kind: a.kind,
+        color: a.color,
+        cardDesign: a.design ?? 'plain',
       ),
   ];
   @override
@@ -342,6 +399,8 @@ class FakeFinance implements FinanceRepository {
         d['kind'] as String? ?? old.kind,
         old.currency,
         old.opening,
+        color: d['color'] as String? ?? old.color,
+        design: d['cardDesign'] as String? ?? old.design,
       );
     }
     return (await accounts(w)).first;
@@ -421,6 +480,14 @@ class FakeMovements implements MovementRepository {
             return false;
           }
           if (f['kind'] != null && m['kind'] != f['kind']) return false;
+          // Como la API: «from» incluido, «to» excluido.
+          final at = DateTime.parse(m['occurred_at'] as String);
+          if (f['from'] != null && at.isBefore(DateTime.parse(f['from']!))) {
+            return false;
+          }
+          if (f['to'] != null && !at.isBefore(DateTime.parse(f['to']!))) {
+            return false;
+          }
           if (f['categoryId'] != null && m['category_id'] != f['categoryId']) {
             return false;
           }
@@ -502,6 +569,113 @@ typedef _Flow = ({
 
 /// Imita las reglas de la API: fechas civiles locales, ingresos y gastos sin
 /// transferencias ni saldos iniciales, tramos con ceros y saldo con todo.
+/// Avisos del banco «Por confirmar», inventados.
+class FakeInbox implements InboxRepository {
+  FakeInbox() {
+    final now = DateTime.now();
+    DateTime at(int days, int hour, int minute) =>
+        DateTime(now.year, now.month, now.day - days, hour, minute);
+    var n = 0;
+    void add(
+      String provider,
+      String kind,
+      int amount,
+      DateTime when,
+      String description, {
+      String? instrument,
+      String? account,
+      Map<String, dynamic>? duplicate,
+    }) => items.add(
+      PendingMovement({
+        'id': 'p-${n++}',
+        'provider': provider,
+        'kind': kind,
+        'amount_minor': '$amount',
+        'currency': 'HNL',
+        'occurred_at': when.toUtc().toIso8601String(),
+        'description': description,
+        'instrument': instrument,
+        'suggested_account_id': account,
+        'duplicate': duplicate,
+        'related_id': null,
+      }),
+    );
+    add(
+      'bac',
+      'expense',
+      14500,
+      at(0, 10, 32),
+      'Cafe Del Parque',
+      instrument: '4521',
+      account: 'a-card',
+    );
+    add(
+      'bac',
+      'expense',
+      80000,
+      at(0, 8, 10),
+      'Gasolinera Puma Norte',
+      instrument: '4521',
+      account: 'a-card',
+    );
+    add(
+      'atlantida',
+      'expense',
+      124560,
+      at(1, 18, 5),
+      'Supermercado La Colonia',
+      instrument: '3307',
+    );
+    add(
+      'kash',
+      'expense',
+      150000,
+      at(1, 20, 52),
+      'Kash a Ana López',
+      instrument: '9012',
+      account: 'a-cash',
+      duplicate: {
+        'id': 'm-1000',
+        'note': 'Préstamo Ana',
+        'occurred_at': at(1, 21, 0).toUtc().toIso8601String(),
+      },
+    );
+    add(
+      'promerica',
+      'income',
+      1500000,
+      at(2, 14, 16),
+      'Planilla Empresa · Primera Quincena',
+      account: 'a-nom',
+    );
+  }
+  final items = <PendingMovement>[];
+  @override
+  Future<List<PendingMovement>> pending(String workspace) async =>
+      List.of(items);
+  @override
+  Future<void> confirm(String w, String id, Map<String, Object?> data) async =>
+      items.removeWhere((i) => i.id == id);
+  @override
+  Future<void> discard(String w, String id) async {}
+  @override
+  Future<void> restore(String w, String id) async {}
+  @override
+  Future<List<NoticeKey>> keys(String workspace) async => [
+    NoticeKey({
+      'id': 'k-1',
+      'hint': 'Q7xe',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'last_used_at': DateTime.now().toUtc().toIso8601String(),
+    }),
+  ];
+  @override
+  Future<String> createKey(String workspace) async =>
+      'pisto_nk_9fKq2LmZ7vT1sXw4bN8cR3hY6uJ0pE5aDgQ7xe';
+  @override
+  Future<void> revokeKey(String w, String id) async {}
+}
+
 class FakeStatistics implements StatisticsRepository {
   @override
   Future<CategoryNotes> categoryNotes(
@@ -753,12 +927,8 @@ class FakeWorkspaces implements WorkspaceRepository {
     String name,
     String currency,
     bool defaults,
-  ) async => Workspace(
-    id: 'ws-new',
-    name: name,
-    currency: currency,
-    role: 'owner',
-  );
+  ) async =>
+      Workspace(id: 'ws-new', name: name, currency: currency, role: 'owner');
   @override
   Future<void> update(String id, String name, String currency) async {}
 }
@@ -874,6 +1044,13 @@ Future<void> main() async {
     preferences: _MemoryBiometric(),
   );
   await biometricLock.bind(auth.userId);
+  // ?mascot=barrito|guara|none elige la mascota (sin él, Bony).
+  final mascot = q['mascot'];
+  if (mascot != null) {
+    await MascotStore.instance.choose(
+      MascotKind.values.where((k) => k.name == mascot).firstOrNull,
+    );
+  }
   // ?screen=recovery imita abrir el enlace del correo de restablecimiento.
   if (q['screen'] == 'recovery') {
     Future<void>.delayed(
@@ -886,6 +1063,7 @@ Future<void> main() async {
       session: SessionController(auth),
       repository: FakeFinance(data),
       movements: FakeMovements(data),
+      inbox: FakeInbox(),
       statistics: FakeStatistics(data),
       settings: FakeSettings(),
       workspaces: FakeWorkspaces(),
@@ -899,6 +1077,8 @@ Future<void> main() async {
       theme: ThemeController(
         initial: q['theme'] == 'dark' ? ThemeMode.dark : ThemeMode.light,
         persist: false,
+        // ?season=patrio|navidad|verano|none; sin él, la del calendario.
+        season: q['season'] ?? ThemeController.seasonAuto,
       ),
     ),
   );

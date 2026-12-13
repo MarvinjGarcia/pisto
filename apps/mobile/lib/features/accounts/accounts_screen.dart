@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/motion/skeleton.dart';
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/catalog_controller.dart';
 import '../../core/motion/content_transition.dart';
@@ -19,7 +21,6 @@ import 'account_activity.dart';
 import 'account_form.dart';
 import 'account_style.dart';
 import 'account_wallet.dart';
-import '../../core/widgets/pisto_loader.dart';
 
 class AccountsScreen extends StatefulWidget {
   const AccountsScreen({
@@ -159,14 +160,14 @@ class _AccountsScreenState extends State<AccountsScreen> {
                         onPressed: _busy || _catalog.error != null
                             ? null
                             : () => _edit(),
-                        icon: const Icon(Icons.add),
+                        icon: const Icon(LucideIcons.plus),
                       )
                     : null,
               ),
               if (canWrite && unclassified > 0 && !_catalog.loading) ...[
                 const SizedBox(height: 12),
                 HintBanner(
-                  icon: Icons.category_outlined,
+                  icon: LucideIcons.shapes,
                   title: unclassified == 1
                       ? '1 cuenta sin tipo'
                       : '$unclassified cuentas sin tipo',
@@ -196,14 +197,27 @@ class _AccountsScreenState extends State<AccountsScreen> {
               ],
               const SizedBox(height: 8),
               if (_catalog.loading)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: PistoLoader()),
+                // Las tarjetas de las cuentas, mientras llegan.
+                Semantics(
+                  label: 'Cargando cuentas',
+                  liveRegion: true,
+                  child: const ExcludeSemantics(
+                    child: Column(
+                      children: [
+                        Skeleton(height: 132, radius: 26),
+                        SizedBox(height: 12),
+                        Skeleton(height: 132, radius: 26),
+                        SizedBox(height: 12),
+                        Skeleton(height: 132, radius: 26),
+                      ],
+                    ),
+                  ),
                 )
               else if (_catalog.error != null)
                 ErrorPanel(message: _catalog.error!, retry: _catalog.load)
               else if (all.isEmpty)
                 EmptyState(
+                  mascot: MascotPose.card,
                   title: 'Crea tu primera cuenta',
                   message: 'Una cuenta es donde está tu dinero: efectivo, una cuenta de banco o una tarjeta. Con ella ya puedes registrar movimientos.',
                   actionLabel: canWrite ? 'Crear mi primera cuenta' : null,
@@ -212,6 +226,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
               else if (shown.isEmpty)
                 EmptyState(
                   compact: true,
+                  mascot: MascotPose.sleep,
                   title: 'No hay cuentas archivadas',
                   message: 'Archivar conserva el historial y los saldos; la cuenta deja de ofrecerse en nuevos movimientos.',
                 )
@@ -234,11 +249,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
                       icon: accountKindStyle(selected.kind).icon,
                       label: accountKindStyle(selected.kind).label,
                     ),
-                    _Fact(icon: Icons.public, label: selected.currency),
+                    _Fact(icon: LucideIcons.globe, label: selected.currency),
                     _Fact(
                       icon: selected.included
-                          ? Icons.check_circle_outline
-                          : Icons.remove_circle_outline,
+                          ? LucideIcons.circleCheck
+                          : LucideIcons.circleMinus,
                       label: selected.included
                           ? 'Suma al saldo total'
                           : 'Fuera del saldo total',
@@ -257,13 +272,13 @@ class _AccountsScreenState extends State<AccountsScreen> {
                       FilledButton.icon(
                         style: compactButtonStyle,
                         onPressed: _busy ? null : () => _edit(selected),
-                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        icon: const Icon(LucideIcons.pencil, size: 18),
                         label: const Text('Editar cuenta'),
                       ),
                       TextButton.icon(
                         style: compactButtonStyle,
                         onPressed: _busy ? null : () => _archive(selected),
-                        icon: const Icon(Icons.archive_outlined, size: 18),
+                        icon: const Icon(LucideIcons.archive, size: 18),
                         label: const Text('Archivar cuenta'),
                       ),
                     ],

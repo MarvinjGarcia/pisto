@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/widgets/screen_title.dart';
@@ -76,42 +77,42 @@ class _ExportBackupScreenState extends State<ExportBackupScreen> {
         Text('Incluye', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
         const BackupFact(
-          icon: Icons.check,
+          icon: LucideIcons.check,
           text: 'Cuentas, con sus saldos iniciales',
         ),
-        const BackupFact(icon: Icons.check, text: 'Categorías'),
+        const BackupFact(icon: LucideIcons.check, text: 'Categorías'),
         const BackupFact(
-          icon: Icons.check,
+          icon: LucideIcons.check,
           text: 'Movimientos, también los archivados y las anulaciones',
         ),
         const SizedBox(height: 14),
         Text('No incluye', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
         const BackupFact(
-          icon: Icons.remove,
+          icon: LucideIcons.minus,
           text: 'Usuarios, contraseñas ni permisos',
           muted: true,
         ),
         const BackupFact(
-          icon: Icons.remove,
+          icon: LucideIcons.minus,
           text: 'Historial de ediciones',
           muted: true,
         ),
         const BackupFact(
-          icon: Icons.remove,
+          icon: LucideIcons.minus,
           text: 'Compatibilidad con Money Manager',
           muted: true,
         ),
         const SizedBox(height: 18),
         const BackupCallout(
-          icon: Icons.lock_open_outlined,
+          icon: LucideIcons.lockOpen,
           title: 'El archivo no está cifrado',
           message: 'Contiene tus datos financieros privados. Guárdalo en un lugar donde solo tú puedas abrirlo.',
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
           onPressed: _busy ? null : _export,
-          icon: const Icon(Icons.file_upload_outlined),
+          icon: const Icon(LucideIcons.upload),
           label: Text(
             _busy ? 'Preparando respaldo…' : 'Exportar y guardar archivo',
           ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/money_format.dart';
@@ -199,7 +200,7 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
           ],
           OutlinedButton.icon(
             onPressed: _busy || !widget.workspace.canWrite ? null : _pick,
-            icon: const Icon(Icons.folder_open),
+            icon: const Icon(LucideIcons.folderOpen),
             label: Text(
               _file == null ? 'Seleccionar archivo' : 'Cambiar archivo',
             ),
@@ -286,7 +287,7 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
             if (preview.existingWorkspace != null) ...[
               const SizedBox(height: 12),
               BackupCallout(
-                icon: Icons.info_outline,
+                icon: LucideIcons.info,
                 title: 'Este respaldo ya se importó',
                 message: 'Se abrirá su espacio sin duplicar datos.',
                 color: Theme.of(context).colorScheme.onSurface,
@@ -295,7 +296,7 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
             if (preview.warnings.isNotEmpty) ...[
               const SizedBox(height: 12),
               BackupCallout(
-                icon: Icons.warning_amber_rounded,
+                icon: LucideIcons.triangleAlert,
                 title: preview.warnings.length == 1
                     ? '1 advertencia'
                     : '${preview.warnings.length} advertencias',
@@ -376,7 +377,7 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
               onPressed: _busy || !_accepted || !widget.workspace.canWrite
                   ? null
                   : _confirm,
-              icon: const Icon(Icons.file_download_outlined),
+              icon: const Icon(LucideIcons.download),
               label: Text(
                 _attemptName == null
                     ? 'Confirmar importación'

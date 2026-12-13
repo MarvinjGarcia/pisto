@@ -17,6 +17,7 @@ import 'package:money_manager/features/statistics/statistics_repository.dart';
 
 import 'statistics_test.dart' show FakeStatistics, emptyNotes;
 import 'widget_test.dart' show FakeAuth;
+
 import 'package:money_manager/core/widgets/pisto_loader.dart';
 
 CategoryTotal food({String amount = '70000', int count = 11}) => CategoryTotal({
@@ -53,8 +54,8 @@ void main() {
   late FakeStatistics repository;
 
   setUpAll(() async {
-    final fonts = FontLoader('Figtree')
-      ..addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'));
+    final fonts = FontLoader('Gabarito')
+      ..addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'));
     final icons = FontLoader('MaterialIcons')
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
     await fonts.load();
@@ -81,9 +82,8 @@ void main() {
           debugShowCheckedModeBanner: false,
           theme: pistoTheme(brightness),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(scale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
           home: Builder(
@@ -135,9 +135,8 @@ void main() {
       final image = await boundary.toImage();
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       await Directory(directory).create(recursive: true);
-      await File(
-        '$directory/$name.png',
-      ).writeAsBytes(bytes!.buffer.asUint8List());
+      await File('$directory/$name.png')
+          .writeAsBytes(bytes!.buffer.asUint8List());
       image.dispose();
     });
   }
@@ -241,9 +240,7 @@ void main() {
       });
     }
 
-    testWidgets('hides the amounts when the totals are hidden', (
-      tester,
-    ) async {
+    testWidgets('hides the amounts when the totals are hidden', (tester) async {
       repository.notesResponse = notes();
       await open(tester, hidden: true, onOpenMovements: () {});
       expect(find.text('L 298.00'), findsNothing);

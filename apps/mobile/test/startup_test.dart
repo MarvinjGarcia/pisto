@@ -19,8 +19,8 @@ class PendingWorkspaces extends FakeFinance {
 
 void main() {
   setUpAll(() async {
-    final fonts = FontLoader('Figtree');
-    fonts.addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'));
+    final fonts = FontLoader('Gabarito');
+    fonts.addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'));
     await fonts.load();
   });
   for (final brightness in Brightness.values) {

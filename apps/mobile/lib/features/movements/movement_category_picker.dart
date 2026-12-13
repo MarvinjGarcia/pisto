@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'dart:math' as math;
+
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../../core/text.dart';
 import '../../core/motion/content_transition.dart';
 import '../../core/motion/motion.dart';
@@ -93,7 +97,7 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
           onSubmitted: (_) => FocusScope.of(context).unfocus(),
           decoration: const InputDecoration(
             hintText: 'Buscar categoría',
-            prefixIcon: Icon(Icons.search_rounded),
+            prefixIcon: Icon(LucideIcons.search),
             isDense: true,
             // Sin etiqueta: relleno propio para que el texto quede centrado.
             contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
@@ -164,8 +168,8 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
                         const SizedBox(width: 8),
                         Icon(
                           expanded == group.key
-                              ? Icons.expand_less
-                              : Icons.expand_more,
+                              ? LucideIcons.chevronUp
+                              : LucideIcons.chevronDown,
                           size: 20,
                         ),
                       ],
@@ -263,7 +267,7 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
                                     child: Padding(
                                       padding: const EdgeInsets.all(3),
                                       child: Icon(
-                                        Icons.check,
+                                        LucideIcons.check,
                                         size: 14,
                                         color: theme.colorScheme.surface,
                                       ),
@@ -289,4 +293,176 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
       );
     },
   );
+}
+
+const movementCategoryAllKey = ValueKey<String>('movement-category-all');
+
+/// Las categorías en una fila de chips que se desliza, las más usadas primero,
+/// como en la hoja de Registrar. «Ver todas», junto al título, abre el selector
+/// completo con búsqueda y grupos.
+class CategoryChipRow extends StatelessWidget {
+  const CategoryChipRow({
+    super.key,
+    required this.categories,
+    required this.frequentIds,
+    required this.selected,
+    required this.onSelected,
+    this.label = 'Categoría',
+    this.shown = 8,
+  });
+
+  /// Ya ordenadas: las más usadas primero.
+  final List<Category> categories;
+  final Set<String> frequentIds;
+  final String? selected;
+  final ValueChanged<String>? onSelected;
+  final String label;
+  final int shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = categories.map(movementCategoryPresentation).toList();
+    final row = all.take(shown).toList();
+    // La elegida desde «Todas» se trae al frente para que se vea.
+    final picked = all.where((c) => c.id == selected).firstOrNull;
+    if (picked != null && !row.contains(picked)) row.insert(0, picked);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            if (all.length > row.length)
+              TextButton.icon(
+                key: movementCategoryAllKey,
+                onPressed: onSelected == null ? null : () => _openAll(context),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                icon: const Icon(LucideIcons.layoutGrid, size: 16),
+                label: Text('Ver todas (${all.length})'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          // Crece con la letra grande para que los nombres no se corten.
+          height: math.max(44, MediaQuery.textScalerOf(context).scale(14) + 30),
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            children: [
+              for (final category in row) ...[
+                _CategoryChip(
+                  category: category,
+                  selected: category.id == selected,
+                  onTap: onSelected == null
+                      ? null
+                      : () {
+                          FocusScope.of(context).unfocus();
+                          onSelected!(category.id);
+                        },
+                ),
+                const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openAll(BuildContext context) async {
+    FocusScope.of(context).unfocus();
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .8,
+        maxChildSize: .95,
+        builder: (_, controller) => ListView(
+          controller: controller,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          children: [
+            Text('Categorías', style: Theme.of(sheet).textTheme.titleLarge),
+            const SizedBox(height: 16),
+            MovementCategoryPicker(
+              categories: categories,
+              frequentIds: frequentIds,
+              selected: selected,
+              onSelected: (id) => Navigator.pop(sheet, id),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (id != null) onSelected?.call(id);
+  }
+}
+
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
+  final Category category;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: category.name,
+      excludeSemantics: true,
+      child: AnimatedContainer(
+        duration: motionDuration(context, const Duration(milliseconds: 160)),
+        decoration: BoxDecoration(
+          // La elegida, en tinta; las demás, blancas sobre el papel.
+          color: selected ? scheme.onSurface : scheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            key: ValueKey('movement-category-${category.id}'),
+            borderRadius: BorderRadius.circular(999),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CategoryDot(category: category, size: 30),
+                  const SizedBox(width: 8),
+                  Text(
+                    category.name,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: selected ? scheme.surface : scheme.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

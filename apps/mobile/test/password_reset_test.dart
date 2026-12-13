@@ -259,19 +259,19 @@ void main() {
       tester,
     ) async {
       await app(tester);
-      expect(find.text('Saldo total'), findsOneWidget);
+      expect(find.text('Tienes en total'), findsOneWidget);
       auth.recoveryEvents.add(null);
       await tester.pumpAndSettle();
       expect(session.recovering, isTrue);
       expect(find.text('Crea una contraseña nueva'), findsOneWidget);
-      expect(find.text('Saldo total'), findsNothing);
+      expect(find.text('Tienes en total'), findsNothing);
       await tester.enterText(find.byType(TextFormField).at(0), 'clave-larga-1');
       await tester.enterText(find.byType(TextFormField).at(1), 'clave-larga-1');
       await tester.tap(find.text('Guardar contraseña'));
       await tester.pumpAndSettle();
       expect(auth.passwords, ['clave-larga-1']);
       expect(session.recovering, isFalse);
-      expect(find.text('Saldo total'), findsOneWidget);
+      expect(find.text('Tienes en total'), findsOneWidget);
     });
 
     testWidgets('skipping goes back to the app, still signed in', (
@@ -282,7 +282,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ahora no'));
       await tester.pumpAndSettle();
-      expect(find.text('Saldo total'), findsOneWidget);
+      expect(find.text('Tienes en total'), findsOneWidget);
       expect(auth.passwords, isEmpty);
     });
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/auth/session_controller.dart';
+import '../../core/avatar/avatar.dart';
 import '../../core/theme/theme_controller.dart';
 import '../settings/settings_repository.dart';
 import 'finance_repository.dart';
@@ -42,10 +44,47 @@ class ProfileSheet extends StatelessWidget {
                 final title = name.isNotEmpty ? name : (email ?? 'Mi cuenta');
                 return Row(
                   children: [
-                    CircleAvatar(
-                      radius: 24,
-                      child: Text(
-                        avatarInitial(name.isNotEmpty ? name : email),
+                    // Tocarlo abre la hoja de avatares.
+                    Tooltip(
+                      message: 'Cambiar avatar',
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => showAvatarPicker(
+                          context,
+                          initial: avatarInitial(
+                            name.isNotEmpty ? name : email,
+                          ),
+                        ),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            PistoAvatar(
+                              initial: avatarInitial(
+                                name.isNotEmpty ? name : email,
+                              ),
+                              size: 52,
+                            ),
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerLowest,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outlineVariant,
+                                  ),
+                                ),
+                                child: const Icon(LucideIcons.pencil, size: 12),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -76,7 +115,7 @@ class ProfileSheet extends StatelessWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
-                  protected ? Icons.lock_outline : Icons.layers_outlined,
+                  protected ? LucideIcons.lock : LucideIcons.layers,
                 ),
                 title: const Text('Cambiar espacio'),
                 subtitle: workspace == null
@@ -86,7 +125,7 @@ class ProfileSheet extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(LucideIcons.chevronRight),
                 onTap: onChangeSpace,
               ),
             ],
@@ -115,7 +154,7 @@ class ProfileSheet extends StatelessWidget {
             const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.logout),
+              leading: const Icon(LucideIcons.logOut),
               title: const Text('Cerrar sesión'),
               onTap: () {
                 Navigator.pop(context);

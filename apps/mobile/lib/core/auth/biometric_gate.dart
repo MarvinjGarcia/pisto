@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'biometric_lock.dart';
 import 'session_controller.dart';
@@ -12,7 +13,7 @@ class BiometricGate extends StatefulWidget {
     required this.lock,
     required this.session,
     required this.child,
-    this.backgroundGracePeriod = const Duration(minutes: 5),
+    this.backgroundGracePeriod = backgroundUnlockGracePeriod,
     this.now = DateTime.now,
   });
   final BiometricLock lock;
@@ -136,7 +137,7 @@ class _BiometricGateState extends State<BiometricGate>
                                       _leaving
                                   ? null
                                   : widget.lock.unlock,
-                              icon: const Icon(Icons.fingerprint),
+                              icon: const Icon(LucideIcons.fingerprintPattern),
                               label: Text(
                                 widget.lock.busy
                                     ? 'Verificando…'

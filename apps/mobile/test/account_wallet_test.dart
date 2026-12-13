@@ -9,12 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/features/accounts/account_wallet.dart';
-import 'package:money_manager/features/accounts/account_wallet_selector.dart';
 import 'package:money_manager/features/accounts/account_form.dart';
 import 'package:money_manager/features/accounts/accounts_screen.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'catalog_test.dart' show CatalogFake, workspace, showForm;
 import 'movements_test.dart' show FakeMovements;
@@ -122,7 +122,7 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.close))
+          .widget<IconButton>(find.widgetWithIcon(IconButton, LucideIcons.x))
           .onPressed,
       isNull,
     );
@@ -244,8 +244,8 @@ void main() {
   });
   setUpAll(() async {
     await (FontLoader(
-      'Figtree',
-    )..addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'))).load();
+      'Gabarito',
+    )..addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'))).load();
     await (FontLoader(
       'MaterialIcons',
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
@@ -284,132 +284,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'wallet explores locally and only commits a final account selection',
-    (tester) async {
-      final finance = CatalogFake()..accountRows.addAll(accounts());
-      final movements = _SinglePageMovements();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: MovementsScreen(
-              workspace: workspace,
-              finance: finance,
-              repository: movements,
-              showCreateButton: false,
-            ),
+  testWidgets('account chips in Movimientos keep the type filter', (
+    tester,
+  ) async {
+    final finance = CatalogFake()..accountRows.addAll(accounts());
+    final movements = _SinglePageMovements();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MovementsScreen(
+            workspace: workspace,
+            finance: finance,
+            repository: movements,
+            showCreateButton: false,
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
-      await tester.pumpAndSettle();
-      final requests = movements.filters.length;
-      await tester.tap(find.text('Todas las cuentas'));
-      await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView).last, const Offset(0, -200));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Buscar cuenta'),
-        'crédito',
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Tarjeta de crédito'), findsWidgets);
-      expect(movements.filters.length, requests);
-      await tester.tap(find.byTooltip('Cerrar selector'));
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests);
-      await tester.tap(find.byTooltip('Ver todas las cuentas'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Banco principal'));
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests + 1);
-      expect(movements.filters.last['accountId'], 'bank');
-      expect(movements.filters.last['kind'], 'expense');
-      await tester.tap(find.byTooltip('Ver todas las cuentas'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Banco principal').last);
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests + 1);
-      await tester.tap(find.byTooltip('Ver todas las cuentas'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Todas las cuentas'));
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests + 2);
-      expect(movements.filters.last.containsKey('accountId'), false);
-      expect(movements.filters.last['kind'], 'expense');
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'movement wallet commits swipes only on release and wraps accounts',
-    (tester) async {
-      final finance = CatalogFake()..accountRows.addAll(accounts());
-      final movements = _SinglePageMovements();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: MovementsScreen(
-              workspace: workspace,
-              finance: finance,
-              repository: movements,
-              showCreateButton: false,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final requests = movements.filters.length;
-      final stack = find.byKey(const ValueKey('movement-wallet-stack'));
-      final smallDrag = await tester.startGesture(tester.getCenter(stack));
-      await smallDrag.moveBy(const Offset(-24, 0));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(movements.filters.length, requests);
-      await smallDrag.up();
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests);
-      final swipe = await tester.startGesture(tester.getCenter(stack));
-      await swipe.moveBy(const Offset(-24, 0));
-      await tester.pump(const Duration(milliseconds: 16));
-      await swipe.moveBy(const Offset(-96, 0));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(movements.filters.length, requests);
-      await swipe.up();
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests + 1);
-      expect(movements.filters.last['accountId'], 'bank');
-      // Lanzarla a la derecha también trae la que asomaba detrás.
-      await tester.drag(stack, const Offset(150, 0));
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests + 2);
-      expect(movements.filters.last['accountId'], 'cash');
-      await tester.drag(stack, const Offset(150, 0));
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests + 3);
-      expect(movements.filters.last['accountId'], 'credit');
-      await tester.tap(find.text('Tarjeta de crédito').first);
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Buscar cuenta'),
-        'Efectivo',
-      );
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests + 3);
-      await tester.tap(
-        find
-            .byWidgetPredicate(
-              (widget) =>
-                  widget is AccountWalletCard && widget.account?.id == 'cash',
-            )
-            .last,
-      );
-      await tester.pumpAndSettle();
-      expect(movements.filters.length, requests + 4);
-      expect(movements.filters.last['accountId'], 'cash');
-      expect(tester.takeException(), isNull);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Ya no hay billetera de tarjetas en Movimientos: las cuentas son chips.
+    expect(find.byType(AccountWalletCard), findsNothing);
+    expect(find.text('Todas las cuentas'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
+    await tester.pumpAndSettle();
+    final requests = movements.filters.length;
+    final bank = find.byKey(const ValueKey('movements-account-bank'));
+    await tester.ensureVisible(bank);
+    await tester.pumpAndSettle();
+    await tester.tap(bank);
+    await tester.pumpAndSettle();
+    expect(movements.filters.length, requests + 1);
+    expect(movements.filters.last['accountId'], 'bank');
+    expect(movements.filters.last['kind'], 'expense');
+    final credit = find.byKey(const ValueKey('movements-account-credit'));
+    await tester.ensureVisible(credit);
+    await tester.pumpAndSettle();
+    await tester.tap(credit);
+    await tester.pumpAndSettle();
+    expect(movements.filters.last['accountId'], 'credit');
+    // Tocar otra vez la elegida vuelve a todas las cuentas, con el mismo tipo.
+    await tester.tap(credit);
+    await tester.pumpAndSettle();
+    expect(movements.filters.length, requests + 3);
+    expect(movements.filters.last.containsKey('accountId'), false);
+    expect(movements.filters.last['kind'], 'expense');
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('wallet masks balances and fits large text without animation', (
     tester,
@@ -445,58 +365,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('selector supports private balances, large text and keyboard', (
-    tester,
-  ) async {
-    final privacy = PrivacyController()..setHideTotals(true);
-    addTearDown(privacy.dispose);
-    tester.view.physicalSize = const Size(320, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    var selections = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: const TextScaler.linear(2),
-            disableAnimations: true,
-          ),
-          child: PrivacyScope(controller: privacy, child: child!),
-        ),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: AccountWalletSelector(
-              accounts: accounts(),
-              selected: 'bank',
-              onSelected: (_) => selections++,
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Ver todas las cuentas'));
-    await tester.pumpAndSettle();
-    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Buscar cuenta'),
-      'Efectivo',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('L 2,500.00'), findsNothing);
-    expect(find.text('••••'), findsWidgets);
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.byTooltip('Cerrar selector'));
-    await tester.pumpAndSettle();
-    expect(selections, 0);
-    expect(tester.takeException(), isNull);
-  });
-
   for (final brightness in Brightness.values) {
     for (final module in [
       'accounts',
       'movements',
-      'selector',
       'editor',
       'design',
       'colors',
@@ -514,7 +386,7 @@ void main() {
               debugShowCheckedModeBanner: false,
               theme: pistoTheme(brightness),
               home: Scaffold(
-                body: module != 'movements' && module != 'selector'
+                body: module != 'movements'
                     ? AccountsScreen(repository: finance, workspace: workspace)
                     : MovementsScreen(
                         workspace: workspace,
@@ -527,10 +399,6 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        if (module == 'selector') {
-          await tester.tap(find.byTooltip('Ver todas las cuentas'));
-          await tester.pumpAndSettle();
-        }
         if (module == 'editor' || module == 'design' || module == 'colors') {
           await tester.scrollUntilVisible(find.text('Editar cuenta'), 150);
           await tester.tap(find.text('Editar cuenta'));

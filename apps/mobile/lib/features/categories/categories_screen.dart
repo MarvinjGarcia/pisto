@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/motion/skeleton.dart';
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/catalog_controller.dart';
 import '../../core/motion/content_transition.dart';
@@ -10,12 +12,12 @@ import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/hint_banner.dart';
 import '../../core/widgets/screen_title.dart';
 import '../workspaces/finance_repository.dart';
+import '../movements/movement_row.dart';
 import 'category.dart';
 import 'category_dot.dart';
 import 'category_form.dart';
 import 'category_organizer.dart';
 import 'category_suggestions.dart';
-import '../../core/widgets/pisto_loader.dart';
 
 class CategoriesScreen extends StatefulWidget {
   const CategoriesScreen({
@@ -160,7 +162,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         onPressed: _busy || _catalog.error != null
                             ? null
                             : () => _edit(),
-                        icon: const Icon(Icons.add),
+                        icon: const Icon(LucideIcons.plus),
                       )
                     : null,
               ),
@@ -196,7 +198,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                           onSelected: (_) => setState(() => _kind = value),
                         ),
                       FilterChip(
-                        avatar: const Icon(Icons.archive_outlined, size: 16),
+                        avatar: const Icon(LucideIcons.archive, size: 16),
                         label: const Text('Archivadas'),
                         selected: _archived,
                         onSelected: (value) =>
@@ -211,21 +213,43 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     onChanged: (value) => setState(() => _query = value),
                     decoration: const InputDecoration(
                       labelText: 'Buscar categoría',
-                      prefixIcon: Icon(Icons.search),
+                      prefixIcon: Icon(LucideIcons.search),
                     ),
                   ),
                 ],
               ],
               const SizedBox(height: 8),
               if (_catalog.loading)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: PistoLoader()),
+                // Las filas de categorías, mientras llegan.
+                Semantics(
+                  label: 'Cargando categorías',
+                  liveRegion: true,
+                  child: ExcludeSemantics(
+                    child: SkeletonPanel(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < 6; i++)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(
+                                children: [
+                                  const Skeleton(height: 36, circle: true),
+                                  const SizedBox(width: 12),
+                                  Skeleton(width: 90.0 + (i % 3) * 34),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 )
               else if (_catalog.error != null)
                 ErrorPanel(message: _catalog.error!, retry: _catalog.load)
               else if (all.isEmpty)
                 EmptyState(
+                  mascot: MascotPose.think,
                   title: 'Aún no tienes categorías',
                   message: 'Las categorías te dicen en qué gastas y de dónde viene tu dinero: comida, transporte, salario…',
                   actionLabel: canWrite ? 'Crear mi primera categoría' : null,
@@ -249,7 +273,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         : [(_kind, null)]) ...[
                   if (label != null && shown.any((c) => c.kind == kind)) ...[
                     Padding(
-                      padding: const EdgeInsets.only(top: 18, bottom: 4),
+                      padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
                       child: Semantics(
                         header: true,
                         child: Text(
@@ -261,15 +285,26 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                       ),
                     ),
                   ],
-                  for (final category in shown.where(
-                    (c) => label == null || c.kind == kind,
+                  // Cada sección en su tarjeta blanca, como los días de
+                  // Movimientos.
+                  for (final (index, category, last) in _indexed(
+                    shown.where((c) => label == null || c.kind == kind),
                   ))
-                    _CategoryRow(
-                      category: category,
-                      canWrite: canWrite,
-                      busy: _busy,
-                      onEdit: () => _edit(category),
-                      onArchive: () => _archive(category),
+                    DayCard(
+                      top: index == 0,
+                      topGap: label == null,
+                      bottom: last,
+                      divider: index > 0,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: index == 0 ? 6 : 0),
+                        child: _CategoryRow(
+                          category: category,
+                          canWrite: canWrite,
+                          busy: _busy,
+                          onEdit: () => _edit(category),
+                          onArchive: () => _archive(category),
+                        ),
+                      ),
                     ),
                 ],
                 Padding(
@@ -291,6 +326,14 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   );
 }
 
+/// Cada elemento con su posición y si es el último.
+Iterable<(int, T, bool)> _indexed<T>(Iterable<T> items) {
+  final list = items.toList();
+  return [
+    for (final (i, item) in list.indexed) (i, item, i == list.length - 1),
+  ];
+}
+
 class _CategoryRow extends StatelessWidget {
   const _CategoryRow({
     required this.category,
@@ -308,7 +351,7 @@ class _CategoryRow extends StatelessWidget {
     return InkWell(
       onTap: canWrite && !category.archived && !busy ? onEdit : null,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.fromLTRB(14, 6, 2, 6),
         child: Row(
           children: [
             Opacity(
@@ -324,7 +367,9 @@ class _CategoryRow extends StatelessWidget {
                     category.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   // El tipo ya lo dice la sección; aquí solo lo que añade algo.
                   if (category.archived)

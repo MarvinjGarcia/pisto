@@ -4,8 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../api/server_warmup.dart';
+import '../mascot/mascot.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.g.dart';
+import '../widgets/pisto_loader.dart';
 import 'junta_pisto.dart';
 import 'pisto_logo.dart';
 
@@ -21,21 +23,40 @@ import 'pisto_logo.dart';
 /// Se ve una sola vez por apertura: las pantallas de espera que vienen después
 /// (al cambiar de árbol en el arranque, la biometría) siguen donde iba.
 class PistoBrandIntro extends StatefulWidget {
-  const PistoBrandIntro({super.key, this.loading = true, this.height = 56});
+  const PistoBrandIntro({
+    super.key,
+    this.loading = true,
+    this.height = 56,
+    this.exit,
+    this.exitTarget,
+  });
   final bool loading;
 
   /// Alto del logotipo ya armado.
   final double height;
 
-  static const entryDuration = Duration(milliseconds: 1500);
+  /// La salida hacia Inicio (0 a 1): el logotipo viaja hasta [exitTarget] (el
+  /// logo del encabezado) encogiéndose a su tamaño, y el lema se apaga.
+  final Animation<double>? exit;
+  final GlobalKey? exitTarget;
+
+  static const entryDuration = Duration(milliseconds: 1100);
 
   /// Hasta dónde llegó la entrada en esta apertura (0 a 1), compartido por
-  /// todas las pantallas de espera.
-  static double _entryDone = 0;
+  /// todas las pantallas de espera: la que viene sigue donde iba la anterior.
+  static final progress = ValueNotifier<double>(0);
+  static double get _entryDone => progress.value;
+  static set _entryDone(double value) => progress.value = value;
+
+  /// Si la entrada llegó a pintarse en esta apertura.
+  static bool shown = false;
 
   /// Para pruebas: que la próxima entrada empiece de cero.
   @visibleForTesting
-  static void resetEntry() => _entryDone = 0;
+  static void resetEntry() {
+    _entryDone = 0;
+    shown = false;
+  }
 
   @override
   State<PistoBrandIntro> createState() => _PistoBrandIntroState();
@@ -72,6 +93,7 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
   @override
   void initState() {
     super.initState();
+    PistoBrandIntro.shown = true;
     _entry.addListener(() {
       if (_entry.value > PistoBrandIntro._entryDone) {
         PistoBrandIntro._entryDone = _entry.value;
@@ -109,6 +131,37 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
     _syncHop();
   }
 
+  /// Dónde estaba el logotipo y adónde va, medidos al empezar la salida.
+  (Rect, Rect)? _flight;
+
+  Matrix4? _exitTransform(double exit) {
+    if (exit <= 0) return null;
+    if (_flight == null) {
+      final from = _paintKey.currentContext?.findRenderObject();
+      final to = widget.exitTarget?.currentContext?.findRenderObject();
+      if (from is! RenderBox || !from.hasSize) return null;
+      final start = from.localToGlobal(Offset.zero) & from.size;
+      final end = to is RenderBox && to.hasSize && to.attached
+          ? to.localToGlobal(Offset.zero) & to.size
+          : start.shift(const Offset(0, -80));
+      _flight = (start, end);
+    }
+    final (start, end) = _flight!;
+    final t = const Interval(
+      0,
+      .78,
+      curve: Curves.easeInOutCubic,
+    ).transform(exit);
+    final scale = 1 + (end.height / start.height - 1) * t;
+    final move = (end.center - start.center) * t;
+    // Alrededor del centro del dibujo: se mueve y se encoge a la vez.
+    final half = start.size.center(Offset.zero);
+    return Matrix4.identity()
+      ..translateByDouble(move.dx + half.dx, move.dy + half.dy, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1)
+      ..translateByDouble(-half.dx, -half.dy, 0, 1);
+  }
+
   /// El salto solo mientras se carga, y cuando la entrada ya terminó.
   void _syncHop() {
     if (!widget.loading || reduceMotion(context)) {
@@ -141,16 +194,20 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
     }
     final width = widget.height * frame.width / frame.height;
     return AnimatedBuilder(
-      animation: Listenable.merge([_entry, _hop]),
+      animation: Listenable.merge([_entry, _hop, ?widget.exit]),
       builder: (context, _) {
         if (_entry.value < 1) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
         }
-        final tagline = const Interval(
-          .72,
-          1,
-          curve: Curves.easeOut,
-        ).transform(_entry.value);
+        final exit = widget.exit?.value ?? 0;
+        final tagline =
+            const Interval(
+              .72,
+              1,
+              curve: Curves.easeOut,
+            ).transform(_entry.value) *
+            (1 - const Interval(0, .3).transform(exit));
+        final flight = _exitTransform(exit);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -158,16 +215,21 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
               label: 'Pisto',
               image: true,
               excludeSemantics: true,
-              child: CustomPaint(
-                key: _paintKey,
-                size: Size(width, widget.height),
-                painter: _IntroPainter(
-                  entry: _entry.value,
-                  hop: _entry.value < 1 ? 0 : _hopHeight(_hop.value),
-                  ink: colors.onSurface,
-                  layers: layers,
-                  frame: frame,
-                  toScreenCenter: _toScreenCenter,
+              child: Transform(
+                transform: flight ?? Matrix4.identity(),
+                child: CustomPaint(
+                  key: _paintKey,
+                  size: Size(width, widget.height),
+                  painter: _IntroPainter(
+                    entry: _entry.value,
+                    hop: _entry.value < 1 || exit > 0
+                        ? 0
+                        : _hopHeight(_hop.value),
+                    ink: colors.onSurface,
+                    layers: layers,
+                    frame: frame,
+                    toScreenCenter: _toScreenCenter,
+                  ),
                 ),
               ),
             ),
@@ -363,13 +425,41 @@ class _IntroPainter extends CustomPainter {
 
 enum _Stage { preparing, waking, late, almost }
 
+/// El juego de la espera larga, si no es solo «Junta pisto»: lo arma quien
+/// conoce los demás juegos (la app), para que esta pantalla no dependa de
+/// ellos.
+class WaitingGame {
+  const WaitingGame({required this.build, required this.started});
+
+  /// [closing]: el servidor ya contestó y la espera está por terminar.
+  final Widget Function(BuildContext context, bool closing) build;
+
+  /// Si ya se empezó a jugar (entonces sigue aunque el servidor conteste).
+  final bool Function() started;
+}
+
 /// La espera mientras carga la app. Dice en qué va, con lo que se sabe: si el
 /// servidor está despertando, cuánto suele tardar (lo midió las veces
 /// anteriores) y cuándo ya contestó. En la espera larga, el logotipo sube y
 /// abajo se puede jugar «Junta pisto» (ver `junta_pisto.dart`).
 class PistoLoadingView extends StatefulWidget {
-  const PistoLoadingView({super.key, this.slow = false, this.warmup});
+  const PistoLoadingView({
+    super.key,
+    this.slow = false,
+    this.warmup,
+    this.exit,
+    this.logoTarget,
+    this.game,
+  });
   final bool slow;
+
+  /// Lo que se juega en la espera larga; por omisión, «Junta pisto».
+  final WaitingGame? game;
+
+  /// La salida hacia Inicio, en la cortina del arranque ([BootCurtain]): el
+  /// logotipo sube a su sitio, el mensaje se apaga y las tarjetas suben.
+  final Animation<double>? exit;
+  final GlobalKey? logoTarget;
 
   /// Por omisión, el de la app.
   final ServerWarmup? warmup;
@@ -463,7 +553,9 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
     if (box.maxHeight < 520) return false;
     if (MediaQuery.textScalerOf(context).scale(16) > 24) return false;
     return _waiting ||
-        (_stage == _Stage.almost && JuntaPistoModel.session.started);
+        (_stage == _Stage.almost &&
+            (JuntaPistoModel.session.started ||
+                (widget.game?.started() ?? false)));
   }
 
   Widget _status(ThemeData theme, String title, String? detail) =>
@@ -478,7 +570,11 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.titleSmall,
+                style: _waiting
+                    ? theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      )
+                    : theme.textTheme.titleSmall,
               ),
               if (detail != null) ...[
                 const SizedBox(height: 8),
@@ -495,6 +591,97 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
         ),
       );
 
+  /// Junto al juego: el aviso en una tarjeta, grande y con la mascota que
+  /// bosteza (o se preocupa si tarda), para que se lea de un vistazo.
+  Widget _waitingCard(
+    ThemeData theme,
+    String title,
+    String? detail, {
+    bool compact = false,
+  }) {
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final hasMascot = MascotStore.instance.kind != null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: dark
+            ? scheme.surfaceContainerHigh
+            : scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: scheme.outlineVariant),
+        boxShadow: dark
+            ? null
+            : [
+                BoxShadow(
+                  color: PistoTokens.brandInk.withValues(alpha: .08),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          hasMascot ? 8 : 18,
+          compact ? 8 : 12,
+          18,
+          compact ? 10 : 14,
+        ),
+        child: AnimatedSwitcher(
+          duration: motionDuration(context, PistoMotion.standard),
+          child: Semantics(
+            key: ValueKey(_stage),
+            liveRegion: true,
+            child: Row(
+              children: [
+                if (hasMascot)
+                  PistoMascot(
+                    pose: _stage == _Stage.late
+                        ? MascotPose.offline
+                        : MascotPose.yawn,
+                    size: compact ? 64 : 84,
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: PistoLoader(
+                      size: 22,
+                      color: scheme.onSurface,
+                      label: 'Esperando al servidor',
+                    ),
+                  ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (detail != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          detail,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -506,6 +693,7 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
         child: LayoutBuilder(
           builder: (context, box) {
             final game = _showGame(context, box);
+            final short = box.maxHeight < 700;
             return AnimatedSwitcher(
               duration: motionDuration(context, PistoMotion.slow),
               switchInCurve: PistoMotion.curve,
@@ -514,52 +702,235 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                   ? Column(
                       key: const ValueKey('junta-pisto'),
                       children: [
-                        const SizedBox(height: 28),
+                        // En pantallas bajas, menos aire: el juego necesita alto.
+                        SizedBox(height: short ? 10 : 28),
                         // El punto ya no salta: ahora caen las monedas.
-                        const PistoBrandIntro(height: 40, loading: false),
-                        const SizedBox(height: 20),
+                        PistoBrandIntro(
+                          height: short ? 30 : 40,
+                          loading: false,
+                        ),
+                        SizedBox(height: short ? 10 : 20),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 340),
-                            child: status,
+                            constraints: const BoxConstraints(maxWidth: 420),
+                            child: _waitingCard(
+                              theme,
+                              title,
+                              detail,
+                              compact: short,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 12),
                         Expanded(
                           child: Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 520),
-                              child: JuntaPistoGame(closing: _warmup.awake),
+                              child:
+                                  widget.game?.build(context, _warmup.awake) ??
+                                  JuntaPistoGame(closing: _warmup.awake),
                             ),
                           ),
                         ),
                       ],
                     )
-                  : Center(
+                  : Stack(
                       key: const ValueKey('calm'),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 32,
-                          vertical: 40,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 340),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const PistoBrandIntro(),
-                              const SizedBox(height: 36),
-                              status,
-                            ],
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: Center(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 32,
+                                vertical: 40,
+                              ),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 340,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    PistoBrandIntro(
+                                      exit: widget.exit,
+                                      exitTarget: widget.logoTarget,
+                                    ),
+                                    const SizedBox(height: 36),
+                                    // Sin el juego, la mascota bosteza mientras
+                                    // despierta el servidor.
+                                    if (_waiting) ...[
+                                      PistoMascot(
+                                        pose: _stage == _Stage.late
+                                            ? MascotPose.offline
+                                            : MascotPose.yawn,
+                                        size: 104,
+                                      ),
+                                      const SizedBox(height: 12),
+                                    ],
+                                    widget.exit == null
+                                        ? status
+                                        : FadeTransition(
+                                            opacity: ReverseAnimation(
+                                              CurvedAnimation(
+                                                parent: widget.exit!,
+                                                curve: const Interval(0, .25),
+                                              ),
+                                            ),
+                                            child: status,
+                                          ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        // Las tarjetas de la billetera asoman desde abajo: lo
+                        // que viene es Inicio. Solo si sobra alto para no
+                        // tapar el mensaje.
+                        if (box.maxHeight >= 560 &&
+                            MediaQuery.textScalerOf(context).scale(16) <= 24)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: -MediaQuery.paddingOf(context).bottom,
+                            child: Center(
+                              child: PeekingCards(exit: widget.exit),
+                            ),
+                          ),
+                      ],
                     ),
             );
           },
         ),
       ),
+    );
+  }
+}
+
+/// Cuatro tarjetas apiladas que suben una tras otra y se quedan asomando por
+/// el borde de abajo, como la billetera que espera en Inicio. Solo adorno: el
+/// lector de pantalla no las anuncia. Con «reducir animaciones» ya están ahí.
+class PeekingCards extends StatefulWidget {
+  const PeekingCards({super.key, this.exit});
+
+  /// Al salir hacia Inicio suben hacia donde estará la billetera y se apagan.
+  final Animation<double>? exit;
+
+  /// Hasta dónde subieron en esta apertura: al cambiar de pantalla de espera
+  /// siguen donde iban en lugar de volver a empezar.
+  static double _done = 0;
+
+  @visibleForTesting
+  static void reset() => _done = 0;
+
+  static const _colors = [
+    (Color(0xFF3B3A40), Color(0xFF1F1E22)),
+    (Color(0xFF3C9A66), Color(0xFF24764A)),
+    (Color(0xFF8A62E0), Color(0xFF6440BE)),
+    (Color(0xFF2F56B8), Color(0xFF1E3F95)),
+  ];
+
+  @override
+  State<PeekingCards> createState() => _PeekingCardsState();
+}
+
+class _PeekingCardsState extends State<PeekingCards>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _rise = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1000),
+  )..addListener(() => PeekingCards._done = _rise.value);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduceMotion(context)) {
+      _rise.value = 1;
+    } else if (_rise.value == 0 && !_rise.isAnimating) {
+      _rise.forward(from: PeekingCards._done);
+    }
+  }
+
+  @override
+  void dispose() {
+    _rise.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const width = 210.0, height = 132.0, step = 20.0;
+    const count = 4;
+    final exit = widget.exit;
+    final stack = SizedBox(
+      width: width,
+      height: step * (count - 1) + 46,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (var i = 0; i < count; i++)
+            AnimatedBuilder(
+              animation: _rise,
+              builder: (context, child) {
+                // Empiezan cuando la p ya se abrió en el logotipo.
+                final start = .28 + i * .09;
+                final local = ((_rise.value - start) / .45).clamp(0.0, 1.0);
+                final eased = PistoMotion.spring.transform(local);
+                return Positioned(
+                  left: 0,
+                  right: 0,
+                  top: i * step + (1 - eased) * 180,
+                  height: height,
+                  child: Opacity(opacity: local == 0 ? 0 : 1, child: child),
+                );
+              },
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      PeekingCards._colors[i].$1,
+                      PeekingCards._colors[i].$2,
+                    ],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: .12),
+                      blurRadius: 10,
+                      offset: const Offset(0, -2),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    return ExcludeSemantics(
+      child: exit == null
+          ? stack
+          : AnimatedBuilder(
+              animation: exit,
+              builder: (context, child) {
+                final up = const Interval(
+                  0,
+                  .8,
+                  curve: Curves.easeInCubic,
+                ).transform(exit.value);
+                return Transform.translate(
+                  offset: Offset(0, -up * 260),
+                  child: Opacity(
+                    opacity: 1 - const Interval(.2, .7).transform(exit.value),
+                    child: child,
+                  ),
+                );
+              },
+              child: stack,
+            ),
     );
   }
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/motion/motion.dart';
-import '../../core/theme/tokens.g.dart';
 
 const movementTypeSelectorKey = ValueKey<String>('movement-type-selector');
 
@@ -29,24 +28,63 @@ class MovementTypeSelector extends StatelessWidget {
       ('income', 'Ingreso'),
       ('transfer', 'Transferencia'),
     ];
+    final scheme = Theme.of(context).colorScheme;
+    final index = options.indexWhere((o) => o.$1 == selected);
+    // Un riel hundido con una píldora blanca que se desliza, con resorte, hasta
+    // el tipo elegido.
     return Semantics(
       key: movementTypeSelectorKey,
       container: true,
       label: 'Tipo de movimiento',
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final (kind, label) in options)
-            _MovementTypeOption(
-              kind: kind,
-              label: label,
-              selected: selected == kind,
-              enabled: onSelected != null,
-              onTap: () => onSelected?.call(kind),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Stack(
+          children: [
+            if (index >= 0)
+              Positioned.fill(
+                child: AnimatedAlign(
+                  alignment: Alignment(index - 1.0, 0),
+                  duration: motionDuration(context, PistoMotion.springDuration),
+                  curve: PistoMotion.spring,
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / options.length,
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerLowest,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: scheme.shadow.withValues(alpha: .08),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Row(
+              children: [
+                for (final (kind, label) in options)
+                  Expanded(
+                    child: _MovementTypeOption(
+                      kind: kind,
+                      label: label,
+                      selected: selected == kind,
+                      enabled: onSelected != null,
+                      onTap: () => onSelected?.call(kind),
+                    ),
+                  ),
+              ],
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -69,32 +107,24 @@ class _MovementTypeOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final shape = BorderRadius.circular(PistoTokens.radiusPill);
+    final shape = BorderRadius.circular(12);
     return Semantics(
       key: movementTypeOptionKey(kind),
       button: true,
       selected: selected,
       enabled: enabled,
       label: label,
-      child: AnimatedContainer(
-        duration: motionDuration(context, PistoMotion.fast),
-        curve: PistoMotion.curve,
-        decoration: BoxDecoration(
-          color: selected ? scheme.onSurface : scheme.surface,
-          borderRadius: shape,
-          border: Border.all(
-            color: selected ? scheme.onSurface : scheme.outlineVariant,
-          ),
-        ),
+      child: Opacity(
+        opacity: enabled || selected ? 1 : .5,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             onTap: enabled ? onTap : null,
             borderRadius: shape,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
+              constraints: const BoxConstraints(minHeight: 40),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Center(
                   widthFactor: 1,
                   child: Text(
@@ -102,7 +132,10 @@ class _MovementTypeOption extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelLarge?.copyWith(
-                      color: selected ? scheme.surface : scheme.onSurface,
+                      fontWeight: FontWeight.w800,
+                      color: selected
+                          ? scheme.onSurface
+                          : scheme.onSurfaceVariant,
                     ),
                   ),
                 ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/tokens.g.dart';
 
@@ -37,7 +38,7 @@ class PickerField extends StatelessWidget {
           // Las explicaciones son frases enteras: que se lean, no que se corten.
           helperMaxLines: 3,
           enabled: onTap != null,
-          suffixIcon: const Icon(Icons.arrow_drop_down),
+          suffixIcon: const Icon(LucideIcons.chevronDown),
         ),
         child: Row(
           children: [

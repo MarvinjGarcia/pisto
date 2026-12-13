@@ -49,10 +49,19 @@ class WorkspaceProtection extends ChangeNotifier {
     required this.gateway,
     required this.preferences,
     this.biometricLock,
+    this.backgroundGracePeriod = backgroundUnlockGracePeriod,
+    this.now = DateTime.now,
   }) {
     biometricLock?.addListener(_reuseAppUnlock);
   }
   final BiometricGateway gateway;
+
+  /// Same grace as the app lock: a quick trip to another app keeps the space
+  /// open, while the cover still hides it in Android's recent-apps view.
+  final Duration backgroundGracePeriod;
+  final DateTime Function() now;
+  DateTime? _backgroundedAt;
+  int? _restorableEpoch;
   final WorkspaceProtectionPreferences preferences;
   final BiometricLock? biometricLock;
 
@@ -143,16 +152,41 @@ class WorkspaceProtection extends ChangeNotifier {
 
   void lock() {
     biometricLock?.discardWorkspaceUnlock();
+    final firstBackground = _foreground;
+    // Android reports hidden and then paused: the second call has nothing new
+    // to revoke and must not invalidate the grace captured by the first.
+    if (!firstBackground && !_unlocked) return;
     _foreground = false;
+    if (firstBackground) {
+      _backgroundedAt = now();
+      _restorableEpoch = null;
+    }
     // A device-credential prompt can itself background the activity. During
     // that prompt there is no new grant to revoke; local_auth handles cancel.
     if (active == null || !isProtected(active!)) return;
+    final wasOpen = _unlocked && !busy && !transitioning;
     if (!busy) _epoch++;
     _unlocked = false;
+    // Only an open space restores, and only if nothing changed meanwhile
+    // (account, selection or protection settings all bump the epoch).
+    if (firstBackground && wasOpen) _restorableEpoch = _epoch;
     _notify();
   }
 
-  void resume() => _foreground = true;
+  void resume() {
+    if (_foreground) return;
+    _foreground = true;
+    final since = _backgroundedAt, epoch = _restorableEpoch;
+    _backgroundedAt = null;
+    _restorableEpoch = null;
+    if (since == null || epoch == null || epoch != _epoch) return;
+    final elapsed = now().difference(since);
+    if (elapsed < Duration.zero || elapsed >= backgroundGracePeriod) return;
+    if (_disposed || busy || active == null || !ready) return;
+    _unlocked = true;
+    message = null;
+    _notify();
+  }
 
   Future<bool> _verify(int epoch) async {
     if (!await gateway.available()) {

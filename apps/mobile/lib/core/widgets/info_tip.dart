@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Una «ⓘ» que explica algo a un toque, para que la aclaración no ocupe una
 /// línea fija de la pantalla. Se lee igual con lector de pantalla.
@@ -14,7 +15,7 @@ class InfoTip extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Icon(
-        Icons.info_outline,
+        LucideIcons.info,
         size: 18,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),

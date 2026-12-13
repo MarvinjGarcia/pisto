@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/auth/biometric_lock.dart';
 import 'settings_section.dart';
@@ -10,7 +11,7 @@ class BiometricSection extends StatelessWidget {
     final lock = BiometricScope.of(context);
     if (lock == null) return const SizedBox.shrink();
     return SettingsSection(
-      icon: Icons.lock_outline,
+      icon: LucideIcons.lock,
       title: 'Seguridad',
       subtitle: 'Quién puede abrir Pisto en este teléfono.',
       child: Column(

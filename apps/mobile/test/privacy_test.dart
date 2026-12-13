@@ -174,7 +174,6 @@ void main() {
       expect(find.text('••••'), findsNothing);
       await go(tester, 'Movimientos');
       expect(find.text('−L 12.50'), findsWidgets);
-      expect(find.textContaining('Gastos L 12.50'), findsOneWidget);
     });
 
     testWidgets(
@@ -193,10 +192,8 @@ void main() {
         expect(find.text('••••'), findsWidgets);
 
         await go(tester, 'Movimientos');
-        // Los importes de cada movimiento se siguen viendo; el total de la búsqueda no.
+        // Los importes de cada movimiento se siguen viendo.
         expect(find.text('−L 12.50'), findsWidgets);
-        expect(find.textContaining('Gastos L 12.50'), findsNothing);
-        expect(find.textContaining('Gastos ••••'), findsOneWidget);
 
         await go(tester, 'Más');
         await tester.tap(find.text('Cuentas'));
@@ -217,7 +214,6 @@ void main() {
       await go(tester, 'Movimientos');
       expect(find.text('−L 12.50'), findsNothing);
       expect(find.text('••••'), findsWidgets);
-      expect(find.textContaining('Gastos ••••'), findsOneWidget);
 
       // El detalle tampoco enseña el importe.
       await tester.tap(find.text('Almuerzo').hitTestable().first);

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/format.dart';
 import '../../core/money_format.dart';
 import '../../core/motion/flight.dart';
 import '../../core/motion/skeleton.dart';
@@ -110,9 +112,58 @@ String movementAmount(Movement movement) {
   );
 }
 
+/// Un trozo de la tarjeta blanca de un día: [top] redondea arriba (el
+/// encabezado), [bottom] abajo y deja aire antes del día siguiente, y
+/// [divider] traza la línea fina que separa un movimiento del anterior.
+class DayCard extends StatelessWidget {
+  const DayCard({
+    super.key,
+    required this.child,
+    this.top = false,
+    this.bottom = false,
+    this.divider = false,
+    this.topGap = true,
+  });
+  final Widget child;
+  final bool top, bottom, divider;
+
+  /// Aire antes de la tarjeta, para separarla del día anterior.
+  final bool topGap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const radius = Radius.circular(22);
+    return Padding(
+      padding: EdgeInsets.only(top: top && topGap ? 12 : 0),
+      child: Material(
+        color: theme.colorScheme.surfaceContainerLowest,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: BorderRadius.vertical(
+          top: top ? radius : Radius.zero,
+          bottom: bottom ? radius : Radius.zero,
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottom ? 6 : 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (divider) const Divider(height: 1, indent: 66, endIndent: 14),
+              child,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class DayHeader extends StatelessWidget {
-  const DayHeader({super.key, required this.group});
+  const DayHeader({super.key, required this.group, this.inCard = false});
   final DayGroup group;
+
+  /// Dentro de la tarjeta blanca del día: con margen a los lados y menos aire.
+  final bool inCard;
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +182,9 @@ class DayHeader extends StatelessWidget {
               )
               .join(' · ');
     return Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 4),
+      padding: inCard
+          ? const EdgeInsets.fromLTRB(14, 12, 14, 2)
+          : const EdgeInsets.only(top: 18, bottom: 4),
       child: Row(
         children: [
           Expanded(
@@ -174,7 +227,9 @@ Widget movementLeading(
         borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
       ),
       child: Icon(
-        movement.kind == 'transfer' ? Icons.swap_horiz : Icons.flag_outlined,
+        movement.kind == 'transfer'
+            ? LucideIcons.arrowLeftRight
+            : LucideIcons.flag,
         color: theme.colorScheme.onSurfaceVariant,
       ),
     );
@@ -191,6 +246,9 @@ class MovementRow extends StatelessWidget {
     this.hideAmount = false,
     this.showAccount = true,
     this.flightId,
+    this.inset = 0,
+    this.showDate = false,
+    this.accountColors,
   });
   final Movement movement;
   final Category? category;
@@ -208,14 +266,34 @@ class MovementRow extends StatelessWidget {
   /// movimiento) para que cada fila diga solo qué fue y de qué categoría.
   final bool showAccount;
 
+  /// Margen a los lados, dentro de una tarjeta; el toque sigue cubriendo todo
+  /// el ancho.
+  final double inset;
+
+  /// La fecha al final del subtítulo («Hogar · 12 dic»), para listas que no
+  /// van agrupadas por día.
+  final bool showDate;
+
+  /// El color de cada cuenta por id: con él la cuenta va bajo el importe, con
+  /// un cuadrito de su color, y el subtítulo dice solo la categoría.
+  final Map<String, Color>? accountColors;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = PistoColors.of(context);
+    final entry = movement.entries.firstOrNull;
+    final tagged =
+        accountColors != null && movement.kind != 'transfer' && entry != null;
+    final tagName = tagged ? entry['account_name'] as String? : null;
+    final tagColor = tagged
+        ? accountColors![entry['account_id']?.toString()]
+        : null;
     final muted = theme.colorScheme.onSurfaceVariant;
     final income = movement.kind == 'income' && !movement.cancelled;
     final amountStyle = theme.textTheme.titleSmall?.copyWith(
-      fontWeight: FontWeight.w700,
+      fontSize: 15,
+      fontWeight: FontWeight.w800,
       fontFeatures: const [FontFeature.tabularFigures()],
       color: movement.cancelled
           ? muted
@@ -228,7 +306,7 @@ class MovementRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
+        padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
         child: Row(
           children: [
             Opacity(
@@ -247,6 +325,8 @@ class MovementRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyLarge?.copyWith(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
                       decoration: movement.cancelled
                           ? TextDecoration.lineThrough
                           : null,
@@ -254,20 +334,64 @@ class MovementRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    movementSubtitle(movement, showAccount: showAccount),
+                    [
+                      movementSubtitle(
+                        movement,
+                        showAccount: showAccount && tagName == null,
+                      ),
+                      if (showDate) formatDay(movement.occurred),
+                    ].where((part) => part.isNotEmpty).join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 12.5,
+                      color: muted,
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              hideAmount || PrivacyScope.of(context).hideAmounts
-                  ? maskedAmount
-                  : movementAmount(movement),
-              style: amountStyle,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  hideAmount || PrivacyScope.of(context).hideAmounts
+                      ? maskedAmount
+                      : movementAmount(movement),
+                  style: amountStyle,
+                ),
+                if (tagName != null)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: tagColor ?? muted,
+                            borderRadius: BorderRadius.circular(2.5),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            tagName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
@@ -276,7 +400,8 @@ class MovementRow extends StatelessWidget {
   }
 }
 
-/// Filas de carga con la forma de la lista, mientras llega la primera página.
+/// Filas de carga con la forma de la lista, mientras llega la primera página:
+/// la tarjeta blanca con su icono, nombre, detalle e importe.
 class MovementSkeleton extends StatelessWidget {
   const MovementSkeleton({super.key, this.rows = 6});
   final int rows;
@@ -285,42 +410,52 @@ class MovementSkeleton extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     label: 'Cargando movimientos',
     child: ExcludeSemantics(
-      child: Column(
-        children: [
-          for (var i = 0; i < rows; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
-              child: Row(
-                children: [
-                  const Skeleton(
-                    width: 40,
-                    height: 40,
-                    radius: PistoTokens.radiusMd,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+      child: SkeletonPanel(
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+        child: Column(
+          children: [
+            for (var i = 0; i < rows; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: [
+                    const Skeleton(
+                      width: 40,
+                      height: 40,
+                      radius: PistoTokens.radiusMd,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Skeleton(
+                            width: 110 + (i % 3) * 30,
+                            height: 14,
+                            radius: 6,
+                          ),
+                          const SizedBox(height: 7),
+                          Skeleton(
+                            width: 70 + (i % 2) * 36,
+                            height: 10,
+                            radius: 6,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Skeleton(
-                          width: 120 + (i % 3) * 36,
-                          height: 14,
-                          radius: 6,
-                        ),
-                        const SizedBox(height: 6),
-                        Skeleton(
-                          width: 80 + (i % 2) * 40,
-                          height: 10,
-                          radius: 6,
-                        ),
+                        Skeleton(width: 70, height: 14, radius: 6),
+                        SizedBox(height: 7),
+                        Skeleton(width: 44, height: 10, radius: 4),
                       ],
                     ),
-                  ),
-                  const Skeleton(width: 64, height: 14, radius: 6),
-                ],
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     ),
   );

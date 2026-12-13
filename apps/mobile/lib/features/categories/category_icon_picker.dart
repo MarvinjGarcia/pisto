@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/tinted_dot.dart';
 import 'category_icons.dart';
@@ -107,7 +108,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
                 decoration: const InputDecoration(
                   labelText: 'Buscar icono',
                   hintText: 'Por ejemplo: gasolina, farmacia, café',
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: Icon(LucideIcons.search),
                 ),
               ),
             ),

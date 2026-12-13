@@ -31,13 +31,13 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 const log = { errors: [], external: new Set(), missing: [] };
-const open = async (query) => {
+const open = async (query, boot = 3500) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'es-HN', timezoneId: 'America/Tegucigalpa' });
   const page = await context.newPage();
   page.on('pageerror', (e) => log.errors.push(String(e).slice(0, 160)));
   page.on('request', (r) => { const u = r.url(); if (!u.startsWith(base) && !u.startsWith('blob:') && !u.startsWith('data:')) log.external.add(u.slice(0, 90)); });
   await page.goto(base + query, { waitUntil: 'networkidle' });
-  await page.waitForTimeout(3500); // Flutter boot
+  await page.waitForTimeout(boot); // Flutter boot
   return { context, page };
 };
 const shot = async (page, name) => { await page.waitForTimeout(700); await page.screenshot({ path: join(out, `m-${name}.png`) }); };
@@ -99,6 +99,9 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
   await tap(page, /Registrar movimiento/);
+  await page.waitForTimeout(500);
+  await shot(page, 'fan'); // el «+» abre los tres atajos
+  await tap(page, /^Gasto$/);
   await page.waitForTimeout(800);
   await shot(page, 'quickadd-empty');
   // El importe es un campo de texto con el teclado del dispositivo: se teclea (ya tiene el foco).
@@ -106,6 +109,10 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await page.waitForTimeout(300);
   await tap(page, /Alimentación/);
   await shot(page, 'quickadd-filled');
+  // Al guardar: la palomita que se dibuja y qué se guardó.
+  await tap(page, /^Guardar gasto$/);
+  await page.waitForTimeout(450);
+  await shot(page, 'quickadd-saved');
   await context.close();
 }
 {
@@ -143,12 +150,76 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await shot(page, 'settings');
   await context.close();
 }
+{ // avatar: la hoja para elegirlo y cómo queda en el encabezado
+  const { context, page } = await open('?in=1');
+  await tap(page, /^Mi cuenta/);
+  await page.waitForTimeout(600);
+  await tap(page, /Cambiar avatar/);
+  await page.waitForTimeout(600);
+  await tap(page, /^Jaguar$/);
+  await tap(page, /^Color 7$/);
+  await shot(page, 'avatar-picker');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Escape');
+  await shot(page, 'avatar-header');
+  await context.close();
+}
+{ // mascotas: elegirla en Apariencia, y Barrito y Guara en vacíos y errores
+  const { context, page } = await open('?in=1');
+  await tap(page, /^Más/);
+  await tap(page, /^Apariencia/);
+  await page.waitForTimeout(600);
+  // La sección Mascota queda al final: una ventana alta la deja a la vista.
+  await page.setViewportSize({ width: 390, height: 1900 });
+  await page.waitForTimeout(800);
+  await scroll(page, 3000);
+  await tap(page, /^Mascota Guara/);
+  await page.waitForTimeout(1600);
+  await shot(page, 'mascot-picker');
+  await context.close();
+}
+for (const mascot of ['barrito', 'guara']) {
+  const { context, page } = await open(`?in=1&data=empty&mascot=${mascot}`);
+  await tap(page, /^Movimientos/);
+  await page.waitForTimeout(1600);
+  await shot(page, `mascot-empty-${mascot}`);
+  await context.close();
+}
+{ // la temporada del calendario se anuncia una vez, con la mascota
+  const { context, page } = await open('?in=1', 1200);
+  for (const ms of [0, 500, 1000]) {
+    await page.waitForTimeout(ms ? 500 : 0);
+    await page.screenshot({ path: join(out, `m-season-hello-${ms}.png`) });
+  }
+  await context.close();
+}
+for (const season of ['patrio', 'verano', 'navidad']) { // el adorno de temporada en la tarjeta
+  const { context, page } = await open(`?in=1&season=${season}`);
+  await page.waitForTimeout(5000); // que pase el saludo de la temporada
+  await shot(page, `season-${season}`);
+  await context.close();
+}
+{ // esqueletos de carga: ?wait deja las cuentas sin llegar
+  const { context, page } = await open('?in=1&wait=600000');
+  await shot(page, 'skeleton-home');
+  await tap(page, /^Movimientos/);
+  await shot(page, 'skeleton-movements');
+  await tap(page, /^Estadísticas/);
+  await shot(page, 'skeleton-statistics');
+  await context.close();
+}
 { // dark
   const { context, page } = await open('?in=1&theme=dark');
   await shot(page, 'dark-summary');
   await tap(page, /^Movimientos/);
   await shot(page, 'dark-movements');
-  await tap(page, /^Inicio/);
+  await tap(page, /Registrar movimiento/);
+  await page.waitForTimeout(500);
+  await shot(page, 'dark-fan'); // los atajos sobre el fondo oscuro
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  await tap(page, /^Billetera/);
   await scroll(page, 560);
   await shot(page, 'dark-summary-scrolled');
   await scroll(page, -3000);
@@ -263,11 +334,26 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await context.close();
 }
 
-{ // Inicio: the accounts open like a fan under the balance
+{ // Inicio: deslizar la tarjeta de delante trae la siguiente
   const { context, page } = await open('?in=1');
-  await tap(page, /^\d+ cuentas/);
+  await page.mouse.move(300, 470);
+  await page.mouse.down();
+  await page.mouse.move(180, 472, { steps: 6 });
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: join(out, 'm-home-dragging.png') });
+  await page.mouse.move(40, 474, { steps: 4 });
+  await page.mouse.up();
+  await shot(page, 'home-swiped');
+  await context.close();
+}
+
+{ // Inicio: tocar la tarjeta de delante abre el detalle de la cuenta
+  const { context, page } = await open('?in=1');
+  await tap(page, /^Banco Atlántida, /);
   await page.waitForTimeout(700);
-  await shot(page, 'summary-wallet');
+  await shot(page, 'account-detail');
+  await scroll(page, 600);
+  await shot(page, 'account-detail-scrolled');
   await context.close();
 }
 
@@ -284,7 +370,8 @@ const sheets = [
   ['accounts-legacy', 'classifier', 'accounts-classified', 'tz-picker'],
   ['home-empty', 'movements-empty', 'statistics-empty'],
   ['accounts-empty', 'categories-empty', 'login-reset', 'new-password'],
-  ['movement-edit', 'about', 'more', 'summary-wallet'],
+  ['movement-edit', 'about', 'more', 'account-detail'],
+  ['account-detail', 'account-detail-scrolled', 'quickadd-empty', 'statistics'],
   ['movements', 'movements-scrolled', 'movements-strip', 'settings'],
 ];
 const sheetPage = await browser.newPage({ viewport: { width: 1600, height: 880 } });

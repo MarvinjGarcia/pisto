@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
-import 'package:money_manager/features/movements/movement_account_picker.dart';
+import 'package:money_manager/features/accounts/account_mini_card.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/note_suggestions.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
@@ -38,12 +38,7 @@ List<String> suggest(
   String kind = 'expense',
   String? category = 'streaming',
   int limit = maxNoteSuggestions,
-}) => noteSuggestions(
-  history,
-  kind: kind,
-  categoryId: category,
-  limit: limit,
-);
+}) => noteSuggestions(history, kind: kind, categoryId: category, limit: limit);
 
 /// Historial de la prueba de pantalla: lo que el servidor devuelve como
 /// «movimientos recientes» al abrir el registro.
@@ -167,8 +162,8 @@ void main() {
     const canvas = ValueKey('note-suggestions-canvas');
 
     setUpAll(() async {
-      final fonts = FontLoader('Figtree')
-        ..addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'));
+      final fonts = FontLoader('Gabarito')
+        ..addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'));
       final icons = FontLoader('MaterialIcons')
         ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
       await fonts.load();
@@ -264,7 +259,7 @@ void main() {
       expect(noteText(tester), 'Pizza');
       expect(tester.widget<ChoiceChip>(chip('Pizza')).selected, isTrue);
       expect(tester.widget<ChoiceChip>(chip('Almuerzo')).selected, isFalse);
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(repository.saves.single['note'], 'Pizza');
     });
@@ -289,31 +284,35 @@ void main() {
       expect(tester.widget<ChoiceChip>(chip('Almuerzo')).selected, isTrue);
     });
 
-    testWidgets('typing narrows the suggestions, and a custom note hides them', (
-      tester,
-    ) async {
-      await open(tester, history);
-      await tester.tap(find.text('Añadir nota'));
-      await tester.pumpAndSettle();
-      await tester.enterText(noteField, 'piz');
-      await tester.pumpAndSettle();
-      expect(chip('Pizza'), findsOneWidget);
-      expect(chip('Almuerzo'), findsNothing);
-      // Tocar la que queda completa lo que se estaba escribiendo.
-      await tester.tap(chip('Pizza'));
-      await tester.pumpAndSettle();
-      expect(noteText(tester), 'Pizza');
-      // Una nota propia no se pisa: sin coincidencias no hay sugerencias.
-      await tester.enterText(noteField, 'Pizza con amigos');
-      await tester.pumpAndSettle();
-      expect(find.text('Anotado antes'), findsNothing);
-      expect(noteText(tester), 'Pizza con amigos');
-    });
+    testWidgets(
+      'typing narrows the suggestions, and a custom note hides them',
+      (tester) async {
+        await open(tester, history);
+        // El teclado de la hoja queda encima: se baja hasta la nota.
+        await tester.ensureVisible(find.text('Añadir nota'));
+        await tester.tap(find.text('Añadir nota'));
+        await tester.pumpAndSettle();
+        await tester.enterText(noteField, 'piz');
+        await tester.pumpAndSettle();
+        expect(chip('Pizza'), findsOneWidget);
+        expect(chip('Almuerzo'), findsNothing);
+        // Tocar la que queda completa lo que se estaba escribiendo.
+        await tester.tap(chip('Pizza'));
+        await tester.pumpAndSettle();
+        expect(noteText(tester), 'Pizza');
+        // Una nota propia no se pisa: sin coincidencias no hay sugerencias.
+        await tester.enterText(noteField, 'Pizza con amigos');
+        await tester.pumpAndSettle();
+        expect(find.text('Anotado antes'), findsNothing);
+        expect(noteText(tester), 'Pizza con amigos');
+      },
+    );
 
     testWidgets('with the keyboard up they stay above the buttons', (
       tester,
     ) async {
       await open(tester, history);
+      await tester.ensureVisible(find.text('Añadir nota'));
       await tester.tap(find.text('Añadir nota'));
       await tester.pumpAndSettle();
       await tester.tap(noteField);
@@ -322,7 +321,7 @@ void main() {
       await capture(tester, 'step3-keyboard-light');
       addTearDown(tester.view.resetViewInsets);
       final buttons = tester.getTopLeft(
-        find.widgetWithText(FilledButton, 'Guardar'),
+        find.widgetWithText(FilledButton, 'Guardar gasto'),
       );
       for (final label in ['Almuerzo', 'Pizza']) {
         final rect = tester.getRect(chip(label));
@@ -353,21 +352,30 @@ void main() {
         expect(repository.suggestionCalls, [('expense', 'food')]);
         await tester.tap(chip('Pupusas'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Guardar'));
+        await tester.tap(find.text('Guardar gasto'));
         await tester.pumpAndSettle();
         expect(repository.saves.single['note'], 'Pupusas');
       });
 
-      testWidgets('asks once per category, however much you go back and forth', (
-        tester,
-      ) async {
-        await open(tester, history, server: {'expense|food': ['Pupusas']});
-        await tester.tap(find.byTooltip('Atrás'));
-        await tester.pumpAndSettle();
-        await nextMovementStep(tester);
-        expect(chip('Pupusas'), findsOneWidget);
-        expect(repository.suggestionCalls, hasLength(1));
-      });
+      testWidgets(
+        'asks once per category, however much you go back and forth',
+        (tester) async {
+          await open(
+            tester,
+            history,
+            server: {
+              'expense|food': ['Pupusas'],
+            },
+          );
+          // Volver a tocar la misma categoría no pregunta otra vez.
+          final food = find.byKey(const ValueKey('movement-category-food'));
+          await tester.ensureVisible(food);
+          await tester.tap(food);
+          await tester.pumpAndSettle();
+          expect(chip('Pupusas'), findsOneWidget);
+          expect(repository.suggestionCalls, hasLength(1));
+        },
+      );
 
       testWidgets('no answer falls back to the recent movements', (
         tester,
@@ -392,7 +400,13 @@ void main() {
       testWidgets('after saving and adding another it asks again', (
         tester,
       ) async {
-        await open(tester, history, server: {'expense|food': ['Pupusas']});
+        await open(
+          tester,
+          history,
+          server: {
+            'expense|food': ['Pupusas'],
+          },
+        );
         await tester.tap(chip('Pupusas'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Guardar y añadir otro'));
@@ -423,9 +437,13 @@ void main() {
         );
         await tester.tap(find.text('Transferencia'));
         await typeAmount(tester, '20');
-        await nextMovementStep(tester);
-        await tester.tap(find.byKey(movementAccountOptionKey('bank')));
-        await nextMovementStep(tester);
+        final bank = find.descendant(
+          of: find.byKey(const ValueKey('transfer-destinations')),
+          matching: find.byKey(accountMiniCardKey('bank')),
+        );
+        await tester.ensureVisible(bank);
+        await tester.tap(bank);
+        await tester.pumpAndSettle();
         expect(repository.suggestionCalls, [('transfer', null)]);
         expect(chip('Pago de tarjeta'), findsOneWidget);
         // Las notas de los gastos no se cuelan.
@@ -454,7 +472,7 @@ void main() {
       // Respuesta incierta: el mismo movimiento se reintenta sin cambios, así
       // que la nota ya no se puede tocar.
       repository.fail = true;
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(find.text('Reintentar'), findsOneWidget);
       expect(chips().every((c) => c.onSelected == null), isTrue);

@@ -1024,8 +1024,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ahorro'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.bySemanticsLabel('Color Rosa'));
-      await tester.tap(find.bySemanticsLabel('Color Rosa'));
+      await tester.ensureVisible(find.bySemanticsLabel('Color Ciruela'));
+      await tester.tap(find.bySemanticsLabel('Color Ciruela'));
       await tester.pump();
       await tester.ensureVisible(find.text('Guardar'));
       await tester.tap(find.text('Guardar'));
@@ -1035,7 +1035,7 @@ void main() {
         containsPair('kind', 'cooperative'),
       );
       expect(repository.writes.single.body, containsPair('icon', 'piggy-bank'));
-      expect(repository.writes.single.body, containsPair('color', '#c2456b'));
+      expect(repository.writes.single.body, containsPair('color', '#8e2f5a'));
     });
   });
 

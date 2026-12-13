@@ -189,28 +189,41 @@ export class TransactionsService {
     data: MovementDto,
     update: boolean,
   ) {
+    return this.database.withUser(userId, (client) =>
+      this.saveWith(client, workspaceId, id, data, update),
+    );
+  }
+  /**
+   * Guarda dentro de una transacción ya abierta: la bandeja «Por confirmar»
+   * guarda el movimiento y marca el aviso en la misma operación.
+   */
+  async saveWith(
+    client: PoolClient,
+    workspaceId: string,
+    id: string,
+    data: MovementDto,
+    update = false,
+  ) {
     const amount = BigInt(data.amountMinor);
     if (amount < 1n || amount > 9007199254740991n)
       throw new BadRequestException('Invalid amount');
-    return this.database.withUser(userId, async (client) => {
-      await this.write(
-        client,
-        'SELECT private.save_transaction($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-        [
-          workspaceId,
-          id,
-          data.kind,
-          data.accountId,
-          data.categoryId ?? null,
-          data.destinationAccountId ?? null,
-          data.amountMinor,
-          data.occurredAt,
-          data.note,
-          update,
-        ],
-      );
-      return this.get(client, workspaceId, id);
-    });
+    await this.write(
+      client,
+      'SELECT private.save_transaction($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [
+        workspaceId,
+        id,
+        data.kind,
+        data.accountId,
+        data.categoryId ?? null,
+        data.destinationAccountId ?? null,
+        data.amountMinor,
+        data.occurredAt,
+        data.note,
+        update,
+      ],
+    );
+    return this.get(client, workspaceId, id);
   }
   cancel(userId: string, workspaceId: string, id: string) {
     return this.database.withUser(userId, async (client) => {

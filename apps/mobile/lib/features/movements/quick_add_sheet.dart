@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/amount_input.dart';
 import '../../core/theme/semantic_colors.dart';
@@ -9,17 +10,20 @@ import '../../core/money_format.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/operation_id.dart';
+import '../../core/privacy.dart';
 import '../../core/usage_store.dart';
+import '../../core/widgets/pisto_loader.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
+import '../accounts/account_mini_card.dart';
 import '../accounts/account_picker.dart';
 import '../accounts/account_style.dart';
 import '../workspaces/finance_repository.dart';
 import 'movement_repository.dart';
+import 'amount_keypad.dart';
 import 'movement_flow.dart';
 import 'movement_category_picker.dart';
 import 'movement_type_selector.dart';
-import 'movement_account_picker.dart';
 import 'note_suggestions.dart';
 import '../../core/theme/tokens.g.dart';
 
@@ -37,7 +41,11 @@ Future<bool?> showQuickAdd(
   required MovementRepository repository,
   UsageStore? usage,
   Movement? movement,
+  String? account,
+  String? kind,
   VoidCallback? onFirstMovement,
+  ValueChanged<String>? onSaved,
+  VoidCallback? onBatch,
 }) {
   final form = QuickAddSheet(
     workspace: workspace,
@@ -45,11 +53,26 @@ Future<bool?> showQuickAdd(
     repository: repository,
     usage: usage,
     movement: movement,
+    account: account,
+    kind: kind,
     onFirstMovement: onFirstMovement,
+    onSaved: onSaved,
+    onBatch: onBatch,
   );
   if (movement == null) {
-    return Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(fullscreenDialog: true, builder: (_) => form),
+    // Una hoja alta sobre la app, con la app atenuada detrás: se ve de dónde
+    // se vino y adónde se vuelve al cerrar.
+    return showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      isDismissible: false,
+      enableDrag: false,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => FractionallySizedBox(heightFactor: .96, child: form),
     );
   }
   return showModalBottomSheet<bool>(
@@ -93,7 +116,11 @@ class QuickAddSheet extends StatefulWidget {
     required this.repository,
     this.usage,
     this.movement,
+    this.account,
+    this.kind,
     this.onFirstMovement,
+    this.onSaved,
+    this.onBatch,
   });
   final Workspace workspace;
   final FinanceRepository finance;
@@ -102,13 +129,28 @@ class QuickAddSheet extends StatefulWidget {
 
   /// Movimiento que se corrige; sin él, la pantalla crea uno nuevo.
   final Movement? movement;
+
+  /// Cuenta que viene elegida (al registrar desde el detalle de una cuenta);
+  /// sin ella, la última usada.
+  final String? account;
+
+  /// El tipo con que empieza (una transferencia desde el detalle de una
+  /// cuenta); sin él, un gasto.
+  final String? kind;
   final VoidCallback? onFirstMovement;
+
+  /// Al guardar un movimiento nuevo y cerrar: qué se guardó, para el aviso
+  /// («Gasto de L 150.00 en Efectivo»).
+  final ValueChanged<String>? onSaved;
+
+  /// «Varios»: cierra esta hoja para anotar muchos de una vez (quien la abrió
+  /// abre el lote al recibir el aviso).
+  final VoidCallback? onBatch;
   @override
   State<QuickAddSheet> createState() => _QuickAddSheetState();
 }
 
 class _QuickAddSheetState extends State<QuickAddSheet> {
-  int _step = 0;
   final _note = TextEditingController(), _search = TextEditingController();
   final _amount = TextEditingController();
   final _amountFocus = FocusNode();
@@ -117,6 +159,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   List<Movement> _recent = [];
   bool _loaded = false, _loadFailed = false, _busy = false;
   bool _noteOpen = false, _showAll = false, _justSaved = false;
+
+  /// Cuántos se guardaron con «Guardar y añadir otro» en esta hoja.
+  int _savedCount = 0;
 
   /// El espacio aún no tiene ningún movimiento «real»: se celebra el primero.
   bool _noHistory = false;
@@ -132,7 +177,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   @override
   void initState() {
     super.initState();
+    if (widget.movement == null && widget.kind != null) _kind = widget.kind!;
     _load();
+    if (_kind == 'transfer') _fetchNoteSuggestions();
   }
 
   @override
@@ -194,9 +241,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             !_editing &&
             movements != null &&
             movements.every((m) => m.kind == 'opening_balance');
-        _account = accounts.any((a) => a.id == remembered)
-            ? remembered
+        final preferred = widget.account ?? remembered;
+        _account = accounts.any((a) => a.id == preferred)
+            ? preferred
             : accounts.firstOrNull?.id;
+        if (_kind == 'transfer' && !_editing) {
+          _destination = _destinations.firstOrNull?.id;
+        }
         if (_editing) _prefill(accounts);
         _loaded = true;
       });
@@ -253,14 +304,26 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   }
 
   Account? get _source => _accounts.where((a) => a.id == _account).firstOrNull;
+
+  /// «Gasto de L 150.00 en Efectivo», «Transferencia de L 500.00 a Ahorro».
+  String _savedSummary() {
+    // Con los importes ocultos, el aviso tampoco enseña la cifra.
+    final amount = PrivacyScope.of(context)
+        .amount(_amountMinor ?? BigInt.zero, _currency);
+    return switch (_kind) {
+      'income' => 'Ingreso de $amount en ${_source?.name ?? 'tu cuenta'}',
+      'transfer' =>
+        'Transferencia de $amount a ${_selectedDestination?.name ?? 'otra cuenta'}',
+      _ => 'Gasto de $amount en ${_source?.name ?? 'tu cuenta'}',
+    };
+  }
+
   String get _currency => _source?.currency ?? widget.workspace.currency;
   List<Account> get _destinations => _accounts
       .where((a) => a.id != _account && a.currency == _source?.currency)
       .toList();
   Account? get _selectedDestination =>
       _destinations.where((a) => a.id == _destination).firstOrNull;
-  Category? get _selectedCategory =>
-      _categories.where((c) => c.id == _category).firstOrNull;
 
   BigInt? get _amountMinor {
     final text = _typed.endsWith('.')
@@ -313,16 +376,20 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     _error = null;
   });
 
-  void _setKind(String kind) => setState(() {
+  void _setKind(String kind) {
     if (_kind == kind) return;
-    _dismissKeyboard();
-    Haptics.selection();
-    _kind = kind;
-    _category = null;
-    _destination = kind == 'transfer' ? _destinations.firstOrNull?.id : null;
-    _search.clear();
-    _showAll = false;
-  });
+    setState(() {
+      _dismissKeyboard();
+      Haptics.selection();
+      _kind = kind;
+      _category = null;
+      _destination = kind == 'transfer' ? _destinations.firstOrNull?.id : null;
+      _search.clear();
+      _showAll = false;
+    });
+    // Las notas de las transferencias no dependen de una categoría.
+    if (kind == 'transfer') _fetchNoteSuggestions();
+  }
 
   void _setAccount(String id) => setState(() {
     _account = id;
@@ -451,13 +518,14 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           _noteOpen = false;
           _search.clear();
           _justSaved = true;
-          _step = 0;
+          _savedCount++;
         });
         // El teclado vuelve al importe para seguir anotando sin tocar nada más.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _amountFocus.requestFocus();
         });
       } else {
+        if (!_editing) widget.onSaved?.call(_savedSummary());
         Navigator.pop(context, true);
       }
     } catch (error) {
@@ -488,54 +556,45 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     return _buildEditing(context);
   }
 
-  bool get _canContinue =>
-      _loaded &&
-      !_locked &&
-      widget.workspace.canWrite &&
-      (_step == 0 ? _source != null && _amountMinor != null : _ready);
+  /// «Guardar gasto», «Guardar ingreso», «Guardar transferencia».
+  String get _saveLabel => switch (_kind) {
+    'income' => 'Guardar ingreso',
+    'transfer' => 'Guardar transferencia',
+    _ => 'Guardar gasto',
+  };
 
-  void _goTo(int step) {
-    if (_locked) return;
-    _dismissKeyboard();
-    setState(() {
-      _step = step;
-      _error = null;
-    });
-    if (step == 2) _fetchNoteSuggestions();
-  }
+  bool get _canSave =>
+      (_ready || _attempt != null) && !_busy && widget.workspace.canWrite;
 
+  /// Todo en una sola pantalla: tipo, importe, cuenta, categoría (o cuenta de
+  /// destino), fecha y nota; abajo, guardar.
   Widget _buildCreation(BuildContext context) {
     final theme = Theme.of(context);
-    final transfer = _kind == 'transfer';
-    // El primer paso no lleva título ni explicación: el tipo, el importe y la
-    // cuenta se explican solos.
-    final title = switch (_step) {
-      0 => '',
-      1 => transfer ? '¿A qué cuenta va?' : '¿De qué se trata?',
-      _ => 'Todo listo para guardar',
-    };
-    final subtitle = switch (_step) {
-      0 => '',
-      1 => '${movementNames[_kind]} · $_currency ${formatTypedAmount(_typed)}',
-      _ => 'Revisa los detalles y ajusta la fecha si hace falta.',
-    };
     return PopScope(
-      canPop: !_busy && (_step == 0 || _attempt != null),
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && !_locked && _step > 0) _goTo(_step - 1);
-      },
+      canPop: !_busy,
       child: MovementFlow(
-        step: _step,
         workspace: widget.workspace.name,
-        title: title,
-        subtitle: subtitle,
         onClose: _busy ? null : () => Navigator.pop(context),
-        onBack: _locked ? null : () => _goTo(_step - 1),
-        content: switch (_step) {
-          0 => _entryStep(theme),
-          1 => _classificationStep(theme),
-          _ => _reviewStep(theme),
-        },
+        trailing: widget.onBatch == null || _justSaved
+            ? null
+            : TextButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        Haptics.selection();
+                        widget.onBatch!();
+                        Navigator.pop(context);
+                      },
+                style: TextButton.styleFrom(
+                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                  foregroundColor: theme.colorScheme.onSurface,
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                icon: const Icon(LucideIcons.listPlus, size: 18),
+                label: const Text('Varios'),
+              ),
+        content: _form(theme),
         actions: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -559,50 +618,56 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
               ),
-              onPressed: _step < 2
-                  ? (_canContinue ? () => _goTo(_step + 1) : null)
-                  : ((_ready || _attempt != null) &&
-                            !_busy &&
-                            widget.workspace.canWrite
-                        ? () => _save()
-                        : null),
-              child: Text(
-                _step < 2
-                    ? 'Continuar'
-                    : _busy
-                    ? 'Guardando…'
-                    : _attempt != null
-                    ? 'Reintentar'
-                    : 'Guardar',
-              ),
+              onPressed: _canSave ? () => _save() : null,
+              // Mientras guarda, tres puntos en el mismo botón: no cambia de
+              // tamaño ni de sitio.
+              child: _busy
+                  ? const PistoLoader(size: 18, label: 'Guardando…')
+                  : Text(_attempt != null ? 'Reintentar' : _saveLabel),
             ),
-            if (_step == 2 && _attempt == null) ...[
-              const SizedBox(height: 8),
-              OutlinedButton(
+            if (_attempt == null)
+              TextButton(
                 onPressed: _ready && !_busy && widget.workspace.canWrite
                     ? () => _save(another: true)
                     : null,
+                style: TextButton.styleFrom(
+                  textStyle: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
                 child: const Text('Guardar y añadir otro'),
               ),
-            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _entryStep(ThemeData theme) => Column(
+  Widget _label(ThemeData theme, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(
+      text,
+      style: theme.textTheme.labelLarge?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+
+  Widget _form(ThemeData theme) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       MovementTypeSelector(
         selected: _kind,
         onSelected: _locked ? null : _setKind,
       ),
-      const SizedBox(height: 40),
+      const SizedBox(height: 18),
       _amountField(theme),
       if (_justSaved)
         Text(
-          'Guardado. Puedes añadir otro.',
+          _savedCount > 1
+              ? '$_savedCount guardados. Puedes añadir otro.'
+              : 'Guardado. Puedes añadir otro.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: PistoColors.of(context).actionText,
@@ -617,164 +682,110 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         const Text(
           'Necesitas una cuenta activa. Crea una en Cuentas para registrar tu movimiento.',
         )
-      else
-        _accountMenu(
-          label: _kind == 'transfer' ? 'Cuenta de origen' : 'Cuenta',
+      else ...[
+        // Las cuentas a la vista, como tarjetitas de colores: se elige de un
+        // toque, sin abrir otra hoja.
+        _label(theme, switch (_kind) {
+          'income' => '¿A qué cuenta entra?',
+          _ => '¿De qué cuenta sale?',
+        }),
+        AccountMiniCardRow(
+          accounts: _accounts,
           selected: _account,
-          options: _accounts,
-          onSelected: _setAccount,
+          onSelected: _locked ? null : _setAccount,
         ),
+        const SizedBox(height: 18),
+        if (_kind == 'transfer') ...[
+          _label(theme, '¿A qué cuenta va?'),
+          if (_destinations.isEmpty)
+            Text(
+              'Necesitas otra cuenta activa en $_currency para hacer esta transferencia.',
+            )
+          else
+            AccountMiniCardRow(
+              key: const ValueKey('transfer-destinations'),
+              accounts: _destinations,
+              selected: _destination,
+              onSelected: _locked
+                  ? null
+                  : (id) => setState(() => _destination = id),
+            ),
+        ] else ...[
+          if (_ranked.isEmpty) ...[
+            _label(theme, 'Categoría'),
+            const Text(
+              'Todavía no tienes categorías de este tipo. Crea una en Categorías para continuar.',
+            ),
+          ] else
+            CategoryChipRow(
+              key: ValueKey(_kind),
+              categories: _ranked,
+              frequentIds: {
+                for (final movement in _recent)
+                  if (!movement.cancelled &&
+                      movement.kind == _kind &&
+                      movement.data['category_id'] != null)
+                    movement.data['category_id'] as String,
+              },
+              selected: _category,
+              onSelected: _locked
+                  ? null
+                  : (id) {
+                      setState(() => _category = id);
+                      // Con la categoría elegida ya se puede ir a por sus
+                      // notas: suelen llegar antes de que se toque la nota.
+                      _fetchNoteSuggestions();
+                    },
+            ),
+        ],
+        if (!_locked) ...[
+          const SizedBox(height: 16),
+          AmountKeypad(onKey: _keypad),
+        ],
+        const SizedBox(height: 18),
+        _reviewDetails(theme),
+      ],
     ],
   );
 
-  Widget _classificationStep(ThemeData theme) {
-    if (_kind != 'transfer') {
-      if (_ranked.isEmpty) {
-        return const Text(
-          'Todavía no tienes categorías de este tipo. Crea una en Categorías para continuar.',
-        );
-      }
-      return MovementCategoryPicker(
-        key: ValueKey(_kind),
-        categories: _ranked,
-        frequentIds: {
-          for (final movement in _recent)
-            if (!movement.cancelled &&
-                movement.kind == _kind &&
-                movement.data['category_id'] != null)
-              movement.data['category_id'] as String,
-        },
-        selected: _category,
-        onSelected: _locked
-            ? null
-            : (id) {
-                setState(() => _category = id);
-                // Con la categoría elegida ya se puede ir a por sus notas: al
-                // llegar al último paso suelen estar listas.
-                _fetchNoteSuggestions();
-              },
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Cuenta de origen', style: theme.textTheme.labelLarge),
-        const SizedBox(height: 8),
-        _transferSource(theme),
-        const SizedBox(height: 24),
-        Text('Cuenta de destino', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 6),
-        Text(
-          'Elige otra cuenta en $_currency.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_destinations.isEmpty)
-          Text(
-            'Necesitas otra cuenta activa en $_currency para hacer esta transferencia.',
-          )
-        else
-          MovementAccountPicker(
-            accounts: _destinations,
-            selected: _destination,
-            onSelected: _locked
-                ? null
-                : (id) => setState(() => _destination = id),
-          ),
-      ],
+  /// Una tecla del teclado de la hoja: pasa por el mismo formato que lo que se
+  /// escribe con un teclado físico.
+  void _keypad(String key) {
+    final old = _amount.value;
+    final text = key == amountKeypadDelete
+        ? (old.text.isEmpty ? '' : old.text.substring(0, old.text.length - 1))
+        : old.text + key;
+    final next = const AmountInputFormatter().formatEditUpdate(
+      old,
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      ),
     );
+    if (next.text == old.text) return;
+    _amount.value = next.copyWith(
+      selection: TextSelection.collapsed(offset: next.text.length),
+    );
+    _onAmountChanged();
   }
 
-  Widget _reviewStep(ThemeData theme) {
-    final destination = _selectedDestination;
-    final category = _selectedCategory;
-    final presentedCategory = category == null
-        ? null
-        : movementCategoryPresentation(category);
-    return MovementReview(
-      amount: '$_currency ${formatTypedAmount(_typed)}',
-      kind: movementNames[_kind]!,
-      account: _source?.name ?? 'Elegir cuenta',
-      accountLeading: AccountDot(
-        kind: _source?.kind,
-        icon: _source?.icon,
-        color: _source?.color,
-        size: 40,
-      ),
-      classification: _kind == 'transfer'
-          ? destination?.name ?? 'Elegir destino'
-          : category?.name ?? 'Elegir categoría',
-      classificationLeading: _kind == 'transfer'
-          ? AccountDot(
-              kind: destination?.kind,
-              icon: destination?.icon,
-              color: destination?.color,
-              size: 40,
-            )
-          : CategoryDot(category: presentedCategory, size: 40),
-      transfer: _kind == 'transfer',
-      onEditAmount: _locked ? null : () => _goTo(0),
-      onEditClassification: _locked ? null : () => _goTo(1),
-      details: _reviewDetails(theme),
-    );
-  }
-
-  Widget _transferSource(ThemeData theme) {
-    final source = _source;
-    return Material(
-      color: theme.colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: _locked ? null : () => _goTo(0),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              AccountDot(
-                kind: source?.kind,
-                icon: source?.icon,
-                color: source?.color,
-                size: 42,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      source?.name ?? 'Elegir cuenta',
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      source == null
-                          ? _currency
-                          : '${accountKindStyle(source.kind).label} · ${source.currency}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                'Cambiar',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded, size: 20),
-            ],
-          ),
-        ),
-      ),
-    );
+  /// «Almuerzo · hoy»: lo que dice la nota (o la categoría) y el día.
+  String get _amountCaption {
+    final note = _note.text.trim();
+    final category = _categories.where((c) => c.id == _category).firstOrNull;
+    final when = switch (_when) {
+      _When.today => 'hoy',
+      _When.yesterday => 'ayer',
+      _When.other => _picked == null ? 'hoy' : formatDay(_picked!),
+    };
+    return [
+      if (_typed.length > 3) '$_currency ${formatTypedAmount(_typed)}',
+      if (note.isNotEmpty)
+        note
+      else if (_kind != 'transfer' && category != null)
+        category.name,
+      when,
+    ].join(' · ');
   }
 
   Widget _reviewDetails(ThemeData theme) => Column(
@@ -815,7 +826,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: [
-                const Icon(Icons.note_add_outlined, size: 22),
+                const Icon(LucideIcons.filePlus, size: 22),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -828,7 +839,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 ),
                 Text('Añadir nota', style: theme.textTheme.labelMedium),
                 const SizedBox(width: 4),
-                const Icon(Icons.chevron_right_rounded, size: 20),
+                const Icon(LucideIcons.chevronRight, size: 20),
               ],
             ),
           ),
@@ -927,7 +938,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                           onPressed: _busy
                               ? null
                               : () => Navigator.pop(context),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(LucideIcons.x),
                         ),
                       ],
                     ),
@@ -966,7 +977,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                     _amountField(theme),
                     if (_justSaved)
                       Text(
-                        'Guardado. Puedes añadir otro.',
+                        _savedCount > 1
+                            ? '$_savedCount guardados. Puedes añadir otro.'
+                            : 'Guardado. Puedes añadir otro.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: PistoColors.of(context).actionText,
@@ -1079,14 +1092,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     // El importe es lo único que importa en este paso: enorme, y solo se encoge
     // cuando la cifra es larga, para que quepa sin desplazarse dentro del campo.
     final size = _typed.length <= 6
-        ? 64.0
+        ? 48.0
         : _typed.length <= 8
-        ? 52.0
-        : 40.0;
+        ? 42.0
+        : 34.0;
     final style = theme.textTheme.displayMedium?.copyWith(
       fontSize: size,
       height: 1.1,
-      fontWeight: FontWeight.w700,
+      fontWeight: FontWeight.w800,
+      color: scheme.onSurface,
       letterSpacing: -1.5,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
@@ -1099,15 +1113,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              ExcludeSemantics(
-                child: Text(
-                  symbol,
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+              ExcludeSemantics(child: Text(symbol, style: style)),
               const SizedBox(width: 8),
               Flexible(
                 // El campo mide lo que mide el importe, pegado al símbolo.
@@ -1125,9 +1131,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                       // Crear: el teclado se abre solo, listo para teclear. Corregir:
                       // se deja ver el movimiento y se abre al tocar el importe.
                       autofocus: !_editing,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
+                      // Al crear, el teclado es el de la hoja: el del sistema
+                      // no se abre (uno físico sigue funcionando).
+                      keyboardType: _editing
+                          ? const TextInputType.numberWithOptions(decimal: true)
+                          : TextInputType.none,
+                      cursorColor: scheme.primary,
+                      cursorWidth: 3,
                       textInputAction: TextInputAction.done,
                       textAlign: TextAlign.center,
                       style: style,
@@ -1157,7 +1167,11 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           // Siempre ocupa su línea para que la hoja no salte al empezar a teclear.
           ExcludeSemantics(
             child: Text(
-              _typed.isEmpty ? ' ' : '$_currency ${formatTypedAmount(_typed)}',
+              _editing
+                  ? (_typed.isEmpty
+                        ? ' '
+                        : '$_currency ${formatTypedAmount(_typed)}')
+                  : _amountCaption,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -1212,7 +1226,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           decoration: const InputDecoration(
             isDense: true,
             hintText: 'Buscar categoría',
-            prefixIcon: Icon(Icons.search),
+            prefixIcon: Icon(LucideIcons.search),
             // Sin etiqueta: relleno propio para que el texto quede centrado.
             contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           ),
@@ -1320,10 +1334,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                       account == null
                           ? const Padding(
                               padding: EdgeInsets.all(2),
-                              child: Icon(
-                                Icons.account_balance_wallet_outlined,
-                                size: 24,
-                              ),
+                              child: Icon(LucideIcons.wallet, size: 24),
                             )
                           : AccountDot(
                               kind: account.kind,
@@ -1351,16 +1362,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Icon(Icons.expand_more, size: 20),
+                      const Icon(LucideIcons.chevronDown, size: 20),
                     ],
                   ),
                 )
               : Chip(
                   avatar: account == null
-                      ? const Icon(
-                          Icons.account_balance_wallet_outlined,
-                          size: 18,
-                        )
+                      ? const Icon(LucideIcons.wallet, size: 18)
                       : AccountDot(
                           kind: account.kind,
                           icon: account.icon,
@@ -1368,7 +1376,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                           size: 24,
                         ),
                   label: Text(name),
-                  deleteIcon: const Icon(Icons.expand_more, size: 18),
+                  deleteIcon: const Icon(LucideIcons.chevronDown, size: 18),
                   onDeleted: null,
                 ),
         ),
@@ -1414,7 +1422,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       ..._dateChoiceWidgets(),
       if (!_noteOpen)
         ActionChip(
-          avatar: const Icon(Icons.add, size: 18),
+          avatar: const Icon(LucideIcons.plus, size: 18),
           label: const Text('Añadir nota'),
           onPressed: _locked ? null : () => setState(() => _noteOpen = true),
         ),
@@ -1446,7 +1454,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             },
     ),
     ChoiceChip(
-      avatar: const Icon(Icons.calendar_today_outlined, size: 16),
+      avatar: const Icon(LucideIcons.calendar, size: 16),
       label: Text(_picked == null ? 'Otra fecha' : formatDay(_picked!)),
       selected: _when == _When.other,
       onSelected: _locked

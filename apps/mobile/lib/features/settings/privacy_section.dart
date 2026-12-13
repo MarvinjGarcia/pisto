@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/motion/motion.dart';
 import '../../core/privacy.dart';
@@ -19,7 +20,7 @@ class PrivacySection extends StatelessWidget {
     final privacy = PrivacyScope.of(context);
     if (!privacy.enabled) return const SizedBox.shrink();
     return SettingsSection(
-      icon: Icons.visibility_off_outlined,
+      icon: LucideIcons.eyeOff,
       title: 'Privacidad',
       subtitle: 'Para mirar la app sin enseñar tu dinero. Solo en este teléfono, para este espacio.',
       child: Column(
@@ -32,7 +33,7 @@ class PrivacySection extends StatelessWidget {
               text: 'Saldos, totales del mes y Estadísticas. El ojo de Inicio hace lo mismo.',
               preview: _Sample(
                 hidden: privacy.hideTotals,
-                leading: Icons.account_balance_wallet_outlined,
+                leading: LucideIcons.wallet,
                 label: 'Saldo total',
                 amount: 'L 12,450.00',
               ),
@@ -48,7 +49,7 @@ class PrivacySection extends StatelessWidget {
               text: 'Cada movimiento en las listas y el detalle, y el neto del día.',
               preview: _Sample(
                 hidden: privacy.hideAmounts,
-                leading: Icons.shopping_cart_outlined,
+                leading: LucideIcons.shoppingCart,
                 label: 'Supermercado',
                 amount: '−L 450.00',
               ),

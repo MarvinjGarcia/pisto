@@ -10,6 +10,7 @@ import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 import 'package:money_manager/features/statistics/statistics_screen.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'statistics_test.dart'
     show FakeStatistics, MultiFinance, reportJson, space, today;
@@ -50,6 +51,23 @@ class _PreviewStatistics extends FakeStatistics {
   ) async {
     requests.add(Map.of(filters));
     final data = reportJson(filters);
+    // «Gastos por mes»: seis meses que terminan en el del periodo.
+    if (!filters.containsKey('compare')) {
+      final to = DateTime.parse(filters['to']!);
+      const spent = [1560000, 1920000, 1400000, 2080000, 1760000, 1250500];
+      data['series'] = [
+        for (var i = 0; i < spent.length; i++)
+          {
+            'period':
+                '${DateTime(to.year, to.month - 5 + i).toIso8601String().substring(0, 7)}-01',
+            'currency': 'HNL',
+            'income': '3115200',
+            'expense': '${spent[i]}',
+            'net': '${3115200 - spent[i]}',
+          },
+      ];
+      return Statistics(data);
+    }
     final from = DateTime.parse(filters['from']!);
     String day(int i) =>
         from.add(Duration(days: i)).toIso8601String().substring(0, 10);
@@ -157,8 +175,8 @@ class _PreviewStatistics extends FakeStatistics {
 void main() {
   const canvas = ValueKey('statistics-preview');
   setUpAll(() async {
-    final fonts = FontLoader('Figtree')
-      ..addFont(rootBundle.load('assets/fonts/Figtree-Regular.ttf'));
+    final fonts = FontLoader('Gabarito')
+      ..addFont(rootBundle.load('assets/fonts/Gabarito-Regular.ttf'));
     final icons = FontLoader('MaterialIcons')
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
     await fonts.load();
@@ -203,24 +221,24 @@ void main() {
             bottomNavigationBar: PistoNavBar(
               items: const [
                 NavItem(
-                  label: 'Inicio',
-                  icon: Icons.home_outlined,
-                  selectedIcon: Icons.home,
+                  label: 'Billetera',
+                  icon: LucideIcons.house,
+                  selectedIcon: LucideIcons.house,
                 ),
                 NavItem(
                   label: 'Movimientos',
-                  icon: Icons.swap_horiz_rounded,
-                  selectedIcon: Icons.swap_horiz_rounded,
+                  icon: LucideIcons.arrowLeftRight,
+                  selectedIcon: LucideIcons.arrowLeftRight,
                 ),
                 NavItem(
                   label: 'Estadísticas',
-                  icon: Icons.bar_chart_outlined,
-                  selectedIcon: Icons.bar_chart,
+                  icon: LucideIcons.chartColumn,
+                  selectedIcon: LucideIcons.chartColumn,
                 ),
                 NavItem(
                   label: 'Más',
-                  icon: Icons.grid_view_outlined,
-                  selectedIcon: Icons.grid_view_rounded,
+                  icon: LucideIcons.layoutGrid,
+                  selectedIcon: LucideIcons.layoutGrid,
                 ),
               ],
               index: 2,
@@ -259,12 +277,12 @@ void main() {
       await capture(tester, '${brightness.name}-expense-categories');
       await tester.drag(find.byType(Scrollable).first, const Offset(0, 1500));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ingresos').first);
+      await tester.tap(find.text('Entró'));
       await tester.pumpAndSettle();
       await capture(tester, '${brightness.name}-income');
-      await tester.tap(find.text('Neto'));
+      await tester.tap(find.text('Año'));
       await tester.pumpAndSettle();
-      await capture(tester, '${brightness.name}-net');
+      await capture(tester, '${brightness.name}-year');
       expect(tester.takeException(), isNull);
     });
   }
@@ -272,7 +290,7 @@ void main() {
   testWidgets('large text fits on a narrow phone', (tester) async {
     await open(tester, Brightness.light, scale: 2);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Neto'));
+    await tester.tap(find.text('Entró'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

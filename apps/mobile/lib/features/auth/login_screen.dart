@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/auth/session_controller.dart';
 import '../../core/brand/pisto_logo.dart';
@@ -129,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
                         labelText: 'Correo electrónico',
-                        prefixIcon: Icon(Icons.mail_outline),
+                        prefixIcon: Icon(LucideIcons.mail),
                       ),
                       validator: (value) =>
                           value != null &&
@@ -154,7 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         onFieldSubmitted: (_) => _submit(),
                         decoration: InputDecoration(
                           labelText: 'Contraseña',
-                          prefixIcon: const Icon(Icons.lock_outline),
+                          prefixIcon: const Icon(LucideIcons.lock),
                           suffixIcon: IconButton(
                             tooltip: _hidden
                                 ? 'Mostrar contraseña'
@@ -163,9 +164,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ? null
                                 : () => setState(() => _hidden = !_hidden),
                             icon: Icon(
-                              _hidden
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
+                              _hidden ? LucideIcons.eye : LucideIcons.eyeOff,
                             ),
                           ),
                         ),
@@ -188,7 +187,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         onFieldSubmitted: (_) => _submit(),
                         decoration: InputDecoration(
                           labelText: 'Confirmar contraseña',
-                          prefixIcon: const Icon(Icons.lock_outline),
+                          prefixIcon: const Icon(LucideIcons.lock),
                           suffixIcon: IconButton(
                             tooltip: _confirmHidden
                                 ? 'Mostrar confirmación'
@@ -200,8 +199,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                             icon: Icon(
                               _confirmHidden
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
+                                  ? LucideIcons.eye
+                                  : LucideIcons.eyeOff,
                             ),
                           ),
                         ),

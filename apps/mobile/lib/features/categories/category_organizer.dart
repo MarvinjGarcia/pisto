@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/apply_bar.dart';
 import '../../core/widgets/error_panel.dart';
@@ -211,7 +212,7 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
                   ),
                 ),
                 Icon(
-                  Icons.chevron_right,
+                  LucideIcons.chevronRight,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ],
