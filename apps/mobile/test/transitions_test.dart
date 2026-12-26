@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/core/mascot/mascot.dart';
 import 'package:money_manager/core/motion/flight.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/core/widgets/pisto_refresh.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Widget _app(Widget home, {bool reduceMotion = false}) => MaterialApp(
   theme: pistoTheme(Brightness.light),
@@ -101,7 +103,8 @@ void main() {
     expect(turns(), .125);
   });
 
-  testWidgets('pulling down shows the coin and refreshes', (tester) async {
+  testWidgets('pulling down shows the mascot and refreshes', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     var refreshed = 0;
     await tester.pumpWidget(
       _app(
@@ -122,8 +125,22 @@ void main() {
     await tester.fling(find.text('Fila 0'), const Offset(0, 400), 1000);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byKey(pistoRefreshMarkKey), findsOneWidget);
+    final mark = find.byKey(pistoRefreshMarkKey);
+    expect(mark, findsOneWidget);
+    expect(
+      find.descendant(of: mark, matching: find.byType(Image)),
+      findsOneWidget,
+    );
     await tester.pumpAndSettle();
     expect(refreshed, 1);
+    // Sin mascota, la «p» de siempre.
+    await MascotStore.instance.choose(null);
+    addTearDown(MascotStore.instance.reset);
+    await tester.pump();
+    expect(mark, findsOneWidget);
+    expect(
+      find.descendant(of: mark, matching: find.byType(Image)),
+      findsNothing,
+    );
   });
 }

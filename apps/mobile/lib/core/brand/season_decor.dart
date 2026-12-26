@@ -2,10 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// El adorno de la temporada en Inicio, alrededor de la mascota (junto al
-/// total): copos de nieve en Navidad, banderines azul y blanco en septiembre y
-/// un sol en verano. Va detrás, con el color [ink] y poca opacidad, para no
-/// competir con el saldo. Sin temporada no pinta nada.
+/// El adorno de la temporada en Inicio, a la derecha del total: copos de nieve
+/// en Navidad, banderines azul y blanco en septiembre y un sol en verano. Va
+/// detrás, con el color [ink] y poca opacidad, para no competir con el saldo.
+/// Sin temporada no pinta nada.
 ///
 /// [progress] (0 a 1) es la entrada: los copos bajan un poco, los banderines se
 /// despliegan y el sol sale. Con 1 queda quieto.
@@ -122,7 +122,7 @@ class SeasonDecor extends CustomPainter {
 
   void _sun(Canvas canvas, Size size) {
     final rise = Curves.easeOutBack.transform(progress.clamp(0.0, 1.0));
-    // Arriba a la derecha, detrás de la mascota: sale subiendo un poco.
+    // Arriba a la derecha: sale subiendo un poco.
     final center = Offset(size.width - 22, 22 + 16 * (1 - rise));
     final paint = Paint()..color = ink.withValues(alpha: _a(.16));
     canvas.drawCircle(center, 15, paint);

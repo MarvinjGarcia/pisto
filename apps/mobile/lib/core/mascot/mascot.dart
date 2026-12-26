@@ -14,7 +14,7 @@ enum MascotPose {
   /// Bienvenida, «aún no hay movimientos» y el saludo de temporada.
   hello,
 
-  /// Búsquedas sin resultados.
+  /// Búsquedas sin resultados y al recargar.
   search,
 
   /// «Agrega tu primera cuenta».
@@ -23,16 +23,16 @@ enum MascotPose {
   /// Sin conexión o error del servidor.
   offline,
 
-  /// Mientras despierta el servidor.
+  /// El servidor acaba de despertar: llegan los datos.
   yawn,
 
-  /// Primer movimiento y logros.
+  /// Primer movimiento y logros, y cuando termina una espera.
   celebrate,
 
-  /// Una semana seguida registrando.
+  /// Una semana seguida registrando, y al terminar de recargar.
   wink,
 
-  /// Nada pendiente (cuentas archivadas vacías).
+  /// Mientras duerme el servidor, y nada pendiente (cuentas archivadas vacías).
   sleep,
 
   /// Estadísticas o categorías sin datos.
@@ -59,10 +59,11 @@ String mascotAsset(MascotKind kind, MascotPose pose, {String? season}) {
 }
 
 /// La mascota elegida en una pose. Al aparecer hace su gesto una sola vez
-/// (saluda, salta, bosteza…) y se queda quieta: nada se anima en bucle. Lo que
-/// flota alrededor (las «z», las burbujas, las monedas) se dibuja aquí. Con
-/// «reducir animaciones» aparece ya en el último cuadro. En temporada, el
-/// saludo lleva su accesorio.
+/// (saluda, salta, bosteza…) y se queda quieta: en reposo nada se anima en
+/// bucle. La excepción es una espera ([loop]): ahí el movimiento dice que la app
+/// sigue trabajando. Lo que flota alrededor (las «z», las burbujas, las monedas)
+/// se dibuja aquí. Con «reducir animaciones» aparece ya en el último cuadro. En
+/// temporada, el saludo lleva su accesorio.
 ///
 /// Sin [kind] usa la de Apariencia; si la persona eligió no tener mascota, no
 /// dibuja nada (ver [MascotStore]).
@@ -74,6 +75,7 @@ class PistoMascot extends StatefulWidget {
     this.kind,
     this.season,
     this.animate = true,
+    this.loop = false,
   });
 
   final MascotPose pose;
@@ -86,18 +88,26 @@ class PistoMascot extends StatefulWidget {
   /// Falso: sin gesto de entrada (en las muestras de Apariencia, por ejemplo).
   final bool animate;
 
+  /// Sigue moviéndose mientras dura una espera: dormida respira y suelta «z»;
+  /// buscando, husmea. Las demás poses no tienen vaivén.
+  final bool loop;
+
   @override
   State<PistoMascot> createState() => _PistoMascotState();
 }
 
 class _PistoMascotState extends State<PistoMascot>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final _controller = AnimationController(vsync: this, value: 1);
+
+  /// El vaivén de las esperas; solo existe mientras hace falta.
+  AnimationController? _idle;
   bool _started = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncLoop();
     if (_started) return;
     _started = true;
     _play();
@@ -106,7 +116,24 @@ class _PistoMascotState extends State<PistoMascot>
   @override
   void didUpdateWidget(PistoMascot old) {
     super.didUpdateWidget(old);
+    _syncLoop();
     if (old.pose != widget.pose || old.kind != widget.kind) _play();
+  }
+
+  void _syncLoop() {
+    final cycle = widget.loop && !reduceMotion(context)
+        ? MascotMotion.idleCycle(widget.pose)
+        : null;
+    if (cycle == null) {
+      _idle?.dispose();
+      _idle = null;
+      return;
+    }
+    final idle = _idle ??= AnimationController(vsync: this);
+    if (idle.duration == cycle && idle.isAnimating) return;
+    idle
+      ..duration = cycle
+      ..repeat();
   }
 
   void _play() {
@@ -121,6 +148,7 @@ class _PistoMascotState extends State<PistoMascot>
 
   @override
   void dispose() {
+    _idle?.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -128,6 +156,7 @@ class _PistoMascotState extends State<PistoMascot>
   @override
   Widget build(BuildContext context) {
     final store = MascotStore.instance;
+    final ink = Theme.of(context).colorScheme.onSurface;
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
@@ -150,14 +179,22 @@ class _PistoMascotState extends State<PistoMascot>
           child: SizedBox.square(
             dimension: size,
             child: AnimatedBuilder(
-              animation: _controller,
+              animation: Listenable.merge([_controller, _idle]),
               child: image,
               builder: (context, child) {
-                final motion = MascotMotion(widget.pose, _controller.value);
+                final idle = _idle?.value;
+                final motion = MascotMotion(
+                  widget.pose,
+                  _controller.value,
+                  idle: idle,
+                );
                 return CustomPaint(
                   foregroundPainter: MascotExtrasPainter(
                     pose: widget.pose,
                     t: _controller.value,
+                    idle: idle,
+                    ink: ink,
+                    kind: kind,
                   ),
                   child: Transform(
                     // Todo el gesto se apoya en los pies (abajo al centro).
@@ -171,7 +208,7 @@ class _PistoMascotState extends State<PistoMascot>
                       )
                       ..rotateZ(motion.turn)
                       ..scaleByDouble(
-                        motion.scale,
+                        motion.scale * motion.widen,
                         motion.scale * motion.stretch,
                         1,
                         1,
@@ -191,9 +228,30 @@ class _PistoMascotState extends State<PistoMascot>
 /// El gesto de cada pose en el instante [t] (0 a 1): cuánto crece al entrar,
 /// salta, se balancea o se estira. Las distancias van sobre 200 de lado.
 class MascotMotion {
-  MascotMotion(this.pose, this.t);
+  MascotMotion(this.pose, this.t, {this.idle});
   final MascotPose pose;
   final double t;
+
+  /// Por dónde va el vaivén de una espera (0 a 1, en vueltas de [idleCycle]);
+  /// nulo si no lo hay.
+  final double? idle;
+
+  /// Lo que dura una vuelta del vaivén; las poses sin él devuelven nulo.
+  static Duration? idleCycle(MascotPose pose) => switch (pose) {
+    MascotPose.sleep => const Duration(milliseconds: 3000),
+    MascotPose.search => const Duration(milliseconds: 920),
+    _ => null,
+  };
+
+  /// La respiración: 0 al soltar el aire, 1 con el pecho lleno.
+  double get _breath => idle == null || pose != MascotPose.sleep
+      ? 0
+      : (1 - math.cos(idle! * math.pi * 2)) / 2;
+
+  /// El husmeo, de lado a lado.
+  double get _sniff => idle == null || pose != MascotPose.search
+      ? 0
+      : math.sin(idle! * math.pi * 2);
 
   /// Lo que queda del gesto: 1 al empezar, 0 al final.
   double get _fade => 1 - Curves.easeOut.transform(t);
@@ -211,7 +269,7 @@ class MascotMotion {
   };
 
   double get dx => switch (pose) {
-    MascotPose.search => 5 * math.sin(t * math.pi * 3) * _fade,
+    MascotPose.search => 5 * math.sin(t * math.pi * 3) * _fade + 6 * _sniff,
     // Un temblor corto: algo no anda.
     MascotPose.offline => 3 * math.sin(t * math.pi * 8) * _fade,
     _ => 0,
@@ -222,24 +280,58 @@ class MascotMotion {
     MascotPose.hello => .07 * math.sin(t * math.pi * 4) * _fade,
     MascotPose.wink => .06 * math.sin(t * math.pi * 2) * _fade,
     MascotPose.think => -.04 * math.sin(t * math.pi) * _fade,
+    MascotPose.search => .06 * _sniff,
     _ => 0,
   };
 
-  /// Estirón vertical del bostezo.
+  /// Estirón vertical del bostezo; al respirar dormida, baja un poco.
   double get stretch => pose == MascotPose.yawn
       ? 1 + .05 * math.sin((t / .7).clamp(0.0, 1.0) * math.pi)
-      : 1;
+      : 1 - .035 * _breath;
+
+  /// Y se ensancha apenas.
+  double get widen => 1 + .013 * _breath;
 }
 
 const _ink = Color(0xFF2A2724);
 const _amber = Color(0xFFF2B33D);
 
 /// Lo que flota alrededor de la mascota: las «z» al dormir, las burbujas al
-/// pensar y las monedas al celebrar. Aparecen una vez y se quedan.
+/// pensar y las monedas al celebrar. Aparecen una vez y se quedan; en una espera
+/// ([idle]) las «z» suben una tras otra.
 class MascotExtrasPainter extends CustomPainter {
-  MascotExtrasPainter({required this.pose, required this.t});
+  MascotExtrasPainter({
+    required this.pose,
+    required this.t,
+    this.idle,
+    this.ink = _ink,
+    this.kind,
+  });
   final MascotPose pose;
   final double t;
+  final double? idle;
+
+  /// El color de las «z», que van sobre el fondo: la tinta del tema.
+  final Color ink;
+  final MascotKind? kind;
+
+  /// Dónde nacen las «z», según por dónde tiene la cabeza cada una.
+  Offset get _zFrom => switch (kind) {
+    MascotKind.barrito => const Offset(8, -14),
+    MascotKind.guara => const Offset(2, -16),
+    _ => Offset.zero,
+  };
+
+  void _z(Canvas canvas, Offset at, double s, double alpha) => canvas.drawPath(
+    Path()
+      ..moveTo(at.dx - s, at.dy - s)
+      ..lineTo(at.dx + s, at.dy - s)
+      ..lineTo(at.dx - s, at.dy + s)
+      ..lineTo(at.dx + s, at.dy + s),
+    _line
+      ..strokeWidth = 4 + s * .18
+      ..color = ink.withValues(alpha: ink.a * alpha),
+  );
 
   Paint get _line => Paint()
     ..color = _ink
@@ -254,22 +346,32 @@ class MascotExtrasPainter extends CustomPainter {
     canvas.scale(size.width / 200, size.height / 200);
     switch (pose) {
       case MascotPose.sleep:
+        // En pequeño (la píldora de la barra) las «z» serían puntos sueltos.
+        if (size.width < 100) break;
+        final idle = this.idle;
         for (final (i, base) in const [
-          Offset(160, 58),
-          Offset(178, 32),
+          Offset(147, 70),
+          Offset(162, 45),
+          Offset(180, 18),
         ].indexed) {
-          final rise = Curves.easeOut.transform((t - i * .25).clamp(0.0, 1.0));
+          final s = 5.5 + i * 2.6;
+          if (idle != null) {
+            // Cada una sube en su turno y se apaga arriba.
+            final turn = (idle + 1 - i / 3) % 1;
+            final alpha = turn < .2
+                ? turn / .2
+                : ((1 - turn) / .3).clamp(0.0, 1.0);
+            _z(
+              canvas,
+              base + _zFrom + Offset(0, 10 - 12 * turn),
+              s,
+              alpha * Curves.easeOut.transform(t),
+            );
+            continue;
+          }
+          final rise = Curves.easeOut.transform((t - i * .2).clamp(0.0, 1.0));
           if (rise <= 0) continue;
-          final s = 6.0 + i * 3;
-          final at = base + Offset(0, 10 * (1 - rise));
-          canvas.drawPath(
-            Path()
-              ..moveTo(at.dx - s, at.dy - s)
-              ..lineTo(at.dx + s, at.dy - s)
-              ..lineTo(at.dx - s, at.dy + s)
-              ..lineTo(at.dx + s, at.dy + s),
-            _line..color = _ink.withValues(alpha: rise),
-          );
+          _z(canvas, base + _zFrom + Offset(0, 10 * (1 - rise)), s, rise);
         }
       case MascotPose.think:
         for (final (i, spot) in const [
@@ -306,5 +408,10 @@ class MascotExtrasPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(MascotExtrasPainter old) => old.t != t || old.pose != pose;
+  bool shouldRepaint(MascotExtrasPainter old) =>
+      old.t != t ||
+      old.pose != pose ||
+      old.idle != idle ||
+      old.ink != ink ||
+      old.kind != kind;
 }

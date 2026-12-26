@@ -9,6 +9,7 @@ import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/waking.dart';
 import 'games_store.dart';
 
 /// m:ss
@@ -522,9 +523,9 @@ class _ServerStatusBannerState extends State<ServerStatusBanner> {
   }
 
   void _changed() {
+    if (!mounted) return;
     final ready = !widget.warmup.sleeping;
-    if (ready == _ready || !mounted) return;
-    if (ready) Haptics.saved();
+    if (ready && !_ready) Haptics.saved();
     setState(() => _ready = ready);
   }
 
@@ -562,7 +563,8 @@ class _ServerStatusBannerState extends State<ServerStatusBanner> {
               child: Text(
                 ready
                     ? 'Pisto ya está listo.'
-                    : 'Despertando el servidor… Te avisamos aquí.',
+                    : '${widget.warmup.offline ? WakingText.offline : WakingText.asleep}. '
+                          'Te avisamos aquí.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: ready ? scheme.onSurface : scheme.onSurfaceVariant,
                   fontWeight: ready ? FontWeight.w600 : null,

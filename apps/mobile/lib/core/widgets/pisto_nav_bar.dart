@@ -1,946 +1,716 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 
 import '../mascot/mascot.dart';
 import '../motion/haptics.dart';
 import '../motion/motion.dart';
-import '../theme/semantic_colors.dart';
 import '../theme/tokens.g.dart';
 import 'pisto_loader.dart';
+import 'waking.dart';
 
+/// Una sección de la app en la barra: su nombre y su dibujo.
 class NavItem {
-  const NavItem({
-    required this.label,
-    required this.icon,
-    required this.selectedIcon,
-    this.glyph,
-  });
+  const NavItem({required this.label, required this.glyph});
   final String label;
-  final IconData icon, selectedIcon;
-
-  /// Dibujo propio de la pestaña: en línea cuando está apagada y relleno cuando
-  /// está activa (Lucide solo trae la versión en línea). Sin él se usan
-  /// [icon] y [selectedIcon].
-  final NavGlyph? glyph;
+  final NavGlyph glyph;
 }
 
-/// Los dibujos de las pestañas principales, con versión en línea y rellena.
+/// Los dibujos de las secciones: en línea cuando están apagadas y rellenos en la
+/// que se ve.
 enum NavGlyph { wallet, movements, statistics, more }
 
-/// Colores de la barra: blanca como las tarjetas sobre el papel (en oscuro, un
-/// tono más claro que el fondo), con un filo fino; la pestaña activa en tinta
-/// y rellena, las demás en línea y apagadas.
+/// La isla: 70 de alto, a 12 de los lados y a 18 del borde de abajo (o justo
+/// encima de la barra de gestos del teléfono).
+const double navIslandHeight = 70;
+const double _islandRadius = 30;
+const double _islandPadding = 6;
+const double _islandMaxWidth = 460;
+const double _barSide = 12;
+const double _barBottom = 18;
+
+/// Encogida, al bajar por una lista. Con menos ancho, los importes de las filas
+/// asomarían cortados junto a sus esquinas.
+const double _compactScale = .94;
+
+/// Cuánto tapa la barra lo que pasa por detrás (1 es sólida) y cuánto lo
+/// difumina, para que no ensucie los nombres.
+const double _barOpacity = .7;
+const double _barBlur = 9;
+
+/// Lo que pesa cada opción en el ancho: las de las orillas llevan nombres cortos
+/// y las de dentro, largos; así todos respiran parecido. Suman los 354 con que
+/// se dibujó la barra (un teléfono de 390).
+const int _edgeShare = 63, _innerShare = 82, _createShare = 64;
+const double _designWidth = 354;
+const double _labelSize = 11.5;
+
+/// Lo que ocupa la píldora de espera, encima de la isla.
+const double _waitingLift = 50;
+
+const navIslandKey = ValueKey<String>('nav-island');
+
+/// El aire al final de una lista que pasa por detrás de la barra: lo que la
+/// barra tapa más un respiro, para que la última fila se lea entera.
+double navBarClearance(BuildContext context) =>
+    MediaQuery.paddingOf(context).bottom + 24;
+
+double _contrast(Color a, Color b) {
+  final x = a.computeLuminance(), y = b.computeLuminance();
+  return (math.max(x, y) + .05) / (math.min(x, y) + .05);
+}
+
+/// El color de una cuenta, listo para escribir con él sobre la barra ([bar]): se
+/// oscurece (o se aclara, en oscuro) hasta que se lee. Una cuenta gris no tiene
+/// color que prestar y deja la tinta ([ink]).
+Color navTone(Color account, {required Color bar, required Color ink}) {
+  var tone = HSLColor.fromColor(account);
+  if (tone.saturation < .18) return ink;
+  final dark = ink.computeLuminance() > bar.computeLuminance();
+  // Un azul aclarado tira a lila: se corre un poco hacia el celeste.
+  if (dark && tone.hue > 210 && tone.hue < 255) {
+    tone = tone
+        .withHue(tone.hue - 10)
+        .withSaturation(math.min(1, tone.saturation * 1.4));
+  }
+  while (_contrast(tone.toColor(), bar) < 5.2 &&
+      (dark ? tone.lightness < 1 : tone.lightness > 0)) {
+    tone = tone.withLightness(
+      (tone.lightness + (dark ? .02 : -.02)).clamp(0.0, 1.0),
+    );
+  }
+  return tone.toColor();
+}
+
+/// Los colores de la barra salen del tema: su arena es la línea del papel, y
+/// cada tema tiene la suya.
 class _BarColors {
   _BarColors(ColorScheme scheme)
     : dark = scheme.brightness == Brightness.dark,
-      bar = scheme.brightness == Brightness.dark
-          ? scheme.surfaceContainerHigh
-          : scheme.surfaceContainerLowest,
-      line = scheme.outlineVariant,
-      selected = scheme.onSurface,
-      idle = scheme.onSurfaceVariant.withValues(alpha: .78),
-      label = scheme.onSurface;
+      ink = scheme.onSurface,
+      bar = scheme.outlineVariant.withValues(alpha: _barOpacity),
+      seen = Color.alphaBlend(
+        scheme.outlineVariant.withValues(alpha: _barOpacity),
+        scheme.surface,
+      ),
+      idle = Color.lerp(
+        scheme.onSurfaceVariant,
+        scheme.onSurface,
+        scheme.brightness == Brightness.dark ? .5 : .6,
+      )!;
   final bool dark;
-  final Color bar, line, selected, idle, label;
 
-  /// Lo que se recorta dentro de un icono relleno: el color de la barra.
-  Color get pill => bar;
+  /// [seen] es la barra tal como se ve sobre el papel; [idle], las opciones
+  /// apagadas.
+  final Color ink, bar, seen, idle;
+
+  Color get edge => ink.withValues(alpha: dark ? .1 : .13);
+  Color get light => Colors.white.withValues(alpha: dark ? .07 : .4);
 }
 
-const double newMovementButtonSize = 52;
-
-/// El aro de papel alrededor del «+»: lo separa de la barra, como recortado.
-const double _ringWidth = 5;
-
-/// Aire sobre la barra para el «+», que sobresale por arriba.
-const double _barTop = 26;
-const double _barBottom = 16;
-const double _barSide = 20;
-const double _islandHeight = 62;
-const double _islandRadius = 31;
-const double _islandPadding = 9;
-
-/// El punto bajo el icono de la pestaña activa.
-const double _dotSize = 5;
-const double _fadeHeight = 24;
-
-/// Lo que la píldora de espera sobresale por encima de la barra (por encima
-/// también del «+»).
-const double _waitingLift = _fadeHeight + 18;
-
-/// Los atajos del «+»: el tipo de movimiento, su nombre, su icono y dónde
-/// quedan respecto al centro del botón (en abanico, el del medio más alto).
-const _shortcuts = [
-  ('expense', 'Gasto', LucideIcons.arrowDown, Offset(-96, -81)),
-  ('transfer', 'Transferir', LucideIcons.arrowLeftRight, Offset(0, -117)),
-  ('income', 'Ingreso', LucideIcons.arrowUp, Offset(96, -81)),
-];
-
-ValueKey<String> newMovementShortcutKey(String kind) =>
-    ValueKey<String>('new-movement-$kind');
-
-/// Una barra blanca que flota abajo, solo con iconos (el nombre de cada
-/// pestaña lo dicen el lector de pantalla y el tooltip). La activa va rellena en
-/// tinta con un punto debajo, que se desliza con el resorte de la app al cambiar
-/// de pestaña. En medio sobresale el «+», en un aro de papel: con
-/// [onCreateKind] abre tres atajos en abanico (gasto, transferencia, ingreso) y
-/// gira hasta ser una «×».
-class PistoNavBar extends StatefulWidget {
+/// La barra de abajo: una isla que flota sobre el contenido y lo deja intuir por
+/// detrás. Siempre las mismas opciones, con su nombre, y el «+» en el centro
+/// exacto, como una más. La que se ve va rellena y con el color de la cuenta que
+/// está delante en la billetera ([account]); las demás, en línea.
+///
+/// Va con `Scaffold.extendBody`: cada pantalla deja al final el aire de
+/// [navBarClearance].
+class PistoNavBar extends StatelessWidget {
   const PistoNavBar({
     super.key,
     required this.items,
     required this.index,
     required this.onSelected,
     this.onCreate,
-    this.onCreateKind,
-    this.onFanChanged,
+    this.account,
+    this.compact = false,
     this.creating = false,
     this.waiting = false,
-    this.waitingNote = true,
+    this.pending,
+    this.pendingCreate = false,
+    this.note,
+    this.notePose = MascotPose.sleep,
     this.onPlay,
+    this.onDrop,
   }) : assert(items.length > 0);
   final List<NavItem> items;
   final int index;
   final ValueChanged<int> onSelected;
 
-  /// El «+» sin atajos (o mientras el servidor duerme, para explicarlo).
+  /// Sin él no hay «+» (quien solo puede leer).
   final VoidCallback? onCreate;
 
-  /// Con él, el «+» abre los atajos y este recibe el tipo elegido.
-  final ValueChanged<String>? onCreateKind;
+  /// El color de la cuenta de delante; sin él, la activa va en tinta.
+  final Color? account;
 
-  /// Avisa cuando los atajos se abren o se cierran (el botón atrás los cierra
-  /// a ellos, no la pestaña).
-  final ValueChanged<bool>? onFanChanged;
+  /// Se bajó por la lista: la isla se encoge para dejar leer.
+  final bool compact;
 
   /// La hoja de nuevo movimiento está abierta: el «+» se vuelve «×».
   final bool creating;
 
-  /// El servidor aún no contesta: las demás pestañas y el «+» se ven apagados
-  /// (siguen recibiendo el toque para explicar por qué) y una píldora lo dice.
+  /// El servidor aún no contesta: las demás opciones se ven apagadas. Siguen
+  /// recibiendo el toque: lo que se toca queda pedido ([pending]).
   final bool waiting;
 
-  /// Mostrar la píldora con [waiting]. Se esconde cuando un aviso ya lo dice.
-  final bool waitingNote;
+  /// La sección que se pidió abrir mientras se espera: queda encendida y late
+  /// hasta que se abre. [pendingCreate]: lo pedido es registrar.
+  final int? pending;
+  final bool pendingCreate;
 
-  /// Abre los juegos desde la píldora de espera. Con él la barra crece lo
-  /// que sobresale la píldora, para que el toque llegue (fuera de sus límites
-  /// un widget no recibe toques).
-  final VoidCallback? onPlay;
+  /// Lo que dice la píldora sobre la barra; sin él no hay píldora (en Inicio lo
+  /// cuenta la tarjeta de espera). [notePose] es lo que hace la mascota en ella.
+  final String? note;
+  final MascotPose notePose;
 
-  @override
-  State<PistoNavBar> createState() => _PistoNavBarState();
-}
-
-class _PistoNavBarState extends State<PistoNavBar>
-    with SingleTickerProviderStateMixin {
-  final _fan = OverlayPortalController();
-  final _anchor = LayerLink();
-  late final AnimationController _fanMotion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 380),
-    reverseDuration: const Duration(milliseconds: 200),
-  );
-
-  bool get _fanOpen =>
-      _fan.isShowing && _fanMotion.status != AnimationStatus.reverse;
-
-  @override
-  void dispose() {
-    _fanMotion.dispose();
-    super.dispose();
-  }
-
-  void _toggleFan() {
-    if (_fanOpen) {
-      _closeFan();
-    } else {
-      Haptics.selection();
-      setState(_fan.show);
-      widget.onFanChanged?.call(true);
-      _fanMotion.duration = motionDuration(
-        context,
-        const Duration(milliseconds: 380),
-      );
-      _fanMotion.forward(from: 0);
-    }
-  }
-
-  Future<void> _closeFan() async {
-    if (!_fan.isShowing) return;
-    _fanMotion.reverseDuration = motionDuration(
-      context,
-      const Duration(milliseconds: 200),
-    );
-    await _fanMotion.reverse();
-    if (mounted) setState(_fan.hide);
-    widget.onFanChanged?.call(false);
-  }
-
-  void _pick(String kind) {
-    _closeFan();
-    widget.onCreateKind?.call(kind);
-  }
-
-  void _pressCreate() {
-    if (widget.onCreateKind != null && !widget.waiting) {
-      _toggleFan();
-    } else {
-      widget.onCreate?.call();
-    }
-  }
-
-  /// En oscuro, sin sombra: sobre un fondo casi negro solo se vería como una
-  /// mancha; la barra se separa por su tono y su filo.
-  List<BoxShadow> _shadows(bool dark) => dark
-      ? const []
-      : [
-          BoxShadow(
-            color: PistoTokens.brandInk.withValues(alpha: .13),
-            blurRadius: 26,
-            offset: const Offset(0, 10),
-            spreadRadius: -4,
-          ),
-        ];
+  /// Desde la píldora: abre los juegos o, si hay algo pedido, deja de esperarlo.
+  final VoidCallback? onPlay, onDrop;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = scheme.brightness == Brightness.dark;
-    final paper = Theme.of(context).scaffoldBackgroundColor;
-    final note = widget.waiting && widget.waitingNote;
-    final lift = note && widget.onPlay != null ? _waitingLift : 0.0;
-    return SafeArea(
-      top: false,
-      child: SizedBox(
-        height: lift + _barTop + _islandHeight + _barBottom,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              top: lift,
-              bottom: 0,
-              child: _island(context, scheme: scheme, dark: dark, paper: paper),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: lift - _waitingLift,
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: motionDuration(context, PistoMotion.standard),
-                  child: note
-                      ? _WaitingPill(
-                          key: const ValueKey('waiting'),
-                          onPlay: widget.onPlay,
-                        )
-                      : const SizedBox.shrink(),
+    final theme = Theme.of(context);
+    final colors = _BarColors(theme.colorScheme);
+    final paper = theme.scaffoldBackgroundColor;
+    final bottom = math.max(
+      _barBottom,
+      MediaQuery.paddingOf(context).bottom + 6,
+    );
+    final note = waiting ? this.note : null;
+    final settle = motionDuration(context, PistoMotion.springDuration);
+    // Desde la mitad de la isla hasta su filo de abajo.
+    const fade = 46.0;
+    return SizedBox(
+      // Con la píldora la barra crece: fuera de sus límites no llega el toque.
+      height: (note == null ? 0 : _waitingLift) + navIslandHeight + bottom,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Lo que pasa por detrás se apaga antes del borde de la pantalla: nada
+          // asoma cortado por debajo de la isla.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: bottom + fade,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [paper.withValues(alpha: 0), paper],
+                    stops: [0, fade / (bottom + fade)],
+                  ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          // Un toque que falla por poco no abre la fila que hay detrás.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: bottom + navIslandHeight,
+            child: const AbsorbPointer(),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: bottom,
+            height: navIslandHeight,
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              minimum: const EdgeInsets.symmetric(horizontal: _barSide),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _islandMaxWidth),
+                  child: AnimatedSlide(
+                    offset: Offset(0, compact ? 5 / navIslandHeight : 0),
+                    duration: settle,
+                    curve: PistoMotion.spring,
+                    child: AnimatedScale(
+                      scale: compact ? _compactScale : 1,
+                      alignment: Alignment.bottomCenter,
+                      duration: settle,
+                      curve: PistoMotion.spring,
+                      child: _island(context, colors),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: _barSide,
+            right: _barSide,
+            bottom: bottom + navIslandHeight + 8,
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: motionDuration(context, PistoMotion.standard),
+                child: note == null
+                    ? const SizedBox.shrink()
+                    : _WaitingPill(
+                        key: const ValueKey('waiting'),
+                        text: note,
+                        pose: notePose,
+                        onPlay: onPlay,
+                        onDrop: onDrop,
+                      ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _island(
-    BuildContext context, {
-    required ColorScheme scheme,
-    required bool dark,
-    required Color paper,
-  }) {
-    final items = widget.items;
-    final half = (items.length + 1) ~/ 2;
-    final hasAction = widget.onCreate != null || widget.onCreateKind != null;
-    Widget tab(int i) => _NavButton(
-      item: items[i],
-      selected: i == widget.index,
-      waiting: widget.waiting && i != widget.index,
-      onTap: () {
-        _closeFan();
-        widget.onSelected(i);
-      },
-    );
-    final slots = items.length + (hasAction ? 1 : 0);
-    final actionAt = half >= items.length ? items.length : half;
-    const ring = newMovementButtonSize + _ringWidth * 2;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final inner = box.maxWidth - (_barSide + _islandPadding) * 2;
-        final centerX =
-            _barSide + _islandPadding + inner / slots * (actionAt + .5);
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              top: -_fadeHeight,
-              height: _fadeHeight,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        paper.withValues(alpha: 0),
-                        paper.withValues(alpha: .85),
-                        paper,
-                      ],
-                      stops: const [0, .6, 1],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
+  Widget _island(BuildContext context, _BarColors colors) => CustomPaint(
+    // En oscuro, sin sombra: sobre un fondo casi negro solo se vería como una
+    // mancha; la isla se separa por su tono y su filo.
+    painter: colors.dark ? null : const NavShadowPainter(),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(_islandRadius),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: _barBlur, sigmaY: _barBlur),
+        child: CustomPaint(
+          key: navIslandKey,
+          painter: _SurfacePainter(colors),
+          child: Material(
+            type: MaterialType.transparency,
+            child: SizedBox(
+              width: double.infinity,
+              height: navIslandHeight,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  _barSide,
-                  _barTop,
-                  _barSide,
-                  _barBottom,
-                ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: _BarColors(scheme).bar,
-                    borderRadius: BorderRadius.circular(_islandRadius),
-                    border: Border.all(color: _BarColors(scheme).line),
-                    boxShadow: _shadows(dark),
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(_islandRadius),
-                    clipBehavior: Clip.antiAlias,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: _islandPadding,
-                      ),
-                      // Cada pestaña tiene su lugar fijo y el «+» queda quieto en
-                      // medio: lo único que se mueve es la píldora de la activa.
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final slots = items.length + (hasAction ? 1 : 0);
-                          final slot = constraints.maxWidth / slots;
-                          final active = widget.index.clamp(
-                            0,
-                            items.length - 1,
-                          );
-                          final at = hasAction && active >= half
-                              ? active + 1
-                              : active;
-                          final dotLeft = slot * at + (slot - _dotSize) / 2;
-                          return Stack(
-                            children: [
-                              AnimatedPositioned(
-                                duration: motionDuration(
-                                  context,
-                                  PistoMotion.springDuration,
-                                ),
-                                curve: PistoMotion.spring,
-                                left: dotLeft,
-                                width: _dotSize,
-                                top: _islandHeight / 2 + 16,
-                                height: _dotSize,
-                                child: IgnorePointer(
-                                  child: AnimatedOpacity(
-                                    opacity: widget.waiting ? .38 : 1,
-                                    duration: motionDuration(
-                                      context,
-                                      PistoMotion.standard,
-                                    ),
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: _BarColors(scheme).selected,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  for (var i = 0; i < items.length; i++) ...[
-                                    // El sitio del «+», que se dibuja encima de
-                                    // la barra (sobresale por arriba).
-                                    if (hasAction && i == half)
-                                      SizedBox(width: slot),
-                                    SizedBox(width: slot, child: tab(i)),
-                                  ],
-                                  if (hasAction && half >= items.length)
-                                    SizedBox(width: slot),
-                                ],
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
+                padding: const EdgeInsets.symmetric(horizontal: _islandPadding),
+                child: LayoutBuilder(
+                  builder: (context, box) => _options(
+                    context,
+                    colors,
+                    // En un teléfono angosto los nombres se achican todos por
+                    // igual, y en uno ancho crecen un poco.
+                    (_labelSize * box.maxWidth / _designWidth).clamp(10.3, 12),
                   ),
                 ),
               ),
             ),
-            if (hasAction)
-              // El «+» sobresale de la barra: su centro, un poco por debajo del
-              // filo de arriba.
-              Positioned(
-                left: centerX - ring / 2,
-                top: _barTop + 6 - ring / 2,
-                child: _action(context),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _action(BuildContext context) => CompositedTransformTarget(
-    link: _anchor,
-    child: OverlayPortal(
-      controller: _fan,
-      overlayChildBuilder: _fanOverlay,
-      child: Container(
-        padding: const EdgeInsets.all(_ringWidth),
-        decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          shape: BoxShape.circle,
-          boxShadow: widget.waiting
-              ? null
-              : [
-                  BoxShadow(
-                    color: Theme.of(context).colorScheme.primary
-                        .withValues(alpha: .35),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                    spreadRadius: -6,
-                  ),
-                ],
-        ),
-        child: AnimatedBuilder(
-          animation: _fanMotion,
-          builder: (context, _) => NewMovementButton(
-            onPressed: _pressCreate,
-            open: widget.creating || (_fan.isShowing && _fanMotion.value > .02),
-            waiting: widget.waiting,
-            fan: _fan.isShowing,
           ),
         ),
       ),
     ),
   );
 
-  /// El velo y los tres atajos, encima de todo, saliendo del «+».
-  Widget _fanOverlay(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final colors = PistoColors.of(context);
-    final dark = scheme.brightness == Brightness.dark;
-    // Cada atajo con su color lleno: se distinguen de un vistazo, también
-    // sobre el fondo oscuro.
-    Color fill(String kind) => switch (kind) {
-      'income' => colors.income,
-      'expense' => colors.negative,
-      _ => dark ? scheme.onSurface : PistoTokens.brandInk,
-    };
-    Color ink(String kind) => kind == 'transfer'
-        ? (dark ? scheme.surface : Colors.white)
-        : Colors.white;
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeFan();
-      },
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _closeFan,
-              child: FadeTransition(
-                opacity: _fanMotion,
-                // Un velo fuerte que aparta la pantalla de los atajos.
-                child: ColoredBox(
-                  color: dark
-                      ? Colors.black.withValues(alpha: .62)
-                      : scheme.surface.withValues(alpha: .86),
-                ),
-              ),
-            ),
-          ),
-          // La «×» encima del velo, en el sitio del «+»: siempre se ve.
-          CompositedTransformFollower(
-            link: _anchor,
-            targetAnchor: Alignment.center,
-            followerAnchor: Alignment.center,
-            child: Semantics(
-              button: true,
-              label: 'Cerrar',
-              excludeSemantics: true,
-              child: GestureDetector(
-                onTap: _closeFan,
-                child: AnimatedBuilder(
-                  animation: _fanMotion,
-                  builder: (context, child) => Transform.rotate(
-                    angle: (1 - _fanMotion.value) * -.8,
-                    child: Opacity(
-                      opacity: _fanMotion.value.clamp(0.0, 1.0),
-                      child: child,
-                    ),
+  Widget _options(BuildContext context, _BarColors colors, double labelSize) {
+    final create = onCreate;
+    final tone = account == null
+        ? colors.ink
+        : navTone(account!, bar: colors.seen, ink: colors.ink);
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: labelSize, height: 1.3, letterSpacing: 0),
+        child: TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: tone),
+          duration: motionDuration(context, PistoMotion.standard),
+          builder: (context, active, _) {
+            Widget group(int from, int to) => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = from; i < to; i++)
+                  Expanded(
+                    flex: i == 0 || i == items.length - 1
+                        ? _edgeShare
+                        : _innerShare,
+                    child: _section(i, colors.idle, active ?? tone),
                   ),
-                  child: Container(
-                    width: newMovementButtonSize,
-                    height: newMovementButtonSize,
-                    decoration: BoxDecoration(
-                      color: dark ? scheme.onSurface : PistoTokens.brandInk,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      LucideIcons.x,
-                      size: 24,
-                      color: dark ? scheme.surface : Colors.white,
-                    ),
+              ],
+            );
+            if (create == null) return group(0, items.length);
+            // Los dos lados miden lo mismo: el «+» queda en el centro exacto.
+            final half = (items.length + 1) ~/ 2;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: _edgeShare + _innerShare, child: group(0, half)),
+                Expanded(
+                  flex: _createShare,
+                  child: NewMovementButton(
+                    onPressed: create,
+                    open: creating,
+                    waiting: waiting,
+                    pending: waiting && pendingCreate,
                   ),
                 ),
-              ),
-            ),
-          ),
-          for (final (index, (kind, label, icon, offset)) in _shortcuts.indexed)
-            CompositedTransformFollower(
-              link: _anchor,
-              targetAnchor: Alignment.center,
-              followerAnchor: Alignment.center,
-              child: AnimatedBuilder(
-                animation: _fanMotion,
-                builder: (context, child) {
-                  final start = index * .12;
-                  final t = PistoMotion.spring.transform(
-                    ((_fanMotion.value - start) / (1 - start)).clamp(0.0, 1.0),
-                  );
-                  return Transform.translate(
-                    offset: offset * t,
-                    child: Opacity(
-                      opacity: _fanMotion.value.clamp(0.0, 1.0),
-                      child: Transform.scale(scale: .5 + .5 * t, child: child),
-                    ),
-                  );
-                },
-                child: FractionalTranslation(
-                  // El círculo queda centrado en su sitio; el nombre, debajo.
-                  translation: const Offset(0, .16),
-                  child: Semantics(
-                    button: true,
-                    label: label,
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      key: newMovementShortcutKey(kind),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _pick(kind),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: fill(kind),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: dark
-                                    ? Colors.white.withValues(alpha: .18)
-                                    : Colors.white,
-                                width: 2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: fill(kind).withValues(alpha: .38),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 8),
-                                ),
-                              ],
-                            ),
-                            child: Icon(icon, size: 24, color: ink(kind)),
-                          ),
-                          const SizedBox(height: 6),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceContainerLowest,
-                              borderRadius: BorderRadius.circular(99),
-                              border: Border.all(color: scheme.outlineVariant),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                label,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                Expanded(
+                  flex: _edgeShare + _innerShare,
+                  child: group(half, items.length),
                 ),
-              ),
-            ),
-        ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _section(int i, Color idle, Color active) {
+    final item = items[i], selected = i == index;
+    return _BarOption(
+      label: item.label,
+      name: item.label,
+      selected: selected,
+      waiting: waiting && !selected,
+      pending: waiting && i == pending,
+      color: selected ? active : idle,
+      onTap: () => onSelected(i),
+      icon: NavGlyphIcon(
+        glyph: item.glyph,
+        selected: selected,
+        idle: idle,
+        active: active,
       ),
     );
   }
 }
 
-/// «Despertando el servidor…» sobre la barra, mientras las pestañas esperan.
-/// Con [onPlay] lleva al lado «Jugar»: la espera es justo cuando sirve el juego.
+/// La sombra de la isla, solo por fuera: la barra deja ver lo de detrás, y una
+/// sombra debajo de ella la ensuciaría.
+class NavShadowPainter extends CustomPainter {
+  const NavShadowPainter();
+
+  static const _shadows = [
+    (drop: 14.0, spread: -10.0, blur: 13.0),
+    (drop: 3.0, spread: -4.0, blur: 4.0),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final area = Offset.zero & size;
+    final island = RRect.fromRectAndRadius(
+      area,
+      const Radius.circular(_islandRadius),
+    );
+    canvas
+      ..save()
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(area.inflate(60))
+          ..addRRect(island),
+      );
+    for (final shadow in _shadows) {
+      canvas.drawRRect(
+        island.shift(Offset(0, shadow.drop)).inflate(shadow.spread),
+        Paint()
+          ..color = PistoTokens.brandInk.withValues(alpha: .24)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, shadow.blur),
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(NavShadowPainter old) => false;
+}
+
+/// El fondo de la isla: su arena, un filo fino y una luz arriba, como si tuviera
+/// grosor.
+class _SurfacePainter extends CustomPainter {
+  _SurfacePainter(_BarColors colors)
+    : bar = colors.bar,
+      edge = colors.edge,
+      light = colors.light;
+  final Color bar, edge, light;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final island = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(_islandRadius),
+    );
+    canvas
+      ..drawRRect(island, Paint()..color = bar)
+      ..drawPath(
+        Path.combine(
+          PathOperation.difference,
+          Path()..addRRect(island),
+          Path()..addRRect(island.shift(const Offset(0, 1.5))),
+        ),
+        Paint()..color = light,
+      )
+      ..drawDRRect(island, island.deflate(1), Paint()..color = edge);
+  }
+
+  @override
+  bool shouldRepaint(_SurfacePainter old) =>
+      old.bar != bar || old.edge != edge || old.light != light;
+}
+
+/// La espera, sobre la barra, donde no se ve la tarjeta de Inicio: la mascota
+/// duerme echada en la píldora. Al lado, «Jugar»; o, si hay algo pedido, la ×
+/// para dejar de esperarlo.
 class _WaitingPill extends StatelessWidget {
-  const _WaitingPill({super.key, this.onPlay});
-  final VoidCallback? onPlay;
+  const _WaitingPill({
+    super.key,
+    required this.text,
+    required this.pose,
+    this.onPlay,
+    this.onDrop,
+  });
+  final String text;
+  final MascotPose pose;
+  final VoidCallback? onPlay, onDrop;
+
+  static const _height = 42.0, _mascot = 54.0;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = _BarColors(scheme);
-    final label = theme.textTheme.labelLarge;
-    final status = Semantics(
-      liveRegion: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // La mascota bosteza mientras despierta; sin mascota, el cargador.
-          if (MascotStore.instance.kind != null)
-            const PistoMascot(pose: MascotPose.yawn, size: 34)
-          else
-            SizedBox.square(
-              dimension: 14,
-              child: PistoLoader(
-                size: 14,
-                color: colors.label,
-                label: 'Esperando al servidor',
-              ),
-            ),
-          const SizedBox(width: 6),
-          Text(
-            'Despertando el servidor…',
-            style: label?.copyWith(
-              color: colors.label,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-    final play = onPlay;
-    return Material(
-      color: colors.bar,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      elevation: colors.dark ? 0 : 4,
-      shadowColor: PistoTokens.brandInk.withValues(alpha: .4),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(6, 3, play == null ? 14 : 4, 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            status,
-            if (play != null) ...[
-              const SizedBox(width: 6),
-              Semantics(
-                button: true,
-                label: 'Jugar mientras despierta',
-                excludeSemantics: true,
-                child: Material(
-                  color: scheme.primary,
-                  shape: const StadiumBorder(),
-                  child: InkWell(
-                    customBorder: const StadiumBorder(),
-                    onTap: () {
-                      Haptics.selection();
-                      play();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            LucideIcons.play,
-                            size: 16,
-                            color: scheme.onPrimary,
+    final play = onPlay, drop = onDrop;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: ListenableBuilder(
+        listenable: MascotStore.instance,
+        builder: (context, _) {
+          final mascot = MascotStore.instance.kind != null;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Material(
+                // En oscuro no hay sombra: se despega de las tarjetas que tapa
+                // con el tono y el filo de la barra.
+                color: colors.dark
+                    ? colors.seen
+                    : scheme.surfaceContainerLowest,
+                shape: StadiumBorder(
+                  side: colors.dark
+                      ? BorderSide(color: colors.edge)
+                      : BorderSide.none,
+                ),
+                elevation: colors.dark ? 0 : 4,
+                shadowColor: PistoTokens.brandInk.withValues(alpha: .4),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: _height),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (mascot)
+                        const SizedBox(width: _mascot + 12)
+                      else
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 10, 0),
+                          child: PistoLoader(
+                            size: 14,
+                            color: colors.ink,
+                            label: 'Esperando al servidor',
                           ),
-                          const SizedBox(width: 2),
-                          Text(
-                            'Jugar',
-                            style: label?.copyWith(
-                              color: scheme.onPrimary,
+                        ),
+                      Flexible(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colors.ink,
+                              fontSize: 13.5,
+                              height: 1.15,
                               fontWeight: FontWeight.w700,
+                              letterSpacing: 0,
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                      if (drop != null)
+                        DropQueued(onPressed: drop)
+                      else if (play != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 4, 0),
+                          child: SizedBox(
+                            // El botón guarda 48 para el dedo; la píldora, no.
+                            height: _height,
+                            child: OverflowBox(
+                              fit: OverflowBoxFit.deferToChild,
+                              maxHeight: 48,
+                              child: PlayWhileWaiting(onPressed: play),
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 18),
+                    ],
                   ),
                 ),
               ),
+              if (mascot)
+                Positioned(
+                  left: 8,
+                  bottom: 3,
+                  child: IgnorePointer(
+                    child: PistoMascot(pose: pose, size: _mascot, loop: true),
+                  ),
+                ),
             ],
-          ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// El «+» de la barra: una moneda del color de acción, del tamaño de los demás
+/// dibujos y con su nombre debajo. Mientras la hoja de nuevo movimiento está
+/// abierta ([open]) gira hasta ser una «×».
+class NewMovementButton extends StatelessWidget {
+  const NewMovementButton({
+    super.key,
+    required this.onPressed,
+    this.open = false,
+    this.waiting = false,
+    this.pending = false,
+  });
+  final VoidCallback onPressed;
+  final bool open;
+
+  /// Aún no se puede registrar: se ve apagado, sin el color de acción.
+  /// [pending]: ya se pidió y se abre al despertar; vuelve a encenderse y late.
+  final bool waiting, pending;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = _BarColors(scheme);
+    final off = waiting && !pending;
+    return _BarOption(
+      label: 'Registrar',
+      name: 'Registrar movimiento',
+      color: colors.idle,
+      waiting: waiting,
+      pending: pending,
+      onTap: onPressed,
+      icon: AnimatedRotation(
+        turns: open ? .125 : 0,
+        duration: motionDuration(context, PistoMotion.springDuration),
+        curve: PistoMotion.spring,
+        child: CustomPaint(
+          painter: _CoinPainter(
+            fill: off ? colors.idle : scheme.primary,
+            ink: off ? colors.seen : scheme.onPrimary,
+          ),
         ),
       ),
     );
   }
 }
 
-/// Integrated action: no separate floating layer, cutout or surrounding ring.
-///
-/// Al tocarlo suelta un destello de su color que se expande y se desvanece, y
-/// mientras la hoja de nuevo movimiento está abierta ([open]) el «+» gira hasta
-/// ser un «×»; al cerrarla vuelve, con el resorte de la app.
-class NewMovementButton extends StatefulWidget {
-  const NewMovementButton({
-    super.key,
-    required this.onPressed,
-    this.open = false,
-    this.waiting = false,
-    this.fan = false,
-  });
-  final VoidCallback onPressed;
-  final bool open;
-
-  /// Los atajos están abiertos: el botón se vuelve de papel con la «×» en tinta.
-  final bool fan;
-
-  /// Aún no se puede registrar: se ve apagado, sin el color de acción.
-  final bool waiting;
-
-  @override
-  State<NewMovementButton> createState() => _NewMovementButtonState();
-}
-
-class _NewMovementButtonState extends State<NewMovementButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _burst = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 420),
-  );
-
-  @override
-  void dispose() {
-    _burst.dispose();
-    super.dispose();
-  }
-
-  void _press() {
-    if (!reduceMotion(context) && !widget.waiting) _burst.forward(from: 0);
-    widget.onPressed();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox.square(
-      dimension: newMovementButtonSize,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          // El destello: un aro del color de acción que crece y se apaga.
-          IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _burst,
-              builder: (context, _) {
-                final t = Curves.easeOutCubic.transform(_burst.value);
-                if (_burst.value == 0 || _burst.value == 1) {
-                  return const SizedBox.shrink();
-                }
-                final size = newMovementButtonSize * (1 + t * 1.4);
-                return Container(
-                  width: size,
-                  height: size,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: .35 * (1 - t)),
-                    shape: BoxShape.circle,
-                  ),
-                );
-              },
-            ),
-          ),
-          IconButton.filled(
-            tooltip: widget.waiting
-                ? 'Registrar movimiento (esperando al servidor)'
-                : widget.fan
-                ? 'Cerrar'
-                : 'Registrar movimiento',
-            onPressed: _press,
-            style: IconButton.styleFrom(
-              backgroundColor: widget.waiting
-                  ? scheme.surfaceContainerHighest
-                  : widget.fan
-                  ? scheme.onSurface
-                  : scheme.primary,
-              foregroundColor: widget.waiting
-                  ? _BarColors(scheme).idle
-                  : widget.fan
-                  ? scheme.surface
-                  : scheme.onPrimary,
-              fixedSize: const Size.square(newMovementButtonSize),
-              minimumSize: const Size.square(newMovementButtonSize),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: const CircleBorder(),
-            ),
-            icon: AnimatedRotation(
-              turns: widget.open ? .125 : 0,
-              duration: motionDuration(context, PistoMotion.springDuration),
-              curve: PistoMotion.spring,
-              child: const Icon(LucideIcons.plus, size: 24),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NavButton extends StatefulWidget {
-  const _NavButton({
-    required this.item,
-    required this.selected,
+/// Una opción de la barra: el dibujo arriba y el nombre debajo. Todo su hueco
+/// recibe el toque.
+class _BarOption extends StatefulWidget {
+  const _BarOption({
+    required this.label,
+    required this.name,
+    required this.color,
+    required this.icon,
     required this.onTap,
+    this.selected,
     this.waiting = false,
+    this.pending = false,
   });
 
-  final NavItem item;
-  final bool selected;
+  /// [label] es lo que se lee; [name], lo que dicen el lector de pantalla y la
+  /// pulsación larga.
+  final String label, name;
+  final Color color;
+  final Widget icon;
   final VoidCallback onTap;
 
-  /// Se abre cuando conteste el servidor: se ve apagada.
-  final bool waiting;
+  /// Si es la sección que se ve. El «+» no es una sección: nulo.
+  final bool? selected;
+
+  /// Se abre cuando conteste el servidor: se ve apagada. Si ya se pidió
+  /// ([pending]), late hasta abrirse.
+  final bool waiting, pending;
 
   @override
-  State<_NavButton> createState() => _NavButtonState();
+  State<_BarOption> createState() => _BarOptionState();
 }
 
-class _NavButtonState extends State<_NavButton>
-    with SingleTickerProviderStateMixin {
-  /// Pequeño rebote del icono al volverse la pestaña activa. Empieza en 1
-  /// (reposo): una pestaña que nace activa no rebota.
-  late final AnimationController _pop = AnimationController(
-    vsync: this,
-    value: 1,
-  );
-  late final Animation<double> _popScale = TweenSequence<double>([
-    TweenSequenceItem(
-      tween: Tween(
-        begin: .7,
-        end: 1.16,
-      ).chain(CurveTween(curve: Curves.easeOut)),
-      weight: 60,
-    ),
-    TweenSequenceItem(
-      tween: Tween(
-        begin: 1.16,
-        end: 1.0,
-      ).chain(CurveTween(curve: Curves.easeInOut)),
-      weight: 40,
-    ),
-  ]).animate(_pop);
+class _BarOptionState extends State<_BarOption> {
   bool _pressed = false;
 
-  @override
-  void didUpdateWidget(_NavButton old) {
-    super.didUpdateWidget(old);
-    if (!old.selected && widget.selected) {
-      _pop.duration = motionDuration(
-        context,
-        const Duration(milliseconds: 280),
-      );
-      _pop.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _pop.dispose();
-    super.dispose();
-  }
-
   void _tap() {
-    // Un toque sobre la pestaña activa solo refresca: sin vibración.
-    if (!widget.selected) Haptics.selection();
+    // Un toque sobre la sección que ya se ve solo refresca: sin vibración.
+    if (widget.selected != true) Haptics.selection();
     widget.onTap();
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final colors = _BarColors(scheme);
-    final color = widget.selected ? colors.selected : colors.idle;
-    final item = widget.item;
-    final glyph = ScaleTransition(
-      scale: _popScale,
-      child: TweenAnimationBuilder<Color?>(
-        tween: ColorTween(end: color),
-        duration: motionDuration(context, PistoMotion.standard),
-        builder: (context, value, _) => item.glyph == null
-            ? Icon(
-                widget.selected ? item.selectedIcon : item.icon,
-                color: value,
-                size: 24,
-              )
-            : CustomPaint(
-                size: const Size.square(24),
-                painter: _GlyphPainter(
-                  item.glyph!,
-                  value ?? color,
-                  filled: widget.selected,
-                  hole: colors.pill,
-                ),
-              ),
-      ),
-    );
-    final content = Center(child: glyph);
+    final standard = motionDuration(context, PistoMotion.standard);
     return Tooltip(
-      message: item.label,
+      message: widget.name,
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
         selected: widget.selected,
-        label: item.label,
-        hint: widget.waiting ? 'Disponible cuando responda el servidor' : null,
+        label: widget.name,
+        hint: widget.pending
+            ? 'Se abre cuando Pisto despierte. Toca otra vez para cancelar'
+            : widget.waiting
+            ? 'Se abrirá cuando Pisto despierte'
+            : null,
+        onTap: _tap,
         excludeSemantics: true,
-        child: AnimatedOpacity(
-          opacity: widget.waiting ? .38 : 1,
-          duration: motionDuration(context, PistoMotion.standard),
-          child: AnimatedScale(
-            scale: _pressed ? .9 : 1,
-            duration: motionDuration(context, PistoMotion.fast),
-            curve: PistoMotion.curve,
-            child: SizedBox(
-              height: _islandHeight,
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  onTap: _tap,
-                  customBorder: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: _tap,
+          customBorder: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(_islandRadius - 8),
+          ),
+          onHighlightChanged: (pressed) => setState(() => _pressed = pressed),
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.focused)
+                ? scheme.onSurface.withValues(alpha: .08)
+                : Colors.transparent,
+          ),
+          child: AnimatedOpacity(
+            opacity: widget.waiting && !widget.pending ? .38 : 1,
+            duration: standard,
+            child: _Beat(
+              active: widget.pending,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AnimatedScale(
+                    scale: _pressed ? .86 : 1,
+                    duration: motionDuration(context, PistoMotion.fast),
+                    curve: PistoMotion.curve,
+                    child: SizedBox.square(dimension: 24, child: widget.icon),
                   ),
-                  onHighlightChanged: (pressed) =>
-                      setState(() => _pressed = pressed),
-                  splashFactory: NoSplash.splashFactory,
-                  overlayColor: WidgetStateProperty.resolveWith(
-                    (states) => states.contains(WidgetState.focused)
-                        ? scheme.onSurface.withValues(alpha: .08)
-                        : Colors.transparent,
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AnimatedDefaultTextStyle(
+                        duration: standard,
+                        style: DefaultTextStyle.of(context).style.copyWith(
+                          color: widget.color,
+                          fontWeight: widget.selected == true || widget.pending
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                        ),
+                        child: Text(widget.label, maxLines: 1, softWrap: false),
+                      ),
+                    ),
                   ),
-                  child: content,
-                ),
+                ],
               ),
             ),
           ),
@@ -950,81 +720,266 @@ class _NavButtonState extends State<_NavButton>
   }
 }
 
-/// Los dibujos de [NavGlyph] sobre una cuadrícula de 24, con el trazo de 2 px y
-/// puntas redondas de Lucide. [filled] pinta la versión activa; [hole] es el
-/// color de lo que se recorta dentro del relleno (la píldora de detrás).
-class _GlyphPainter extends CustomPainter {
-  _GlyphPainter(
-    this.glyph,
-    this.color, {
-    required this.filled,
-    required this.hole,
+/// El latido de la opción pedida: se atenúa y vuelve mientras se espera. Con
+/// «reducir animaciones» queda encendida, sin latir.
+class _Beat extends StatefulWidget {
+  const _Beat({required this.active, required this.child});
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_Beat> createState() => _BeatState();
+}
+
+class _BeatState extends State<_Beat> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+  );
+  late final _opacity = Tween<double>(
+    begin: 1,
+    end: .45,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+
+  void _sync() {
+    if (widget.active && !reduceMotion(context)) {
+      if (!_controller.isAnimating) _controller.repeat(reverse: true);
+    } else {
+      _controller
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Beat old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active) _sync();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _opacity, child: widget.child);
+}
+
+/// El dibujo de una sección. Al pasar a ella, el relleno crece desde dentro de
+/// la línea con el resorte de la app.
+class NavGlyphIcon extends StatelessWidget {
+  const NavGlyphIcon({
+    super.key,
+    required this.glyph,
+    required this.selected,
+    required this.idle,
+    required this.active,
   });
   final NavGlyph glyph;
-  final Color color, hole;
-  final bool filled;
+  final bool selected;
+  final Color idle, active;
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = motionDuration(context, PistoMotion.standard);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedOpacity(
+          opacity: selected ? 0 : 1,
+          duration: fade,
+          child: CustomPaint(painter: _LinePainter(glyph, idle)),
+        ),
+        AnimatedOpacity(
+          opacity: selected ? 1 : 0,
+          duration: fade,
+          child: AnimatedScale(
+            scale: selected ? 1.08 : .7,
+            duration: motionDuration(context, PistoMotion.springDuration),
+            curve: PistoMotion.spring,
+            child: CustomPaint(painter: _SolidPainter(glyph, active)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+RRect _box(double x, double y, double width, double height, double radius) =>
+    RRect.fromLTRBR(x, y, x + width, y + height, Radius.circular(radius));
+
+/// Un recibo: esquinas suaves arriba y, abajo, el corte en zigzag.
+Path _receipt(Rect box, double radius, double bite) {
+  final path = Path()
+    ..moveTo(box.left + radius, box.top)
+    ..lineTo(box.right - radius, box.top)
+    ..arcToPoint(
+      Offset(box.right, box.top + radius),
+      radius: Radius.circular(radius),
+    )
+    ..lineTo(box.right, box.bottom);
+  for (var i = 1; i <= 6; i++) {
+    path.lineTo(
+      box.right - box.width / 6 * i,
+      i.isOdd ? box.bottom - bite : box.bottom,
+    );
+  }
+  return path
+    ..lineTo(box.left, box.top + radius)
+    ..arcToPoint(
+      Offset(box.left + radius, box.top),
+      radius: Radius.circular(radius),
+    )
+    ..close();
+}
+
+/// Los dibujos rellenos, sobre una cuadrícula de 24. Lo que llevan dentro (el
+/// broche, los renglones) son huecos de verdad: se ve la barra.
+class _SolidPainter extends CustomPainter {
+  const _SolidPainter(this.glyph, this.color);
+  final NavGlyph glyph;
+  final Color color;
+
+  Path get _shape {
+    final path = Path()..fillType = PathFillType.evenOdd;
+    switch (glyph) {
+      case NavGlyph.wallet:
+        path
+          ..addRRect(
+            RRect.fromLTRBAndCorners(
+              4.6,
+              3,
+              19.4,
+              6.3,
+              topLeft: const Radius.circular(2.4),
+              topRight: const Radius.circular(2.4),
+            ),
+          )
+          ..addRRect(_box(2.4, 7.9, 19.2, 13.1, 3.4))
+          ..addOval(
+            Rect.fromCircle(center: const Offset(17, 14.45), radius: 1.75),
+          );
+      case NavGlyph.movements:
+        path.addPath(
+          _receipt(const Rect.fromLTRB(5, 2, 19, 22), 1.6, 1.75),
+          Offset.zero,
+        );
+        for (final (y, width) in const [(6.4, 7.9), (10.2, 7.9), (14.0, 5.1)]) {
+          path.addRRect(_box(8.05, y, width, 1.7, .85));
+        }
+      case NavGlyph.statistics:
+        path
+          ..addRRect(_box(3, 12, 4.8, 9, 1.7))
+          ..addRRect(_box(9.6, 3.5, 4.8, 17.5, 1.7))
+          ..addRRect(_box(16.2, 8.5, 4.8, 12.5, 1.7));
+      case NavGlyph.more:
+        for (final x in const [3.0, 13.2]) {
+          for (final y in const [3.0, 13.2]) {
+            path.addRRect(_box(x, y, 7.8, 7.8, 2.4));
+          }
+        }
+    }
+    return path;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..scale(size.width / 24)
+    ..drawPath(_shape, Paint()..color = color);
+
+  @override
+  bool shouldRepaint(_SolidPainter old) =>
+      old.glyph != glyph || old.color != color;
+}
+
+/// Los mismos dibujos en línea, con la misma silueta.
+class _LinePainter extends CustomPainter {
+  const _LinePainter(this.glyph, this.color);
+  final NavGlyph glyph;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 24);
-    final stroke = Paint()
+    final line = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = filled ? 2.6 : 2
+      ..strokeWidth = 1.9
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    final fill = Paint()..color = color;
-    final cut = Paint()..color = hole;
-    RRect box(double x, double y, double w, double h, double r) =>
-        RRect.fromLTRBR(x, y, x + w, y + h, Radius.circular(r));
     switch (glyph) {
       case NavGlyph.wallet:
-        if (filled) {
-          canvas.drawRRect(box(3, 6, 18, 13, 3), fill);
-          canvas.drawRect(const Rect.fromLTRB(3, 9.6, 21, 11.2), cut);
-          canvas.drawCircle(const Offset(16.5, 14.8), 1.6, cut);
-        } else {
-          canvas.drawRRect(box(3, 6, 18, 13, 3), stroke);
-          canvas.drawLine(const Offset(3, 10), const Offset(21, 10), stroke);
-          canvas.drawCircle(const Offset(16.5, 14.5), 1.2, fill);
-        }
+        canvas
+          ..drawPath(
+            Path()
+              ..moveTo(5.6, 5.5)
+              ..arcToPoint(
+                const Offset(7.3, 3.9),
+                radius: const Radius.circular(1.7),
+              )
+              ..lineTo(16.7, 3.9)
+              ..arcToPoint(
+                const Offset(18.4, 5.5),
+                radius: const Radius.circular(1.7),
+              ),
+            line,
+          )
+          ..drawRRect(_box(3.2, 8.6, 17.6, 11.5, 2.7), line)
+          ..drawCircle(const Offset(16.8, 14.35), 1.45, Paint()..color = color);
       case NavGlyph.movements:
-        canvas.drawPath(
-          Path()
-            ..moveTo(4, 8)
-            ..lineTo(19, 8)
-            ..lineTo(15, 4)
-            ..moveTo(20, 16)
-            ..lineTo(5, 16)
-            ..lineTo(9, 20),
-          stroke,
-        );
+        canvas
+          ..drawPath(
+            _receipt(const Rect.fromLTRB(6, 2.95, 18, 20.4), 1.1, 1.45),
+            line,
+          )
+          ..drawLine(const Offset(9.2, 7.5), const Offset(14.8, 7.5), line)
+          ..drawLine(const Offset(9.2, 11.5), const Offset(14.8, 11.5), line);
       case NavGlyph.statistics:
-        if (filled) {
-          canvas.drawRRect(box(3, 12, 4, 9, 2), fill);
-          canvas.drawRRect(box(10, 4, 4, 17, 2), fill);
-          canvas.drawRRect(box(17, 9, 4, 12, 2), fill);
-        } else {
-          canvas.drawLine(const Offset(5, 20), const Offset(5, 13), stroke);
-          canvas.drawLine(const Offset(12, 20), const Offset(12, 5), stroke);
-          canvas.drawLine(const Offset(19, 20), const Offset(19, 10), stroke);
-        }
+        canvas
+          ..drawRRect(_box(3.95, 12.9, 3, 7.2, 1.1), line)
+          ..drawRRect(_box(10.5, 4.4, 3, 15.7, 1.1), line)
+          ..drawRRect(_box(17.05, 9.4, 3, 10.7, 1.1), line);
       case NavGlyph.more:
-        for (final (x, y) in const [
-          (4.0, 4.0),
-          (13.5, 4.0),
-          (4.0, 13.5),
-          (13.5, 13.5),
-        ]) {
-          canvas.drawRRect(box(x, y, 6.5, 6.5, 2), filled ? fill : stroke);
+        for (final x in const [3.95, 14.15]) {
+          for (final y in const [3.95, 14.15]) {
+            canvas.drawRRect(_box(x, y, 5.9, 5.9, 1.6), line);
+          }
         }
     }
   }
 
   @override
-  bool shouldRepaint(_GlyphPainter old) =>
-      old.glyph != glyph ||
-      old.color != color ||
-      old.filled != filled ||
-      old.hole != hole;
+  bool shouldRepaint(_LinePainter old) =>
+      old.glyph != glyph || old.color != color;
+}
+
+/// La moneda del «+».
+class _CoinPainter extends CustomPainter {
+  const _CoinPainter({required this.fill, required this.ink});
+  final Color fill, ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cross = Paint()
+      ..color = ink
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+    canvas
+      ..scale(size.width / 24)
+      ..drawCircle(const Offset(12, 12), 12.6, Paint()..color = fill)
+      ..drawLine(const Offset(12, 6.8), const Offset(12, 17.2), cross)
+      ..drawLine(const Offset(6.8, 12), const Offset(17.2, 12), cross);
+  }
+
+  @override
+  bool shouldRepaint(_CoinPainter old) => old.fill != fill || old.ink != ink;
 }

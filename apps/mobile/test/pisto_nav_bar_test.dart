@@ -1,40 +1,49 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/core/mascot/mascot.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
+import 'package:money_manager/core/theme/tokens.g.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:money_manager/core/widgets/waking.dart';
+import 'package:money_manager/features/accounts/account_style.dart';
+import 'package:money_manager/features/categories/category.dart';
+import 'package:money_manager/features/categories/category_palette.dart';
 
 const _items = [
-  NavItem(
-    label: 'Billetera',
-    icon: LucideIcons.house,
-    selectedIcon: LucideIcons.house,
-  ),
-  NavItem(
-    label: 'Movimientos',
-    icon: LucideIcons.arrowLeftRight,
-    selectedIcon: LucideIcons.arrowLeftRight,
-  ),
-  NavItem(
-    label: 'Estadísticas',
-    icon: LucideIcons.chartColumn,
-    selectedIcon: LucideIcons.chartColumn,
-  ),
-  NavItem(
-    label: 'Más',
-    icon: LucideIcons.layoutGrid,
-    selectedIcon: LucideIcons.layoutGrid,
-  ),
+  NavItem(label: 'Billetera', glyph: NavGlyph.wallet),
+  NavItem(label: 'Movimientos', glyph: NavGlyph.movements),
+  NavItem(label: 'Estadísticas', glyph: NavGlyph.statistics),
+  NavItem(label: 'Más', glyph: NavGlyph.more),
 ];
+const _names = ['Billetera', 'Movimientos', 'Registrar', 'Estadísticas', 'Más'];
+
+double _contrast(Color a, Color b) {
+  final x = a.computeLuminance(), y = b.computeLuminance();
+  return (math.max(x, y) + .05) / (math.min(x, y) + .05);
+}
 
 void main() {
   late List<Object?> haptics;
   late List<int> selected;
+  late int creates, plays, drops, behind;
+
+  // Con la letra de la app: la de las pruebas dibuja cuadrados y no diría nada
+  // del aire que les queda a los nombres.
+  setUpAll(() async {
+    final font = FontLoader('Gabarito');
+    for (final weight in ['Regular', 'SemiBold', 'Bold', 'ExtraBold']) {
+      font.addFont(rootBundle.load('assets/fonts/Gabarito-$weight.ttf'));
+    }
+    await font.load();
+  });
 
   setUp(() {
     haptics = [];
     selected = [];
+    creates = plays = drops = behind = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
           if (call.method == 'HapticFeedback.vibrate') {
@@ -48,43 +57,72 @@ void main() {
         .setMockMethodCallHandler(SystemChannels.platform, null);
   });
 
-  Finder tab(String label) => find.descendant(
-    of: find.byType(PistoNavBar),
-    matching: find.byTooltip(label),
-  );
-  Finder label(String text) =>
-      find.descendant(of: find.byType(PistoNavBar), matching: find.text(text));
-  // Un solo punto que se desliza bajo la pestaña activa.
-  Finder pill() => find.descendant(
-    of: find.byType(PistoNavBar),
-    matching: find.byType(AnimatedPositioned),
-  );
+  Finder inBar(Finder matching) =>
+      find.descendant(of: find.byType(PistoNavBar), matching: matching);
+  Finder tab(String label) => inBar(find.byTooltip(label));
+  Finder name(String text) => inBar(find.text(text));
+  final island = find.byKey(navIslandKey);
+  Color inkOf(WidgetTester tester, String text) =>
+      DefaultTextStyle.of(tester.element(name(text))).style.color!;
+  bool filled(WidgetTester tester, String label) => tester
+      .widget<NavGlyphIcon>(
+        find.descendant(of: tab(label), matching: find.byType(NavGlyphIcon)),
+      )
+      .selected;
 
   Future<void> render(
     WidgetTester tester, {
+    Size size = const Size(390, 844),
+    ThemeData? theme,
+    Color? account,
+    List<NavItem> items = _items,
+    double textScale = 1,
+    double gestures = 0,
     bool reduceMotion = false,
-    double scale = 1,
+    bool canCreate = true,
+    bool compact = false,
+    bool waiting = false,
+    String? note,
+    int? pending,
+    bool pendingCreate = false,
+    bool canPlay = false,
+    bool canDrop = false,
   }) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
+    tester.view.padding = FakeViewPadding(bottom: gestures);
     addTearDown(tester.view.reset);
     var index = 0;
     await tester.pumpWidget(
       MaterialApp(
-        theme: pistoTheme(Brightness.light),
+        theme: theme ?? pistoTheme(Brightness.light),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             disableAnimations: reduceMotion,
-            textScaler: TextScaler.linear(scale),
+            textScaler: TextScaler.linear(textScale),
           ),
           child: child!,
         ),
         home: Scaffold(
+          extendBody: true,
+          body: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => behind++,
+            child: const SizedBox.expand(),
+          ),
           bottomNavigationBar: StatefulBuilder(
             builder: (context, setState) => PistoNavBar(
-              items: _items,
+              items: items,
               index: index,
-              onCreate: () {},
+              account: account,
+              compact: compact,
+              waiting: waiting,
+              note: note,
+              pending: pending,
+              pendingCreate: pendingCreate,
+              onPlay: canPlay ? () => plays++ : null,
+              onDrop: canDrop ? () => drops++ : null,
+              onCreate: canCreate ? () => creates++ : null,
               onSelected: (i) {
                 selected.add(i);
                 setState(() => index = i);
@@ -94,365 +132,388 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
   }
 
-  testWidgets('only icons, each tab keeps its place; a dot slides', (
-    tester,
-  ) async {
-    await render(tester);
-    final ink = pistoTheme(Brightness.light).colorScheme.onSurface;
-    for (final name in ['Billetera', 'Movimientos', 'Estadísticas', 'Más']) {
-      // Sin texto a la vista; el nombre lo dicen el lector y el tooltip.
-      expect(label(name), findsNothing, reason: name);
-      expect(tab(name), findsOneWidget, reason: name);
-      expect(find.bySemanticsLabel(name), findsOneWidget, reason: name);
-    }
-    final pillBox = tester.widget<DecoratedBox>(
-      find.descendant(of: pill(), matching: find.byType(DecoratedBox)),
-    );
-    expect((pillBox.decoration as BoxDecoration).color, ink);
-    final places = {
-      for (final name in ['Billetera', 'Movimientos', 'Estadísticas', 'Más'])
-        name: tester.getRect(tab(name)),
-    };
-    expect(
-      tester.getCenter(pill()).dx,
-      closeTo(places['Billetera']!.center.dx, .5),
-    );
-    // Al ir a otra, la píldora viaja hasta ella; nada más se mueve.
-    await tester.tap(tab('Estadísticas'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    final halfway = tester.getCenter(pill()).dx;
-    await tester.pumpAndSettle();
-    final there = places['Estadísticas']!.center.dx;
-    expect(tester.getCenter(pill()).dx, closeTo(there, .5));
-    expect(halfway, greaterThan(places['Billetera']!.center.dx));
-    expect(halfway, lessThan(there - 1));
-    for (final entry in places.entries) {
-      expect(tester.getRect(tab(entry.key)), entry.value, reason: entry.key);
-    }
-  });
-
-  testWidgets('with reduced animations the dot lands at once', (tester) async {
-    await render(tester, reduceMotion: true);
-    await tester.tap(tab('Más'));
-    await tester.pump();
-    final landed = tester.getCenter(pill()).dx;
-    await tester.pumpAndSettle();
-    expect(tester.getCenter(pill()).dx, closeTo(landed, 0.01));
-    expect(landed, closeTo(tester.getCenter(tab('Más')).dx, .5));
-  });
-
-  testWidgets('with very large text nothing overflows', (tester) async {
-    await render(tester, scale: 1.5);
-    expect(tab('Billetera'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('changing tab vibrates once; tapping the active one does not', (
-    tester,
-  ) async {
-    await render(tester);
-    await tester.tap(tab('Movimientos'));
-    await tester.pumpAndSettle();
-    expect(haptics, ['HapticFeedbackType.selectionClick']);
-
-    await tester.tap(tab('Movimientos'));
-    await tester.pumpAndSettle();
-    expect(haptics, hasLength(1));
-    // El toque sobre la pestaña activa sigue llegando (refresca esa pestaña).
-    expect(selected, [1, 1]);
-  });
-
-  group('integrated action', () {
-    var taps = 0, creates = 0;
-    Future<void> renderScaffold(WidgetTester tester, ThemeData theme) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      taps = creates = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: theme,
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.bottomCenter,
-              child: GestureDetector(
-                key: const ValueKey('under-the-fade'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => taps++,
-                child: const SizedBox(width: 120, height: 20),
-              ),
-            ),
-            bottomNavigationBar: PistoNavBar(
-              items: _items,
-              index: 0,
-              onCreate: () => creates++,
-              onSelected: (_) {},
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    for (final brightness in Brightness.values) {
-      testWidgets(
-        'a light bar with the + raised in the middle in ${brightness.name}',
-        (tester) async {
-          final theme = pistoTheme(brightness);
-          await renderScaffold(tester, theme);
-          final action = tester.getRect(find.byType(NewMovementButton));
-          final bar = tester.getRect(find.byType(PistoNavBar));
-          expect(action.size, const Size.square(newMovementButtonSize));
-          expect(newMovementButtonSize, 52);
-          // Dentro de la barra, para que el toque llegue aunque sobresalga.
-          expect(bar.contains(action.topLeft), true);
-          expect(bar.contains(action.bottomRight), true);
-          expect(find.byType(FloatingActionButton), findsNothing);
-          // La isla: 62 de alto, a 20 de los lados y 16 del borde de abajo.
-          final island = tester.getRect(
-            find.descendant(
-              of: find.byType(PistoNavBar),
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is DecoratedBox &&
-                    widget.decoration is BoxDecoration &&
-                    (widget.decoration as BoxDecoration).borderRadius ==
-                        BorderRadius.circular(31),
-              ),
-            ),
-          );
-          expect(island.height, 62);
-          expect(island.left, bar.left + 20);
-          expect(island.right, bar.right - 20);
-          expect(island.bottom, bar.bottom - 16);
-          final islandBox = tester.widget<DecoratedBox>(
-            find.descendant(
-              of: find.byType(PistoNavBar),
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is DecoratedBox &&
-                    widget.decoration is BoxDecoration &&
-                    (widget.decoration as BoxDecoration).borderRadius ==
-                        BorderRadius.circular(31),
-              ),
-            ),
-          );
-          expect(
-            (islandBox.decoration as BoxDecoration).color,
-            brightness == Brightness.light
-                ? theme.colorScheme.surfaceContainerLowest
-                : theme.colorScheme.surfaceContainerHigh,
-          );
-          // El «+» sobresale por arriba de la barra.
-          expect(action.top, lessThan(island.top));
-          expect(action.center.dy, lessThan(island.center.dy));
-          final positions = [
-            tester.getRect(tab('Billetera')),
-            tester.getRect(tab('Movimientos')),
-            action,
-            tester.getRect(tab('Estadísticas')),
-            tester.getRect(tab('Más')),
-          ];
-          for (final position in [...positions.take(2), ...positions.skip(3)]) {
-            expect(position.center.dy, closeTo(positions.first.center.dy, .5));
-            expect(island.contains(position.center), true);
-          }
-          // De izquierda a derecha, de un extremo al otro de la isla, sin
-          // montarse: el «+» va en medio de las cuatro pestañas.
-          for (var i = 1; i < positions.length; i++) {
-            expect(
-              positions[i].left,
-              greaterThanOrEqualTo(positions[i - 1].right - .01),
-            );
-          }
-          expect(positions.first.left, closeTo(island.left + 9, .5));
-          expect(positions.last.right, closeTo(island.right - 9, .5));
-          // Los cinco lugares miden lo mismo: el «+» queda en el centro.
-          expect(action.center.dx, closeTo(island.center.dx, .5));
-          await tester.tap(find.byTooltip('Registrar movimiento'));
-          expect(creates, 1);
-        },
-      );
-    }
-
-    testWidgets('the fade above the bar never swallows a tap', (tester) async {
-      await renderScaffold(tester, pistoTheme(Brightness.light));
-      await tester.tap(find.byKey(const ValueKey('under-the-fade')));
-      expect(taps, 1);
-    });
-  });
-  group('the shortcuts fan', () {
-    late List<String> kinds;
-    late int creates;
-
-    Future<void> renderFan(WidgetTester tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      kinds = [];
-      creates = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: pistoTheme(Brightness.light),
-          home: Scaffold(
-            bottomNavigationBar: PistoNavBar(
-              items: _items,
-              index: 0,
-              onCreate: () => creates++,
-              onCreateKind: kinds.add,
-              onSelected: (_) {},
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    for (final (kind, label) in [
-      ('expense', 'Gasto'),
-      ('transfer', 'Transferir'),
-      ('income', 'Ingreso'),
+  group('five options', () {
+    for (final (width, air) in [
+      (320.0, 3.0),
+      (360.0, 5.0),
+      (390.0, 6.5),
+      (430.0, 6.5),
     ]) {
-      testWidgets('the «+» opens three shortcuts; $label creates a $kind', (
+      testWidgets('at $width every name breathes and the + is dead centre', (
         tester,
       ) async {
-        await renderFan(tester);
-        expect(find.byKey(newMovementShortcutKey(kind)), findsNothing);
-        await tester.tap(find.byTooltip('Registrar movimiento'));
-        await tester.pumpAndSettle();
-        // Abierto, el «+» es una «×» para cerrar.
-        expect(find.byTooltip('Cerrar'), findsOneWidget);
-        for (final other in ['expense', 'transfer', 'income']) {
-          expect(find.byKey(newMovementShortcutKey(other)), findsOneWidget);
+        await render(tester, size: Size(width, 844));
+        final bar = tester.getRect(island);
+        expect(bar.left, 12);
+        expect(bar.right, width - 12);
+        final names = [for (final text in _names) tester.getRect(name(text))];
+        final plus = tester.getRect(find.byType(NewMovementButton));
+        expect(plus.center.dx, closeTo(width / 2, .1));
+        expect(names[2].center.dx, closeTo(width / 2, .5));
+        for (var i = 0; i < 5; i++) {
+          final option = i == 2 ? plus : tester.getRect(tab(_names[i]));
+          final room = math.min(
+            names[i].left - option.left,
+            option.right - names[i].right,
+          );
+          expect(room, greaterThanOrEqualTo(air), reason: _names[i]);
+          // Todos los nombres en la misma línea y a un tamaño que se lee.
+          expect(names[i].center.dy, closeTo(names[0].center.dy, .1));
+          expect(names[i].height, closeTo(names[0].height, .1));
+          expect(names[i].height, greaterThanOrEqualTo(13));
+          expect(option.width, greaterThanOrEqualTo(48));
+          expect(option.height, navIslandHeight);
         }
-        expect(find.text(label), findsOneWidget);
-        // En abanico, por encima del botón.
-        final plus = tester.getCenter(find.byType(NewMovementButton));
-        expect(
-          tester.getCenter(find.byKey(newMovementShortcutKey(kind))).dy,
-          lessThan(plus.dy - 40),
-        );
-        await tester.tap(find.byKey(newMovementShortcutKey(kind)));
-        await tester.pumpAndSettle();
-        expect(kinds, [kind]);
-        expect(creates, 0);
-        expect(find.byKey(newMovementShortcutKey(kind)), findsNothing);
-        expect(find.byTooltip('Registrar movimiento'), findsOneWidget);
       });
     }
 
-    testWidgets('the «×» or a tap outside closes it without creating', (
+    testWidgets('it floats above the edge, and above the gesture bar', (
       tester,
     ) async {
-      await renderFan(tester);
-      await tester.tap(find.byTooltip('Registrar movimiento'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Cerrar'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(newMovementShortcutKey('expense')), findsNothing);
-      await tester.tap(find.byTooltip('Registrar movimiento'));
-      await tester.pumpAndSettle();
-      await tester.tapAt(const Offset(195, 200));
-      await tester.pumpAndSettle();
-      expect(find.byKey(newMovementShortcutKey('expense')), findsNothing);
-      expect(kinds, isEmpty);
-      expect(creates, 0);
+      await render(tester);
+      expect(tester.getRect(island).height, navIslandHeight);
+      expect(tester.getRect(island).bottom, 844 - 18);
+      await render(tester, gestures: 24);
+      expect(tester.getRect(island).bottom, 844 - 30);
+    });
+
+    testWidgets('on a wide screen it stays compact and centred', (
+      tester,
+    ) async {
+      await render(tester, size: const Size(900, 700));
+      final bar = tester.getRect(island);
+      expect(bar.width, 460);
+      expect(bar.center.dx, 450);
+    });
+
+    testWidgets('who can only read gets the four sections, no +', (
+      tester,
+    ) async {
+      await render(tester, canCreate: false);
+      expect(find.byType(NewMovementButton), findsNothing);
+      expect(tester.getRect(tab('Billetera')).left, 12 + 6);
+      expect(tester.getRect(tab('Más')).right, 390 - 12 - 6);
+      expect(
+        tester.getRect(tab('Movimientos')).right,
+        closeTo(tester.getRect(tab('Estadísticas')).left, .1),
+      );
+    });
+
+    testWidgets('with three sections the + does not leave the centre', (
+      tester,
+    ) async {
+      await render(tester, items: [_items[0], _items[1], _items[3]]);
+      expect(
+        tester.getCenter(find.byType(NewMovementButton)).dx,
+        closeTo(195, .1),
+      );
+    });
+
+    for (final scale in [1.5, 3.0]) {
+      testWidgets('with text at $scale nothing overflows', (tester) async {
+        await render(tester, size: const Size(320, 640), textScale: scale);
+        for (final text in _names) {
+          final option = text == 'Registrar'
+              ? find.byType(NewMovementButton)
+              : tab(text);
+          expect(
+            tester.getRect(option).contains(tester.getCenter(name(text))),
+            isTrue,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('the section on screen', () {
+    testWidgets('is filled and wears the account colour; the rest are drawn '
+        'in line', (tester) async {
+      const blue = Color(0xFF1F3FA0);
+      await render(tester, account: blue);
+      expect(filled(tester, 'Billetera'), isTrue);
+      expect(inkOf(tester, 'Billetera'), blue);
+      for (final other in ['Movimientos', 'Estadísticas', 'Más']) {
+        expect(filled(tester, other), isFalse, reason: other);
+        expect(inkOf(tester, other), isNot(blue), reason: other);
+      }
+      final places = [for (final text in _names) tester.getCenter(name(text))];
+      await tester.tap(tab('Estadísticas'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(filled(tester, 'Estadísticas'), isTrue);
+      expect(filled(tester, 'Billetera'), isFalse);
+      expect(inkOf(tester, 'Estadísticas'), blue);
+      // Nada cambia de sitio al pasar de una a otra.
+      for (final (i, text) in _names.indexed) {
+        expect(tester.getCenter(name(text)).dx, closeTo(places[i].dx, .1));
+      }
+    });
+
+    testWidgets('without accounts, or with a grey one, goes in ink', (
+      tester,
+    ) async {
+      final ink = pistoTheme(Brightness.light).colorScheme.onSurface;
+      await render(tester);
+      expect(inkOf(tester, 'Billetera'), ink);
+      await render(tester, account: const Color(0xFF2E3038));
+      expect(inkOf(tester, 'Billetera'), ink);
+    });
+
+    testWidgets('with reduced animations it changes at once', (tester) async {
+      const wine = Color(0xFF8E2F5A);
+      await render(tester, reduceMotion: true, account: wine);
+      await tester.tap(tab('Más'));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(inkOf(tester, 'Más'), wine);
     });
   });
 
-  for (final play in [false, true]) {
-    testWidgets('the waiting note sits above the raised + (play: $play)', (
+  // El color de una cuenta lo elige la persona: cualquiera tiene que leerse, en
+  // los tres temas y en los dos modos.
+  test('names read on the bar with any account colour, in every theme', () {
+    final accounts = {
+      for (final style in accountKindStyles.values) style.color,
+      for (final color in categoryPalette) categoryColor(color.hex),
+      Colors.black,
+      Colors.white,
+      const Color(0xFFFFE94A),
+    };
+    for (final tokens in PistoTokens.themes) {
+      for (final palette in [tokens.light, tokens.dark]) {
+        final bar = Color.alphaBlend(
+          palette.line.withValues(alpha: .7),
+          palette.bg,
+        );
+        for (final account in accounts) {
+          expect(
+            _contrast(navTone(account, bar: bar, ink: palette.text), bar),
+            greaterThanOrEqualTo(5),
+            reason: '${tokens.id} $account',
+          );
+        }
+      }
+    }
+  });
+
+  for (final tokens in PistoTokens.themes) {
+    for (final brightness in Brightness.values) {
+      testWidgets('the quiet names read too: ${tokens.id} ${brightness.name}', (
+        tester,
+      ) async {
+        final palette = brightness == Brightness.light
+            ? tokens.light
+            : tokens.dark;
+        await render(tester, theme: pistoTheme(brightness, palette: palette));
+        final bar = Color.alphaBlend(
+          palette.line.withValues(alpha: .7),
+          palette.bg,
+        );
+        for (final text in _names) {
+          expect(
+            _contrast(inkOf(tester, text), bar),
+            greaterThanOrEqualTo(5.5),
+            reason: text,
+          );
+        }
+      });
+    }
+  }
+
+  group('touch', () {
+    testWidgets('changing section vibrates once; tapping it again does not', (
       tester,
     ) async {
-      // Más ancha que un teléfono: en las pruebas cada letra mide lo que un
-      // cuadrado y el aviso con «Jugar» no cabría en 390.
-      tester.view.physicalSize = const Size(520, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: pistoTheme(Brightness.light),
-          home: Scaffold(
-            bottomNavigationBar: PistoNavBar(
-              items: _items,
-              index: 0,
-              onCreate: () {},
-              onSelected: (_) {},
-              waiting: true,
-              onPlay: play ? () {} : null,
-            ),
-          ),
+      await render(tester);
+      await tester.tap(tab('Movimientos'));
+      await tester.pumpAndSettle();
+      expect(haptics, ['HapticFeedbackType.selectionClick']);
+
+      await tester.tap(tab('Movimientos'));
+      await tester.pumpAndSettle();
+      expect(haptics, hasLength(1));
+      // El toque sobre la sección que ya se ve sigue llegando (la refresca).
+      expect(selected, [1, 1]);
+    });
+
+    testWidgets('the whole slot of an option answers, corner included', (
+      tester,
+    ) async {
+      await render(tester);
+      await tester.tapAt(
+        tester.getRect(tab('Estadísticas')).topRight + const Offset(-3, 3),
+      );
+      await tester.tapAt(
+        tester.getRect(find.byType(NewMovementButton)).bottomLeft +
+            const Offset(3, -3),
+      );
+      await tester.pumpAndSettle();
+      expect(selected, [2]);
+      expect(creates, 1);
+      expect(find.byTooltip('Registrar movimiento'), findsOneWidget);
+    });
+
+    testWidgets('a near miss opens nothing behind; above the bar all is free', (
+      tester,
+    ) async {
+      await render(tester);
+      final bar = tester.getRect(island);
+      await tester.tapAt(Offset(bar.center.dx, bar.bottom + 9));
+      await tester.tapAt(Offset(4, bar.center.dy));
+      expect(behind, 0);
+      await tester.tapAt(Offset(bar.center.dx, bar.top - 3));
+      expect(behind, 1);
+      expect(selected, isEmpty);
+      expect(creates, 0);
+    });
+
+    testWidgets('screen readers hear the section, its state and the +', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await render(tester);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Billetera')),
+        matchesSemantics(
+          label: 'Billetera',
+          isButton: true,
+          hasSelectedState: true,
+          isSelected: true,
+          hasTapAction: true,
         ),
       );
-      await tester.pump(const Duration(seconds: 1));
-      final note = tester.getRect(
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Registrar movimiento')),
+        matchesSemantics(
+          label: 'Registrar movimiento',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      semantics.dispose();
+    });
+  });
+
+  testWidgets('scrolled down it shrinks towards the edge, still centred', (
+    tester,
+  ) async {
+    await render(tester);
+    final full = tester.getRect(island);
+    await render(tester, compact: true);
+    final small = tester.getRect(island);
+    expect(small.width, closeTo(full.width * .94, .5));
+    expect(small.center.dx, closeTo(full.center.dx, .1));
+    expect(small.top, greaterThan(full.top + 6));
+    expect(small.bottom, lessThan(844));
+    // Encogida se sigue tocando sin apuntar.
+    expect(tester.getRect(tab('Más')).width, greaterThanOrEqualTo(48));
+  });
+
+  for (final (what, note, width, canDrop) in [
+    ('waiting', WakingText.asleep, 390.0, false),
+    ('waiting on a narrow phone', WakingText.asleep, 340.0, false),
+    ('something asked', 'Al despertar te llevo a Estadísticas', 390.0, true),
+    ('a long name', 'Al despertar te llevo a Banco de Occidente', 340.0, true),
+  ]) {
+    testWidgets('the note floats over the bar: $what', (tester) async {
+      await render(
+        tester,
+        size: Size(width, 844),
+        waiting: true,
+        note: note,
+        canPlay: true,
+        canDrop: canDrop,
+      );
+      final pill = tester.getRect(
         find
-            .ancestor(
-              of: find.text('Despertando el servidor…'),
-              matching: find.byType(Material),
-            )
+            .ancestor(of: find.text(note), matching: find.byType(Material))
             .first,
       );
-      final action = tester.getRect(find.byType(NewMovementButton));
-      // Ni el aviso pisa el «+», ni el «+» (con su aro de 5) el aviso.
-      expect(note.bottom, lessThanOrEqualTo(action.top - 5));
+      final bar = tester.getRect(find.byType(PistoNavBar));
+      expect(pill.bottom, lessThanOrEqualTo(tester.getRect(island).top - 6));
+      expect(pill.top, greaterThanOrEqualTo(bar.top));
+      expect(pill.left, greaterThanOrEqualTo(12));
+      expect(pill.right, lessThanOrEqualTo(width - 12));
+      expect(pill.height, lessThanOrEqualTo(44));
+      // La mascota duerme dentro de la píldora, no encima de lo de atrás.
+      final mascot = tester.getRect(inBar(find.byType(PistoMascot)));
+      expect(mascot.bottom, lessThanOrEqualTo(pill.bottom));
+      expect(mascot.right, lessThan(tester.getRect(find.text(note)).left));
+
+      if (canDrop) {
+        expect(find.text('Jugar'), findsNothing);
+        await tester.tap(find.byTooltip('Cancelar'));
+        expect(drops, 1);
+      } else {
+        await tester.tap(find.text('Jugar'));
+        expect(plays, 1);
+      }
+      // El «+» sigue recibiendo el toque: lo que se pide queda esperando.
+      await tester.tap(find.byTooltip('Registrar movimiento'));
+      expect(creates, 1);
       expect(tester.takeException(), isNull);
     });
   }
 
-  group('shadows', () {
-    Future<void> renderIn(WidgetTester tester, Brightness brightness) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: pistoTheme(brightness),
-          home: Scaffold(
-            bottomNavigationBar: PistoNavBar(
-              items: _items,
-              index: 0,
-              onCreate: () {},
-              onSelected: (_) {},
-            ),
+  testWidgets('where the card tells it there is no pill', (tester) async {
+    await render(tester, waiting: true, canPlay: true);
+    expect(find.text('Jugar'), findsNothing);
+    expect(inBar(find.byType(PistoMascot)), findsNothing);
+    expect(tester.getSize(find.byType(PistoNavBar)).height, lessThan(110));
+  });
+
+  testWidgets('what was asked for stays lit and beats until it opens', (
+    tester,
+  ) async {
+    double shown(String label) => tester
+        .widget<AnimatedOpacity>(
+          find
+              .descendant(
+                of: tab(label),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+    await render(tester, waiting: true, pending: 1);
+    expect(shown('Movimientos'), 1);
+    expect(shown('Estadísticas'), lessThan(.5));
+    expect(shown('Registrar movimiento'), lessThan(.5));
+    expect(tester.hasRunningAnimations, isTrue);
+
+    await render(tester, waiting: true, pendingCreate: true);
+    expect(shown('Registrar movimiento'), 1);
+    expect(shown('Movimientos'), lessThan(.5));
+
+    // Sin animaciones se queda encendida, quieta.
+    await render(tester, waiting: true, pending: 1, reduceMotion: true);
+    expect(shown('Movimientos'), 1);
+    expect(tester.hasRunningAnimations, isFalse);
+
+    // Al despertar, todo vuelve a su color.
+    await render(tester);
+    expect(shown('Movimientos'), 1);
+    expect(shown('Estadísticas'), 1);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('the shadow in ${brightness.name}', (tester) async {
+      await render(tester, theme: pistoTheme(brightness));
+      // En oscuro no hay: sobre un fondo casi negro solo se vería una mancha.
+      expect(
+        inBar(
+          find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is NavShadowPainter,
           ),
         ),
+        brightness == Brightness.light ? findsOneWidget : findsNothing,
       );
-      await tester.pumpAndSettle();
-    }
-
-    // La barra: la caja redondeada de 31.
-    List<BoxShadow>? islandShadows(WidgetTester tester) {
-      final island = find.descendant(
-        of: find.byType(PistoNavBar),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is DecoratedBox &&
-              widget.decoration is BoxDecoration &&
-              (widget.decoration as BoxDecoration).borderRadius ==
-                  BorderRadius.circular(31),
-        ),
-      );
-      return (tester.widget<DecoratedBox>(island).decoration as BoxDecoration)
-          .boxShadow;
-    }
-
-    testWidgets('in light the island floats on an ink-tinted shadow', (
-      tester,
-    ) async {
-      await renderIn(tester, Brightness.light);
-      expect(islandShadows(tester), isNotEmpty);
     });
-
-    testWidgets('in dark the island casts no shadow', (tester) async {
-      // Sobre un fondo casi negro una sombra negra solo se ve como una mancha
-      // bajo la barra: la isla se separa por su fondo y su borde.
-      await renderIn(tester, Brightness.dark);
-      expect(islandShadows(tester) ?? const <BoxShadow>[], isEmpty);
-    });
-  });
+  }
 }

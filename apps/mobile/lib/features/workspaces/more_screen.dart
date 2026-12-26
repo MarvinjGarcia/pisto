@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/avatar/avatar.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/semantic_colors.dart';
+import '../../core/widgets/pisto_nav_bar.dart';
 import '../../core/widgets/screen_title.dart';
 
 /// Las fichas de «Más», en el orden del tablero. Cada una trae su nombre, una
@@ -195,7 +196,7 @@ class MoreScreen extends StatelessWidget {
     final tiles = _tiles;
     final signOut = onSignOut;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+      padding: EdgeInsets.fromLTRB(20, 8, 20, navBarClearance(context)),
       children: [
         const ScreenTitle('Más'),
         if (person != null) ...[

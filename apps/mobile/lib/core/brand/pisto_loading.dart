@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
@@ -8,6 +9,8 @@ import '../mascot/mascot.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.g.dart';
 import '../widgets/pisto_loader.dart';
+import '../widgets/pisto_nav_bar.dart' show navTone;
+import '../widgets/waking.dart';
 import 'junta_pisto.dart';
 import 'pisto_logo.dart';
 
@@ -423,7 +426,7 @@ class _IntroPainter extends CustomPainter {
       old.toScreenCenter != toScreenCenter;
 }
 
-enum _Stage { preparing, waking, late, almost }
+enum _Stage { preparing, waking, late, offline, almost }
 
 /// El juego de la espera larga, si no es solo «Junta pisto»: lo arma quien
 /// conoce los demás juegos (la app), para que esta pantalla no dependa de
@@ -439,9 +442,10 @@ class WaitingGame {
 }
 
 /// La espera mientras carga la app. Dice en qué va, con lo que se sabe: si el
-/// servidor está despertando, cuánto suele tardar (lo midió las veces
-/// anteriores) y cuándo ya contestó. En la espera larga, el logotipo sube y
-/// abajo se puede jugar «Junta pisto» (ver `junta_pisto.dart`).
+/// servidor está despertando, cuánto falta (lo midió las veces anteriores) y
+/// cuándo ya contestó. En la espera larga el logotipo sube, las tarjetas se
+/// abren y la mascota duerme encima, en grande; «Jugar mientras» abre los juegos
+/// (ver `junta_pisto.dart`).
 class PistoLoadingView extends StatefulWidget {
   const PistoLoadingView({
     super.key,
@@ -471,6 +475,9 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
   final _local = Stopwatch()..start();
   Timer? _tick;
   bool _wasSlow = false;
+
+  /// Tocó «Jugar mientras».
+  bool _wantsGame = false;
   late _Stage _stage = _currentStage();
 
   ServerWarmup get _warmup => widget.warmup ?? ServerWarmup.instance;
@@ -501,7 +508,10 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
 
   void _update() {
     final stage = _currentStage();
-    if (mounted && stage != _stage) setState(() => _stage = stage);
+    // En la espera también cambia, cada segundo, cuánto falta.
+    if (mounted && (stage != _stage || _waiting)) {
+      setState(() => _stage = stage);
+    }
   }
 
   /// El tiempo cuenta desde que abrió la app, no desde esta pantalla.
@@ -513,171 +523,327 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
     if (slow) _wasSlow = true;
     if (_warmup.awake) return _wasSlow ? _Stage.almost : _Stage.preparing;
     if (!slow) return _Stage.preparing;
-    final estimate = _warmup.estimate;
-    final limit = estimate == null
-        ? const Duration(seconds: 90)
-        : estimate * 1.5 + const Duration(seconds: 10);
-    return elapsed > limit ? _Stage.late : _Stage.waking;
+    if (_warmup.offline) return _Stage.offline;
+    return ServerWarmup.lateAt(elapsed, _warmup.estimate)
+        ? _Stage.late
+        : _Stage.waking;
   }
 
-  (String, String?) _copy() {
-    final estimate = _warmup.estimate;
-    return switch (_stage) {
-      _Stage.preparing => ('Preparando tu espacio…', null),
-      _Stage.waking => (
-        'Despertando el servidor…',
-        estimate == null
-            ? 'La primera conexión puede tardar hasta un minuto y medio. Puedes dejar Pisto abierto.'
-            : 'Suele tardar unos ${_seconds(estimate)} segundos. Puedes dejar Pisto abierto.',
-      ),
-      _Stage.late => (
-        'Está tardando más de lo normal…',
-        'Seguimos intentando. Si no tienes conexión, revisa tu internet.',
-      ),
-      _Stage.almost => ('Casi listo…', null),
-    };
-  }
+  (String, String?) _copy() => switch (_stage) {
+    _Stage.preparing => ('Preparando tu espacio…', null),
+    _Stage.waking => (
+      WakingText.asleep,
+      WakingText.left(ServerWarmup.remainingAt(_elapsed, _warmup.estimate)),
+    ),
+    _Stage.late => (WakingText.late, WakingText.lateDetail),
+    _Stage.offline => (
+      WakingText.offline,
+      'Revisa tu internet. Seguimos intentando.',
+    ),
+    // La cortina ya tiene los datos detrás.
+    _Stage.almost => (
+      widget.exit == null ? WakingText.awake : '¡Listo!',
+      'Abriendo tu billetera…',
+    ),
+  };
 
-  /// Redondeado a 5 segundos: es una idea, no una promesa.
-  static int _seconds(Duration value) =>
-      math.max(5, (value.inMilliseconds / 5000).round() * 5);
+  MascotPose get _pose => switch (_stage) {
+    _Stage.offline => MascotPose.offline,
+    _Stage.almost =>
+      widget.exit == null ? MascotPose.yawn : MascotPose.celebrate,
+    _ => MascotPose.sleep,
+  };
+
+  double? get _progress => _stage == _Stage.almost
+      ? 1
+      : ServerWarmup.progressAt(_elapsed, _warmup.estimate);
 
   /// El servidor está despertando (o tarda): la espera es larga.
-  bool get _waiting => _stage == _Stage.waking || _stage == _Stage.late;
+  bool get _waiting =>
+      _stage == _Stage.waking ||
+      _stage == _Stage.late ||
+      _stage == _Stage.offline;
 
-  /// «Junta pisto» solo en la espera larga, con movimiento permitido y espacio
-  /// para jugar. Si ya se jugaba y el servidor contestó, sigue hasta que la
-  /// pantalla se descarte.
+  /// Los juegos solo en la espera larga, con movimiento permitido y espacio.
+  bool _canPlay(BuildContext context, BoxConstraints box) =>
+      !reduceMotion(context) && box.maxHeight >= 520 && _textFits(context);
+
+  static bool _textFits(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(16) <= 24;
+
+  /// Se pidió jugar aquí, o ya se jugaba en la pantalla de espera anterior. Si
+  /// el servidor contesta sigue hasta que la pantalla se descarte.
   bool _showGame(BuildContext context, BoxConstraints box) {
-    if (reduceMotion(context)) return false;
-    if (box.maxHeight < 520) return false;
-    if (MediaQuery.textScalerOf(context).scale(16) > 24) return false;
-    return _waiting ||
-        (_stage == _Stage.almost &&
-            (JuntaPistoModel.session.started ||
-                (widget.game?.started() ?? false)));
+    if (!_canPlay(context, box)) return false;
+    if (!_waiting && _stage != _Stage.almost) return false;
+    return _wantsGame ||
+        JuntaPistoModel.session.started ||
+        (widget.game?.started() ?? false);
   }
 
-  Widget _status(ThemeData theme, String title, String? detail) =>
-      AnimatedSwitcher(
-        duration: motionDuration(context, PistoMotion.standard),
-        child: Semantics(
-          key: ValueKey(_stage),
-          liveRegion: true,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: _waiting
-                    ? theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      )
-                    : theme.textTheme.titleSmall,
-              ),
-              if (detail != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  detail,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      );
+  Color _tone(ThemeData theme) => navTone(
+    PeekingCards.frontColor,
+    bar: theme.scaffoldBackgroundColor,
+    ink: theme.colorScheme.onSurface,
+  );
 
-  /// Junto al juego: el aviso en una tarjeta, grande y con la mascota que
-  /// bosteza (o se preocupa si tarda), para que se lea de un vistazo.
-  Widget _waitingCard(
-    ThemeData theme,
-    String title,
-    String? detail, {
-    bool compact = false,
-  }) {
+  /// Lo que se dice bajo el logotipo. En la espera larga, en grande.
+  Widget _status(ThemeData theme, {required bool long}) {
+    final (title, detail) = _copy();
+    return AnimatedSwitcher(
+      duration: motionDuration(context, PistoMotion.standard),
+      child: Column(
+        key: ValueKey(_stage),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: long
+                  ? theme.textTheme.headlineSmall?.copyWith(
+                      fontSize: 25,
+                      height: 1.2,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.4,
+                    )
+                  : theme.textTheme.titleSmall,
+            ),
+          ),
+          if (detail != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              detail,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                fontSize: 15.5,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Junto al juego: el aviso en una tarjeta, con la mascota echada sobre la
+  /// barra, como en Inicio.
+  Widget _waitingCard(ThemeData theme, {bool compact = false}) {
+    final (title, detail) = _copy();
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final hasMascot = MascotStore.instance.kind != null;
+    final kind = MascotStore.instance.kind;
+    final size = compact ? 74.0 : 92.0;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: dark
             ? scheme.surfaceContainerHigh
             : scheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: scheme.outlineVariant),
-        boxShadow: dark
-            ? null
-            : [
-                BoxShadow(
-                  color: PistoTokens.brandInk.withValues(alpha: .08),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
       ),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          hasMascot ? 8 : 18,
-          compact ? 8 : 12,
-          18,
-          compact ? 10 : 14,
+          kind == null ? 18 : 14,
+          compact ? 10 : 12,
+          16,
+          compact ? 12 : 14,
         ),
-        child: AnimatedSwitcher(
-          duration: motionDuration(context, PistoMotion.standard),
-          child: Semantics(
-            key: ValueKey(_stage),
-            liveRegion: true,
-            child: Row(
+        child: Column(
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (hasMascot)
-                  PistoMascot(
-                    pose: _stage == _Stage.late
-                        ? MascotPose.offline
-                        : MascotPose.yawn,
-                    size: compact ? 64 : 84,
+                if (kind != null)
+                  SizedBox(
+                    width: size,
+                    height: compact ? 50 : 62,
+                    child: OverflowBox(
+                      alignment: Alignment.bottomCenter,
+                      minWidth: 0,
+                      minHeight: 0,
+                      maxWidth: size,
+                      maxHeight: size,
+                      child: Transform.translate(
+                        offset: Offset(0, size * .03),
+                        child: PistoMascot(pose: _pose, size: size, loop: true),
+                      ),
+                    ),
                   )
                 else
                   Padding(
-                    padding: const EdgeInsets.only(right: 14),
+                    padding: const EdgeInsets.only(bottom: 14),
                     child: PistoLoader(
                       size: 22,
                       color: scheme.onSurface,
                       label: 'Esperando al servidor',
                     ),
                   ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: AnimatedSwitcher(
+                      duration: motionDuration(context, PistoMotion.standard),
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.bottomLeft,
+                        children: [...previous, ?current],
                       ),
-                      if (detail != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          detail,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            height: 1.3,
+                      child: Column(
+                        key: ValueKey(_stage),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ],
+                          if (detail != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              detail,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
+            WaitBar(value: _progress, color: _tone(theme)),
+          ],
         ),
+      ),
+    );
+  }
+
+  /// El logotipo, el aviso y las tarjetas asomando. En la espera larga se abre
+  /// sitio para la mascota, que duerme sobre las tarjetas.
+  Widget _calm(ThemeData theme, BoxConstraints box) {
+    final long = _waiting || (_stage == _Stage.almost && _wasSlow);
+    final textFits = _textFits(context);
+    // Las tarjetas y la mascota en grande, solo si no le quitan sitio al texto.
+    final cards = box.maxHeight >= 560 && textFits;
+    final kind = MascotStore.instance.kind;
+    final roomy = cards && box.maxHeight >= 600;
+    final short = box.maxHeight < 720;
+    // Bony duerme echada (ancha y baja); los demás, sentados.
+    final lying = _pose == MascotPose.sleep && kind == MascotKind.bony;
+    final mascot =
+        math.min(short ? 172.0 : 224.0, box.maxWidth * .6) * (lying ? 1 : .82);
+    final step = short ? 28.0 : 44.0;
+    final riding = kind == null ? 0.0 : mascot * (lying ? .74 : .9);
+    final rider = roomy && long && kind != null
+        ? PistoMascot(pose: _pose, size: mascot, loop: true)
+        : null;
+    final below = !long || !roomy
+        ? 0.0
+        : PeekingCards.heightFor(step) + riding - (short ? 8 : 0);
+    Widget fading(Widget child) => widget.exit == null
+        ? child
+        : FadeTransition(
+            opacity: ReverseAnimation(
+              CurvedAnimation(
+                parent: widget.exit!,
+                curve: const Interval(0, .25),
+              ),
+            ),
+            child: child,
+          );
+    return TweenAnimationBuilder<double>(
+      key: const ValueKey('calm'),
+      tween: Tween(end: long && roomy ? 1 : 0),
+      duration: motionDuration(context, const Duration(milliseconds: 700)),
+      curve: PistoMotion.curve,
+      child: fading(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Sin sitio para la mascota en grande, va aquí en medio.
+            if (long && !roomy && kind != null) ...[
+              PistoMascot(pose: _pose, size: 104, loop: true),
+              const SizedBox(height: 12),
+            ],
+            _status(theme, long: long),
+            if (long) ...[
+              const SizedBox(height: 18),
+              if (_stage != _Stage.offline)
+                SizedBox(
+                  width: 220,
+                  child: WaitBar(value: _progress, color: _tone(theme)),
+                ),
+              if (_waiting && _canPlay(context, box)) ...[
+                const SizedBox(height: 14),
+                PlayWhileWaiting(
+                  large: true,
+                  label: 'Jugar mientras',
+                  onPressed: () => setState(() => _wantsGame = true),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+      builder: (context, open, status) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: below * open,
+            child: Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: roomy && long ? 12 : 40,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PistoBrandIntro(
+                        exit: widget.exit,
+                        exitTarget: widget.logoTarget,
+                        height: 56 - (short ? 10 * open : 0),
+                      ),
+                      SizedBox(height: 36 - (short ? 12 * open : 0)),
+                      status!,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Las tarjetas de la billetera asoman desde abajo: lo que viene es
+          // Inicio. Solo si sobra alto para no tapar el mensaje.
+          if (cards)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: -MediaQuery.paddingOf(this.context).bottom,
+              child: Center(
+                child: PeekingCards(
+                  exit: widget.exit,
+                  open: open,
+                  width: math.min(box.maxWidth - 40, 380),
+                  step: step,
+                  rider: rider,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -685,8 +851,6 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final (title, detail) = _copy();
-    final status = _status(theme, title, detail);
     return ColoredBox(
       color: theme.scaffoldBackgroundColor,
       child: SafeArea(
@@ -714,12 +878,7 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 420),
-                            child: _waitingCard(
-                              theme,
-                              title,
-                              detail,
-                              compact: short,
-                            ),
+                            child: _waitingCard(theme, compact: short),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -735,72 +894,7 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                         ),
                       ],
                     )
-                  : Stack(
-                      key: const ValueKey('calm'),
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned.fill(
-                          child: Center(
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 32,
-                                vertical: 40,
-                              ),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 340,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    PistoBrandIntro(
-                                      exit: widget.exit,
-                                      exitTarget: widget.logoTarget,
-                                    ),
-                                    const SizedBox(height: 36),
-                                    // Sin el juego, la mascota bosteza mientras
-                                    // despierta el servidor.
-                                    if (_waiting) ...[
-                                      PistoMascot(
-                                        pose: _stage == _Stage.late
-                                            ? MascotPose.offline
-                                            : MascotPose.yawn,
-                                        size: 104,
-                                      ),
-                                      const SizedBox(height: 12),
-                                    ],
-                                    widget.exit == null
-                                        ? status
-                                        : FadeTransition(
-                                            opacity: ReverseAnimation(
-                                              CurvedAnimation(
-                                                parent: widget.exit!,
-                                                curve: const Interval(0, .25),
-                                              ),
-                                            ),
-                                            child: status,
-                                          ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        // Las tarjetas de la billetera asoman desde abajo: lo
-                        // que viene es Inicio. Solo si sobra alto para no
-                        // tapar el mensaje.
-                        if (box.maxHeight >= 560 &&
-                            MediaQuery.textScalerOf(context).scale(16) <= 24)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: -MediaQuery.paddingOf(context).bottom,
-                            child: Center(
-                              child: PeekingCards(exit: widget.exit),
-                            ),
-                          ),
-                      ],
-                    ),
+                  : _calm(theme, box),
             );
           },
         ),
@@ -812,11 +906,33 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
 /// Cuatro tarjetas apiladas que suben una tras otra y se quedan asomando por
 /// el borde de abajo, como la billetera que espera en Inicio. Solo adorno: el
 /// lector de pantalla no las anuncia. Con «reducir animaciones» ya están ahí.
+///
+/// En la espera larga se abren ([open]) hasta [width] y [step], y encima va
+/// [rider]: la mascota dormida.
 class PeekingCards extends StatefulWidget {
-  const PeekingCards({super.key, this.exit});
+  const PeekingCards({
+    super.key,
+    this.exit,
+    this.open = 0,
+    this.width = 350,
+    this.step = 44,
+    this.rider,
+  });
 
   /// Al salir hacia Inicio suben hacia donde estará la billetera y se apagan.
   final Animation<double>? exit;
+
+  /// 0: pequeñas, como al abrir la app; 1: del tamaño de las de Inicio.
+  final double open;
+  final double width, step;
+  final Widget? rider;
+
+  static const _count = 4;
+
+  /// Lo que asoman desde abajo cuando están abiertas.
+  static double heightFor(double step) => step * (_count - 1) + 46;
+
+  static Color get frontColor => _colors.last.$1;
 
   /// Hasta dónde subieron en esta apertura: al cambiar de pantalla de espera
   /// siguen donde iban en lugar de volver a empezar.
@@ -861,12 +977,17 @@ class _PeekingCardsState extends State<PeekingCards>
 
   @override
   Widget build(BuildContext context) {
-    const width = 210.0, height = 132.0, step = 20.0;
-    const count = 4;
+    final open = widget.open;
+    final width = lerpDouble(210, widget.width, open)!;
+    final height = lerpDouble(132, 220, open)!;
+    final step = lerpDouble(20, widget.step, open)!;
+    final radius = lerpDouble(18, 26, open)!;
+    const count = PeekingCards._count;
     final exit = widget.exit;
+    final rider = widget.rider;
     final stack = SizedBox(
       width: width,
-      height: step * (count - 1) + 46,
+      height: PeekingCards.heightFor(step),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -888,7 +1009,7 @@ class _PeekingCardsState extends State<PeekingCards>
               },
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(radius),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -905,6 +1026,17 @@ class _PeekingCardsState extends State<PeekingCards>
                     ),
                   ],
                 ),
+              ),
+            ),
+          if (rider != null)
+            Positioned(
+              left: -60,
+              right: -60,
+              // Las patas, sobre el filo de la tarjeta de atrás.
+              bottom: PeekingCards.heightFor(step) - 9,
+              child: Opacity(
+                opacity: const Interval(.3, 1).transform(open),
+                child: Center(child: rider),
               ),
             ),
         ],

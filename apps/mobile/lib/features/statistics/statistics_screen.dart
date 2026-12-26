@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/widgets/pisto_nav_bar.dart';
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
 import '../../core/charts/chart_format.dart';
@@ -319,7 +320,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, navBarClearance(context)),
         children: [
           const ScreenTitle('Estadísticas'),
           const SizedBox(height: 8),

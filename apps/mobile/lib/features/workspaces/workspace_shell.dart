@@ -25,11 +25,14 @@ import '../../core/usage_store.dart';
 import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/pisto_nav_bar.dart';
 import '../../core/widgets/title_bar.dart';
+import '../../core/widgets/waking.dart';
 import '../about/about_screen.dart';
 import '../accounts/account_detail_screen.dart';
+import '../accounts/account_style.dart';
 import '../accounts/accounts_screen.dart';
 import '../categories/categories_screen.dart';
 import '../home/home_screen.dart';
+import '../home/home_wait.dart';
 import '../games/games_screen.dart';
 import '../movements/batch/batch_add_sheet.dart';
 import '../games/puzzle_screen.dart';
@@ -66,6 +69,10 @@ enum _Tab { home, movements, statistics, more }
 class _RefreshSignal extends ChangeNotifier {
   void fire() => notifyListeners();
 }
+
+/// Lo que se pidió abrir mientras el servidor dormía. [then] lo dice («te llevo a
+/// Movimientos»); [tab] o [create] es la opción de la barra que queda encendida.
+typedef _Queued = ({String then, VoidCallback run, _Tab? tab, bool create});
 
 /// Tiempo tras el cual una pestaña que no se ha tocado vuelve a consultar sus
 /// datos al mostrarse.
@@ -128,8 +135,6 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   final _homeLogoKey = GlobalKey(debugLabel: 'home-logo');
   bool _curtainChecked = false, _curtain = false;
 
-  /// Los atajos del «+» están abiertos: atrás los cierra y nada más.
-  bool _fanOpen = false;
   List<Workspace> _spaces = [];
   String? _selected, _error, _name;
   late final WorkspaceSelection _selection =
@@ -145,6 +150,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   /// Pestañas cuyo contenido está desplazado (la barra muestra su línea fina).
   final Set<_Tab> _scrolled = {};
+
+  /// Se bajó por la lista: la barra de abajo se encoge para dejar leer. [_drift]
+  /// es lo recorrido desde el último cambio de sentido.
+  bool _compactBar = false;
+  double _drift = 0;
+
+  /// El color de la cuenta que va delante en la billetera: lo toma la barra.
+  Color? _frontAccount;
 
   /// Las pestañas se construyen al abrirlas por primera vez y después se
   /// mantienen vivas (conservan su posición, filtros y datos al volver).
@@ -175,17 +188,22 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   /// Lo que la persona pidió abrir mientras el servidor dormía: se hace en
   /// cuanto conteste. Solo lo último pedido.
-  VoidCallback? _afterWake;
+  _Queued? _queued;
 
   /// «Junta pisto» abierto desde la espera: lo pendiente aguarda a que salga
   /// del juego, para no abrir nada encima de la partida.
   bool _playing = false;
 
-  /// El aviso de «lo abrimos en cuanto responda» está a la vista.
-  bool _waitNoticeShown = false;
-  int _waitNotices = 0;
+  late final ServerWarmup _warmup = widget.warmup ?? ServerWarmup.instance;
 
-  ServerWarmup get _warmup => widget.warmup ?? ServerWarmup.instance;
+  /// Lo que cuenta la tarjeta de espera de Inicio; la barra lo mira para no
+  /// repetirlo.
+  late final HomeWait _wait = HomeWait(_warmup);
+  bool _waitOnScreen = false;
+  WaitStage _waitStage = WaitStage.none;
+
+  /// El servidor durmió desde la última vez que contestó.
+  bool _slept = false;
 
   /// Abierta con lo último guardado y el servidor aún sin contestar: Inicio se
   /// ve, pero no se abren otros módulos ni se registra (todo esperaría).
@@ -204,6 +222,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     widget.protection?.onSelect = _switchSpace;
     widget.protection?.canSelect = _canChooseSpace;
     _warmup.addListener(_serverChanged);
+    _wait.addListener(_waitChanged);
+    // Puede que ya durmiera antes de entrar (el bloqueo, el login).
+    _waitOnScreen = _wait.onScreen;
+    _waitStage = _wait.stage;
     _load();
     _loadName();
   }
@@ -267,6 +289,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     }
     _connectionNotice?.cancel();
     _warmup.removeListener(_serverChanged);
+    _wait.dispose();
     widget.protection?.removeListener(_protectionChanged);
     if (widget.protection?.onSelect == _switchSpace) {
       widget.protection?.onSelect = null;
@@ -342,21 +365,41 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   void _serverChanged() {
     if (!mounted) return;
     setState(() {});
-    if (_asleep || _playing) return;
-    final next = _afterWake;
-    _afterWake = null;
-    if (next != null) {
-      ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
-      next();
+    if (_asleep) {
+      _slept = true;
+      return;
     }
+    if (_slept && _warmup.awake) {
+      _slept = false;
+      // Se volvió después de un rato largo: lo que se ve se pone al día. Y si ni
+      // los espacios habían cargado, se vuelve a intentar.
+      if (_error != null && !_loading) {
+        _load();
+      } else if (_isOld(_tab)) {
+        _refreshTab(_tab);
+      }
+    }
+    if (_playing) return;
+    final next = _queued;
+    _queued = null;
+    next?.run();
     _runShortcut();
   }
 
-  /// El juego mientras el servidor despierta. Al volver se hace lo que quedó
+  /// La barra lo cuenta donde no se ve la tarjeta: también que ya tarda de más.
+  void _waitChanged() {
+    if (!mounted) return;
+    if (_waitOnScreen == _wait.onScreen && _waitStage == _wait.stage) return;
+    setState(() {
+      _waitOnScreen = _wait.onScreen;
+      _waitStage = _wait.stage;
+    });
+  }
+
+  /// Los juegos mientras el servidor despierta. Al volver se hace lo que quedó
   /// pendiente, si el servidor ya contestó.
   Future<void> _playWhileWaiting() async {
     if (_playing || !mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
     _playing = true;
     try {
       await Navigator.of(context).push(
@@ -370,57 +413,63 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _serverChanged();
   }
 
-  /// Hace [action] ya, o, si el servidor duerme, lo deja para cuando conteste
-  /// y avisa con [then] («Te llevamos a Movimientos»).
-  void _whenAwake(String then, VoidCallback action) {
+  /// Hace [action] ya o, si el servidor duerme, lo deja para cuando conteste.
+  /// [then] lo dice en la tarjeta de espera («te llevo a Movimientos») y la
+  /// opción de la barra ([tab] o [create]) queda encendida.
+  void _whenAwake(
+    String then,
+    VoidCallback action, {
+    _Tab? tab,
+    bool create = false,
+  }) {
     if (!_asleep) {
       action();
       return;
     }
-    _afterWake = action;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger.hideCurrentSnackBar();
-    setState(() => _waitNoticeShown = true);
-    // Un aviso que reemplaza a otro: el cierre del anterior no cuenta.
-    final serial = ++_waitNotices;
-    final notice = messenger.showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'El servidor está despertando. $then en cuanto responda.',
-              ),
-            ),
-            // El aviso tapa la píldora de espera: el juego también va aquí.
-            TextButton(
-              onPressed: _playWhileWaiting,
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.inversePrimary,
-              ),
-              child: const Text('Jugar'),
-            ),
-          ],
-        ),
-        duration: const Duration(minutes: 2),
-        action: SnackBarAction(
-          label: 'Cancelar',
-          onPressed: () => _afterWake = null,
-        ),
-      ),
-    );
-    notice.closed.then((_) {
-      if (mounted && serial == _waitNotices) {
-        setState(() => _waitNoticeShown = false);
-      }
+    setState(() {
+      _queued = (then: then, run: action, tab: tab, create: create);
+      _pendingShortcut = null;
     });
   }
 
+  /// Lo que se abrirá al despertar, también si se pidió desde el icono de la app.
+  String? get _queuedText =>
+      _queued?.then ?? (_pendingShortcut == null ? null : _createText);
+  static const _createText = 'abro el registro';
+
+  void _dropQueued() => setState(() {
+    _queued = null;
+    _pendingShortcut = null;
+  });
+
   /// Ir a [tab] desde la barra o desde Inicio; si el servidor duerme, espera.
-  void _go(_Tab tab) => tab == _Tab.home
-      ? _select(tab)
-      : _whenAwake('Te llevamos a ${_item(tab).label}', () => _select(tab));
+  /// Tocar otra vez lo que se pidió, o donde ya se está, deja de esperarlo.
+  void _go(_Tab tab) {
+    if (_asleep &&
+        _queuedText != null &&
+        (tab == _tab || tab == _queued?.tab)) {
+      _dropQueued();
+    } else if (tab == _Tab.home) {
+      _select(tab);
+    } else if (!_asleep || tab != _tab) {
+      _whenAwake(
+        'te llevo a ${_item(tab).label}',
+        () => _select(tab),
+        tab: tab,
+      );
+    }
+  }
+
+  void _create(Workspace workspace) {
+    if (_asleep && _createQueued) {
+      _dropQueued();
+      return;
+    }
+    _whenAwake(_createText, () => _newMovement(workspace), create: true);
+  }
+
+  bool get _createQueued =>
+      _queued?.create ?? (_pendingShortcut != null && _asleep);
 
   /// Si se jugó «Junta pisto» en la espera, dice lo juntado al entrar.
   void _announceJunta() {
@@ -458,7 +507,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   void _onShortcut(String type) {
     if (type != AppShortcuts.addExpense || !mounted) return;
-    _pendingShortcut = type;
+    setState(() {
+      _pendingShortcut = type;
+      _queued = null;
+    });
     _runShortcut();
   }
 
@@ -611,30 +663,16 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   ];
 
   NavItem _item(_Tab tab) => switch (tab) {
-    _Tab.home => const NavItem(
-      label: 'Billetera',
-      icon: LucideIcons.wallet,
-      selectedIcon: LucideIcons.wallet,
-      glyph: NavGlyph.wallet,
-    ),
+    _Tab.home => const NavItem(label: 'Billetera', glyph: NavGlyph.wallet),
     _Tab.movements => const NavItem(
       label: 'Movimientos',
-      icon: LucideIcons.arrowLeftRight,
-      selectedIcon: LucideIcons.arrowLeftRight,
       glyph: NavGlyph.movements,
     ),
     _Tab.statistics => const NavItem(
       label: 'Estadísticas',
-      icon: LucideIcons.chartColumn,
-      selectedIcon: LucideIcons.chartColumn,
       glyph: NavGlyph.statistics,
     ),
-    _Tab.more => const NavItem(
-      label: 'Más',
-      icon: LucideIcons.layoutGrid,
-      selectedIcon: LucideIcons.layoutGrid,
-      glyph: NavGlyph.more,
-    ),
+    _Tab.more => const NavItem(label: 'Más', glyph: NavGlyph.more),
   };
 
   bool _isOld(_Tab tab) {
@@ -662,6 +700,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         !first && !dropPreset && (_stale.contains(tab) || _isOld(tab));
     setState(() {
       _tab = tab;
+      _expandBar();
       if (dropPreset) {
         _preset = null;
         _presetSerial++;
@@ -677,6 +716,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   /// Abre Movimientos ya filtrado (por ejemplo, al tocar una categoría).
   void _openPreset(MovementsPreset preset) => setState(() {
     _tab = _Tab.movements;
+    _expandBar();
     _opened.add(_Tab.movements);
     _preset = preset;
     _presetSerial++;
@@ -687,6 +727,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   /// Abre Estadísticas mirando solo una cuenta (desde su detalle).
   void _openStatistics(String accountId) => setState(() {
     _tab = _Tab.statistics;
+    _expandBar();
     _opened.add(_Tab.statistics);
     _statsAccount = accountId;
     _statsSerial++;
@@ -729,6 +770,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _presetSerial++;
     _statsAccount = null;
     _statsSerial++;
+    _frontAccount = null;
+    _expandBar();
+  }
+
+  /// La barra vuelve a su tamaño: se ve otra pantalla, o se sube por la lista.
+  void _expandBar() {
+    _compactBar = false;
+    _drift = 0;
   }
 
   /// Abre un módulo a pantalla completa. Al volver se refrescan las pestañas
@@ -988,10 +1037,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 load: () => widget.inbox!.pending(workspace.id),
                 refresh: _signals[_Tab.home],
                 onTap: () => _whenAwake(
-                  'Te llevamos a Por confirmar',
+                  'te llevo a Por confirmar',
                   () => _openPending(workspace),
                 ),
               ),
+        wait: _wait,
+        onPlay: _playWhileWaiting,
+        queued: _queuedText,
+        onDropQueued: _dropQueued,
         workspace: workspace,
         finance: widget.repository,
         statistics: widget.statistics,
@@ -1002,8 +1055,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         onOpenStatistics: widget.statistics == null
             ? null
             : () => _go(_Tab.statistics),
+        onFrontAccount: (account) {
+          final color = accountDisplayColor(account.kind, account.color);
+          if (color != _frontAccount) setState(() => _frontAccount = color);
+        },
         onOpenAccount: (account) => _whenAwake(
-          'Te llevamos a ${account.name}',
+          'te llevo a ${account.name}',
           () => _open(
             AccountDetailScreen(
               key: ValueKey('${workspace.id}:account:${account.id}'),
@@ -1037,7 +1094,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           ),
         ),
         onOpenAccounts: () => _whenAwake(
-          'Te llevamos a Cuentas',
+          'te llevo a Cuentas',
           () => _open(
             AccountsScreen(
               key: ValueKey('${workspace.id}:accounts'),
@@ -1244,7 +1301,20 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     if (scrolled != _scrolled.contains(_tab)) {
       setState(() => scrolled ? _scrolled.add(_tab) : _scrolled.remove(_tab));
     }
+    if (notification is ScrollUpdateNotification) {
+      _followScroll(notification.scrollDelta ?? 0, notification.metrics.pixels);
+    }
     return false;
+  }
+
+  /// Al bajar, la barra se encoge; al subir (o arriba del todo) vuelve. Un
+  /// temblor del dedo no la mueve, y con las animaciones reducidas se queda igual.
+  void _followScroll(double delta, double position) {
+    if (delta == 0 || reduceMotion(context)) return;
+    _drift = delta.sign == _drift.sign ? _drift + delta : delta;
+    if (_drift.abs() < 12) return;
+    final compact = _drift > 0 && position > 36;
+    if (compact != _compactBar) setState(() => _compactBar = compact);
   }
 
   @override
@@ -1285,6 +1355,18 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     );
   }
 
+  /// Lo que dice la píldora sobre la barra: solo donde no se ve la tarjeta de
+  /// espera (otra pestaña, o Inicio ya bajado).
+  String? get _barNote {
+    if (_tab == _Tab.home && _waitOnScreen) return null;
+    final offline = _warmup.offline;
+    if (_queuedText case final then?) {
+      return WakingText.queued(then, offline: offline);
+    }
+    if (offline) return WakingText.offline;
+    return _warmup.late ? WakingText.late : WakingText.asleep;
+  }
+
   bool _protected(Workspace? workspace) =>
       workspace != null && widget.protection?.isProtected(workspace.id) == true;
 
@@ -1300,9 +1382,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       // se sale de la app.
       canPop: _tab == _Tab.home,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_fanOpen) _select(_Tab.home);
+        if (!didPop) _select(_Tab.home);
       },
       child: Scaffold(
+        // El contenido pasa por detrás de la barra, que flota de verdad.
+        extendBody: true,
         appBar: AppBar(
           toolbarHeight:
               72 +
@@ -1407,23 +1491,23 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 items: tabs.map(_item).toList(),
                 index: tabs.indexOf(_tab),
                 onCreate: showFab && workspace != null
-                    ? () => _whenAwake(
-                        'Abrimos el registro',
-                        () => _newMovement(workspace),
-                      )
+                    ? () => _create(workspace)
                     : null,
-                // El «+» abre tres atajos: gasto, transferencia o ingreso.
-                onFanChanged: (open) => _fanOpen = open,
-                onCreateKind: showFab && workspace != null
-                    ? (kind) => _whenAwake(
-                        'Abrimos el registro',
-                        () => _newMovement(workspace, kind: kind),
-                      )
-                    : null,
+                account: _frontAccount,
+                compact: _compactBar,
                 creating: _adding,
                 waiting: _asleep,
-                waitingNote: !_waitNoticeShown,
+                pending: switch (_queued?.tab) {
+                  final tab? => tabs.indexOf(tab),
+                  null => null,
+                },
+                pendingCreate: _createQueued,
+                note: _barNote,
+                notePose: _warmup.offline
+                    ? MascotPose.offline
+                    : MascotPose.sleep,
                 onPlay: _playWhileWaiting,
+                onDrop: _queuedText == null ? null : _dropQueued,
                 onSelected: (index) => _go(tabs[index]),
               )
             : null,

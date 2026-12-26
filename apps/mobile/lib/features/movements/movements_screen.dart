@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/widgets/pisto_nav_bar.dart';
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
@@ -833,7 +834,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
           child: ListView.builder(
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+            padding: EdgeInsets.fromLTRB(20, 8, 20, navBarClearance(context)),
             itemCount: entries.length,
             itemBuilder: (context, index) {
               final entry = entries[index];

@@ -98,10 +98,7 @@ const scroll = async (page, dy) => { await page.mouse.move(195, 520); await page
   await shot(page, 'movements-filters');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
-  await tap(page, /Registrar movimiento/);
-  await page.waitForTimeout(500);
-  await shot(page, 'fan'); // el «+» abre los tres atajos
-  await tap(page, /^Gasto$/);
+  await tap(page, /Registrar movimiento/); // el «+» abre directo el registro, en Gasto
   await page.waitForTimeout(800);
   await shot(page, 'quickadd-empty');
   // El importe es un campo de texto con el teclado del dispositivo: se teclea (ya tiene el foco).
@@ -214,11 +211,6 @@ for (const season of ['patrio', 'verano', 'navidad']) { // el adorno de temporad
   await shot(page, 'dark-summary');
   await tap(page, /^Movimientos/);
   await shot(page, 'dark-movements');
-  await tap(page, /Registrar movimiento/);
-  await page.waitForTimeout(500);
-  await shot(page, 'dark-fan'); // los atajos sobre el fondo oscuro
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(600);
   await tap(page, /^Billetera/);
   await scroll(page, 560);
   await shot(page, 'dark-summary-scrolled');

@@ -42,7 +42,11 @@ class HomeMonthLeft extends StatelessWidget {
     return Align(
       alignment: Alignment.centerLeft,
       child: Material(
-        color: color.withValues(alpha: .12),
+        // Opaca: los copos y banderines de la temporada pasan por detrás.
+        color: Color.alphaBlend(
+          color.withValues(alpha: .12),
+          theme.scaffoldBackgroundColor,
+        ),
         borderRadius: BorderRadius.circular(999),
         child: InkWell(
           onTap: onTap,

@@ -141,8 +141,6 @@ void main() {
   }) async {
     await tester.tap(find.byTooltip('Registrar movimiento'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(newMovementShortcutKey('expense')));
-    await tester.pumpAndSettle();
     await fillMovement(tester, amount: keys);
     await tester.tap(find.text('Guardar gasto'));
     if (settle) {

@@ -25,6 +25,26 @@ class ViewerFinance extends FakeFinance {
   ];
 }
 
+class TwoAccountsFinance extends FakeFinance {
+  @override
+  Future<List<Account>> accounts(String id) async => [
+    for (final (name, balance, color) in [
+      ('Banco', 9000, '#1f3fa0'),
+      ('Ahorros', 5000, '#8e2f5a'),
+    ])
+      Account(
+        id: name,
+        name: name,
+        currency: 'HNL',
+        balance: BigInt.from(balance),
+        included: true,
+        archived: false,
+        kind: 'bank',
+        color: color,
+      ),
+  ];
+}
+
 class LongWorkspaceFinance extends FakeFinance {
   @override
   Future<List<Workspace>> workspaces() async => const [
@@ -387,12 +407,8 @@ void main() {
   ) async {
     await render(tester);
     expect(find.byTooltip('Registrar movimiento'), findsOneWidget);
-    // El «+» abre los tres atajos; «Gasto» abre el registro.
+    // Directo al registro, en Gasto: lo que más se anota.
     await tester.tap(find.byTooltip('Registrar movimiento'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(newMovementShortcutKey('transfer')), findsOneWidget);
-    expect(find.byKey(newMovementShortcutKey('income')), findsOneWidget);
-    await tester.tap(find.byKey(newMovementShortcutKey('expense')));
     await tester.pumpAndSettle();
     expect(find.text('Nuevo movimiento'), findsOneWidget);
     expect(find.text('Guardar gasto'), findsOneWidget);
@@ -418,64 +434,98 @@ void main() {
     expect(find.text('Iniciar sesión'), findsOneWidget);
   });
 
-  group('the + button', () {
+  group('the bar', () {
     for (final (name, size) in [
       ('on a large phone', const Size(412, 892)),
       ('on a small phone', const Size(320, 640)),
     ]) {
-      testWidgets('rises from the middle of the bar $name', (tester) async {
+      testWidgets('keeps the + in the centre $name', (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         await render(tester);
-        final fab = tester.getRect(find.byType(NewMovementButton));
-        final bar = tester.getRect(find.byType(PistoNavBar));
+        final plus = tester.getRect(find.byType(NewMovementButton));
+        expect(plus.center.dx, closeTo(size.width / 2, .5));
         expect(
-          fab.size,
-          const Size(newMovementButtonSize, newMovementButtonSize),
+          plus.left,
+          greaterThanOrEqualTo(tester.getRect(tab('Movimientos')).right - .01),
         );
-        expect(fab.top, greaterThan(bar.top));
-        // Sobresale: su centro queda por encima del de las pestañas.
         expect(
-          fab.center.dy,
-          lessThan(tester.getCenter(tab('Billetera')).dy - 10),
+          plus.right,
+          lessThanOrEqualTo(tester.getRect(tab('Estadísticas')).left + .01),
         );
-        expect(fab.bottom, lessThan(bar.bottom));
-        // El «+» queda entre Movimientos y Estadísticas.
-        expect(fab.left, greaterThan(tester.getRect(tab('Movimientos')).right));
-        expect(fab.right, lessThan(tester.getRect(tab('Estadísticas')).left));
-        expect(tab('Billetera'), findsOneWidget);
-        // Solo iconos: los nombres no se ven (los dice el tooltip).
-        for (final label in ['Billetera', 'Movimientos', 'Estadísticas']) {
-          expect(
-            find.descendant(
-              of: find.byType(PistoNavBar),
-              matching: find.text(label),
-            ),
-            findsNothing,
-          );
-        }
-        for (final label in [
-          'Billetera',
-          'Movimientos',
-          'Estadísticas',
-          'Más',
-        ]) {
-          final rect = tester.getRect(tab(label));
-          expect(rect.overlaps(fab), isFalse, reason: '$label pisa el botón +');
-        }
-        // Cambiar de pestaña no mueve el «+» ni las demás pestañas.
+        // Cambiar de pestaña no mueve el «+» ni las demás.
         final more = tester.getRect(tab('Más'));
         await tester.tap(tab('Estadísticas'));
         await tester.pumpAndSettle();
-        expect(tester.getRect(find.byType(NewMovementButton)), fab);
+        expect(tester.getRect(find.byType(NewMovementButton)), plus);
         expect(tester.getRect(tab('Más')), more);
         await tester.tap(find.byType(NewMovementButton));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(newMovementShortcutKey('expense')));
         await tester.pumpAndSettle();
         expect(find.text('Nuevo movimiento'), findsOneWidget);
       });
     }
+
+    Finder bar() => find.byKey(navIslandKey);
+    final list = find.byType(Scrollable).hitTestable();
+
+    testWidgets('floats over the list, whose last row still clears it', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await render(tester);
+      await tester.tap(tab('Más'));
+      await tester.pumpAndSettle();
+      // La lista llega hasta el borde de abajo: pasa por detrás de la barra.
+      expect(tester.getRect(list.first).bottom, 700);
+      await tester.fling(list.first, const Offset(0, -900), 3000);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.text('Acerca de')).bottom,
+        lessThan(tester.getRect(bar()).top),
+      );
+    });
+
+    testWidgets('shrinks going down and comes back going up or elsewhere', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await render(tester);
+      await tester.tap(tab('Más'));
+      await tester.pumpAndSettle();
+      final full = tester.getRect(bar()).width;
+      Future<double> drag(double by) async {
+        await tester.drag(list.first, Offset(0, by));
+        await tester.pumpAndSettle();
+        return tester.getRect(bar()).width;
+      }
+
+      expect(await drag(-160), closeTo(full * .94, .5));
+      expect(await drag(60), closeTo(full, .1));
+      expect(await drag(-60), closeTo(full * .94, .5));
+      await tester.tap(tab('Billetera'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(bar()).width, closeTo(full, .1));
+    });
+
+    testWidgets('wears the colour of the account in front of the wallet', (
+      tester,
+    ) async {
+      await render(tester, repository: TwoAccountsFinance());
+      Color? worn() =>
+          tester.widget<PistoNavBar>(find.byType(PistoNavBar)).account;
+      // Delante, la de más saldo; al traer la otra, la barra cambia con ella.
+      expect(worn(), const Color(0xFF1F3FA0));
+      await tester.tap(find.text('Ahorros').first);
+      await tester.pumpAndSettle();
+      expect(worn(), const Color(0xFF8E2F5A));
+      await tester.tap(tab('Estadísticas'));
+      await tester.pumpAndSettle();
+      expect(worn(), const Color(0xFF8E2F5A));
+    });
   });
 }

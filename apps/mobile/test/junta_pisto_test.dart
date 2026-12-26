@@ -8,6 +8,7 @@ import 'package:money_manager/core/brand/junta_pisto.dart';
 import 'package:money_manager/core/brand/pisto_loading.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/core/widgets/waking.dart';
 import 'package:money_manager/features/junta_pisto/junta_pisto_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:money_manager/features/workspaces/workspace_shell.dart';
@@ -144,7 +145,7 @@ void main() {
       final result = JuntaPistoModel.takeResult()!;
       expect(
         JuntaPistoModel.describe(result),
-        'Juntaste L 12.00 mientras despertaba el servidor.',
+        'Juntaste L 12.00 mientras Pisto despertaba.',
       );
       expect(identical(JuntaPistoModel.session, first), isFalse);
       expect(JuntaPistoModel.takeResult(), isNull);
@@ -162,7 +163,7 @@ void main() {
         ..score = 500;
       expect(
         JuntaPistoModel.describe(JuntaPistoModel.takeResult()!),
-        'Juntaste L 5.00 mientras despertaba el servidor. Tu récord: L 12.00.',
+        'Juntaste L 5.00 mientras Pisto despertaba. Tu récord: L 12.00.',
       );
 
       await JuntaPistoModel.rememberCurrency('USD');
@@ -172,7 +173,7 @@ void main() {
         ..score = 2500;
       expect(
         JuntaPistoModel.describe(JuntaPistoModel.takeResult()!),
-        r'¡Nuevo récord! Juntaste $25.00 mientras despertaba el servidor.',
+        r'¡Nuevo récord! Juntaste $25.00 mientras Pisto despertaba.',
       );
       expect(JuntaPistoModel.record, 2500);
     });
@@ -210,15 +211,24 @@ void main() {
       );
     }
 
-    testWidgets('a long wait turns into the game; dragging collects coins', (
+    Future<void> play(WidgetTester tester) async {
+      await tester.tap(find.text('Jugar mientras'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    testWidgets('a long wait offers the game; dragging collects coins', (
       tester,
     ) async {
       PistoBrandIntro.resetEntry();
       final warmup = ServerWarmup();
       await pump(tester, warmup);
       await tester.pump(const Duration(milliseconds: 600));
+      // El juego se ofrece; no se pone solo.
+      expect(find.byType(JuntaPistoGame), findsNothing);
+      await play(tester);
       expect(find.byType(JuntaPistoGame), findsOneWidget);
-      expect(find.text('Despertando el servidor…'), findsOneWidget);
+      expect(find.text(WakingText.asleep), findsOneWidget);
       expect(find.text('Desliza para mover la alcancía'), findsOneWidget);
       expect(find.text('L 0.00'), findsOneWidget);
 
@@ -253,8 +263,8 @@ void main() {
       // El servidor contesta: deja de caer lo nuevo y lo dice.
       warmup.markAwake();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Casi listo…'), findsOneWidget);
-      expect(find.text('¡Servidor despierto! Ya entramos…'), findsOneWidget);
+      expect(find.text(WakingText.awake), findsOneWidget);
+      expect(find.text('¡Pisto despertó! Ya entramos…'), findsOneWidget);
       expect(model.closing, isTrue);
       await tester.pumpWidget(const SizedBox());
     });
@@ -264,7 +274,8 @@ void main() {
     ) async {
       await pump(tester, ServerWarmup(), reduce: true);
       await tester.pumpAndSettle();
-      expect(find.text('Despertando el servidor…'), findsOneWidget);
+      expect(find.text(WakingText.asleep), findsOneWidget);
+      expect(find.text('Jugar mientras'), findsNothing);
       expect(find.byType(JuntaPistoGame), findsNothing);
 
       await tester.pumpWidget(
@@ -282,6 +293,7 @@ void main() {
     testWidgets('the game keeps going across waiting screens', (tester) async {
       final warmup = ServerWarmup();
       await pump(tester, warmup);
+      await play(tester);
       for (var frame = 0; frame < 120; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
@@ -319,6 +331,9 @@ void main() {
       ),
     );
     await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Jugar mientras'));
+    await tester.pump();
     expect(find.byType(JuntaPistoGame), findsOneWidget);
     // Como si se hubiera jugado.
     JuntaPistoModel.session
@@ -333,7 +348,7 @@ void main() {
     expect(find.byType(JuntaPistoGame), findsNothing);
     // En la moneda del espacio que se abrió.
     expect(
-      find.text(r'Juntaste $7.00 mientras despertaba el servidor.'),
+      find.text(r'Juntaste $7.00 mientras Pisto despertaba.'),
       findsOneWidget,
     );
     expect(JuntaPistoModel.currency, 'USD');

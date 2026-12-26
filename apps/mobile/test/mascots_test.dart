@@ -4,10 +4,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/brand/season_decor.dart';
-import 'package:money_manager/features/home/home_mascot.dart';
+import 'package:money_manager/features/home/home_season.dart';
 import 'package:money_manager/core/mascot/achievements.dart';
 import 'package:money_manager/core/mascot/mascot.dart';
 import 'package:money_manager/core/motion/celebration.dart';
+import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/empty_state.dart';
 import 'package:money_manager/core/widgets/error_panel.dart';
 import 'package:money_manager/features/settings/mascot_picker.dart';
@@ -216,30 +217,59 @@ void main() {
     expect(find.text('Segundo'), findsNothing);
   });
 
-  testWidgets('on Inicio the mascot speaks when tapped and goes quiet', (
+  testWidgets('the season of Inicio is only an ornament', (tester) async {
+    Future<void> render(String? season) => tester.pumpWidget(
+      MaterialApp(
+        key: ValueKey(season),
+        theme: pistoTheme(Brightness.light, season: season),
+        home: const Scaffold(body: Center(child: HomeSeason())),
+      ),
+    );
+    final decor = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is SeasonDecor,
+    );
+    for (final season in ['navidad', 'patrio', 'verano']) {
+      await render(season);
+      expect(tester.hasRunningAnimations, isTrue);
+      await tester.pumpAndSettle();
+      expect(decor, findsOne, reason: season);
+      expect(find.byType(PistoMascot), findsNothing);
+      // No se toca ni se lee: es un adorno.
+      expect(find.byType(GestureDetector), findsNothing);
+    }
+    await render(null);
+    await tester.pumpAndSettle();
+    expect(decor, findsNothing);
+  });
+
+  testWidgets('in a wait the mascot keeps moving, and only then', (
     tester,
   ) async {
+    for (final (pose, moves) in [
+      (MascotPose.sleep, true),
+      (MascotPose.search, true),
+      (MascotPose.yawn, false),
+      (MascotPose.celebrate, false),
+    ]) {
+      await tester.pumpWidget(
+        _app(PistoMascot(key: ValueKey(pose), pose: pose, loop: true)),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.hasRunningAnimations, moves, reason: pose.name);
+    }
     await tester.pumpWidget(
-      _app(const HomeMascot(pose: MascotPose.hello, line: 'Hola, soy Bony.')),
+      _app(const PistoMascot(pose: MascotPose.sleep, loop: true), still: true),
     );
-    await tester.pump(const Duration(milliseconds: 1600));
-    final bubble = find.text('Hola, soy Bony.');
-    double opacity() => tester
-        .widget<AnimatedOpacity>(
-          find.ancestor(of: bubble, matching: find.byType(AnimatedOpacity)),
-        )
-        .opacity;
-    expect(opacity(), 0);
-    await tester.tap(find.bySemanticsLabel(RegExp('^Bony\\. Hola')));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(opacity(), 1);
-    await tester.pump(const Duration(seconds: 5));
-    expect(opacity(), 0);
-    // Sin mascota (y sin temporada) no queda nada.
-    await MascotStore.instance.choose(null);
     await tester.pump();
-    expect(find.byType(GestureDetector), findsNothing);
-    expect(HomeMascot.seasonGreeting('navidad'), isNotNull);
-    expect(HomeMascot.seasonGreeting(null), isNull);
+    expect(tester.hasRunningAnimations, isFalse);
+    // Al terminar la espera se queda quieta sin cambiar de pose.
+    await tester.pumpWidget(
+      _app(const PistoMascot(pose: MascotPose.sleep, loop: true)),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpWidget(_app(const PistoMascot(pose: MascotPose.sleep)));
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
   });
 }

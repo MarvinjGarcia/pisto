@@ -13,7 +13,6 @@ import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/home/home_screen.dart';
 import 'package:money_manager/features/home/home_wallet.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'home_test.dart' show HomeFinance, account, owner;
 import 'movements_test.dart' show record;
@@ -155,6 +154,7 @@ void main() {
             ),
           ),
           home: Scaffold(
+            extendBody: true,
             appBar: AppBar(
               title: const Text('Pisto'),
               actions: const [
@@ -179,26 +179,10 @@ void main() {
             ),
             bottomNavigationBar: PistoNavBar(
               items: const [
-                NavItem(
-                  label: 'Billetera',
-                  icon: LucideIcons.house,
-                  selectedIcon: LucideIcons.house,
-                ),
-                NavItem(
-                  label: 'Movimientos',
-                  icon: LucideIcons.arrowLeftRight,
-                  selectedIcon: LucideIcons.arrowLeftRight,
-                ),
-                NavItem(
-                  label: 'Estadísticas',
-                  icon: LucideIcons.chartColumn,
-                  selectedIcon: LucideIcons.chartColumn,
-                ),
-                NavItem(
-                  label: 'Más',
-                  icon: LucideIcons.layoutGrid,
-                  selectedIcon: LucideIcons.layoutGrid,
-                ),
+                NavItem(label: 'Billetera', glyph: NavGlyph.wallet),
+                NavItem(label: 'Movimientos', glyph: NavGlyph.movements),
+                NavItem(label: 'Estadísticas', glyph: NavGlyph.statistics),
+                NavItem(label: 'Más', glyph: NavGlyph.more),
               ],
               index: 0,
               onCreate: () {},

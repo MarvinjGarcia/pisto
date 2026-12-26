@@ -6,6 +6,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:money_manager/core/api/server_warmup.dart';
 import 'package:money_manager/core/mascot/mascot_store.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/biometric_lock.dart';
@@ -1050,6 +1053,22 @@ Future<void> main() async {
     await MascotStore.instance.choose(
       MascotKind.values.where((k) => k.name == mascot).firstOrNull,
     );
+  }
+  // ?asleep=ms: el servidor duerme ese tiempo (con 0 no hay conexión) y luego
+  // contesta; ?usual=s es lo que tardó las veces anteriores.
+  final asleep = int.tryParse(q['asleep'] ?? '');
+  if (asleep != null) {
+    final usual = int.tryParse(q['usual'] ?? '');
+    ServerWarmup.instance = ServerWarmup(
+      transport: MockClient((_) async {
+        if (asleep == 0) throw http.ClientException('Sin conexión');
+        await Future<void>.delayed(Duration(milliseconds: asleep));
+        return http.Response('{"status":"ok"}', 200);
+      }),
+    );
+    ServerWarmup.instance
+      ..start('https://example.test')
+      ..estimate = usual == null ? null : Duration(seconds: usual);
   }
   // ?screen=recovery imita abrir el enlace del correo de restablecimiento.
   if (q['screen'] == 'recovery') {

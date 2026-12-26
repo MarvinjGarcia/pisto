@@ -10,7 +10,6 @@ import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
 import 'package:money_manager/features/statistics/statistics_screen.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'statistics_test.dart'
     show FakeStatistics, MultiFinance, reportJson, space, today;
@@ -203,6 +202,7 @@ void main() {
             child: child!,
           ),
           home: Scaffold(
+            extendBody: true,
             appBar: AppBar(
               title: const Text('Pisto'),
               actions: const [
@@ -220,26 +220,10 @@ void main() {
             ),
             bottomNavigationBar: PistoNavBar(
               items: const [
-                NavItem(
-                  label: 'Billetera',
-                  icon: LucideIcons.house,
-                  selectedIcon: LucideIcons.house,
-                ),
-                NavItem(
-                  label: 'Movimientos',
-                  icon: LucideIcons.arrowLeftRight,
-                  selectedIcon: LucideIcons.arrowLeftRight,
-                ),
-                NavItem(
-                  label: 'Estadísticas',
-                  icon: LucideIcons.chartColumn,
-                  selectedIcon: LucideIcons.chartColumn,
-                ),
-                NavItem(
-                  label: 'Más',
-                  icon: LucideIcons.layoutGrid,
-                  selectedIcon: LucideIcons.layoutGrid,
-                ),
+                NavItem(label: 'Billetera', glyph: NavGlyph.wallet),
+                NavItem(label: 'Movimientos', glyph: NavGlyph.movements),
+                NavItem(label: 'Estadísticas', glyph: NavGlyph.statistics),
+                NavItem(label: 'Más', glyph: NavGlyph.more),
               ],
               index: 2,
               onCreate: () {},

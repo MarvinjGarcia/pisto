@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/brand/pisto_loading.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/core/widgets/waking.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:money_manager/features/workspaces/workspace_shell.dart';
 
@@ -62,9 +63,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('Tu dinero, más claro'), findsOneWidget);
-        expect(find.text('Despertando el servidor…'), findsOneWidget);
-        // Un solo indicador de carga: el punto de la i, no una barra aparte.
-        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(find.text(WakingText.asleep), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -82,7 +81,7 @@ void main() {
       );
       expect(find.byType(PistoLoadingView), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
-      expect(find.text('Despertando el servidor…'), findsOneWidget);
+      expect(find.text(WakingText.asleep), findsOneWidget);
       finance.result.complete(const [
         Workspace(id: 'one', name: 'Personal', currency: 'HNL', role: 'owner'),
       ]);

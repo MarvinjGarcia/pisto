@@ -17,7 +17,6 @@ class HomeBalance extends StatelessWidget {
     required this.total,
     required this.hidden,
     this.onOpenAccounts,
-    this.trailingInset = 0,
   });
 
   final String currency;
@@ -31,9 +30,6 @@ class HomeBalance extends StatelessWidget {
 
   /// Abre Cuentas; sin él, el saldo no es un botón.
   final VoidCallback? onOpenAccounts;
-
-  /// Lo que se deja libre a la derecha de la cifra (para la mascota).
-  final double trailingInset;
 
   @override
   Widget build(BuildContext context) {
@@ -92,27 +88,24 @@ class HomeBalance extends StatelessWidget {
               ),
           ],
         ),
-        Padding(
-          padding: EdgeInsets.only(right: trailingInset),
-          child: InkWell(
-            onTap: onOpenAccounts,
-            borderRadius: radius,
-            // Al aparecer la cifra cuenta desde cero; si luego cambia (un
-            // movimiento nuevo), rueda del saldo anterior al nuevo.
-            child: MoneyText(
-              total,
-              currency,
-              key: ValueKey('home-count:$currency'),
-              size: 42,
-              weight: FontWeight.w800,
-              color: foreground,
-              softColor: soft,
-              negativeColor: colors.negative,
-              hidden: hidden,
-              countOnAppear: true,
-              semanticsPrefix: 'Saldo total',
-              spacedSymbol: true,
-            ),
+        InkWell(
+          onTap: onOpenAccounts,
+          borderRadius: radius,
+          // Al aparecer la cifra cuenta desde cero; si luego cambia (un
+          // movimiento nuevo), rueda del saldo anterior al nuevo.
+          child: MoneyText(
+            total,
+            currency,
+            key: ValueKey('home-count:$currency'),
+            size: 42,
+            weight: FontWeight.w800,
+            color: foreground,
+            softColor: soft,
+            negativeColor: colors.negative,
+            hidden: hidden,
+            countOnAppear: true,
+            semanticsPrefix: 'Saldo total',
+            spacedSymbol: true,
           ),
         ),
       ],

@@ -290,6 +290,16 @@ void main() {
       find.text('Te quedan L 9,007,199,254,740,978.51 de octubre'),
       findsOneWidget,
     );
+    // Es opaca: el adorno de la temporada pasa por detrás sin tapar las letras.
+    final pill = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.textContaining('Te quedan'),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(pill.color!.a, 1);
     await tester.tap(find.textContaining('Te quedan'));
     expect(openStatistics, 1);
     // Con los saldos ocultos (el ojo de la barra de arriba) tampoco se dice

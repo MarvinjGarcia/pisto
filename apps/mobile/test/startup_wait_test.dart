@@ -8,10 +8,13 @@ import 'package:http/testing.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/core/api/response_snapshot.dart';
 import 'package:money_manager/core/api/server_warmup.dart';
+import 'package:money_manager/core/brand/junta_pisto.dart';
 import 'package:money_manager/core/brand/pisto_loading.dart';
+import 'package:money_manager/core/mascot/mascot.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/usage_store.dart';
+import 'package:money_manager/core/widgets/waking.dart';
 import 'package:money_manager/features/home/home_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -143,24 +146,59 @@ void main() {
           ),
         );
 
-    testWidgets(
-      'says how long it usually takes, then that it is almost ready',
-      (tester) async {
-        final warmup = ServerWarmup()..estimate = const Duration(seconds: 38);
-        await pump(tester, warmup);
-        expect(find.text('Despertando el servidor…'), findsOneWidget);
-        expect(
-          find.text(
-            'Suele tardar unos 40 segundos. Puedes dejar Pisto abierto.',
-          ),
-          findsOneWidget,
-        );
-        warmup.markAwake();
-        await tester.pumpAndSettle();
-        expect(find.text('Casi listo…'), findsOneWidget);
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
+    testWidgets('says how long is left, then that it is almost ready', (
+      tester,
+    ) async {
+      final warmup = ServerWarmup()..estimate = const Duration(seconds: 38);
+      await pump(tester, warmup);
+      expect(find.text(WakingText.asleep), findsOneWidget);
+      expect(find.text('Listo en unos 40 segundos'), findsOneWidget);
+      double? progress() => tester.widget<WaitBar>(find.byType(WaitBar)).value;
+      expect(progress(), lessThan(.1));
+      warmup.markAwake();
+      await tester.pumpAndSettle();
+      expect(find.text(WakingText.awake), findsOneWidget);
+      expect(find.text('Abriendo tu billetera…'), findsOneWidget);
+      expect(progress(), 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the mascot sleeps on the cards and the games wait for a tap', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(411, 890);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final warmup = ServerWarmup();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pistoTheme(Brightness.light),
+          home: Scaffold(body: PistoLoadingView(slow: true, warmup: warmup)),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      final mascot = find.byType(PistoMascot);
+      expect(tester.widget<PistoMascot>(mascot).pose, MascotPose.sleep);
+      final cards = tester.getRect(find.byType(PeekingCards));
+      expect(tester.getRect(mascot).width, greaterThan(180));
+      expect(tester.getRect(mascot).bottom, closeTo(cards.top, 12));
+      // Ni el aviso ni el botón quedan debajo de la mascota.
+      final play = find.text('Jugar mientras');
+      expect(
+        tester.getRect(play).bottom,
+        lessThan(tester.getRect(mascot).top + 40),
+      );
+      expect(find.byType(JuntaPistoGame), findsNothing);
+      await tester.tap(play);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(JuntaPistoGame), findsOneWidget);
+      expect(find.text(WakingText.asleep), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      JuntaPistoModel.resetSession();
+    });
 
     testWidgets('the entrance plays once, then waits still and quiet', (
       tester,
@@ -195,7 +233,7 @@ void main() {
     });
   });
 
-  testWidgets('Home opens with the last copy and says so when offline', (
+  testWidgets('Home opens with the last copy and says so when it fails', (
     tester,
   ) async {
     final snapshot = ResponseSnapshot.active = ResponseSnapshot(
@@ -228,13 +266,11 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.text('Datos guardados · se actualizan al responder'), findsOneWidget);
+    expect(find.textContaining('2,500.00'), findsWidgets);
     server.complete(http.Response('', 503));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Sin conexión · es lo último que guardamos'),
-      findsOneWidget,
-    );
+    expect(find.text(WakingText.failed), findsOneWidget);
+    expect(find.text('Ves lo último que guardamos'), findsOneWidget);
     expect(find.text('Reintentar'), findsOneWidget);
     expect(find.textContaining('2,500.00'), findsWidgets);
   });

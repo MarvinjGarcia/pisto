@@ -388,13 +388,13 @@ class JuntaPistoModel {
     final amount = formatAmount(BigInt.from(result.score), result.currency);
     final previous = result.previousRecord;
     if (previous == null) {
-      return 'Juntaste $amount mientras despertaba el servidor.';
+      return 'Juntaste $amount mientras Pisto despertaba.';
     }
     if (result.score > previous) {
-      return '¡Nuevo récord! Juntaste $amount mientras despertaba el servidor.';
+      return '¡Nuevo récord! Juntaste $amount mientras Pisto despertaba.';
     }
     final best = formatAmount(BigInt.from(previous), result.currency);
-    return 'Juntaste $amount mientras despertaba el servidor. Tu récord: $best.';
+    return 'Juntaste $amount mientras Pisto despertaba. Tu récord: $best.';
   }
 }
 
@@ -519,7 +519,7 @@ class _JuntaPistoGameState extends State<JuntaPistoGame>
     final model = _model;
     final timed = widget.round != null;
     if (model.closing) {
-      return timed ? '¡Tiempo!' : '¡Servidor despierto! Ya entramos…';
+      return timed ? '¡Tiempo!' : '¡Pisto despertó! Ya entramos…';
     }
     final tip = !model.steered
         ? 'Desliza para mover la alcancía'
@@ -570,7 +570,7 @@ class _JuntaPistoGameState extends State<JuntaPistoGame>
     final colors = theme.colorScheme;
     return Semantics(
       label:
-          'Juego opcional mientras despierta el servidor: mueve la alcancía '
+          'Juego opcional mientras Pisto despierta: mueve la alcancía '
           'para juntar monedas.',
       child: Column(
         children: [

@@ -7,18 +7,37 @@ La entrada dura hasta 1.5 segundos y el pulso es discreto; no se añade un tiemp
 mínimo ni se bloquean los datos con un sleep. Si la carga termina antes, se
 retira la pantalla inmediatamente. El contenido entra con un fundido corto.
 
-Después de cinco segundos, la pantalla cambia con una transición al aviso real
-de que está despertando el servidor gratuito. Un indicador indeterminado deja
-claro que la aplicación sigue trabajando, sin inventar un porcentaje.
-No simula porcentajes ni dispara solicitudes adicionales. Los errores conservan
-el botón Reintentar. La biometría sigue por encima del navegador y nunca se
+Si el servidor gratuito está dormido, a los pocos segundos la pantalla se abre
+para la espera: el logotipo sube, las tarjetas de la billetera crecen y la
+mascota duerme encima, en grande. Arriba dice «Pisto se está despertando» y
+cuánto falta, con una barra de avance. Las dos cosas salen de lo que tardaron los
+últimos arranques en frío en ese teléfono (`ServerWarmup.estimate`); sin una
+medida no se inventa: la barra va y viene y el texto dice «Puede tardar un
+minuto». Al contestar, la mascota bosteza («Ya despertó») y la cortina lleva el
+logotipo a su sitio en Inicio.
+
+**«Jugar mientras»** abre los juegos en esa misma pantalla (Junta pisto, La ruta y
+Equilibrio); no se ponen solos. Una partida empezada sigue aunque cambie la
+pantalla de espera. No se ofrecen con «Quitar animaciones», con letra muy grande
+o si no hay alto. En pantallas bajas la mascota y las tarjetas se achican, y con
+letra muy grande quedan solo la mascota pequeña, el texto y la barra.
+
+La espera no dispara solicitudes adicionales. Los errores conservan el botón
+Reintentar, y si los espacios no habían cargado se vuelven a pedir solos cuando el
+servidor contesta. Quien ya abrió la app antes no pasa por aquí: ve su Inicio
+guardado con la tarjeta de espera arriba (ver «La espera del servidor» en
+`mobile-architecture.md`). La biometría sigue por encima del navegador y nunca se
 revela contenido financiero antes de desbloquear. Su pantalla usa la misma marca
 pero sin pulso de carga; los controles de desbloqueo están disponibles sin espera.
 
 Colores y tipografía salen del tema existente; el logo reutiliza sus trazos
 vectoriales. «Quitar animaciones» del sistema elimina entrada, pulso y fundido.
 
-Pruebas: `flutter test test/startup_test.dart`.
+Pruebas: `flutter test test/startup_test.dart test/startup_wait_test.dart`. Para
+verlo sin esperar a un servidor dormido, la app de muestra
+(`tools/ux-audit/mobile/build.mjs`) acepta en la dirección `?in=1&asleep=60000`
+(duerme 60 s; con 0, sin conexión), `&usual=25` (lo que «suele» tardar) y
+`&slow=60000` (la primera carga).
 Previews estáticos de claro/oscuro, solo para revisión local:
 
 ```powershell

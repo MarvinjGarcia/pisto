@@ -10,8 +10,10 @@ import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/shortcuts/app_shortcuts.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
+import 'package:money_manager/core/widgets/waking.dart';
 import 'package:money_manager/features/games/games_screen.dart';
 import 'package:money_manager/features/games/puzzle_screen.dart';
+import 'package:money_manager/features/home/home_wait.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/statistics/statistics_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -94,6 +96,113 @@ void main() {
     });
   });
 
+  group('without internet', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    testWidgets('it says so, keeps trying and tries at once when asked', (
+      tester,
+    ) async {
+      var online = false, tries = 0;
+      final warmup = ServerWarmup(
+        transport: MockClient((_) async {
+          tries++;
+          if (!online) throw http.ClientException('sin red');
+          return http.Response('{}', 200);
+        }),
+      )..start('https://example.test');
+      await tester.pump();
+      expect(tries, 1);
+      expect(warmup.offline, isTrue);
+      expect(warmup.sleeping, isFalse, reason: 'aún dentro del margen');
+      await tester.pump(const Duration(seconds: 2));
+      expect(warmup.sleeping, isTrue);
+      expect(tries, 2);
+
+      // Los intentos se espacian, pero no se acaban.
+      await tester.pump(const Duration(minutes: 3));
+      expect(tries, greaterThan(10));
+      expect(warmup.offline, isTrue);
+
+      final before = tries;
+      warmup.knock();
+      await tester.pump();
+      expect(tries, before + 1);
+
+      online = true;
+      await tester.pump(const Duration(seconds: 10));
+      expect(warmup.awake, isTrue);
+      expect(warmup.offline, isFalse);
+      expect(warmup.sleeping, isFalse);
+      warmup.dispose();
+    });
+
+    testWidgets('with the app hidden it does not insist', (tester) async {
+      var tries = 0;
+      final warmup = ServerWarmup(
+        transport: MockClient((_) async {
+          tries++;
+          throw http.ClientException('sin red');
+        }),
+      )..start('https://example.test');
+      await tester.pump();
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump(const Duration(seconds: 3));
+      final before = tries;
+      await tester.pump(const Duration(minutes: 5));
+      expect(tries, before);
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(tries, before + 1);
+      warmup.dispose();
+    });
+  });
+
+  test('the progress comes from what past starts took', () {
+    const usual = Duration(seconds: 40);
+    double at(int seconds) =>
+        ServerWarmup.progressAt(Duration(seconds: seconds), usual)!;
+    expect(at(0), 0);
+    expect(at(20), closeTo(.45, .001));
+    expect(at(40), closeTo(.9, .001));
+    // Pasado lo que suele tardar casi no avanza, y nunca llega.
+    expect(at(60), inExclusiveRange(.9, .97));
+    expect(at(600), lessThan(.9701));
+    expect(ServerWarmup.progressAt(usual, null), isNull);
+
+    expect(
+      ServerWarmup.remainingAt(const Duration(seconds: 15), usual),
+      const Duration(seconds: 25),
+    );
+    expect(
+      ServerWarmup.remainingAt(const Duration(seconds: 50), usual),
+      Duration.zero,
+    );
+    expect(ServerWarmup.lateAt(const Duration(seconds: 69), usual), isFalse);
+    expect(ServerWarmup.lateAt(const Duration(seconds: 71), usual), isTrue);
+    expect(ServerWarmup.lateAt(const Duration(seconds: 89), null), isFalse);
+    expect(ServerWarmup.lateAt(const Duration(seconds: 91), null), isTrue);
+  });
+
+  test('how long is left is said in round numbers', () {
+    String left(int seconds) => WakingText.left(Duration(seconds: seconds));
+    expect(WakingText.left(null), 'Puede tardar un minuto');
+    expect(left(0), 'Ya casi…');
+    expect(left(3), 'Listo en unos 5 segundos');
+    expect(left(21), 'Listo en unos 25 segundos');
+    expect(left(58), 'Listo en un minuto, más o menos');
+    expect(left(120), 'Listo en un par de minutos');
+  });
+
   group('app while the server sleeps', () {
     late FakeAuth auth;
     late SessionController session;
@@ -102,8 +211,27 @@ void main() {
     late ServerWarmup warmup;
     final original = ServerWarmup.instance;
 
-    Future<void> render(WidgetTester tester) async {
-      tester.view.physicalSize = const Size(900, 2400);
+    Finder tab(String label) => find.descendant(
+      of: find.byType(PistoNavBar),
+      matching: find.byTooltip(label),
+    );
+    Finder inBar(String text) => find.descendant(
+      of: find.byType(PistoNavBar),
+      matching: find.text(text),
+    );
+    Finder inCard(String text) => find.descendant(
+      of: find.byType(HomeWaitCard),
+      matching: find.text(text),
+    );
+
+    /// [on]: la sección que se estaba viendo cuando el servidor se durmió.
+    Future<void> render(
+      WidgetTester tester, {
+      Size size = const Size(900, 2400),
+      String? on,
+      bool offline = false,
+    }) async {
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       warmup = ServerWarmup.instance = ServerWarmup();
@@ -122,9 +250,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      if (on != null) {
+        await tester.tap(tab(on));
+        await tester.pumpAndSettle();
+      }
       // Abrió con lo último guardado y el servidor no contesta.
-      warmup.markSleeping();
-      await tester.pump(const Duration(milliseconds: 300));
+      warmup.markSleeping(offline: offline);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
     }
 
     tearDown(() async {
@@ -134,12 +267,8 @@ void main() {
       await auth.events.close();
     });
 
-    Finder tab(String label) => find.descendant(
-      of: find.byType(PistoNavBar),
-      matching: find.byTooltip(label),
-    );
-
     /// Deja entrar el aviso (necesita un cuadro para arrancar su animación).
+    /// Mientras duerme, la mascota respira: nunca se asienta.
     Future<void> settle(WidgetTester tester) async {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -161,37 +290,23 @@ void main() {
       tester,
     ) async {
       await render(tester);
-      expect(find.text('Despertando el servidor…'), findsOneWidget);
+      expect(inCard(WakingText.asleep), findsOneWidget);
+      // En Inicio lo cuenta la tarjeta: la barra no lo repite.
+      expect(inBar(WakingText.asleep), findsNothing);
 
       await tester.tap(tab('Movimientos'));
       await settle(tester);
       expect(find.byType(MovementsScreen), findsNothing);
-      // El aviso ya lo dice: la píldora no se le encima.
-      expect(find.text('Despertando el servidor…'), findsNothing);
-      expect(
-        find.text(
-          'El servidor está despertando. Te llevamos a Movimientos en cuanto '
-          'responda.',
-        ),
-        findsOneWidget,
-      );
+      expect(inCard('Al despertar te llevo a Movimientos'), findsOneWidget);
 
-      await tester.tap(
-        find.byTooltip('Registrar movimiento (esperando al servidor)'),
-      );
+      await tester.tap(tab('Registrar movimiento'));
       await settle(tester);
       expect(find.text('Nuevo movimiento'), findsNothing);
-      expect(
-        find.text(
-          'El servidor está despertando. Abrimos el registro en cuanto '
-          'responda.',
-        ),
-        findsOneWidget,
-      );
+      expect(inCard('Al despertar abro el registro'), findsOneWidget);
+      expect(find.text('Al despertar te llevo a Movimientos'), findsNothing);
 
       await wake(tester);
-      expect(find.text('Despertando el servidor…'), findsNothing);
-      expect(find.textContaining('El servidor está despertando'), findsNothing);
+      expect(find.text(WakingText.asleep), findsNothing);
       expect(find.text('Nuevo movimiento'), findsOneWidget);
       expect(
         find.byType(MovementsScreen),
@@ -205,11 +320,10 @@ void main() {
       tester,
     ) async {
       await render(tester);
-      expect(find.text('Jugar'), findsOneWidget);
       // Lo pedido antes de jugar espera a que la persona salga del juego.
       await tester.tap(tab('Movimientos'));
       await settle(tester);
-      await tester.tap(find.widgetWithText(TextButton, 'Jugar'));
+      await tester.tap(inCard('Jugar'));
       await games(tester);
       expect(find.byType(GamesScreen), findsOneWidget);
       // Elige un juego; el aviso del servidor sigue arriba.
@@ -217,7 +331,7 @@ void main() {
       await games(tester);
       expect(find.byType(PuzzleScreen), findsOneWidget);
       expect(
-        find.text('Despertando el servidor… Te avisamos aquí.'),
+        find.text('Pisto se está despertando. Te avisamos aquí.'),
         findsOneWidget,
       );
 
@@ -236,26 +350,92 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the waiting pill opens the game', (tester) async {
-      await render(tester);
-      await tester.tap(find.text('Jugar'));
+    testWidgets('away from Inicio the pill tells it and opens the games', (
+      tester,
+    ) async {
+      await render(tester, on: 'Movimientos');
+      expect(inBar(WakingText.asleep), findsOneWidget);
+      await tester.tap(inBar('Jugar'));
       await games(tester);
       expect(find.byType(GamesScreen), findsOneWidget);
       await tester.binding.handlePopRoute();
-      // La píldora de espera anima su cargador: no se asienta.
       await settle(tester);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('Despertando el servidor…'), findsOneWidget);
+      expect(inBar(WakingText.asleep), findsOneWidget);
       await wake(tester);
       expect(find.text('Jugar'), findsNothing);
+      expect(inBar(WakingText.asleep), findsNothing);
+      expect(find.byType(MovementsScreen), findsOneWidget);
     });
 
-    testWidgets('cancel drops the request', (tester) async {
-      await render(tester);
+    testWidgets('the pill also tells when it takes longer than usual', (
+      tester,
+    ) async {
+      await render(tester, on: 'Movimientos');
+      expect(inBar(WakingText.asleep), findsOneWidget);
+      // Ya pasó de sobra lo que suele tardar.
+      warmup.estimate = const Duration(seconds: -20);
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(inBar(WakingText.late), findsOneWidget);
+      expect(inBar(WakingText.asleep), findsNothing);
+    });
+
+    testWidgets('Inicio opens while waiting and takes the notice along', (
+      tester,
+    ) async {
+      await render(tester, on: 'Movimientos');
       await tester.tap(tab('Estadísticas'));
       await settle(tester);
-      await tester.tap(find.text('Cancelar'));
+      expect(inBar('Al despertar te llevo a Estadísticas'), findsOneWidget);
+      expect(find.byType(StatisticsScreen), findsNothing);
+
+      await tester.tap(tab('Billetera'));
       await settle(tester);
+      expect(inCard('Al despertar te llevo a Estadísticas'), findsOneWidget);
+      expect(inBar('Al despertar te llevo a Estadísticas'), findsNothing);
+      await wake(tester);
+      expect(find.byType(StatisticsScreen), findsOneWidget);
+    });
+
+    testWidgets('scrolled down, the pill takes over from the card', (
+      tester,
+    ) async {
+      await render(tester, size: const Size(390, 640));
+      expect(inBar(WakingText.asleep), findsNothing);
+      final list = find
+          .descendant(
+            of: find.byKey(const ValueKey('one:home')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.drag(list, const Offset(0, -260));
+      await settle(tester);
+      expect(inBar(WakingText.asleep), findsOneWidget);
+      await tester.drag(list, const Offset(0, 400));
+      await settle(tester);
+      expect(inBar(WakingText.asleep), findsNothing);
+      expect(inCard(WakingText.asleep), findsOneWidget);
+    });
+
+    testWidgets('the request can be dropped from the card or the bar', (
+      tester,
+    ) async {
+      await render(tester);
+      const asked = 'Al despertar te llevo a Estadísticas';
+      for (final drop in [
+        find.byTooltip('Cancelar'),
+        // Tocarla otra vez, o quedarse donde se está, también la suelta.
+        tab('Estadísticas'),
+        tab('Billetera'),
+      ]) {
+        await tester.tap(tab('Estadísticas'));
+        await settle(tester);
+        expect(inCard(asked), findsOneWidget);
+        await tester.tap(drop);
+        await settle(tester);
+        expect(find.text(asked), findsNothing);
+      }
       await wake(tester);
       expect(find.byType(StatisticsScreen), findsNothing);
 
@@ -272,8 +452,20 @@ void main() {
       shortcuts.fire(AppShortcuts.addExpense);
       await settle(tester);
       expect(find.text('Nuevo movimiento'), findsNothing);
+      expect(inCard('Al despertar abro el registro'), findsOneWidget);
       await wake(tester);
       expect(find.text('Nuevo movimiento'), findsOneWidget);
+    });
+
+    testWidgets('without internet it says that instead', (tester) async {
+      await render(tester, on: 'Movimientos', offline: true);
+      expect(inBar(WakingText.offline), findsOneWidget);
+      await tester.tap(tab('Billetera'));
+      await settle(tester);
+      expect(inCard(WakingText.offline), findsOneWidget);
+      expect(inCard('Reintentar'), findsOneWidget);
+      await wake(tester);
+      expect(find.text(WakingText.offline), findsNothing);
     });
   });
 }

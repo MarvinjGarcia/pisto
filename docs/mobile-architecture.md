@@ -23,8 +23,8 @@
   selectores de fecha, tooltips y botones del sistema salen en español.
 - `lib/features/auth`: ingreso con correo/contraseña y botón de ojo.
 - `lib/features/workspaces`: modelos, repositorio y contenedor principal (`WorkspaceShell`). Barra
-  inferior (`core/widgets/pisto_nav_bar.dart`) con Inicio, Movimientos, Estadísticas y Más, y botón
-  flotante «+» para registrar un movimiento. «Más» (`more_screen.dart`) abre sus módulos a
+  inferior flotante (`core/widgets/pisto_nav_bar.dart`) con Billetera, Movimientos, «+» (Registrar),
+  Estadísticas y Más. «Más» (`more_screen.dart`) abre sus módulos a
   pantalla completa, **agrupados** bajo un título discreto (frase corta, nunca etiquetas en
   mayúsculas): «Tu dinero» (Cuentas, Categorías), «Espacios y respaldos» (Espacios, Exportar e
   Importar respaldo; solo si están conectados) y «La app» (Configuración, Acerca de Pisto). Cada
@@ -194,33 +194,71 @@ La forma de las gráficas no se oculta (no dice cuánto es); sí su eje y sus te
 **Privacidad** (`features/settings/privacy_section.dart`) ofrece los dos interruptores; también
 aparece en «Apariencia» cuando no hay repositorio de ajustes.
 
-**Barra inferior.** La isla integrada (`core/widgets/pisto_nav_bar.dart`) mide 60 px de alto,
-con radio 23 y margen horizontal de 16. Cada pestaña y la acción de registrar ocupan un
-espacio del mismo ancho y comparten centro vertical. La selección se desliza en un fondo
-tenue de 40 × 40, con radio 13. Los iconos de navegación miden 22 px: dos flechas para
-Movimientos y una cuadrícula para Más. Las pestañas conservan áreas de toque de 48 px
-de alto y sus nombres para accesibilidad y pulsación prolongada. El icono activo tiene
-una transición breve y cambiar de pestaña da una vibración de selección; tocar la activa
-solo refresca, sin vibrar. «Reducir animaciones» evita las transiciones. La sombra de la
-isla es tenue en claro; en oscuro la separación depende del fondo y el borde.
+**Barra inferior.** Una isla que flota sobre el contenido (`core/widgets/pisto_nav_bar.dart`): 70 px de
+alto, radio 30, a 12 de los lados y a 18 del borde (o 6 por encima de la barra de gestos), con un ancho
+máximo de 460. Siempre las mismas opciones, con su nombre, y el «+» en el centro exacto: los dos lados
+miden lo mismo y, dentro de cada uno, la opción de la orilla (nombre corto) pesa menos que la de dentro.
+La sección que se ve va **rellena y con el color de la cuenta de delante** en la billetera; las demás, en
+línea. No lleva fondo ni marca aparte, y se distingue también con una cuenta gris porque cambia la
+forma, no solo el color. `navTone` oscurece (o aclara) el color de la cuenta hasta que se lee sobre la
+barra; `HomeScreen.onFrontAccount` avisa cuál es.
 
-**Botón «+».** `NewMovementButton` es una acción integrada de 44 × 44, radio 14 e icono
-de 24 px, colocada con `PistoNavBar.onCreate`. No existe un botón flotante superpuesto,
-anillo de recorte ni espacio central reservado. Mantiene el amarillo de acción y abre el
-mismo formulario de movimiento. Si no se puede crear (lectores o módulo ausente), se
-omite y el ancho se reparte entre las pestañas existentes. Las pruebas comprueban la
-alineación, el espaciado uniforme, el acceso al formulario y pantallas de 320 px.
-**Desvanecido sobre la barra.** Las pestañas terminan justo encima de la isla; para no cortar el texto en
-seco, la barra pinta hacia arriba (fuera de sus límites, con `Clip.none`) un degradado de 24 px del color
-del papel. No cambia el layout ni intercepta toques (`IgnorePointer`; una prueba lo comprueba), y las
-cuatro pestañas ya dejan 96 px de padding inferior, así que nunca tapa la última fila. No se usó
-`extendBody`: obligaría a revisar el padding de cada pantalla.
+- **Transparencia.** El fondo es la línea del papel (`outlineVariant`) al 70 %, con un difuminado de 9 px
+  (`_barOpacity` y `_barBlur`): se intuye lo que pasa por detrás sin ensuciar los nombres. La sombra se
+  pinta solo por fuera (`NavShadowPainter`), porque por debajo se vería a través; en oscuro no hay.
+- **El contenido pasa por detrás.** `WorkspaceShell` usa `Scaffold.extendBody`, así que cada pestaña deja
+  al final de su lista el aire de `navBarClearance(context)` en vez de una medida fija. Un velo del color
+  del papel apaga lo que quedaría cortado bajo la isla, y a los lados y debajo de ella los toques no
+  llegan a la fila de detrás.
+- **Al bajar por la lista se encoge** al 94 % y vuelve al subir o al cambiar de pestaña
+  (`WorkspaceShell._followScroll`). Con las animaciones reducidas no cambia de tamaño.
+- **Nombres.** 11.5 px en un teléfono de 390; se achican todos por igual hasta 10.3 en uno angosto. La
+  letra grande del sistema los agranda hasta un 20 %: la pulsación larga enseña el nombre completo.
+- Cambiar de sección da una vibración de selección; tocar la que ya se ve solo la refresca, sin vibrar.
+
+**Botón «+».** `NewMovementButton` es una opción más: una moneda del color de acción del tamaño de los
+demás dibujos. Abre directamente el alta rápida en **Gasto**, y gira hasta ser una «×» mientras la hoja
+está abierta. Si no se puede crear (lectores o módulo ausente), se omite y el ancho se reparte entre las
+secciones. `pisto_nav_bar_test.dart` mide con la letra de la app que el «+» queda centrado y que los
+nombres respiran en 320, 360, 390 y 430 px, y que todo se lee en los tres temas.
+
+**La espera del servidor.** El servidor gratuito se duerme a los 15 minutos y tarda en contestar. Lo mide
+`core/api/server_warmup.dart` y lo cuentan, con las mismas palabras (`WakingText`, en
+`core/widgets/waking.dart`), tres sitios:
+
+- **Inicio: una tarjeta arriba de todo** (`features/home/home_wait.dart`). La mascota duerme echada sobre la
+  barra de avance; cuando el servidor contesta bosteza, llegan los datos, brinca y la tarjeta se pliega. Se
+  sigue viendo lo último guardado. `HomeWait` decide la etapa (durmiendo, tardando de más, despertando,
+  buscando, listo, sin conexión) juntando el servidor con lo que está cargando Inicio; la tarjeta solo entra
+  y sale estando a la vista, para no mover lo que se lee más abajo. Sin conexión dice eso y ofrece
+  «Reintentar»; si el servidor contestó con un error, dice «No pudimos actualizar».
+- **En las demás secciones, o con Inicio ya bajado: una píldora sobre la barra** (`PistoNavBar.note`). Nunca
+  las dos a la vez (`HomeWait.onScreen`).
+- **La primera carga**, cuando aún no hay nada que enseñar: ver `mobile-startup.md`.
+
+Lo que se toca mientras tanto **queda pedido**: la opción de la barra se enciende y late, y la tarjeta (o la
+píldora) dice «Al despertar te llevo a Movimientos», con una × para dejarlo; tocar otra vez la misma opción
+también lo suelta. Solo se recuerda lo último. «Jugar» abre los juegos y lo pedido espera a que se salga de
+ellos. La barra de avance y los segundos salen de lo que tardaron los últimos arranques en frío: sin una
+medida, un tramo va y viene y no se da una cifra. Sin internet se sigue intentando cada pocos segundos
+mientras la app se vea, y al volver la conexión lo que faltaba se pide solo.
+
+**La mascota acompaña lo que la app está haciendo**; no vive en ninguna pantalla. Sale en las esperas (la
+tarjeta, la píldora, la primera carga), al recargar, en los estados vacíos, en los errores y en las
+celebraciones. Su gesto se hace una vez y se queda quieta; solo en una espera (`PistoMascot(loop: true)`)
+sigue respirando o husmeando. Junto al total de Inicio queda únicamente el adorno de la temporada
+(`home_season.dart`).
+
+**Recargar** (`core/widgets/pisto_refresh.dart`). En Inicio la mascota se asoma por el borde derecho, junto al
+total, según se jala; busca con su lupa mientras llegan los datos, guiña y se va (`RefreshPeek`). No dice
+nada, no empuja el contenido y va detrás de la cifra. En las demás pantallas baja un círculo pequeño con su
+cara. Quien eligió no tener mascota ve la «p» de la marca, y con «reducir animaciones» nada se mece.
 
 **Reglas de estilo (pasada de noviembre de 2026).** Superficies: como mucho una tarjeta por
 pantalla (el héroe, como el saldo); el resto va plano, separado por espacio o por líneas finas.
 Radios: solo los de `PistoTokens` (`radiusSm` 8, `radiusMd` 12, `radiusLg` 16, `radiusXl` 22,
-`radiusPill`), más `radiusXl + 2` para las superficies héroe (tarjeta de saldo, «+»). Quedan fuera
-las barras de 2–6 px, los `CircleAvatar`, la celebración, la carga de marca y los iconos en
+`radiusPill`), más `radiusXl + 2` para las superficies héroe (tarjeta de saldo). Quedan fuera la isla
+de la barra inferior (30), las barras de 2–6 px, los `CircleAvatar`, la celebración, la carga de marca y los iconos en
 cuadrado de radio proporcional (`CategoryDot`). Cifras: el tema activa cifras tabulares
 (`FontFeature.tabularFigures`) en cuerpo, títulos y etiquetas, para que los importes de una lista
 se alineen dígito a dígito; los titulares grandes quedan proporcionales. Cabecera: logo de 28 px
