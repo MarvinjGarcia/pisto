@@ -340,7 +340,8 @@ informan los fallos sin detalles internos y se pueden repetir. Las cuentas solo 
 exista o no la cuenta. El enlace vuelve a la app por `pisto://auth-callback` (filtro de intención en
 el manifiesto de Android; configurable con `AUTH_REDIRECT_URL`) y debe estar en las URL de
 redirección de Supabase. Al abrirlo, `SessionController.recovering` muestra la pantalla de
-contraseña nueva antes de la app; cerrar sesión lo cancela. iOS no está configurado.
+contraseña nueva antes de la app; cerrar sesión lo cancela. En iOS el esquema `pisto` está
+declarado en `Info.plist`; falta comprobar el flujo completo en un dispositivo.
 
 Archivar requiere confirmación; restaurar es directo. Los recursos archivados
 no ofrecen edición hasta restaurarlos. No existe borrado destructivo.

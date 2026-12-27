@@ -37,7 +37,8 @@ teléfono puede desbloquear la app; Pisto no recoge huellas ni rostros.
 
 Integración oficial: https://pub.dev/packages/local_auth y
 https://pub.dev/packages/local_auth_android. Se configura FragmentActivity,
-USE_BIOMETRIC y temas AppCompat. Este proyecto todavía no tiene plataforma iOS.
+USE_BIOMETRIC y temas AppCompat. En iOS, `Info.plist` declara el permiso de Face ID;
+falta la verificación física.
 
 Verificación física pendiente: activación, cancelar, desbloquear, cambiar a otra
 app con un formulario abierto, regresar, reiniciar Pisto, cerrar sesión y entrar

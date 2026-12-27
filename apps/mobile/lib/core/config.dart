@@ -25,7 +25,22 @@ class AppConfig {
   // Default IDE launches may omit dart-defines. Only debug builds may fall
   // back to this generated public allowlist; never bundle the full .env.
   static Future<void> load() async {
-    if (!kDebugMode || configured) return;
+    if (!kDebugMode) return;
+    if (!configured) await _loadGenerated();
+    apiUrl = _reachableFromDevice(apiUrl);
+  }
+
+  /// `10.0.2.2` es el equipo de desarrollo solo dentro del emulador Android. El
+  /// simulador de iOS comparte la red del Mac y lo alcanza por `127.0.0.1`: así
+  /// el mismo `.env` sirve para los dos.
+  static String _reachableFromDevice(String url) {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return url;
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host != '10.0.2.2') return url;
+    return uri.replace(host: '127.0.0.1').toString();
+  }
+
+  static Future<void> _loadGenerated() async {
     try {
       final values = jsonDecode(
         await rootBundle.loadString('dart-defines.local.json'),
