@@ -10,7 +10,7 @@ interno. Presupuestos y otras ampliaciones quedan fuera del MVP. Consulta `docs/
 | Ruta | Tecnología | Propósito |
 | --- | --- | --- |
 | `apps/web` | Vue 3, Vite y TypeScript | Aplicación web responsive |
-| `apps/mobile` | Flutter | Aplicación Android |
+| `apps/mobile` | Flutter | Aplicación Android e iOS |
 | `apps/api` | NestJS y Fastify | API REST y reglas de negocio |
 | `supabase` | PostgreSQL | Migraciones, políticas RLS y pruebas de base de datos |
 | `tools/money-manager-importer` | Node.js | Adaptador futuro para archivos `.mmbackup` |
@@ -67,6 +67,10 @@ selecciona **Respaldo personal**. La tarea previa de F5 reutiliza la configuraci
 Supabase de la web y apunta a `10.0.2.2:3000` en un emulador Android. Arranca primero
 el emulador y el backend. Detalles para dispositivos físicos y arquitectura en
 `docs/mobile-architecture.md`. El siguiente módulo móvil será Movimientos.
+
+Para iOS (solo en Mac, con Xcode y CocoaPods), abre un simulador y usa la misma
+configuración de F5. En debug la app cambia `10.0.2.2` por `127.0.0.1` en iOS, así que el
+mismo `apps/mobile/.env` sirve para el emulador Android y el simulador.
 
 - Web: `http://localhost:5173`
 - API: `http://localhost:3000/api/v1`
