@@ -4,7 +4,11 @@ import pg from 'pg';
 
 const env = parseEnv(readFileSync(new URL('../apps/api/.env', import.meta.url), 'utf8'));
 const target = new URL(env.DATABASE_URL);
-if (!target.hostname.includes('loasrjnvhsalzwcinucl')) {
+const project = 'loasrjnvhsalzwcinucl';
+const direct = target.hostname === `db.${project}.supabase.co` && target.username === 'postgres';
+const pooler =
+  target.hostname.endsWith('.pooler.supabase.com') && target.username === `postgres.${project}`;
+if ((!direct && !pooler) || target.pathname !== '/postgres') {
   throw new Error('Expected the Money Manager project database');
 }
 const client = new pg.Client({
