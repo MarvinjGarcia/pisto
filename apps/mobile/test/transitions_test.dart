@@ -143,4 +143,51 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('scrolling down from the top does not bring the refresh mark', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PistoRefresh(
+            onRefresh: () async {},
+            child: ListView(
+              children: [
+                for (var i = 0; i < 30; i++)
+                  SizedBox(height: 50, child: Text('Fila $i')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    double shown() => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(
+            of: find.byKey(pistoRefreshMarkKey),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .opacity;
+    final finger = await tester.startGesture(const Offset(200, 400));
+    for (var i = 0; i < 4; i++) {
+      await finger.moveBy(const Offset(0, -30));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(shown(), 0);
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    // Jalando de verdad sí asoma.
+    final pull = await tester.startGesture(const Offset(200, 200));
+    for (var i = 0; i < 4; i++) {
+      await pull.moveBy(const Offset(0, 20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(shown(), 1);
+    await pull.up();
+    await tester.pumpAndSettle();
+  });
 }

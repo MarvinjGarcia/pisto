@@ -82,7 +82,7 @@ void main() {
       'HapticFeedbackType.selectionClick',
     ], reason: 'teclear vibra apenas');
     vibrations.clear();
-    await tester.tap(find.text('Guardar y añadir otro'));
+    await tester.tap(find.text('Y otro'));
     await tester.pumpAndSettle();
     expect(vibrations, ['HapticFeedbackType.mediumImpact']);
     await fill(tester, keys: '7');
@@ -112,11 +112,11 @@ void main() {
     ) async {
       await open(tester, ScriptedMovements([]));
       await fill(tester);
-      await tester.tap(find.text('Guardar y añadir otro'));
+      await tester.tap(find.text('Y otro'));
       await tester.pumpAndSettle();
       expect(firstMovements, 1);
       await fill(tester, keys: '7');
-      await tester.tap(find.text('Guardar y añadir otro'));
+      await tester.tap(find.text('Y otro'));
       await tester.pumpAndSettle();
       expect(firstMovements, 1);
     });

@@ -5,6 +5,7 @@ import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
+import 'movement_filter_helpers.dart';
 import 'movements_test.dart' show FakeMovements, record, space;
 import 'quick_add_test.dart' show QuickFinance;
 
@@ -125,6 +126,7 @@ void main() {
     ) async {
       final repository = FakeMovements();
       await open(tester, repository);
+      await openSearch(tester);
       await tester.enterText(find.byType(TextField), '  peña ');
       await tester.pump(const Duration(milliseconds: 300));
       expect(searches(repository), isEmpty, reason: 'sigue escribiendo');
@@ -137,6 +139,7 @@ void main() {
       final repository = FakeMovements();
       await open(tester, repository);
       for (final text in ['p', 'pe', 'peñ', 'peña']) {
+        await openSearch(tester);
         await tester.enterText(find.byType(TextField), text);
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -149,6 +152,7 @@ void main() {
     testWidgets('the keyboard search key does not wait', (tester) async {
       final repository = FakeMovements();
       await open(tester, repository);
+      await openSearch(tester);
       await tester.enterText(find.byType(TextField), 'luz');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pump();
@@ -160,6 +164,7 @@ void main() {
       final repository = FakeMovements();
       await open(tester, repository);
       expect(find.byTooltip('Borrar búsqueda'), findsNothing);
+      await openSearch(tester);
       await tester.enterText(find.byType(TextField), 'luz');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
@@ -179,6 +184,7 @@ void main() {
     ) async {
       final repository = EmptyOnSearch();
       await open(tester, repository);
+      await openSearch(tester);
       await tester.enterText(find.byType(TextField), 'zzz');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
@@ -193,12 +199,13 @@ void main() {
     });
 
     testWidgets(
-      'a search keeps the other filters, and "Limpiar filtros" also clears it',
+      'a search keeps the other filters, and "Quitar filtros" also clears it',
       (tester) async {
         final repository = EmptyOnSearch();
         await open(tester, repository);
-        await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
+        await chooseKind(tester, 'expense');
         await tester.pumpAndSettle();
+        await openSearch(tester);
         await tester.enterText(find.byType(TextField), 'zzz');
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pumpAndSettle();
@@ -209,12 +216,9 @@ void main() {
           find.text('No hay movimientos para estos filtros.'),
           findsOneWidget,
         );
-        await tester.tap(find.text('Limpiar filtros'));
+        await tester.tap(find.text('Quitar filtros'));
         await tester.pumpAndSettle();
-        expect(
-          tester.widget<TextField>(find.byType(TextField)).controller!.text,
-          '',
-        );
+        expect(find.byType(TextField), findsNothing);
         expect(repository.filters.last.containsKey('q'), isFalse);
         expect(find.text('Almuerzo'), findsWidgets);
       },
@@ -223,6 +227,7 @@ void main() {
     testWidgets('a pending search does not outlive the screen', (tester) async {
       final repository = FakeMovements();
       await open(tester, repository);
+      await openSearch(tester);
       await tester.enterText(find.byType(TextField), 'luz');
       await tester.pumpWidget(const MaterialApp(home: SizedBox()));
       await tester.pump(const Duration(seconds: 1));
@@ -265,7 +270,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.restores, 1);
       expect(find.text('Movimiento restaurado'), findsOneWidget);
-      expect(find.textContaining('Anulado'), findsNothing);
+      expect(find.textContaining(' · Anulado'), findsNothing);
     });
 
     testWidgets('only editors swipe, and only live movements', (tester) async {

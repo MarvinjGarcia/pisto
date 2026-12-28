@@ -12,6 +12,7 @@ import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
+import 'movement_filter_helpers.dart';
 import 'amount_helpers.dart';
 
 import 'movements_test.dart' show FakeMovements, record;
@@ -121,14 +122,14 @@ void main() {
   }
 
   /// Cargas de la lista de Movimientos: su primera página, no las siguientes ni
-  /// las consultas de Inicio (piden 5) o del registro rápido (piden 100).
+  /// las consultas de Inicio (piden 3, y 1 para el mes de la tarjeta) o del
+  /// registro rápido (piden 100).
   int listRequests() => movements.filters
       .where(
         (f) =>
             f['offset'] == '0' &&
             f.containsKey('includeCancelled') &&
-            f['limit'] != '3' &&
-            f['limit'] != '100',
+            !const {'1', '3', '100'}.contains(f['limit']),
       )
       .length;
 
@@ -174,19 +175,14 @@ void main() {
     ) async {
       await render(tester);
       await go(tester, 'Movimientos');
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
+      await chooseKind(tester, 'expense');
       await tester.pumpAndSettle();
       expect(movements.filters.last['kind'], 'expense');
       final requests = movements.filters.length;
       await go(tester, 'Billetera');
       await go(tester, 'Movimientos');
       expect(movements.filters.length, requests);
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Gastos'))
-            .selected,
-        isTrue,
-      );
+      expect(filterLabel(tester, 'tipo'), 'Gastos');
     });
 
     testWidgets('tapping the current tab refreshes it and keeps the filter', (
@@ -194,7 +190,7 @@ void main() {
     ) async {
       await render(tester);
       await go(tester, 'Movimientos');
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
+      await chooseKind(tester, 'expense');
       await tester.pumpAndSettle();
       final before = listRequests();
       await go(tester, 'Movimientos');
@@ -202,15 +198,10 @@ void main() {
       expect(movements.filters.last['kind'], 'expense');
       // Pide lo que ya estaba cargado (26) para que la lista no se acorte.
       final firstPage = movements.filters.lastWhere(
-        (f) => f['offset'] == '0' && f['limit'] != '3',
+        (f) => f['offset'] == '0' && !const {'1', '3'}.contains(f['limit']),
       );
       expect(firstPage['limit'], '26');
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Gastos'))
-            .selected,
-        isTrue,
-      );
+      expect(filterLabel(tester, 'tipo'), 'Gastos');
     });
 
     testWidgets('a refresh keeps what is on screen while it loads', (
@@ -301,7 +292,7 @@ void main() {
     ) async {
       await render(tester);
       await go(tester, 'Movimientos');
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
+      await chooseKind(tester, 'expense');
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Mi cuenta'));
       await tester.pumpAndSettle();
@@ -312,12 +303,7 @@ void main() {
       await tester.tapAt(const Offset(10, 10)); // Cierra la hoja.
       await tester.pumpAndSettle();
       expect(movements.filters.last.containsKey('kind'), isFalse);
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Todos'))
-            .selected,
-        isTrue,
-      );
+      expect(filterLabel(tester, 'tipo'), 'Tipo');
     });
   });
 

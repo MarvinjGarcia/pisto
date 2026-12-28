@@ -1111,7 +1111,11 @@ class _PendingBannerState extends State<PendingBanner> {
           : Padding(
               padding: const EdgeInsets.only(top: 16),
               child: Material(
-                color: scheme.secondaryContainer.withValues(alpha: .6),
+                // Opaco: la escena de la temporada asoma por detrás.
+                color: Color.alphaBlend(
+                  scheme.secondaryContainer.withValues(alpha: .6),
+                  theme.scaffoldBackgroundColor,
+                ),
                 borderRadius: BorderRadius.circular(20),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(20),
@@ -1140,7 +1144,7 @@ class _PendingBannerState extends State<PendingBanner> {
                               Text(
                                 _currency == null
                                     ? 'Llegaron de tus avisos del banco'
-                                    : '${privacy.amount(_total, _currency!)} en gastos, de tus avisos del banco',
+                                    : '${privacy.summary(_total, _currency!)} en gastos, de tus avisos del banco',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: scheme.onSurfaceVariant,
                                 ),

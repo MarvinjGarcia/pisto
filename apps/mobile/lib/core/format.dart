@@ -15,6 +15,10 @@ void _ensure() {
   _ready = true;
 }
 
+/// «1,324»: cuántos hay de algo, con los miles separados como en los importes.
+String formatCount(int count) =>
+    '$count'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+
 /// «9 oct 2026»; sin el año cuando es el año en curso («9 oct»).
 String formatDay(DateTime date, {DateTime? now}) {
   _ensure();

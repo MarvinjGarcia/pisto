@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/usage_store.dart';
+import 'package:money_manager/features/accounts/account_front_card.dart';
 import 'package:money_manager/features/accounts/account_detail_screen.dart';
-import 'package:money_manager/features/home/home_wallet.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'home_test.dart' show HomeFinance, account, owner;
@@ -147,7 +147,8 @@ void main() {
       tester,
       shown: account('apart', 'Ahorro aparte', 'HNL', 99900, included: false),
     );
-    expect(find.text('Fuera del saldo total'), findsOneWidget);
+    expect(find.text('Saldo, aparte de tu total'), findsOneWidget);
+    expect(find.text('Saldo disponible'), findsNothing);
     expect(find.textContaining('de tu dinero'), findsNothing);
   });
 

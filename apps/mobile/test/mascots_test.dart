@@ -3,12 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/core/brand/season_decor.dart';
-import 'package:money_manager/features/home/home_season.dart';
 import 'package:money_manager/core/mascot/achievements.dart';
 import 'package:money_manager/core/mascot/mascot.dart';
 import 'package:money_manager/core/motion/celebration.dart';
-import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/empty_state.dart';
 import 'package:money_manager/core/widgets/error_panel.dart';
 import 'package:money_manager/features/settings/mascot_picker.dart';
@@ -157,22 +154,6 @@ void main() {
     }
   });
 
-  test('the season decor paints each season and nothing otherwise', () {
-    expect(SeasonDecor.decorates('papel'), isFalse);
-    for (final season in ['navidad', 'patrio', 'verano']) {
-      expect(SeasonDecor.decorates(season), isTrue);
-      for (final t in [0.0, .5, 1.0]) {
-        final recorder = ui.PictureRecorder();
-        SeasonDecor(
-          season: season,
-          ink: Colors.white,
-          progress: t,
-        ).paint(Canvas(recorder), const Size(320, 190));
-        recorder.endRecording().dispose();
-      }
-    }
-  });
-
   group('Achievements', () {
     test('a key is claimed only once', () async {
       final achievements = Achievements();
@@ -215,31 +196,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2300));
     await tester.pump();
     expect(find.text('Segundo'), findsNothing);
-  });
-
-  testWidgets('the season of Inicio is only an ornament', (tester) async {
-    Future<void> render(String? season) => tester.pumpWidget(
-      MaterialApp(
-        key: ValueKey(season),
-        theme: pistoTheme(Brightness.light, season: season),
-        home: const Scaffold(body: Center(child: HomeSeason())),
-      ),
-    );
-    final decor = find.byWidgetPredicate(
-      (w) => w is CustomPaint && w.painter is SeasonDecor,
-    );
-    for (final season in ['navidad', 'patrio', 'verano']) {
-      await render(season);
-      expect(tester.hasRunningAnimations, isTrue);
-      await tester.pumpAndSettle();
-      expect(decor, findsOne, reason: season);
-      expect(find.byType(PistoMascot), findsNothing);
-      // No se toca ni se lee: es un adorno.
-      expect(find.byType(GestureDetector), findsNothing);
-    }
-    await render(null);
-    await tester.pumpAndSettle();
-    expect(decor, findsNothing);
   });
 
   testWidgets('in a wait the mascot keeps moving, and only then', (

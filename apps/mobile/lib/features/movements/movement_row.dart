@@ -41,8 +41,13 @@ String movementTitle(Movement movement) {
 ///
 /// Con [showAccount] en falso (listas compactas como Inicio) la cuenta se omite
 /// cuando la categoría ya ocupa la línea; si no hay otra cosa que decir, se
-/// muestra igual.
-String movementSubtitle(Movement movement, {bool showAccount = true}) {
+/// muestra igual. Con [accountElsewhere] la fila ya la escribe en otro sitio
+/// (bajo el importe) y aquí no se repite nunca, aunque la línea quede vacía.
+String movementSubtitle(
+  Movement movement, {
+  bool showAccount = true,
+  bool accountElsewhere = false,
+}) {
   final entries = movement.entries;
   if (movement.kind == 'transfer' && entries.length > 1) {
     final from = entries.firstWhere(
@@ -61,7 +66,7 @@ String movementSubtitle(Movement movement, {bool showAccount = true}) {
   final showsCategory = noteIsTitle && category != null;
   return [
     if (showsCategory) category,
-    if (showAccount || !showsCategory) ?account,
+    if (!accountElsewhere && (showAccount || !showsCategory)) ?account,
     if (movement.cancelled) 'Anulado',
   ].join(' · ');
 }
@@ -159,8 +164,17 @@ class DayCard extends StatelessWidget {
 }
 
 class DayHeader extends StatelessWidget {
-  const DayHeader({super.key, required this.group, this.inCard = false});
+  const DayHeader({
+    super.key,
+    required this.group,
+    this.inCard = false,
+    this.complete = true,
+  });
   final DayGroup group;
+
+  /// Ya llegaron todos los movimientos de este día. Si aún faltan (están en la
+  /// página siguiente) el neto sería otro, así que no se dice.
+  final bool complete;
 
   /// Dentro de la tarjeta blanca del día: con margen a los lados y menos aire.
   final bool inCard;
@@ -172,7 +186,7 @@ class DayHeader extends StatelessWidget {
     final hide = PrivacyScope.of(context).hideAmounts;
     // Con un solo movimiento el neto repetiría su importe: solo se muestra
     // cuando el día suma varios.
-    final net = group.countedMovements < 2
+    final net = !complete || group.countedMovements < 2
         ? ''
         : group.net.entries
               .map(
@@ -210,31 +224,131 @@ class DayHeader extends StatelessWidget {
   }
 }
 
-/// El icono de una fila: la ficha de su categoría o, en transferencias y
-/// saldos iniciales, un cuadro neutro con su símbolo.
+/// El símbolo de lo que no lleva categoría: transferencias, saldos iniciales y
+/// ajustes de saldo. `null` si lo suyo es la ficha de su categoría.
+IconData? movementSymbol(Movement movement) => switch (movement.kind) {
+  'transfer' => LucideIcons.arrowLeftRight,
+  'opening_balance' => LucideIcons.flag,
+  _ => isBalanceAdjustment(movement) ? LucideIcons.scale : null,
+};
+
+/// El icono de una fila: la ficha de su categoría o, si no la lleva, un cuadro
+/// neutro con su símbolo.
 Widget movementLeading(
   BuildContext context,
   Movement movement,
   Category? category,
 ) {
-  final theme = Theme.of(context);
-  if (movement.kind == 'transfer' || movement.kind == 'opening_balance') {
+  final symbol = movementSymbol(movement);
+  return symbol == null ? CategoryDot(category: category) : _SymbolBox(symbol);
+}
+
+class _SymbolBox extends StatelessWidget {
+  const _SymbolBox(this.symbol);
+  final IconData symbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
+        color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
       ),
-      child: Icon(
-        movement.kind == 'transfer'
-            ? LucideIcons.arrowLeftRight
-            : LucideIcons.flag,
-        color: theme.colorScheme.onSurfaceVariant,
+      child: Icon(symbol, color: scheme.onSurfaceVariant),
+    );
+  }
+}
+
+/// Los ajustes de saldo de un día en una fila: cuántos son y cuánto suman. Al
+/// tocarla se abre y salen uno por uno.
+class AdjustmentsRow extends StatelessWidget {
+  const AdjustmentsRow({
+    super.key,
+    required this.group,
+    required this.open,
+    required this.onTap,
+    this.inset = 0,
+  });
+  final AdjustmentGroup group;
+  final bool open;
+  final VoidCallback onTap;
+  final double inset;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final privacy = PrivacyScope.of(context);
+    final net = privacy.hideAmounts
+        ? maskedAmount
+        : group.net.entries
+              .map((e) => formatAmount(e.value, e.key, signed: true))
+              .join(' · ');
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
+          child: Row(
+            children: [
+              const _SymbolBox(LucideIcons.scale),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ajustes de saldo',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      group.caption,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12.5,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Pegado a la derecha, como los demás importes.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    net,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
-  return CategoryDot(category: category);
 }
 
 class MovementRow extends StatelessWidget {
@@ -303,6 +417,14 @@ class MovementRow extends StatelessWidget {
       decoration: movement.cancelled ? TextDecoration.lineThrough : null,
     );
     final leading = movementLeading(context, movement, category);
+    final subtitle = [
+      movementSubtitle(
+        movement,
+        showAccount: showAccount,
+        accountElsewhere: tagName != null,
+      ),
+      if (showDate) formatDay(movement.occurred),
+    ].where((part) => part.isNotEmpty).join(' · ');
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -333,21 +455,16 @@ class MovementRow extends StatelessWidget {
                       color: movement.cancelled ? muted : null,
                     ),
                   ),
-                  Text(
-                    [
-                      movementSubtitle(
-                        movement,
-                        showAccount: showAccount && tagName == null,
+                  if (subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12.5,
+                        color: muted,
                       ),
-                      if (showDate) formatDay(movement.occurred),
-                    ].where((part) => part.isNotEmpty).join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 12.5,
-                      color: muted,
                     ),
-                  ),
                 ],
               ),
             ),

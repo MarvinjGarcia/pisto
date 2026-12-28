@@ -7,8 +7,9 @@ import '../../core/theme/semantic_colors.dart';
 import '../statistics/statistics_repository.dart';
 
 /// Bajo el saldo: cuánto te queda del mes (lo que entró menos lo que salió) o,
-/// si gastaste más, cuánto de más. Tocarla abre Estadísticas. Con los saldos
-/// ocultos no se muestra, y sin movimientos en el mes tampoco.
+/// si gastaste más, por cuánto te pasaste. Las dos frases miden parecido y caben
+/// en un renglón. Tocarla abre Estadísticas. Con los saldos ocultos no se
+/// muestra, y sin movimientos en el mes tampoco.
 class HomeMonthLeft extends StatelessWidget {
   const HomeMonthLeft({
     super.key,
@@ -36,13 +37,13 @@ class HomeMonthLeft extends StatelessWidget {
     final month = formatMonthYear(DateTime(now.year, now.month), now: now);
     final amount = formatAmount(left.abs(), currency);
     final text = over
-        ? 'Gastaste $amount más de lo que entró en $month'
+        ? 'Te pasaste $amount en $month'
         : 'Te quedan $amount de $month';
     final color = over ? colors.negative : colors.income;
     return Align(
       alignment: Alignment.centerLeft,
       child: Material(
-        // Opaca: los copos y banderines de la temporada pasan por detrás.
+        // Opaca: la escena de la temporada pasa por detrás.
         color: Color.alphaBlend(
           color.withValues(alpha: .12),
           theme.scaffoldBackgroundColor,

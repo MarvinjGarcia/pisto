@@ -124,7 +124,11 @@ class _AccountPickerSheet extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${style.label} · ${account.currency}',
+                                    [
+                                      style.label,
+                                      account.currency,
+                                      if (account.archived) 'Archivada',
+                                    ].join(' · '),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: theme.textTheme.bodySmall?.copyWith(

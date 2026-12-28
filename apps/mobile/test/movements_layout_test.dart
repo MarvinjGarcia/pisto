@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
+import 'package:money_manager/features/movements/movement_filters.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
@@ -186,15 +187,16 @@ void main() {
       await tester.tapAt(const Offset(10, 60));
       await tester.pumpAndSettle();
       await Scrollable.ensureVisible(
-        tester.element(find.byTooltip('Filtros')),
+        tester.element(find.byKey(movementFilterKey('fecha'))),
         alignment: .5,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Filtros'));
+      await tester.tap(find.byKey(movementFilterKey('fecha')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Este mes'));
+      await capture(tester, '${brightness.name}-dates');
+      await tester.tap(find.text('Este mes'));
       await tester.pumpAndSettle();
-      await capture(tester, '${brightness.name}-filters');
+      await capture(tester, '${brightness.name}-filtered');
       expect(tester.takeException(), isNull);
     });
   }
@@ -222,8 +224,12 @@ void main() {
     // Los filtros están arriba del todo: se vuelve a subir.
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Filtros'));
+    await tester.tap(find.byKey(movementFilterKey('fecha')));
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Este mes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quitar filtros'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

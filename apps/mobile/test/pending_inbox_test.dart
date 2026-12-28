@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:money_manager/core/api/api_client.dart';
+import 'package:money_manager/core/privacy.dart';
+import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/core/widgets/title_bar.dart';
 import 'package:money_manager/features/inbox/inbox_repository.dart';
 import 'package:money_manager/features/inbox/pending_screen.dart';
@@ -240,6 +242,38 @@ void main() {
     refresh.value++;
     await tester.pumpAndSettle();
     expect(find.textContaining('por confirmar'), findsNothing);
+  });
+
+  testWidgets('the home banner hides its amount like the rest of Home', (
+    tester,
+  ) async {
+    final privacy = PrivacyController(MemoryUsageStore());
+    addTearDown(privacy.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PrivacyScope(
+          controller: privacy,
+          child: Scaffold(
+            body: PendingBanner(
+              load: () async => [PendingMovement(notice('a'))],
+              onTap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('L 800.00'), findsOneWidget);
+    // El ojo tapa los saldos, y con ellos lo que suman los avisos.
+    privacy.setHideTotals(true);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('800'), findsNothing);
+    expect(find.textContaining('por confirmar'), findsOneWidget);
+    // Y también con los importes ocultos en toda la app.
+    privacy.setHideTotals(false);
+    privacy.setHideAmounts(true);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('800'), findsNothing);
   });
 
   test('inbox HTTP contract', () async {

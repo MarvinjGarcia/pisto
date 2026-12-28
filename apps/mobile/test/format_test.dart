@@ -9,6 +9,15 @@ void main() {
     expect(formatDay(DateTime(2025, 12, 31), now: now), '31 dic 2025');
   });
 
+  test('formatCount separates the thousands like the amounts do', () {
+    expect(
+      [
+        for (final n in [0, 63, 999, 1324, 1234567]) formatCount(n),
+      ],
+      ['0', '63', '999', '1,324', '1,234,567'],
+    );
+  });
+
   test('formatDateTime shows a readable Spanish date and 12-hour time', () {
     final text = formatDateTime(DateTime(2026, 10, 9, 17, 5));
     expect(text, startsWith('9 oct 2026, 5:05'));

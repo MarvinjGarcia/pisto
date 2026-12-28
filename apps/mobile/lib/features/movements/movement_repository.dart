@@ -27,10 +27,28 @@ class MovementPage {
           .toList(),
       total = data['total'] as int,
       summary = (data['summary'] as List).cast<Map<String, dynamic>>();
+
+  /// Varias páginas del servidor en una sola.
+  const MovementPage.of({
+    required this.items,
+    required this.total,
+    required this.summary,
+  });
   final List<Movement> items;
   final int total;
   final List<Map<String, dynamic>> summary;
+
+  /// Lo que entró y lo que salió en una moneda, las dos en positivo. Las
+  /// transferencias no cuentan: el dinero solo cambió de cuenta.
+  MoneyFlow flowIn(String currency) {
+    final row = summary.where((s) => s['currency'] == currency).firstOrNull;
+    BigInt read(String key) =>
+        row == null ? BigInt.zero : BigInt.parse(row[key].toString()).abs();
+    return (income: read('income_minor'), expense: read('expense_minor'));
+  }
 }
+
+typedef MoneyFlow = ({BigInt income, BigInt expense});
 
 abstract interface class MovementRepository {
   Future<MovementPage> movements(String workspace, Map<String, String> filters);

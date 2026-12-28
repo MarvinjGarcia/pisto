@@ -14,8 +14,11 @@ ValueKey<String> amountKeypadKey(String key) =>
 /// (1–9, punto, 0 y borrar), como en el diseño. Cada toque vibra apenas y la
 /// tecla se hunde un poco.
 class AmountKeypad extends StatelessWidget {
-  const AmountKeypad({super.key, required this.onKey});
+  const AmountKeypad({super.key, required this.onKey, this.keyHeight = 48});
   final ValueChanged<String> onKey;
+
+  /// El alto de cada tecla: quien dibuja la hoja lo ajusta a la pantalla.
+  final double keyHeight;
 
   static const _keys = [
     '1', '2', '3', //
@@ -34,7 +37,7 @@ class AmountKeypad extends StatelessWidget {
             children: [
               for (var col = 0; col < 3; col++) ...[
                 if (col > 0) const SizedBox(width: 8),
-                Expanded(child: _Key(_keys[row * 3 + col], onKey)),
+                Expanded(child: _Key(_keys[row * 3 + col], onKey, keyHeight)),
               ],
             ],
           ),
@@ -44,9 +47,10 @@ class AmountKeypad extends StatelessWidget {
 }
 
 class _Key extends StatefulWidget {
-  const _Key(this.value, this.onKey);
+  const _Key(this.value, this.onKey, this.height);
   final String value;
   final ValueChanged<String> onKey;
+  final double height;
 
   @override
   State<_Key> createState() => _KeyState();
@@ -76,7 +80,7 @@ class _KeyState extends State<_Key> {
           },
           onHighlightChanged: (down) => setState(() => _down = down),
           child: SizedBox(
-            height: 48,
+            height: widget.height,
             child: Center(
               child: delete
                   ? Icon(

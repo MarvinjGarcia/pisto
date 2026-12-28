@@ -209,7 +209,7 @@ void main() {
       );
       expect(
         top(find.text('Saldo disponible')),
-        lessThan(top(find.text('Movimientos · Banco'))),
+        lessThan(top(find.text('Últimos movimientos'))),
       );
     });
 

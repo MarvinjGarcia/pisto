@@ -382,33 +382,49 @@ class CategoryChipRow extends StatelessWidget {
   }
 
   Future<void> _openAll(BuildContext context) async {
-    FocusScope.of(context).unfocus();
-    final id = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheet) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: .8,
-        maxChildSize: .95,
-        builder: (_, controller) => ListView(
-          controller: controller,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          children: [
-            Text('Categorías', style: Theme.of(sheet).textTheme.titleLarge),
-            const SizedBox(height: 16),
-            MovementCategoryPicker(
-              categories: categories,
-              frequentIds: frequentIds,
-              selected: selected,
-              onSelected: (id) => Navigator.pop(sheet, id),
-            ),
-          ],
-        ),
-      ),
+    final id = await showCategoryPicker(
+      context,
+      categories: categories,
+      frequentIds: frequentIds,
+      selected: selected,
     );
     if (id != null) onSelected?.call(id);
   }
+}
+
+/// El selector completo de categorías (búsqueda, más usadas y grupos) en su
+/// hoja. Lo usan Registrar y el filtro de Movimientos. Devuelve la elegida.
+Future<String?> showCategoryPicker(
+  BuildContext context, {
+  required List<Category> categories,
+  required Set<String> frequentIds,
+  required String? selected,
+}) {
+  FocusScope.of(context).unfocus();
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheet) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .8,
+      maxChildSize: .95,
+      builder: (_, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        children: [
+          Text('Categorías', style: Theme.of(sheet).textTheme.titleLarge),
+          const SizedBox(height: 16),
+          MovementCategoryPicker(
+            categories: categories,
+            frequentIds: frequentIds,
+            selected: selected,
+            onSelected: (id) => Navigator.pop(sheet, id),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _CategoryChip extends StatelessWidget {

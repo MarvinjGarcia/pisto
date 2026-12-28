@@ -37,6 +37,11 @@ Map<String, dynamic> record({
 class FakeMovements implements MovementRepository {
   final saves = <Map<String, Object?>>[];
   final filters = <Map<String, String>>[];
+
+  /// Lo que se ha pedido para la lista, sin los totales del mes (que piden un
+  /// solo movimiento).
+  List<Map<String, String>> get pages =>
+      filters.where((query) => query['limit'] != '1').toList();
   bool fail = false;
   int cancellations = 0, restores = 0;
   String? edited;
@@ -80,8 +85,13 @@ class FakeMovements implements MovementRepository {
     Map<String, String> query,
   ) async {
     filters.add(Map.of(query));
+    // Cada página trae el suyo; el primero se llama igual que en [record].
+    final offset = int.parse(query['offset'] ?? '0');
     return MovementPage({
-      'items': [record(cancelled: cancellations > restores)],
+      'items': [
+        record(cancelled: cancellations > restores)
+          ..['id'] = offset == 0 ? 'movement' : 'movement-$offset',
+      ],
       'total': 26,
       'summary': [
         {'currency': 'HNL', 'income_minor': '0', 'expense_minor': '1250'},
@@ -234,7 +244,10 @@ void main() {
       ['Netflix', 'Spotify'],
     );
     expect(requests.single.method, 'GET');
-    expect(requests.single.url.path, endsWith('/ws/transactions/note-suggestions'));
+    expect(
+      requests.single.url.path,
+      endsWith('/ws/transactions/note-suggestions'),
+    );
     expect(requests.single.url.queryParameters, {
       'kind': 'expense',
       'categoryId': 'c1',
@@ -270,18 +283,18 @@ void main() {
       expect(find.text('Nuevo movimiento'), findsNothing);
       // Cada página trae un solo registro y el total es 26. Al abrir se piden
       // las necesarias para llenar la pantalla, no todas.
-      final initial = repository.filters.length;
+      final initial = repository.pages.length;
       expect(initial, greaterThan(1));
       expect(initial, lessThan(26));
-      expect(repository.filters[1]['offset'], '1');
+      expect(repository.pages[1]['offset'], '1');
       // Al desplazarse hasta el final se piden las que faltan, sin repetir.
       for (var i = 0; i < 40; i++) {
         if (find.text('26 movimientos en total').evaluate().isNotEmpty) break;
         await tester.fling(find.byType(ListView), const Offset(0, -4000), 4000);
         await tester.pumpAndSettle();
       }
-      expect(repository.filters.last['offset'], '25');
-      expect(repository.filters.length, 26);
+      expect(repository.pages.last['offset'], '25');
+      expect(repository.pages.length, 26);
       expect(find.text('26 movimientos en total'), findsOneWidget);
       await tester.fling(find.byType(ListView), const Offset(0, 4000), 4000);
       await tester.pumpAndSettle();
@@ -322,7 +335,7 @@ void main() {
     await tester.tap(find.text('Anular').last);
     await tester.pumpAndSettle();
     expect(repository.cancellations, 1);
-    expect(find.textContaining('Anulado'), findsWidgets);
+    expect(find.textContaining(' · Anulado'), findsWidgets);
   });
 
   testWidgets('cancelling gives a firm tap; backing out does not', (

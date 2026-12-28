@@ -134,22 +134,37 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
     _syncHop();
   }
 
-  /// Dónde estaba el logotipo y adónde va, medidos al empezar la salida.
-  (Rect, Rect)? _flight;
+  /// Dónde estaban las letras, adónde van y su centro dentro del dibujo,
+  /// medidos al empezar la salida.
+  (Rect, Rect, Offset)? _flight;
 
-  Matrix4? _exitTransform(double exit) {
+  /// [letters] es la palabra sin su accesorio, en fracciones del dibujo: es lo
+  /// que tiene que caer sobre el logo del encabezado, que mide solo las letras.
+  Matrix4? _exitTransform(double exit, Rect letters) {
     if (exit <= 0) return null;
     if (_flight == null) {
       final from = _paintKey.currentContext?.findRenderObject();
       final to = widget.exitTarget?.currentContext?.findRenderObject();
       if (from is! RenderBox || !from.hasSize) return null;
-      final start = from.localToGlobal(Offset.zero) & from.size;
+      final start = Rect.fromLTRB(
+        letters.left * from.size.width,
+        letters.top * from.size.height,
+        letters.right * from.size.width,
+        letters.bottom * from.size.height,
+      ).shift(from.localToGlobal(Offset.zero));
       final end = to is RenderBox && to.hasSize && to.attached
           ? to.localToGlobal(Offset.zero) & to.size
           : start.shift(const Offset(0, -80));
-      _flight = (start, end);
+      _flight = (
+        start,
+        end,
+        Offset(
+          letters.center.dx * from.size.width,
+          letters.center.dy * from.size.height,
+        ),
+      );
     }
-    final (start, end) = _flight!;
+    final (start, end, half) = _flight!;
     final t = const Interval(
       0,
       .78,
@@ -157,8 +172,7 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
     ).transform(exit);
     final scale = 1 + (end.height / start.height - 1) * t;
     final move = (end.center - start.center) * t;
-    // Alrededor del centro del dibujo: se mueve y se encoge a la vez.
-    final half = start.size.center(Offset.zero);
+    // Alrededor del centro de las letras: se mueve y se encoge a la vez.
     return Matrix4.identity()
       ..translateByDouble(move.dx + half.dx, move.dy + half.dy, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1)
@@ -189,13 +203,20 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
     final season = theme.extension<PistoBrandSeason>()?.id;
     final layers = brandSeasonLayersFor(season);
     final parts = brandWordmarkParts;
-    var frame = parts.p.getBounds().expandToInclude(
+    final word = parts.p.getBounds().expandToInclude(
       parts.rest.getBounds().expandToInclude(parts.dot.getBounds()),
     );
+    var frame = word;
     for (final (path, _) in layers) {
       frame = frame.expandToInclude(path.getBounds());
     }
     final width = widget.height * frame.width / frame.height;
+    final letters = Rect.fromLTRB(
+      (word.left - frame.left) / frame.width,
+      (word.top - frame.top) / frame.height,
+      (word.right - frame.left) / frame.width,
+      (word.bottom - frame.top) / frame.height,
+    );
     return AnimatedBuilder(
       animation: Listenable.merge([_entry, _hop, ?widget.exit]),
       builder: (context, _) {
@@ -210,7 +231,7 @@ class _PistoBrandIntroState extends State<PistoBrandIntro>
               curve: Curves.easeOut,
             ).transform(_entry.value) *
             (1 - const Interval(0, .3).transform(exit));
-        final flight = _exitTransform(exit);
+        final flight = _exitTransform(exit, letters);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [

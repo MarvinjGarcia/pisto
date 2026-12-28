@@ -12,7 +12,9 @@ import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/home/home_screen.dart';
 import 'package:money_manager/features/home/home_wallet.dart';
+import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/statistics/statistics_repository.dart';
+import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'home_test.dart' show HomeFinance, account, owner;
 import 'movements_test.dart' show record;
@@ -47,6 +49,43 @@ class PreviewFinance extends HomeFinance {
         archived: false,
       ),
   ];
+}
+
+/// Muchas cuentas de varios tipos, para ver el mazo entero.
+class WalletFinance extends PreviewFinance {
+  @override
+  Future<List<Account>> accounts(String id) async => [
+    account('cash', 'Efectivo', 'HNL', 120000, kind: 'cash'),
+    account('wallet', 'Billetera móvil', 'HNL', 48050, kind: 'wallet'),
+    account('visa', 'Visa', 'HNL', -845000, included: false, kind: 'credit'),
+    account('fund', 'Fondo aparte', 'HNL', 999900, included: false),
+    account('bank', 'Cuenta de ahorro', 'HNL', 1800000, kind: 'bank'),
+    account('pay', 'Planilla', 'HNL', 642075, kind: 'bank'),
+    account('usd', 'Dólares', 'USD', 25000, kind: 'bank'),
+    account('old', 'Cuenta vieja', 'HNL', 50000, archived: true),
+  ];
+}
+
+/// Con lo que entró y salió este mes por cada cuenta.
+class WalletMovements extends ScriptedMovements {
+  WalletMovements()
+    : super([record(), record()..['note'] = 'Café de la tarde']);
+  @override
+  Future<MovementPage> movements(
+    String workspace,
+    Map<String, String> query,
+  ) async => MovementPage({
+    'items': recent,
+    'total': 63,
+    'summary': [
+      if (query['limit'] == '1')
+        {
+          'currency': 'HNL',
+          'income_minor': query['accountId'] == 'visa' ? '0' : '3500000',
+          'expense_minor': '1265000',
+        },
+    ],
+  });
 }
 
 class PreviewStatistics extends FakeStatistics {
@@ -129,12 +168,19 @@ void main() {
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
     await fonts.load();
     await icons.load();
+    final lucide = FontLoader('packages/lucide_icons_flutter/Lucide')
+      ..addFont(
+        rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
+      );
+    await lucide.load();
   });
 
   Future<void> open(
     WidgetTester tester,
     Brightness brightness, {
     double scale = 1,
+    FinanceRepository? finance,
+    MovementRepository? movements,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -166,16 +212,21 @@ void main() {
             ),
             body: HomeScreen(
               workspace: owner,
-              finance: PreviewFinance(),
+              finance: finance ?? PreviewFinance(),
               statistics: statistics,
-              movements: ScriptedMovements([
-                record(),
-                record()..['note'] = 'Café de la tarde',
-              ]),
+              movements:
+                  movements ??
+                  ScriptedMovements([
+                    record(),
+                    record()..['note'] = 'Café de la tarde',
+                  ]),
               clock: () => DateTime(2026, 10, 11),
               onOpenAccounts: () {},
               onOpenMovements: () {},
               onOpenStatistics: () {},
+              onOpenAccountMovements: (_) {},
+              onTransfer: (_, _) {},
+              onNewAccount: () {},
             ),
             bottomNavigationBar: PistoNavBar(
               items: const [
@@ -225,7 +276,7 @@ void main() {
         expect(find.text('Tienes en total'), findsOneWidget);
         expect(find.textContaining('Te quedan'), findsOneWidget);
         expect(find.byKey(homeWalletFrontKey('bank')), findsOneWidget);
-        expect(find.text('Movimientos · Cuenta de ahorro'), findsOneWidget);
+        expect(find.text('Últimos movimientos'), findsOneWidget);
         // Lo que ya no está: el mes con su gráfica vive en Estadísticas; las
         // categorías y la lista de cuentas, en Estadísticas y Cuentas.
         expect(find.text('Tu mes de un vistazo'), findsNothing);
@@ -236,6 +287,46 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('the wallet opens and closes in ${brightness.name}', (
+      tester,
+    ) async {
+      final name = brightness.name;
+      await open(
+        tester,
+        brightness,
+        finance: WalletFinance(),
+        movements: WalletMovements(),
+      );
+      await capture(tester, '$name-wallet');
+      await tester.tap(find.text('5 de 7'));
+      await tester.pump();
+      for (final ms in [80, 160]) {
+        await tester.pump(const Duration(milliseconds: 80));
+        await capture(tester, '$name-wallet-opening-$ms');
+      }
+      await tester.pumpAndSettle();
+      await capture(tester, '$name-wallet-open');
+      await tester.tap(find.text('Visa'));
+      await tester.pump();
+      for (final ms in [80, 160]) {
+        await tester.pump(const Duration(milliseconds: 80));
+        await capture(tester, '$name-wallet-closing-$ms');
+      }
+      await tester.pumpAndSettle();
+      await capture(tester, '$name-wallet-card');
+      await tester.drag(
+        find.byKey(homeWalletFrontKey('visa')),
+        const Offset(-300, 0),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      await capture(tester, '$name-wallet-swipe');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('hidden amounts stay masked', (tester) async {

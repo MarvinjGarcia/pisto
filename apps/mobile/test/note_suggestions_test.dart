@@ -9,6 +9,7 @@ import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/features/accounts/account_mini_card.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/note_suggestions.dart';
+import 'package:money_manager/features/movements/amount_keypad.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 
 import 'amount_helpers.dart';
@@ -228,24 +229,46 @@ void main() {
       });
     }
 
-    Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
+    /// Una nota que se ofrece bajo el importe.
+    Finder chip(String label) => find.byKey(noteSuggestionKey(label));
+
+    /// La misma, mientras se escribe la nota.
+    Finder choice(String label) => find.widgetWithText(ChoiceChip, label);
+    final pill = find.byKey(movementNoteKey);
+
+    /// Lo que dice el botón de la nota.
+    String noted(WidgetTester tester) => tester
+        .widget<Text>(find.descendant(of: pill, matching: find.byType(Text)))
+        .data!;
+
+    Future<void> pick(WidgetTester tester, String label) async {
+      await tester.ensureVisible(chip(label));
+      await tester.pumpAndSettle();
+      await tester.tap(chip(label));
+      await tester.pumpAndSettle();
+    }
+
     final noteField = find.widgetWithText(TextField, 'Nota');
     String noteText(WidgetTester tester) =>
         tester.widget<TextField>(noteField).controller!.text;
 
-    testWidgets('the last step offers what was noted in that category', (
+    testWidgets('a category offers what was noted in it, under the amount', (
       tester,
     ) async {
       await open(tester, history);
-      await capture(tester, 'step3-light');
-      expect(find.text('Anotado antes'), findsOneWidget);
+      await capture(tester, 'notes-light');
       expect(chip('Almuerzo'), findsOneWidget);
       expect(chip('Pizza'), findsOneWidget);
+      // En la misma fila que la fecha y la nota: no ocupan más alto.
+      expect(
+        tester.getCenter(chip('Almuerzo')).dy,
+        closeTo(tester.getCenter(pill).dy, 1),
+      );
       // Ni lo anulado, ni las frases largas, ni lo de otras categorías.
       expect(find.text('Fantasma'), findsNothing);
       expect(find.textContaining('frase demasiado larga'), findsNothing);
       expect(find.text('Uber'), findsNothing);
-      // La nota sigue cerrada hasta que se elige algo o se pulsa «Añadir nota».
+      expect(noted(tester), 'Añadir nota');
       expect(noteField, findsNothing);
     });
 
@@ -253,51 +276,47 @@ void main() {
       tester,
     ) async {
       await open(tester, history);
-      await tester.tap(chip('Pizza'));
-      await tester.pumpAndSettle();
-      await capture(tester, 'step3-chosen-light');
-      expect(noteText(tester), 'Pizza');
-      expect(tester.widget<ChoiceChip>(chip('Pizza')).selected, isTrue);
-      expect(tester.widget<ChoiceChip>(chip('Almuerzo')).selected, isFalse);
+      await pick(tester, 'Pizza');
+      await capture(tester, 'notes-chosen-light');
+      expect(noted(tester), 'Pizza');
+      // Ya puesta no se ofrece; las otras sí, para cambiar de idea.
+      expect(chip('Pizza'), findsNothing);
+      expect(chip('Almuerzo'), findsOneWidget);
       await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(repository.saves.single['note'], 'Pizza');
     });
 
-    testWidgets('tapping the chosen one again clears it', (tester) async {
+    testWidgets('its × clears it and offers it again', (tester) async {
       await open(tester, history);
-      await tester.tap(chip('Pizza'));
+      await pick(tester, 'Pizza');
+      await tester.tap(find.byTooltip('Quitar nota'));
       await tester.pumpAndSettle();
-      await tester.tap(chip('Pizza'));
-      await tester.pumpAndSettle();
-      expect(noteText(tester), isEmpty);
-      expect(tester.widget<ChoiceChip>(chip('Pizza')).selected, isFalse);
+      expect(noted(tester), 'Añadir nota');
+      expect(chip('Pizza'), findsOneWidget);
     });
 
     testWidgets('another one replaces the chosen one', (tester) async {
       await open(tester, history);
-      await tester.tap(chip('Pizza'));
-      await tester.pumpAndSettle();
-      await tester.tap(chip('Almuerzo'));
-      await tester.pumpAndSettle();
-      expect(noteText(tester), 'Almuerzo');
-      expect(tester.widget<ChoiceChip>(chip('Almuerzo')).selected, isTrue);
+      await pick(tester, 'Pizza');
+      await pick(tester, 'Almuerzo');
+      expect(noted(tester), 'Almuerzo');
+      expect(chip('Pizza'), findsOneWidget);
     });
 
     testWidgets(
       'typing narrows the suggestions, and a custom note hides them',
       (tester) async {
         await open(tester, history);
-        // El teclado de la hoja queda encima: se baja hasta la nota.
-        await tester.ensureVisible(find.text('Añadir nota'));
-        await tester.tap(find.text('Añadir nota'));
+        await tester.tap(pill);
         await tester.pumpAndSettle();
+        expect(find.text('Anotado antes'), findsOneWidget);
         await tester.enterText(noteField, 'piz');
         await tester.pumpAndSettle();
-        expect(chip('Pizza'), findsOneWidget);
-        expect(chip('Almuerzo'), findsNothing);
+        expect(choice('Pizza'), findsOneWidget);
+        expect(choice('Almuerzo'), findsNothing);
         // Tocar la que queda completa lo que se estaba escribiendo.
-        await tester.tap(chip('Pizza'));
+        await tester.tap(choice('Pizza'));
         await tester.pumpAndSettle();
         expect(noteText(tester), 'Pizza');
         // Una nota propia no se pisa: sin coincidencias no hay sugerencias.
@@ -305,6 +324,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Anotado antes'), findsNothing);
         expect(noteText(tester), 'Pizza con amigos');
+        // «Listo» vuelve al teclado de la hoja, con la nota puesta.
+        await tester.tap(find.byTooltip('Listo'));
+        await tester.pumpAndSettle();
+        expect(noteField, findsNothing);
+        expect(find.byType(AmountKeypad), findsOneWidget);
+        expect(noted(tester), 'Pizza con amigos');
+        expect(chip('Pizza'), findsNothing);
       },
     );
 
@@ -312,24 +338,30 @@ void main() {
       tester,
     ) async {
       await open(tester, history);
-      await tester.ensureVisible(find.text('Añadir nota'));
-      await tester.tap(find.text('Añadir nota'));
+      await tester.tap(pill);
       await tester.pumpAndSettle();
-      await tester.tap(noteField);
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
-      await capture(tester, 'step3-keyboard-light');
+      await capture(tester, 'notes-keyboard-light');
       addTearDown(tester.view.resetViewInsets);
+      // Un solo teclado a la vez.
+      expect(find.byType(AmountKeypad), findsNothing);
       final buttons = tester.getTopLeft(
         find.widgetWithText(FilledButton, 'Guardar gasto'),
       );
       for (final label in ['Almuerzo', 'Pizza']) {
-        final rect = tester.getRect(chip(label));
+        final rect = tester.getRect(choice(label));
         expect(rect.top, greaterThan(0), reason: label);
         expect(rect.bottom, lessThanOrEqualTo(buttons.dy), reason: label);
       }
+      expect(
+        tester.getRect(noteField).bottom,
+        lessThanOrEqualTo(buttons.dy),
+        reason: 'se ve lo que se escribe',
+      );
+      expect(tester.getRect(amountField).top, greaterThan(0));
       // Y se pueden tocar de verdad (no hay nada encima).
-      await tester.tap(chip('Pizza'));
+      await tester.tap(choice('Pizza'));
       await tester.pumpAndSettle();
       expect(noteText(tester), 'Pizza');
     });
@@ -350,8 +382,7 @@ void main() {
         expect(chip('Almuerzo'), findsOneWidget);
         expect(chip('Pizza'), findsNothing);
         expect(repository.suggestionCalls, [('expense', 'food')]);
-        await tester.tap(chip('Pupusas'));
-        await tester.pumpAndSettle();
+        await pick(tester, 'Pupusas');
         await tester.tap(find.text('Guardar gasto'));
         await tester.pumpAndSettle();
         expect(repository.saves.single['note'], 'Pupusas');
@@ -394,7 +425,8 @@ void main() {
       ) async {
         // El servidor ve todo el historial: si dice que no hay, no hay.
         await open(tester, history, server: {'expense|food': []});
-        expect(find.text('Anotado antes'), findsNothing);
+        expect(chip('Almuerzo'), findsNothing);
+        expect(chip('Pizza'), findsNothing);
       });
 
       testWidgets('after saving and adding another it asks again', (
@@ -407,9 +439,8 @@ void main() {
             'expense|food': ['Pupusas'],
           },
         );
-        await tester.tap(chip('Pupusas'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Guardar y añadir otro'));
+        await pick(tester, 'Pupusas');
+        await tester.tap(find.text('Y otro'));
         await tester.pumpAndSettle();
         expect(repository.saves.single['note'], 'Pupusas');
         // Lo anotado ya cuenta: el servidor responde con la lista nueva.
@@ -419,9 +450,9 @@ void main() {
         await fillMovement(tester, amount: '30');
         expect(repository.suggestionCalls, hasLength(2));
         expect(chip('Tacos'), findsOneWidget);
-        // La nota del movimiento anterior no se arrastra: vuelve cerrada.
-        expect(noteField, findsNothing);
-        expect(tester.widget<ChoiceChip>(chip('Pupusas')).selected, isFalse);
+        // La nota del movimiento anterior no se arrastra.
+        expect(noted(tester), 'Añadir nota');
+        expect(chip('Pupusas'), findsOneWidget);
       });
 
       testWidgets('a transfer has no category: it asks for transfers', (
@@ -463,19 +494,19 @@ void main() {
       tester,
     ) async {
       await open(tester, history);
-      Iterable<ChoiceChip> chips() =>
-          tester.widgetList<ChoiceChip>(find.byType(ChoiceChip));
-      // Libre: se pueden tocar.
-      expect(chips().every((c) => c.onSelected != null), isTrue);
-      await tester.tap(chip('Pizza'));
-      await tester.pumpAndSettle();
+      await pick(tester, 'Pizza');
       // Respuesta incierta: el mismo movimiento se reintenta sin cambios, así
       // que la nota ya no se puede tocar.
       repository.fail = true;
       await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(find.text('Reintentar'), findsOneWidget);
-      expect(chips().every((c) => c.onSelected == null), isTrue);
+      expect(chip('Almuerzo'), findsNothing);
+      expect(find.byTooltip('Quitar nota'), findsNothing);
+      await tester.tap(pill, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(noteField, findsNothing);
+      expect(noted(tester), 'Pizza');
     });
   });
 }

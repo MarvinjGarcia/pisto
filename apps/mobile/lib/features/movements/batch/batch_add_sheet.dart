@@ -249,6 +249,46 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
       if (!item.saved) item,
   ];
 
+  /// Hay algo que se perdería al cerrar: el texto, mientras se escribe, o los
+  /// movimientos sin guardar, mientras se revisan.
+  bool get _dirty => _phase == _Phase.write
+      ? _text.text.trim().isNotEmpty
+      : _pending.isNotEmpty;
+
+  /// Cierra la hoja; si hay algo por guardar, pregunta antes.
+  Future<void> _close() async {
+    if (_saving) return;
+    if (_dirty && !await _confirmDiscard()) return;
+    if (mounted) Navigator.pop(context, _items.where((i) => i.saved).length);
+  }
+
+  Future<bool> _confirmDiscard() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('¿Salir sin guardar?'),
+          content: Text(
+            _items.any((i) => i.saved)
+                ? 'Lo que ya se guardó se queda. Se perderá lo que falta.'
+                : 'Se perderá lo que llevas escrito.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+              child: const Text('Descartar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Seguir aquí'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
   List<BatchItem> get _missing => [
     for (final item in _pending)
       if (!_categories.any(
@@ -384,13 +424,14 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return PopScope(
-      canPop: !_saving,
+      canPop: !_saving && !_dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
       child: MovementFlow(
         workspace: widget.workspace.name,
         title: 'Anotar varios',
-        onClose: _saving
-            ? null
-            : () => Navigator.pop(context, _items.where((i) => i.saved).length),
+        onClose: _saving ? null : _close,
         content: AnimatedSwitcher(
           duration: motionDuration(context, PistoMotion.standard),
           switchInCurve: PistoMotion.curve,

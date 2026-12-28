@@ -189,6 +189,10 @@ void main() {
     expect(openAccounts, 3);
   });
 
+  /// La cuenta está justo encima: solo el lector de pantalla la oye en el título.
+  Finder recentsOf(String name) =>
+      find.bySemanticsLabel('Últimos movimientos de $name');
+
   group('swiping the front card', () {
     Finder front(String id) => find.byKey(homeWalletFrontKey(id));
 
@@ -196,12 +200,12 @@ void main() {
       tester,
     ) async {
       await render(tester, withMovements: true);
-      expect(find.text('Movimientos · Banco'), findsOneWidget);
+      expect(recentsOf('Banco'), findsOneWidget);
       // El mazo sigue el orden de Cuentas: después de Banco va Ahorro aparte.
       await tester.drag(front('bank'), const Offset(-400, 0));
       await tester.pumpAndSettle();
       expect(front('apart'), findsOneWidget);
-      expect(find.text('Movimientos · Ahorro aparte'), findsOneWidget);
+      expect(recentsOf('Ahorro aparte'), findsOneWidget);
       await tester.drag(front('apart'), const Offset(-400, 0));
       await tester.pumpAndSettle();
       await tester.drag(front('usd'), const Offset(-400, 0));
@@ -418,11 +422,12 @@ void main() {
     expect(find.text('L 2,650.00'), findsOneWidget);
   });
 
-  testWidgets('latest movements link to the full list', (tester) async {
+  testWidgets('the latest movements are those of the front card', (
+    tester,
+  ) async {
     await render(tester, withMovements: true);
-    // El título nombra la cuenta de delante; ya no hay línea «En <cuenta>».
-    expect(find.text('Movimientos · Banco'), findsOneWidget);
-    expect(find.text('Últimos movimientos'), findsNothing);
+    expect(find.text('Últimos movimientos'), findsOneWidget);
+    expect(recentsOf('Banco'), findsOneWidget);
     expect(find.textContaining('En Banco'), findsNothing);
     expect(find.text('Almuerzo'), findsNWidgets(2));
     // Cada fila dice de qué categoría y qué día; la cuenta ya la dice el título.
@@ -430,8 +435,9 @@ void main() {
       find.text('Comida · ${formatDay(DateTime(2026, 10, 9))}'),
       findsWidgets,
     );
-    await tester.tap(find.text('Todos'));
-    expect(seeAll, 1);
+    // Ya se ven los dos que hay: no se ofrece ver más.
+    expect(find.textContaining('Ver los'), findsNothing);
+    expect(seeAll, 0);
   });
 
   testWidgets('a workspace without accounts invites to create one', (

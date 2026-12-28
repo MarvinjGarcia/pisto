@@ -31,6 +31,20 @@ class HomeBalance extends StatelessWidget {
   /// Abre Cuentas; sin él, el saldo no es un botón.
   final VoidCallback? onOpenAccounts;
 
+  static const _size = 42.0, _weight = FontWeight.w800;
+
+  /// Hasta dónde llega la cifra, desde la izquierda; oculta, nada estorba.
+  double reach(BuildContext context) => hidden
+      ? 0
+      : MoneyText.widthOf(
+          context,
+          total,
+          currency,
+          size: _size,
+          weight: _weight,
+          spacedSymbol: true,
+        );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -97,8 +111,8 @@ class HomeBalance extends StatelessWidget {
             total,
             currency,
             key: ValueKey('home-count:$currency'),
-            size: 42,
-            weight: FontWeight.w800,
+            size: _size,
+            weight: _weight,
             color: foreground,
             softColor: soft,
             negativeColor: colors.negative,

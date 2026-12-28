@@ -6,17 +6,16 @@ Se muestran hasta cuatro tarjetas a la vez; el gesto y las flechas recorren toda
 La selección conserva la opción de editar y archivar. Las archivadas mantienen
 su lista y acción de restaurar; los lectores no pueden modificar cuentas.
 
-Movimientos muestra una pila compacta con la cuenta activa al frente y los bordes
-de las siguientes. Deslizar horizontalmente cambia de cuenta al completar el
-gesto; un arrastre corto vuelve a su posición sin consultar. Tocar la tarjeta o
-«Cambiar cuenta» abre una hoja inferior con tarjetas y búsqueda local por nombre.
-Explorar, buscar o cerrar la hoja no
-consulta movimientos. Elegir una cuenta distinta aplica una sola consulta;
-«Todas las cuentas» quita únicamente el filtro de cuenta. Se conservan búsqueda,
-tipo, categorías y fechas. Una selección nueva limpia las filas anteriores
-mientras carga; las respuestas tardías no sustituyen la selección vigente.
-La tarjeta general cuenta cuentas, sin sumar monedas distintas. Los totales
-existentes siguen separados por moneda.
+En Inicio («Billetera») la pila se abre tocando el contador («2 de 7») y enseña todas
+las cuentas, separando las que suman al total de las que van aparte. La tarjeta de
+delante lleva lo que entró y salió en el mes y un atajo («Transferir» o «Pagar»). El
+detalle está en `docs/mobile-architecture.md`, sección de Inicio.
+
+Movimientos no lleva tarjetas: la cuenta es uno de sus filtros a la vista. Tocarlo
+abre la hoja de cuentas con búsqueda local por nombre (también las archivadas, que lo
+dicen); elegir una aplica una sola consulta y su «×» quita únicamente ese filtro. Se
+conservan búsqueda, tipo, categoría y fechas, y las respuestas tardías no sustituyen la
+selección vigente. Los totales siguen separados por moneda.
 
 Nombre, icono y color se guardan en los campos existentes. `cardDesign` añade
 los fondos `plain`, `gradient`, `rings`, `waves`, `diagonal` y `dots`; la API devuelve
