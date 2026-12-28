@@ -66,8 +66,7 @@ class PistoBrandSeason extends ThemeExtension<PistoBrandSeason> {
       t < .5 ? this : (other ?? this);
 
   @override
-  bool operator ==(Object other) =>
-      other is PistoBrandSeason && other.id == id;
+  bool operator ==(Object other) => other is PistoBrandSeason && other.id == id;
 
   @override
   int get hashCode => id.hashCode;
@@ -87,6 +86,7 @@ class PistoLogo extends StatelessWidget {
     this.color,
     this.seasonal = false,
     this.season,
+    this.overhang = false,
   });
 
   /// Alto del dibujo; el ancho sale de la proporción de la marca.
@@ -102,6 +102,11 @@ class PistoLogo extends StatelessWidget {
   /// Fuerza una temporada (para vistas previas); gana sobre la del tema.
   final String? season;
 
+  /// El accesorio sobresale en lugar de contar en la medida: [height] es el alto
+  /// de las letras, que no se encogen ni se corren del margen. Para una cabecera,
+  /// donde la marca se alinea con el texto de abajo.
+  final bool overhang;
+
   @override
   Widget build(BuildContext context) {
     final id =
@@ -115,7 +120,8 @@ class PistoLogo extends StatelessWidget {
     for (final (path, _) in layers) {
       bounds = bounds.expandToInclude(path.getBounds());
     }
-    final width = height * bounds.width / bounds.height;
+    final frame = overhang ? base.getBounds() : bounds;
+    final width = height * frame.width / frame.height;
     return Semantics(
       label: 'Pisto',
       image: true,
@@ -126,7 +132,7 @@ class PistoLogo extends StatelessWidget {
           base,
           color ?? Theme.of(context).colorScheme.onSurface,
           layers,
-          bounds,
+          frame,
         ),
       ),
     );

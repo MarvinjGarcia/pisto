@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/features/movements/movement_filters.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/brand/pisto_logo.dart';
@@ -14,6 +15,7 @@ import 'package:money_manager/features/statistics/category_notes_sheet.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'movement_filter_helpers.dart';
 import 'movements_test.dart' show FakeMovements;
 import 'statistics_test.dart' show FakeStatistics;
 import 'widget_test.dart' show FakeAuth, FakeFinance;
@@ -340,7 +342,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       // Ya estamos en Movimientos: categoría, fechas y tipo aplicados.
-      expect(find.byTooltip('Filtros · 3'), findsOneWidget);
+      expect(find.byKey(movementFilterClearKey('fecha')), findsOneWidget);
+      expect(find.byKey(movementFilterClearKey('categoría')), findsOneWidget);
       final query = movements.filters.last;
       expect(query['kind'], 'expense');
       expect(query['categoryId'], 'food');
@@ -352,7 +355,7 @@ void main() {
       await tester.tap(tab('Movimientos'));
       await tester.pumpAndSettle();
       expect(movements.filters.last.containsKey('categoryId'), isFalse);
-      expect(find.byTooltip('Filtros'), findsOneWidget);
+      expect(find.text('Quitar filtros'), findsNothing);
     },
   );
 
@@ -361,11 +364,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await render(tester);
-    await tester.ensureVisible(find.text('Todos'));
-    await tester.tap(find.text('Todos'));
+    await tester.ensureVisible(find.text('Ver los 26'));
+    await tester.tap(find.text('Ver los 26'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
-    expect(find.byTooltip('Filtros'), findsOneWidget);
+    expect(filterLabel(tester, 'tipo'), 'Tipo');
+    // Con una sola cuenta son todos: la lista abre sin filtrar.
+    expect(movements.filters.last['accountId'], isNull);
+    expect(find.text('Quitar filtros'), findsNothing);
   });
 
   testWidgets('Más leads to "Acerca de Pisto" with the tagline', (

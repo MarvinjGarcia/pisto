@@ -193,8 +193,9 @@ void main() {
     expect(find.text('Nuevo movimiento'), findsOneWidget);
     expect(primary(tester).onPressed, isNull);
     await type(tester, '1250');
-    // Bajo el importe: la cifra con moneda y separador, y el día.
-    expect(find.text('HNL 1,250 · hoy'), findsOneWidget);
+    // La cifra se lee con su separador de miles; debajo, el día.
+    expect(shownInAmount(tester), '1,250');
+    expect(find.text('Hoy'), findsOneWidget);
     expect(primary(tester).onPressed, isNull, reason: 'falta la categoría');
     await tester.tap(find.text('Comida'));
     await tester.pump();
@@ -228,7 +229,8 @@ void main() {
     expect(find.text('Categoría'), findsOneWidget);
     expect(find.text('Hoy'), findsOneWidget);
     expect(find.text('Guardar gasto'), findsOneWidget);
-    expect(find.text('Guardar y añadir otro'), findsOneWidget);
+    expect(find.text('Y otro'), findsOneWidget);
+    expect(find.bySemanticsLabel('Guardar y añadir otro'), findsOneWidget);
     semantics.dispose();
   });
 
@@ -513,12 +515,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.saves.single['amountMinor'], '1250');
       expect(find.text('Respuesta incierta'), findsOneWidget);
-      expect(find.text('Guardar y añadir otro'), findsNothing);
+      expect(find.text('Y otro'), findsNothing);
       // Bloqueado: el importe ya no se puede cambiar, ni con el teclado de la hoja.
       expect(tester.widget<TextField>(amountField).enabled, isFalse);
       expect(find.byType(AmountKeypad), findsNothing);
       expect(find.byIcon(LucideIcons.pencil), findsNothing);
-      expect(find.text('HNL 12.5 · Comida · hoy'), findsOneWidget);
       await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
       expect(repository.saves[1], repository.saves[0]);
@@ -564,27 +565,26 @@ void main() {
     },
   );
 
-  testWidgets(
-    '"Guardar y añadir otro" clears the entry and uses a new operation',
-    (tester) async {
-      await open(tester);
-      await fillMovement(tester, amount: '100');
-      await tester.tap(find.text('Guardar y añadir otro'));
-      await tester.pumpAndSettle();
-      expect(find.text('Guardado. Puedes añadir otro.'), findsOneWidget);
-      expect(find.text('Nuevo movimiento'), findsOneWidget);
-      expect(primary(tester).onPressed, isNull);
-      await fillMovement(tester, amount: '20');
-      await tester.tap(find.text('Guardar gasto'));
-      await tester.pumpAndSettle();
-      expect(repository.saves.length, 2);
-      expect(
-        repository.saves[1]['operationId'],
-        isNot(repository.saves[0]['operationId']),
-      );
-      expect(repository.saves[1]['amountMinor'], '2000');
-    },
-  );
+  testWidgets('"Y otro" saves, clears the entry and uses a new operation', (
+    tester,
+  ) async {
+    await open(tester);
+    await fillMovement(tester, amount: '100');
+    await tester.tap(find.text('Y otro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Guardado. Puedes añadir otro.'), findsOneWidget);
+    expect(find.text('Nuevo movimiento'), findsOneWidget);
+    expect(primary(tester).onPressed, isNull);
+    await fillMovement(tester, amount: '20');
+    await tester.tap(find.text('Guardar gasto'));
+    await tester.pumpAndSettle();
+    expect(repository.saves.length, 2);
+    expect(
+      repository.saves[1]['operationId'],
+      isNot(repository.saves[0]['operationId']),
+    );
+    expect(repository.saves[1]['amountMinor'], '2000');
+  });
 
   testWidgets('the amount accepts at most two decimals and one point', (
     tester,
@@ -592,13 +592,10 @@ void main() {
     await open(tester);
     await type(tester, '1.239.');
     expect(typedInAmount(tester), '1.23');
-    expect(find.text('HNL 1.23 · hoy'), findsOneWidget);
     // Borrar un carácter con la tecla de retroceso del teclado de la hoja.
     await tester.tap(find.byKey(amountKeypadKey(amountKeypadDelete)));
     await tester.pump();
     expect(typedInAmount(tester), '1.2');
-    // Con tres caracteres o menos la cifra grande basta: abajo, solo el día.
-    expect(find.text('hoy'), findsOneWidget);
   });
 
   testWidgets(
@@ -618,10 +615,8 @@ void main() {
         await tester.pump();
       }
       expect(typedInAmount(tester), '40.5');
-      expect(find.text('HNL 40.5 · hoy'), findsOneWidget);
       await tester.tap(find.text('Comida'));
       await tester.pump();
-      expect(find.text('HNL 40.5 · Comida · hoy'), findsOneWidget);
       await tester.tap(find.byKey(amountKeypadKey(amountKeypadDelete)));
       await tester.tap(find.byKey(amountKeypadKey(amountKeypadDelete)));
       await tester.pump();

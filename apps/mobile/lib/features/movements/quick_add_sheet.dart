@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/amount_input.dart';
-import '../../core/theme/semantic_colors.dart';
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
 import '../../core/money.dart';
@@ -31,8 +30,9 @@ import '../../core/theme/tokens.g.dart';
 ///
 /// Con [movement] una hoja compacta **corrige** ese movimiento: el tipo no cambia,
 /// los demás datos vienen rellenos y se guarda con PATCH. [usage] solo sirve para
-/// recordar la última cuenta al crear. [onFirstMovement] se avisa una sola vez, al
-/// guardar el primer movimiento del espacio (sin contar las aperturas de saldo),
+/// recordar la última cuenta al crear. Con [template] se **repite** ese movimiento:
+/// uno nuevo con sus mismos datos y fecha de hoy, que se confirma al guardar.
+/// [onFirstMovement] se avisa una sola vez, al guardar el primer movimiento del espacio (sin contar las aperturas de saldo),
 /// para poder celebrarlo.
 Future<bool?> showQuickAdd(
   BuildContext context, {
@@ -41,8 +41,10 @@ Future<bool?> showQuickAdd(
   required MovementRepository repository,
   UsageStore? usage,
   Movement? movement,
+  Movement? template,
   String? account,
   String? kind,
+  String? destination,
   VoidCallback? onFirstMovement,
   ValueChanged<String>? onSaved,
   VoidCallback? onBatch,
@@ -53,8 +55,10 @@ Future<bool?> showQuickAdd(
     repository: repository,
     usage: usage,
     movement: movement,
+    template: template,
     account: account,
     kind: kind,
+    destination: destination,
     onFirstMovement: onFirstMovement,
     onSaved: onSaved,
     onBatch: onBatch,
@@ -90,6 +94,13 @@ Future<bool?> showQuickAdd(
 @visibleForTesting
 const amountFieldKey = ValueKey<String>('amount-field');
 
+/// Los dos botones bajo el importe al registrar, y las notas que se ofrecen.
+const movementDateKey = ValueKey<String>('movement-date');
+const movementNoteKey = ValueKey<String>('movement-note');
+
+ValueKey<String> noteSuggestionKey(String text) =>
+    ValueKey<String>('note-suggestion-$text');
+
 enum _When { today, yesterday, other }
 
 /// [minor] (centavos) como se teclea en el formulario: «1250.5» → «12.50».
@@ -100,14 +111,13 @@ String typedAmount(BigInt minor) {
   return cents == 0 ? '$units' : '$units.${cents.toString().padLeft(2, '0')}';
 }
 
-/// Registro de un movimiento en pocos toques: tipo, importe, categoría (las más
-/// usadas primero, con buscador), cuenta recordada y fecha. El importe es un
-/// campo de texto de verdad que usa el **teclado numérico del dispositivo** (el
-/// mismo que el resto de campos), así no hay dos teclados peleándose por la
-/// pantalla y funcionan el pegado, el autocompletado y la voz. «Guardar» queda
-/// siempre a la vista, encima del teclado. Mantiene las garantías del formulario
-/// clásico: un identificador de operación por intento y los mismos datos al
-/// reintentar tras una respuesta incierta.
+/// Registro de un movimiento en una sola vista: tipo, importe, fecha y nota,
+/// cuenta (la última usada) y categoría (las más usadas primero, con buscador).
+/// El importe es un campo de texto de verdad: al crear lo escribe el teclado de
+/// la hoja ([AmountKeypad]), siempre entero encima de «Guardar»; al corregir, el
+/// numérico del dispositivo. Cerrar con algo escrito pregunta antes de perderlo.
+/// Mantiene las garantías del formulario clásico: un identificador de operación
+/// por intento y los mismos datos al reintentar tras una respuesta incierta.
 class QuickAddSheet extends StatefulWidget {
   const QuickAddSheet({
     super.key,
@@ -116,8 +126,10 @@ class QuickAddSheet extends StatefulWidget {
     required this.repository,
     this.usage,
     this.movement,
+    this.template,
     this.account,
     this.kind,
+    this.destination,
     this.onFirstMovement,
     this.onSaved,
     this.onBatch,
@@ -130,6 +142,9 @@ class QuickAddSheet extends StatefulWidget {
   /// Movimiento que se corrige; sin él, la pantalla crea uno nuevo.
   final Movement? movement;
 
+  /// Movimiento que se repite: el nuevo empieza con sus datos y fecha de hoy.
+  final Movement? template;
+
   /// Cuenta que viene elegida (al registrar desde el detalle de una cuenta);
   /// sin ella, la última usada.
   final String? account;
@@ -137,6 +152,10 @@ class QuickAddSheet extends StatefulWidget {
   /// El tipo con que empieza (una transferencia desde el detalle de una
   /// cuenta); sin él, un gasto.
   final String? kind;
+
+  /// A qué cuenta va una transferencia («Pagar» una tarjeta de crédito); sin
+  /// ella, la primera que pueda recibirla.
+  final String? destination;
   final VoidCallback? onFirstMovement;
 
   /// Al guardar un movimiento nuevo y cerrar: qué se guardó, para el aviso
@@ -153,14 +172,18 @@ class QuickAddSheet extends StatefulWidget {
 class _QuickAddSheetState extends State<QuickAddSheet> {
   final _note = TextEditingController(), _search = TextEditingController();
   final _amount = TextEditingController();
-  final _amountFocus = FocusNode();
+  final _amountFocus = FocusNode(), _noteFocus = FocusNode();
   List<Account> _accounts = [];
   List<Category> _categories = [];
   List<Movement> _recent = [];
   bool _loaded = false, _loadFailed = false, _busy = false;
-  bool _noteOpen = false, _showAll = false, _justSaved = false;
+  bool _showAll = false, _justSaved = false;
 
-  /// Cuántos se guardaron con «Guardar y añadir otro» en esta hoja.
+  /// Al corregir, el campo de la nota está a la vista. Al crear, se está
+  /// escribiendo la nota: ocupa el sitio del teclado y de lo demás.
+  bool _noteOpen = false;
+
+  /// Cuántos se guardaron con «Y otro» en esta hoja.
   int _savedCount = 0;
 
   /// El espacio aún no tiene ningún movimiento «real»: se celebra el primero.
@@ -174,10 +197,29 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   bool get _locked => _busy || _attempt != null;
   bool get _editing => widget.movement != null;
 
+  /// Lo que se perdería al cerrar: al crear, lo escrito (importe y nota); al
+  /// corregir, cualquier cambio.
+  Object get _written {
+    final note = _note.text.trim();
+    return _editing
+        ? (_typed, note, _account, _destination, _category, _when, _picked)
+        : (_typed, note);
+  }
+
+  /// Cómo estaba al abrirse (o tras guardar con «Y otro»).
+  late Object _untouched;
+
+  /// Hay algo que perder. Tras una respuesta incierta no: quizá ya se guardó, y
+  /// la hoja explica qué hacer.
+  bool get _dirty => _attempt == null && _written != _untouched;
+
   @override
   void initState() {
     super.initState();
-    if (widget.movement == null && widget.kind != null) _kind = widget.kind!;
+    final kind = widget.template?.kind ?? widget.kind;
+    if (!_editing && kind != null) _kind = kind;
+    _untouched = _written;
+    _noteFocus.addListener(_onNoteFocus);
     _load();
     if (_kind == 'transfer') _fetchNoteSuggestions();
   }
@@ -188,11 +230,79 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     _search.dispose();
     _amount.dispose();
     _amountFocus.dispose();
+    _noteFocus.dispose();
     super.dispose();
   }
 
-  /// Lo que hay escrito en el campo del importe («1250.5»).
-  String get _typed => _amount.text;
+  /// Al crear, dejar la nota (con «Listo» o tocando el importe) vuelve a la vista
+  /// con el teclado de la hoja.
+  void _onNoteFocus() {
+    if (!mounted || _editing || !_noteOpen || _noteFocus.hasFocus) return;
+    setState(() => _noteOpen = false);
+  }
+
+  /// Pasa a escribir la nota. El importe suele tener el foco, y con él puesto
+  /// `autofocus` no lo toma: se pide a mano.
+  void _openNote() {
+    setState(() => _noteOpen = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _noteOpen) _noteFocus.requestFocus();
+    });
+  }
+
+  /// Lo que hay escrito en el campo del importe, sin las comas («1250.5»).
+  String get _typed => ungroupAmount(_amount.text);
+
+  /// Cierra la hoja; si hay algo escrito, pregunta antes. [then] se avisa solo
+  /// si de verdad se cierra.
+  Future<void> _close({VoidCallback? then}) async {
+    if (_busy) return;
+    if (_dirty && !await _confirmDiscard()) return;
+    if (!mounted) return;
+    then?.call();
+    Navigator.pop(context);
+  }
+
+  Future<bool> _confirmDiscard() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('¿Salir sin guardar?'),
+          content: Text(
+            _editing
+                ? 'Se perderán los cambios que hiciste.'
+                : 'Se perderá lo que llevas escrito.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+              child: const Text('Descartar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Seguir aquí'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  /// El gesto o el botón de volver del teléfono: primero deja la nota; luego,
+  /// cierra como la «×».
+  void _onBack(bool didPop, Object? _) {
+    if (didPop || _busy) return;
+    if (!_editing && _noteOpen) {
+      _noteFocus.unfocus();
+      setState(() => _noteOpen = false);
+    } else {
+      _close();
+    }
+  }
+
+  bool get _canPop => !_busy && !_dirty && (_editing || !_noteOpen);
 
   /// Esconde el teclado al pasar al siguiente paso (elegir categoría, fecha…),
   /// para ver el formulario completo y el botón «Guardar».
@@ -246,20 +356,33 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             ? preferred
             : accounts.firstOrNull?.id;
         if (_kind == 'transfer' && !_editing) {
-          _destination = _destinations.firstOrNull?.id;
+          _destination =
+              (_destinations
+                          .where((a) => a.id == widget.destination)
+                          .firstOrNull ??
+                      _destinations.firstOrNull)
+                  ?.id;
         }
-        if (_editing) _prefill(accounts);
+        final source = widget.movement ?? widget.template;
+        if (source != null) {
+          final fallback = _account;
+          _prefill(source, accounts);
+          // Al repetir, si su cuenta ya no está activa sirve la de siempre.
+          if (!_editing) _account ??= fallback;
+          _untouched = _written;
+        }
         _loaded = true;
       });
+      if (widget.template != null) _fetchNoteSuggestions();
     } catch (_) {
       if (mounted) setState(() => _loadFailed = true);
     }
   }
 
-  /// Rellena la hoja con los datos del movimiento que se corrige. Si su cuenta o
-  /// su categoría ya no están activas, queda sin elegir (la API exige activas).
-  void _prefill(List<Account> accounts) {
-    final movement = widget.movement!;
+  /// Rellena la hoja con los datos del movimiento que se corrige o se repite. Si
+  /// su cuenta o su categoría ya no están activas, queda sin elegir (la API exige
+  /// activas).
+  void _prefill(Movement movement, List<Account> accounts) {
     final entries = movement.entries;
     bool negative(Map<String, dynamic> e) =>
         BigInt.parse(e['amount_minor'].toString()).isNegative;
@@ -281,10 +404,11 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       final category = movement.data['category_id'] as String?;
       _category = _categories.any((c) => c.id == category) ? category : null;
     }
-    _amount.text = typedAmount(
-      BigInt.parse(to['amount_minor'].toString()).abs(),
+    _amount.text = groupAmount(
+      typedAmount(BigInt.parse(to['amount_minor'].toString()).abs()),
     );
     _note.text = movement.note;
+    if (!_editing) return; // Lo que se repite es de hoy.
     _noteOpen = movement.note.isNotEmpty;
     final now = DateTime.now();
     final day = DateTime(
@@ -519,6 +643,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           _search.clear();
           _justSaved = true;
           _savedCount++;
+          _untouched = _written;
         });
         // El teclado vuelve al importe para seguir anotando sin tocar nada más.
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -566,15 +691,33 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   bool get _canSave =>
       (_ready || _attempt != null) && !_busy && widget.workspace.canWrite;
 
-  /// Todo en una sola pantalla: tipo, importe, cuenta, categoría (o cuenta de
-  /// destino), fecha y nota; abajo, guardar.
+  /// Todo a la vista: arriba, fijos, el tipo, el importe, la fecha y la nota;
+  /// en medio la cuenta y la categoría (o la cuenta de destino); abajo, el
+  /// teclado entero y guardar.
   Widget _buildCreation(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // Mientras cargan las cuentas ya se puede teclear; al repetir se espera,
+    // porque el importe viene puesto.
+    final keypad =
+        !_locked &&
+        !_noteOpen &&
+        !_loadFailed &&
+        (_loaded ? _accounts.isNotEmpty : widget.template == null);
     return PopScope(
-      canPop: !_busy,
+      canPop: _canPop,
+      onPopInvokedWithResult: _onBack,
       child: MovementFlow(
         workspace: widget.workspace.name,
-        onClose: _busy ? null : () => Navigator.pop(context),
+        title: widget.template == null
+            ? 'Nuevo movimiento'
+            : 'Repetir movimiento',
+        notice: !_justSaved
+            ? null
+            : _savedCount > 1
+            ? '$_savedCount guardados. Puedes añadir otro.'
+            : 'Guardado. Puedes añadir otro.',
+        onClose: _busy ? null : _close,
         trailing: widget.onBatch == null || _justSaved
             ? null
             : TextButton.icon(
@@ -582,19 +725,33 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                     ? null
                     : () {
                         Haptics.selection();
-                        widget.onBatch!();
-                        Navigator.pop(context);
+                        _close(then: widget.onBatch);
                       },
                 style: TextButton.styleFrom(
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                  foregroundColor: theme.colorScheme.onSurface,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                  foregroundColor: scheme.onSurface,
                   shape: const StadiumBorder(),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
                 icon: const Icon(LucideIcons.listPlus, size: 18),
                 label: const Text('Varios'),
               ),
-        content: _form(theme),
+        pinned: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MovementTypeSelector(
+              selected: _kind,
+              onSelected: _locked ? null : _setKind,
+            ),
+            const SizedBox(height: 10),
+            _amountField(theme),
+            if (!_noteOpen) ...[const SizedBox(height: 8), _details(theme)],
+          ],
+        ),
+        content: _noteOpen ? _noteEditor(theme) : _form(theme),
+        keypad: keypad
+            ? (height) => AmountKeypad(onKey: _keypad, keyHeight: height)
+            : null,
         actions: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -602,10 +759,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
+                child: Text(_error!, style: TextStyle(color: scheme.error)),
               ),
             if (_attempt != null && !_busy)
               const Padding(
@@ -614,33 +768,50 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   'La respuesta no fue concluyente. Reintenta el mismo movimiento; si sales, revisa el historial antes de crear otro.',
                 ),
               ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-              ),
-              onPressed: _canSave ? () => _save() : null,
-              // Mientras guarda, tres puntos en el mismo botón: no cambia de
-              // tamaño ni de sitio.
-              child: _busy
-                  ? const PistoLoader(size: 18, label: 'Guardando…')
-                  : Text(_attempt != null ? 'Reintentar' : _saveLabel),
-            ),
-            if (_attempt == null)
-              TextButton(
-                onPressed: _ready && !_busy && widget.workspace.canWrite
-                    ? () => _save(another: true)
-                    : null,
-                style: TextButton.styleFrom(
-                  textStyle: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-                child: const Text('Guardar y añadir otro'),
-              ),
+            _saveButtons(theme),
           ],
         ),
       ),
+    );
+  }
+
+  /// «Guardar gasto» y, al lado, «Y otro»: guarda y deja la hoja lista para el
+  /// siguiente. Con letra grande van uno bajo el otro.
+  Widget _saveButtons(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final save = FilledButton(
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+      onPressed: _canSave ? () => _save() : null,
+      // Mientras guarda, tres puntos en el mismo botón: no cambia de tamaño ni
+      // de sitio.
+      child: _busy
+          ? const PistoLoader(size: 18, label: 'Guardando…')
+          : Text(_attempt != null ? 'Reintentar' : _saveLabel),
+    );
+    if (_attempt != null && !_busy) return save;
+    final another = TextButton(
+      onPressed: _ready && !_busy && widget.workspace.canWrite
+          ? () => _save(another: true)
+          : null,
+      style: TextButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        backgroundColor: scheme.surfaceContainerHighest,
+        foregroundColor: scheme.onSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
+        ),
+      ),
+      child: const Text('Y otro', semanticsLabel: 'Guardar y añadir otro'),
+    );
+    if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+      return Column(spacing: 8, children: [save, another]);
+    }
+    return Row(
+      spacing: 10,
+      children: [
+        Expanded(flex: 2, child: another),
+        Expanded(flex: 5, child: save),
+      ],
     );
   }
 
@@ -657,23 +828,6 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   Widget _form(ThemeData theme) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      MovementTypeSelector(
-        selected: _kind,
-        onSelected: _locked ? null : _setKind,
-      ),
-      const SizedBox(height: 18),
-      _amountField(theme),
-      if (_justSaved)
-        Text(
-          _savedCount > 1
-              ? '$_savedCount guardados. Puedes añadir otro.'
-              : 'Guardado. Puedes añadir otro.',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: PistoColors.of(context).actionText,
-          ),
-        ),
-      const SizedBox(height: 20),
       if (_loadFailed)
         _loadError(theme)
       else if (!_loaded)
@@ -694,7 +848,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           selected: _account,
           onSelected: _locked ? null : _setAccount,
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 10),
         if (_kind == 'transfer') ...[
           _label(theme, '¿A qué cuenta va?'),
           if (_destinations.isEmpty)
@@ -738,12 +892,6 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                     },
             ),
         ],
-        if (!_locked) ...[
-          const SizedBox(height: 16),
-          AmountKeypad(onKey: _keypad),
-        ],
-        const SizedBox(height: 18),
-        _reviewDetails(theme),
       ],
     ],
   );
@@ -755,7 +903,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     final text = key == amountKeypadDelete
         ? (old.text.isEmpty ? '' : old.text.substring(0, old.text.length - 1))
         : old.text + key;
-    final next = const AmountInputFormatter().formatEditUpdate(
+    final next = const GroupedAmountFormatter().formatEditUpdate(
       old,
       TextEditingValue(
         text: text,
@@ -763,87 +911,113 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       ),
     );
     if (next.text == old.text) return;
-    _amount.value = next.copyWith(
-      selection: TextSelection.collapsed(offset: next.text.length),
-    );
+    _amount.value = next;
     _onAmountChanged();
   }
 
-  /// «Almuerzo · hoy»: lo que dice la nota (o la categoría) y el día.
-  String get _amountCaption {
+  /// Bajo el importe, en una fila: el día, la nota y lo que ya anotaste en esta
+  /// categoría, que se pone de un toque.
+  Widget _details(ThemeData theme) {
     final note = _note.text.trim();
-    final category = _categories.where((c) => c.id == _category).firstOrNull;
-    final when = switch (_when) {
-      _When.today => 'hoy',
-      _When.yesterday => 'ayer',
-      _When.other => _picked == null ? 'hoy' : formatDay(_picked!),
-    };
-    return [
-      if (_typed.length > 3) '$_currency ${formatTypedAmount(_typed)}',
-      if (note.isNotEmpty)
-        note
-      else if (_kind != 'transfer' && category != null)
-        category.name,
-      when,
-    ].join(' · ');
+    final suggestions = [
+      for (final text in matchingNoteSuggestions(_noteChips, note))
+        if (noteKey(text) != noteKey(note)) text,
+    ];
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: box.maxWidth),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 8,
+            children: [
+              PopupMenuButton<_When>(
+                key: movementDateKey,
+                tooltip: 'Cambiar la fecha',
+                enabled: !_locked,
+                initialValue: _when,
+                position: PopupMenuPosition.under,
+                borderRadius: BorderRadius.circular(PistoTokens.radiusPill),
+                onSelected: (when) => when == _When.other
+                    ? _pickDate()
+                    : setState(() => _when = when),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: _When.today, child: Text('Hoy')),
+                  PopupMenuItem(value: _When.yesterday, child: Text('Ayer')),
+                  PopupMenuItem(value: _When.other, child: Text('Otra fecha…')),
+                ],
+                child: _DetailPill(
+                  icon: LucideIcons.calendar,
+                  label: switch (_when) {
+                    _When.today => 'Hoy',
+                    _When.yesterday => 'Ayer',
+                    _When.other => formatDay(_picked!),
+                  },
+                  menu: true,
+                ),
+              ),
+              _DetailPill(
+                key: movementNoteKey,
+                icon: LucideIcons.notebookPen,
+                label: note.isEmpty ? 'Añadir nota' : note,
+                onTap: _locked ? null : _openNote,
+                onClear: note.isEmpty || _locked ? null : () => _pickNote(null),
+              ),
+              if (!_locked)
+                for (final text in suggestions)
+                  _DetailPill(
+                    key: noteSuggestionKey(text),
+                    icon: LucideIcons.plus,
+                    label: text,
+                    semanticLabel: 'Nota: $text',
+                    quiet: true,
+                    onTap: () => _pickNote(text),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
-  Widget _reviewDetails(ThemeData theme) => Column(
+  /// La nota, con el teclado del dispositivo: mientras se escribe ocupa el sitio
+  /// de lo demás, con el importe y «Guardar» a la vista.
+  Widget _noteEditor(ThemeData theme) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('Fecha', style: theme.textTheme.labelLarge),
-      const SizedBox(height: 8),
-      _dateChoices(),
-      const Divider(height: 24),
-      // Encima de la nota y no debajo: con el campo abierto o el teclado
-      // levantado, lo de abajo queda tapado por los botones.
+      // Encima de la nota y no debajo: con el teclado levantado, lo de abajo
+      // queda tapado por los botones.
       NoteSuggestionChips(
         suggestions: _noteChips,
         note: _note.text,
         onChanged: _locked ? null : _pickNote,
       ),
-      if (_noteOpen)
-        TextField(
-          controller: _note,
-          enabled: !_locked,
-          maxLength: 1000,
-          minLines: 1,
-          maxLines: 3,
-          textCapitalization: TextCapitalization.sentences,
-          // Las sugerencias se ajustan a lo que se va escribiendo.
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            labelText: 'Nota',
-            hintText: 'Un detalle para recordarlo',
-            counterText: '',
-          ),
-        )
-      else
-        InkWell(
-          onTap: _locked ? null : () => setState(() => _noteOpen = true),
-          borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                const Icon(LucideIcons.filePlus, size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Nota', style: theme.textTheme.bodySmall),
-                      Text('Sin nota', style: theme.textTheme.titleSmall),
-                    ],
-                  ),
-                ),
-                Text('Añadir nota', style: theme.textTheme.labelMedium),
-                const SizedBox(width: 4),
-                const Icon(LucideIcons.chevronRight, size: 20),
-              ],
-            ),
+      TextField(
+        controller: _note,
+        focusNode: _noteFocus,
+        enabled: !_locked,
+        maxLength: 1000,
+        minLines: 1,
+        maxLines: 3,
+        keyboardType: TextInputType.multiline,
+        textInputAction: TextInputAction.done,
+        textCapitalization: TextCapitalization.sentences,
+        // Las sugerencias se ajustan a lo que se va escribiendo.
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => _noteFocus.unfocus(),
+        decoration: InputDecoration(
+          labelText: 'Nota',
+          hintText: 'Un detalle para recordarlo',
+          counterText: '',
+          suffixIcon: IconButton(
+            tooltip: 'Listo',
+            onPressed: _noteFocus.unfocus,
+            icon: const Icon(LucideIcons.check),
           ),
         ),
+      ),
     ],
   );
 
@@ -889,14 +1063,12 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     }
   }
 
-  /// Un toque en una sugerencia la pone en la nota (que se abre para poder
-  /// ajustarla); otro toque sobre la misma la quita.
+  /// Un toque en una sugerencia la pone en la nota; otro sobre la misma la quita.
   void _pickNote(String? text) {
     Haptics.selection();
     setState(() {
       _note.text = text ?? '';
       _note.selection = TextSelection.collapsed(offset: _note.text.length);
-      _noteOpen = true;
     });
   }
 
@@ -907,7 +1079,8 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     final canSave = (_ready || _attempt != null) && !_busy;
     final missingAccount = _editing && _loaded && _source == null;
     return PopScope(
-      canPop: !_busy,
+      canPop: _canPop,
+      onPopInvokedWithResult: _onBack,
       child: Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
@@ -935,9 +1108,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                         ),
                         IconButton(
                           tooltip: 'Cerrar',
-                          onPressed: _busy
-                              ? null
-                              : () => Navigator.pop(context),
+                          onPressed: _busy ? null : _close,
                           icon: const Icon(LucideIcons.x),
                         ),
                       ],
@@ -975,16 +1146,6 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                       ),
                     const SizedBox(height: 14),
                     _amountField(theme),
-                    if (_justSaved)
-                      Text(
-                        _savedCount > 1
-                            ? '$_savedCount guardados. Puedes añadir otro.'
-                            : 'Guardado. Puedes añadir otro.',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: PistoColors.of(context).actionText,
-                        ),
-                      ),
                     const SizedBox(height: 10),
                     if (_loadFailed)
                       _loadError(theme)
@@ -1020,6 +1181,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                           keyboardType: TextInputType.multiline,
                           textInputAction: TextInputAction.done,
                           textCapitalization: TextCapitalization.sentences,
+                          onChanged: (_) => setState(() {}),
                           onSubmitted: (_) => _dismissKeyboard(),
                           decoration: const InputDecoration(
                             labelText: 'Nota',
@@ -1068,13 +1230,6 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                           : 'Guardar',
                     ),
                   ),
-                  if (_attempt == null && !_editing)
-                    TextButton(
-                      onPressed: _ready && !_busy
-                          ? () => _save(another: true)
-                          : null,
-                      child: const Text('Guardar y añadir otro'),
-                    ),
                 ],
               ),
             ),
@@ -1141,7 +1296,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                       textInputAction: TextInputAction.done,
                       textAlign: TextAlign.center,
                       style: style,
-                      inputFormatters: const [AmountInputFormatter()],
+                      inputFormatters: const [GroupedAmountFormatter()],
                       onChanged: (_) => _onAmountChanged(),
                       onSubmitted: (_) => _dismissKeyboard(),
                       // Sin subrayado ni caja: el cursor y el «0» en tono suave
@@ -1162,21 +1317,6 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 4),
-          // Siempre ocupa su línea para que la hoja no salte al empezar a teclear.
-          ExcludeSemantics(
-            child: Text(
-              _editing
-                  ? (_typed.isEmpty
-                        ? ' '
-                        : '$_currency ${formatTypedAmount(_typed)}')
-                  : _amountCaption,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
           ),
         ],
       ),
@@ -1429,9 +1569,6 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     ],
   );
 
-  Widget _dateChoices() =>
-      Wrap(spacing: 8, runSpacing: 6, children: _dateChoiceWidgets());
-
   List<Widget> _dateChoiceWidgets() => [
     ChoiceChip(
       label: const Text('Hoy'),
@@ -1465,6 +1602,105 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             },
     ),
   ];
+}
+
+/// Un botón pequeño bajo el importe: la fecha, la nota o una nota ya usada. Con
+/// [onClear] lleva una «×» que quita lo puesto; con [quiet] es una sugerencia y
+/// va sin relleno.
+class _DetailPill extends StatelessWidget {
+  const _DetailPill({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.semanticLabel,
+    this.onTap,
+    this.onClear,
+    this.menu = false,
+    this.quiet = false,
+  });
+  final IconData icon;
+  final String label;
+  final String? semanticLabel;
+  final VoidCallback? onTap, onClear;
+  final bool menu, quiet;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final ink = quiet ? scheme.onSurfaceVariant : scheme.onSurface;
+    final clear = onClear;
+    return Material(
+      color: quiet ? Colors.transparent : scheme.surfaceContainerLowest,
+      shape: StadiumBorder(side: BorderSide(color: scheme.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40, maxWidth: 210),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Semantics(
+                button: true,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      10,
+                      clear == null ? 14 : 4,
+                      10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: quiet ? 15 : 17, color: ink),
+                        SizedBox(width: quiet ? 5 : 7),
+                        Flexible(
+                          child: Text(
+                            label,
+                            semanticsLabel: semanticLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: ink,
+                            ),
+                          ),
+                        ),
+                        if (menu) ...[
+                          const SizedBox(width: 5),
+                          Icon(
+                            LucideIcons.chevronDown,
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (clear != null)
+              Tooltip(
+                message: 'Quitar nota',
+                child: InkWell(
+                  onTap: clear,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 12, 12, 12),
+                    child: Icon(
+                      LucideIcons.x,
+                      size: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Una categoría elegible al corregir: su ficha de color y su nombre. La elegida

@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/features/accounts/account_wallet.dart';
+import 'package:money_manager/features/accounts/account_picker.dart';
+import 'package:money_manager/features/movements/movement_filters.dart';
 import 'package:money_manager/features/accounts/account_form.dart';
 import 'package:money_manager/features/accounts/accounts_screen.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
@@ -16,6 +18,7 @@ import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'movement_filter_helpers.dart';
 import 'catalog_test.dart' show CatalogFake, workspace, showForm;
 import 'movements_test.dart' show FakeMovements;
 
@@ -284,7 +287,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('account chips in Movimientos keep the type filter', (
+  testWidgets('the account filter in Movimientos keeps the type', (
     tester,
   ) async {
     final finance = CatalogFake()..accountRows.addAll(accounts());
@@ -302,28 +305,27 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Ya no hay billetera de tarjetas en Movimientos: las cuentas son chips.
+    // Ya no hay billetera de tarjetas en Movimientos: la cuenta es un filtro.
     expect(find.byType(AccountWalletCard), findsNothing);
     expect(find.text('Todas las cuentas'), findsNothing);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
+    await chooseKind(tester, 'expense');
     await tester.pumpAndSettle();
     final requests = movements.filters.length;
-    final bank = find.byKey(const ValueKey('movements-account-bank'));
-    await tester.ensureVisible(bank);
-    await tester.pumpAndSettle();
-    await tester.tap(bank);
-    await tester.pumpAndSettle();
+    Future<void> choose(String id) async {
+      await tester.tap(find.byKey(movementFilterKey('cuenta')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(accountPickerOptionKey(id)));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('bank');
     expect(movements.filters.length, requests + 1);
     expect(movements.filters.last['accountId'], 'bank');
     expect(movements.filters.last['kind'], 'expense');
-    final credit = find.byKey(const ValueKey('movements-account-credit'));
-    await tester.ensureVisible(credit);
-    await tester.pumpAndSettle();
-    await tester.tap(credit);
-    await tester.pumpAndSettle();
+    await choose('credit');
     expect(movements.filters.last['accountId'], 'credit');
-    // Tocar otra vez la elegida vuelve a todas las cuentas, con el mismo tipo.
-    await tester.tap(credit);
+    // Su «×» vuelve a todas las cuentas, con el mismo tipo.
+    await tester.tap(find.byKey(movementFilterClearKey('cuenta')));
     await tester.pumpAndSettle();
     expect(movements.filters.length, requests + 3);
     expect(movements.filters.last.containsKey('accountId'), false);

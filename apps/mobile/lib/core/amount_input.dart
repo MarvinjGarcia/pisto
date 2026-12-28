@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import 'money_format.dart';
+
 final _thousandsComma = RegExp(r'^\d{1,3}(,\d{3})+$');
 final _thousandsDot = RegExp(r'^\d{1,3}(\.\d{3}){2,}$');
 
@@ -78,6 +80,69 @@ class AmountInputFormatter extends TextInputFormatter {
     return TextEditingValue(
       text: result,
       selection: TextSelection.collapsed(offset: result.length),
+    );
+  }
+}
+
+/// El importe sin las comas de miles con que se enseña: «1,250.5» → «1250.5».
+String ungroupAmount(String shown) => shown.replaceAll(',', '');
+
+/// Como se enseña en grande lo que se está escribiendo: «1250.5» → «1,250.5».
+String groupAmount(String raw) => raw.isEmpty ? '' : formatTypedAmount(raw);
+
+/// [AmountInputFormatter] que además separa los miles mientras se escribe
+/// («1250» se lee «1,250»). Las comas son solo de adorno: [ungroupAmount]
+/// devuelve lo que se tecleó, y borrar una borra la cifra que tiene delante.
+class GroupedAmountFormatter extends TextInputFormatter {
+  const GroupedAmountFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final before = oldValue.text, after = newValue.text;
+    // Qué cambió: lo que hay entre el principio y el final que siguen iguales.
+    var start = 0;
+    while (start < before.length &&
+        start < after.length &&
+        before[start] == after[start]) {
+      start++;
+    }
+    var end = 0;
+    while (end < before.length - start &&
+        end < after.length - start &&
+        before[before.length - 1 - end] == after[after.length - 1 - end]) {
+      end++;
+    }
+    final typed = after.substring(start, after.length - end);
+    final gone = before.substring(start, before.length - end);
+    final raw = ungroupAmount(before);
+    final String candidate;
+    var tail = 0;
+    if (typed.length > 1 && typed.contains(',')) {
+      // Pegado con separadores: los entiende [sanitizeAmount].
+      candidate = after;
+    } else {
+      var from = ungroupAmount(before.substring(0, start)).length;
+      final to = from + ungroupAmount(gone).length;
+      if (typed.isEmpty && gone == ',' && from > 0) from--;
+      candidate = raw.replaceRange(from, to, typed);
+      tail = raw.length - to;
+    }
+    final clean = sanitizeAmount(candidate, previous: raw);
+    if (clean == null) return oldValue;
+    final shown = groupAmount(clean);
+    // El cursor se queda tras la misma cifra, contando sin las comas.
+    var left = (clean.length - tail).clamp(0, clean.length);
+    var caret = 0;
+    while (caret < shown.length && left > 0) {
+      if (shown[caret] != ',') left--;
+      caret++;
+    }
+    return TextEditingValue(
+      text: shown,
+      selection: TextSelection.collapsed(offset: caret),
     );
   }
 }

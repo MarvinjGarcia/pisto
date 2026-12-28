@@ -4,18 +4,17 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/format.dart';
 import '../../core/money_format.dart';
 import '../../core/motion/content_transition.dart';
-import '../../core/motion/motion.dart';
 import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/pisto_refresh.dart';
 import '../../core/widgets/title_bar.dart';
 import '../categories/category.dart';
-import '../home/home_wallet.dart';
 import '../movements/movement_groups.dart';
 import '../movements/movement_repository.dart';
 import '../movements/movement_row.dart';
 import '../workspaces/finance_repository.dart';
 import 'account_form.dart';
+import 'account_front_card.dart';
 
 /// Una cuenta por dentro: su tarjeta en grande, qué parte de tu dinero es,
 /// accesos para registrar o ver sus movimientos, lo que entró y salió este mes
@@ -63,7 +62,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
   List<Account> _all = const [];
   Map<String, Category> _categories = const {};
   List<Movement>? _items;
-  ({BigInt income, BigInt expense})? _month;
+  MoneyFlow? _month;
   bool _failed = false, _editing = false;
   int _generation = 0;
 
@@ -128,17 +127,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
       }
       _items = recent?.items ?? _items;
       _failed = movements != null && recent == null;
-      _month = month == null ? _month : _summaryOf(month);
+      _month = month == null ? _month : month.flowIn(_account.currency);
     });
-  }
-
-  ({BigInt income, BigInt expense}) _summaryOf(MovementPage page) {
-    final row = page.summary
-        .where((s) => s['currency'] == _account.currency)
-        .firstOrNull;
-    BigInt read(String key) =>
-        row == null ? BigInt.zero : BigInt.parse(row[key].toString()).abs();
-    return (income: read('income_minor'), expense: read('expense_minor'));
   }
 
   Future<void> _edit() async {
@@ -261,29 +251,24 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       double.infinity,
                     ) *
                     6,
-            child: HeroMode(
-              enabled: !reduceMotion(context),
-              child: Hero(
-                tag: 'account-card-${account.id}',
-                child: AccountFrontCard(
-                  account: account,
-                  footer: share == null ? null : '$share % de todo tu dinero',
-                ),
+            child: AccountCardFlight(
+              id: account.id,
+              child: AccountFrontCard(
+                account: account,
+                footer: share == null ? null : '$share % de todo tu dinero',
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (!account.included)
-                const _Chip(label: 'Fuera del saldo total'),
-              if (account.archived) const _Chip(label: 'Archivada'),
-            ],
-          ),
+          // Si no suma al total, ya lo dice la tarjeta junto al saldo.
+          if (account.archived) ...[
+            const SizedBox(height: 12),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: _Chip(label: 'Archivada'),
+            ),
+          ],
           if (actions.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            SizedBox(height: account.archived ? 16 : 28),
             Row(
               children: [
                 for (final (index, action) in actions.indexed) ...[

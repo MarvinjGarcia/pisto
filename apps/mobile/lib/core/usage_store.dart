@@ -7,6 +7,11 @@ abstract interface class UsageStore {
   Future<String?> lastAccount(String workspaceId);
   Future<void> saveLastAccount(String workspaceId, String accountId);
 
+  /// La cuenta que va delante en la billetera al abrir la app: la última que se
+  /// trajo al frente o con la que se registró algo, lo que haya pasado después.
+  Future<String?> frontAccount(String workspaceId);
+  Future<void> saveFrontAccount(String workspaceId, String accountId);
+
   /// Ocultar saldos y totales. [scope] identifica usuario y espacio; null solo
   /// se conserva para migrar la preferencia global de versiones anteriores.
   Future<bool> hideBalances({String? scope});
@@ -23,7 +28,7 @@ abstract interface class UsageStore {
 }
 
 class MemoryUsageStore implements UsageStore {
-  final _accounts = <String, String>{};
+  final _accounts = <String, String>{}, _fronts = <String, String>{};
   bool _hidden = false, _hiddenAmounts = false;
   int _walletHints = 0;
   String? _legacyScope;
@@ -68,12 +73,22 @@ class MemoryUsageStore implements UsageStore {
   @override
   Future<void> saveLastAccount(String workspaceId, String accountId) async {
     _accounts[workspaceId] = accountId;
+    _fronts[workspaceId] = accountId;
+  }
+
+  @override
+  Future<String?> frontAccount(String workspaceId) async =>
+      _fronts[workspaceId];
+  @override
+  Future<void> saveFrontAccount(String workspaceId, String accountId) async {
+    _fronts[workspaceId] = accountId;
   }
 }
 
 class PrefsUsageStore implements UsageStore {
   late final _preferences = SharedPreferencesAsync();
   String _key(String workspaceId) => 'pisto.lastAccount.$workspaceId';
+  String _frontKey(String workspaceId) => 'pisto.frontAccount.$workspaceId';
   @override
   Future<String?> lastAccount(String workspaceId) async {
     try {
@@ -89,6 +104,28 @@ class PrefsUsageStore implements UsageStore {
       await _preferences.setString(_key(workspaceId), accountId);
     } catch (_) {
       /* Recordar la cuenta es una comodidad: nunca bloquea el guardado. */
+    }
+    await saveFrontAccount(workspaceId, accountId);
+  }
+
+  @override
+  Future<String?> frontAccount(String workspaceId) async {
+    try {
+      // Quien ya usaba la app no tiene esta todavía: vale la última con la que
+      // registró.
+      return await _preferences.getString(_frontKey(workspaceId)) ??
+          await _preferences.getString(_key(workspaceId));
+    } catch (_) {
+      return null; // Va delante la de más saldo.
+    }
+  }
+
+  @override
+  Future<void> saveFrontAccount(String workspaceId, String accountId) async {
+    try {
+      await _preferences.setString(_frontKey(workspaceId), accountId);
+    } catch (_) {
+      /* Es una comodidad: la billetera funciona igual. */
     }
   }
 

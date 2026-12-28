@@ -94,7 +94,7 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel('Comida').first),
       isSemantics(isButton: true, isSelected: true),
     );
-    expect(find.text('Guardar y añadir otro'), findsNothing);
+    expect(find.text('Y otro'), findsNothing);
     expect(primary(tester).onPressed, isNotNull);
   });
 

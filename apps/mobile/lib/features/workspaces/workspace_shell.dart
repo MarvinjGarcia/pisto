@@ -28,6 +28,7 @@ import '../../core/widgets/title_bar.dart';
 import '../../core/widgets/waking.dart';
 import '../about/about_screen.dart';
 import '../accounts/account_detail_screen.dart';
+import '../accounts/account_form.dart';
 import '../accounts/account_style.dart';
 import '../accounts/accounts_screen.dart';
 import '../categories/categories_screen.dart';
@@ -158,6 +159,9 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   /// El color de la cuenta que va delante en la billetera: lo toma la barra.
   Color? _frontAccount;
+
+  /// La cuenta de delante en la billetera: con ella empieza «Registrar» ahí.
+  String? _frontId;
 
   /// Las pestañas se construyen al abrirlas por primera vez y después se
   /// mantienen vivas (conservan su posición, filtros y datos al volver).
@@ -465,7 +469,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       _dropQueued();
       return;
     }
-    _whenAwake(_createText, () => _newMovement(workspace), create: true);
+    // En la billetera, con la cuenta que se tiene delante; en otra pestaña, con la
+    // última que se usó.
+    final account = _tab == _Tab.home ? _frontId : null;
+    _whenAwake(
+      _createText,
+      () => _newMovement(workspace, account: account),
+      create: true,
+    );
   }
 
   bool get _createQueued =>
@@ -771,6 +782,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _statsAccount = null;
     _statsSerial++;
     _frontAccount = null;
+    _frontId = null;
     _expandBar();
   }
 
@@ -911,6 +923,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     Workspace workspace, {
     String? account,
     String? kind,
+    String? destination,
   }) async {
     final repository = widget.movements;
     if (repository == null || _adding || !_canAccess) return;
@@ -928,6 +941,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         usage: _usage,
         account: account,
         kind: kind,
+        destination: destination,
         onFirstMovement: () => first = true,
         onSaved: (summary) => saved = summary,
         onBatch: () => batch = true,
@@ -956,6 +970,21 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         title: '¡Tu primer movimiento!',
         message: 'Ya empezaste a llevar tu pisto.',
       );
+    }
+  }
+
+  Future<void> _newAccount(Workspace workspace) async {
+    final saved = await showAccountEditor(
+      context,
+      workspace: workspace,
+      repository: widget.repository,
+    );
+    // Siempre: tras una respuesta incierta el servidor pudo guardarla.
+    _dataChanged();
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Cuenta guardada.')));
     }
   }
 
@@ -1055,7 +1084,29 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         onOpenStatistics: widget.statistics == null
             ? null
             : () => _go(_Tab.statistics),
+        usage: _usage,
+        onDataChanged: _markOthersStale,
+        onOpenAccountMovements: widget.movements == null
+            ? null
+            : (account) => _whenAwake(
+                'te llevo a los movimientos de ${account.name}',
+                () => _openPreset(MovementsPreset(accountId: account.id)),
+              ),
+        onTransfer: widget.movements == null
+            ? null
+            : (from, to) => _whenAwake(
+                to == null ? 'abro la transferencia' : 'abro el pago',
+                () => _newMovement(
+                  workspace,
+                  account: from.id,
+                  kind: 'transfer',
+                  destination: to?.id,
+                ),
+              ),
+        onNewAccount: () =>
+            _whenAwake('abro la cuenta nueva', () => _newAccount(workspace)),
         onFrontAccount: (account) {
+          _frontId = account.id;
           final color = accountDisplayColor(account.kind, account.color);
           if (color != _frontAccount) setState(() => _frontAccount = color);
         },
@@ -1382,7 +1433,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       // se sale de la app.
       canPop: _tab == _Tab.home,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _select(_Tab.home);
+        // Desde Inicio, Atrás también cierra el mazo abierto (lo hace él).
+        if (!didPop && _tab != _Tab.home) _select(_Tab.home);
       },
       child: Scaffold(
         // El contenido pasa por detrás de la barra, que flota de verdad.
@@ -1563,7 +1615,13 @@ class _TabTitle extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (heading == null)
-            PistoLogo(key: logoKey, height: 28)
+            // En temporada la p se viste; a 32, que es desde donde se distingue.
+            PistoLogo(
+              key: logoKey,
+              height: theme.extension<PistoBrandSeason>()?.id == null ? 28 : 32,
+              seasonal: true,
+              overhang: true,
+            )
           else
             Semantics(
               header: true,

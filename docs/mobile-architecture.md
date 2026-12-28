@@ -58,14 +58,13 @@
   ignora tildes y encuentra categorías en grupos cerrados. Las categorías sin icono pueden usar
   la sugerencia local existente para presentarse; esto no modifica los datos guardados. La edición
   mantiene el formulario completo y los reintentos mantienen exactamente el mismo payload.
-  **Notas sugeridas** (`note_suggestions.dart`): en el último paso, encima de la nota, una fila
-  «Anotado antes» ofrece las notas que ya se escribieron en esa categoría (en transferencias, las de
-  otras transferencias). Es lo más cercano a una subcategoría sin cambiar el modelo: «Streaming» →
+  **Notas sugeridas** (`note_suggestions.dart`): junto al botón de la nota, bajo el importe, se ofrecen
+  las notas que ya se escribieron en esa categoría (en transferencias, las de otras transferencias) y se
+  ponen de un toque; al escribir la nota, o al corregir, salen encima como «Anotado antes». Es lo más cercano a una subcategoría sin cambiar el modelo: «Streaming» →
   «Netflix», «Spotify»… porque así se anotaron. **Fuente**: el servidor, sobre todo el historial
   (`GET /workspaces/:id/transactions/note-suggestions?kind=&categoryId=`, solo lectura, sin
   migración; `ApiMovementRepository.noteSuggestions`). La hoja pregunta una vez por tipo y
-  categoría en cuanto se elige la categoría (y al llegar al último paso por si falló o es una
-  transferencia), y lo guarda; tras «Guardar y añadir otro» olvida esa respuesta para volver a
+  categoría en cuanto se elige la categoría (o la cuenta de destino, en una transferencia), y lo guarda; tras «Y otro» olvida esa respuesta para volver a
   preguntar con lo recién anotado. **Respaldo**: mientras llega la respuesta, o si no llega (sin
   conexión, API antigua que responde 404), se calculan en el móvil con los últimos 100 movimientos que
   la hoja ya descarga para ordenar las categorías, así que siempre hay algo que ofrecer y al instante;
@@ -129,7 +128,7 @@
   cuenta; se detiene al tocar o deslizar, no sale con «Quitar animaciones» ni si las
   preferencias no se pueden leer. `MovementsScreen.usage` es opcional: sin él no hay pista.
 - `lib/features/about`: «Acerca de Pisto» (logotipo, lema, versión instalada con `package_info_plus`).
-- `lib/features/home`: Inicio (saldos, gráficas, cuentas y últimos movimientos).
+- `lib/features/home`: Inicio (saldo, billetera de cuentas y últimos movimientos).
 - `lib/features/accounts`: alta, consulta, edición, archivado/restauración y formulario;
   `account_style.dart` (icono y color por tipo, sugerencia de tipo por nombre) y el asistente
   `account_classifier.dart`.
@@ -187,7 +186,7 @@ interruptores. Los importes se dibujan siempre con `privacy.total(...)`, `privac
 
 | Preferencia | Qué oculta |
 | --- | --- |
-| **Ocultar saldos y totales** (el ojo de Inicio es el mismo interruptor) | Inicio entero (saldo, variación, ingresos/gastos/neto del mes, categorías, cuentas y los importes de los últimos movimientos), saldo de cada cuenta en Cuentas (y «Saldo actual» al editar), cifras de Estadísticas (total, trío, lectura de la barra, tabla, desglose y el eje de la gráfica) y los totales de la búsqueda de Movimientos. |
+| **Ocultar saldos y totales** (el ojo de Inicio es el mismo interruptor) | Inicio entero (saldo, lo que queda del mes, cuentas, lo que entró y salió por la de delante, los importes de los últimos movimientos y lo que suma el aviso de «por confirmar»), saldo de cada cuenta en Cuentas (y «Saldo actual» al editar), cifras de Estadísticas (total, trío, lectura de la barra, tabla, desglose y el eje de la gráfica) y los totales de la búsqueda de Movimientos. |
 | **Ocultar importes de movimientos** | El importe de cada movimiento (listas, detalle y revisiones), el neto de cada día y también los totales de la búsqueda (delatan lo mismo). |
 
 La forma de las gráficas no se oculta (no dice cuánto es); sí su eje y sus textos. Configuración →
@@ -246,8 +245,25 @@ mientras la app se vea, y al volver la conexión lo que faltaba se pide solo.
 **La mascota acompaña lo que la app está haciendo**; no vive en ninguna pantalla. Sale en las esperas (la
 tarjeta, la píldora, la primera carga), al recargar, en los estados vacíos, en los errores y en las
 celebraciones. Su gesto se hace una vez y se queda quieta; solo en una espera (`PistoMascot(loop: true)`)
-sigue respirando o husmeando. Junto al total de Inicio queda únicamente el adorno de la temporada
-(`home_season.dart`).
+sigue respirando o husmeando. Junto al total de Inicio queda únicamente la escena de la temporada.
+
+**Las temporadas** visten tres cosas: el color de acción en toda la app (`design/tokens.json`), la p del logo
+en la cabecera de Inicio y una escena a la derecha del total (`core/brand/season_scene.dart`): pinos con luces
+en Navidad, la bandera en septiembre y un atardecer de playa en Semana Santa. Reglas:
+
+- **La escena se apoya en algo.** Sale de detrás de la tarjeta que sigue (el aviso de movimientos o la
+  billetera), que por eso es opaca y le tapa siempre el borde de abajo. Sin billetera, o con el aviso de que
+  faltó una gráfica en medio, no sale.
+- **Manda la cifra.** Si el total es tan largo que la tocaría (`HomeBalance.reach`), no sale. La píldora del
+  mes va por delante, y sus dos frases («Te quedan…», «Te pasaste…») son cortas para dejarle sitio.
+- **Entra una vez**, al abrirse la cortina del arranque, y se queda quieta. Con «reducir animaciones» ya está
+  puesta. Mientras la mascota se asoma al recargar, se atenúa.
+- **La p se viste a 32 px** (28 sin temporada), el mínimo del kit para los accesorios. `PistoLogo(overhang:
+  true)` mide solo las letras: el accesorio sobresale y la palabra no se corre del margen. El logotipo del
+  arranque aterriza sobre esas letras.
+- Lleva los colores y los dos tonos planos de los accesorios de la p. Una temporada nueva se dibuja ahí, y
+  `season_scene_test.dart` comprueba que no asome por debajo ni se meta bajo la cifra; con
+  `--dart-define=SEASON_CAPTURES=<carpeta>` guarda capturas para revisarla a ojo.
 
 **Recargar** (`core/widgets/pisto_refresh.dart`). En Inicio la mascota se asoma por el borde derecho, junto al
 total, según se jala; busca con su lupa mientras llegan los datos, guiña y se va (`RefreshPeek`). No dice
@@ -265,13 +281,16 @@ se alineen dígito a dígito; los titulares grandes quedan proporcionales. Cabec
 y avatar, con el nombre del espacio activo debajo del logo (candado si está protegido), también
 cuando solo hay un espacio. En el perfil, «Cambiar espacio» abre la lista con el activo marcado,
 los candados y las opciones de crear y gestionar espacios, antes del tema y de cerrar sesión.
-Movimientos (`movements_screen.dart`): la búsqueda y el botón de filtros comparten fila (el botón,
-del alto del campo, se llena de tinta y cuenta los filtros puestos; su nombre «Filtros · N» es el
-tooltip y la etiqueta de accesibilidad) y la fila de chips queda solo para el tipo. El saldo es un
-renglón etiqueta/importe. La hoja de detalle lleva sus datos como filas planas con línea fina y un
-solo botón con relleno (Corregir o Restaurar); Anular (en rojo) y Cambios son botones de texto. La
-hoja de filtros usa filas tocables (etiqueta, valor y flecha) que abren un menú, en lugar de
-desplegables con contorno.
+Movimientos (`movements_screen.dart`): todo lo que acota la lista va en **una fila** que se desliza
+(`MovementFilterBar`): la lupa y los filtros Tipo, Fecha, Cuenta, Categoría y Anulados. La lupa abre
+debajo el campo de búsqueda, que solo ocupa sitio mientras se usa; cerrarla quita lo buscado. Un filtro
+puesto se llena de tinta, dice su valor, pasa delante y lleva una «×» que lo quita. Debajo, los totales
+(`MovementTotals`) como texto suelto, sin caja, alineados con el contenido de las tarjetas: con la lista
+entera, lo que salió y entró en el mes (tocarlos filtra ese mes); con filtros, lo que suman, con
+«Quitar filtros». Miden lo mismo en los dos casos para que la lista no se mueva. Antes eran cuatro
+franjas con la misma forma (búsqueda, tipo, filtros y totales) que se llevaban media pantalla. La hoja de detalle lleva sus datos como filas planas con línea fina y un solo botón
+con relleno (Corregir o Restaurar); «Repetir» va al lado en tono neutro, y Anular (en rojo) y Cambios
+son botones de texto. Tocar ahí la categoría o la cuenta filtra la lista por ella.
 
 Estadísticas: se quitó la línea «↑ 3.1 % más · vs. 12 ago – 10 sept», porque el porcentaje ya está
 bajo cada cifra del selector; su frase completa vive en la ayuda de cada pestaña (`comparisons` de
@@ -431,15 +450,32 @@ un hot reload no sustituye los dart-defines.
 La sesión real, persistencia nativa y lectura de la API se deben comprobar en
 emulador/teléfono; las pruebas simuladas no reemplazan esa comprobación.
 
-Movimientos está separado en repositorio/contratos, alta rápida (pantalla completa de tres pasos),
-formulario de corrección y pantalla de historial. La lista agrupa por día
-(`movement_groups.dart`) con neto diario por moneda, muestra cada fila con
-`CategoryDot` + importe con signo (`movement_row.dart`, `core/money_format.dart`) y abre
-el detalle en una hoja. Las categorías del alta se ordenan por uso reciente a partir de
-los últimos 100 movimientos; el buscador de categorías es local. Consume los endpoints compartidos de gastos, ingresos, transferencias,
-correcciones, anulación e historial de revisiones. Incluye filtros por tipo,
-cuenta, categoría, rango de fechas y anulados, paginación de 25 registros y
-totales exactos por moneda. Las fechas del formulario/filtros usan la zona local
+Movimientos está separado en repositorio/contratos, alta rápida (`quick_add_sheet.dart`),
+corrección (la misma hoja) y pantalla de historial. El alta es una sola vista (`movement_flow.dart`):
+fijos arriba, el tipo, el importe (con comas de miles, `GroupedAmountFormatter`) y los botones de fecha
+y nota; en medio, cuenta y categoría; abajo, el teclado entero y «Y otro» / «Guardar». El alto de las
+teclas se ajusta a la pantalla (40–54 px); en una muy baja o con letra grande (más de 1.3) todo se
+desliza junto. Al escribir la nota, el teclado del dispositivo ocupa el sitio del de la hoja. Cerrar,
+volver o pasar a «Varios» con algo escrito pregunta antes; tras una respuesta incierta no, porque
+quizá ya se guardó. «Repetir» abre esta hoja con los datos de un movimiento (`template`) y fecha de
+hoy: es uno nuevo y se confirma al guardar.
+
+La lista agrupa por día (`movement_groups.dart`) con neto diario por moneda, que no se enseña en un día
+a medio cargar. Cada fila es `CategoryDot` + importe con signo (`movement_row.dart`,
+`core/money_format.dart`), con la cuenta una sola vez, y abre el detalle en una hoja. Dos o más ajustes
+de saldo del mismo día van en una fila que se abre; se reconocen por no tener categoría y por su nota
+(«Ajuste de saldo»), porque el servidor no los marca de otra forma. Las categorías del alta se ordenan
+por uso reciente a partir de los últimos 100 movimientos; el buscador de categorías es local. Consume
+los endpoints compartidos de gastos, ingresos, transferencias, correcciones, anulación e historial de
+revisiones.
+
+Reglas de carga de la lista: cambiar un filtro hace **una** petición (cuentas y categorías solo se piden
+al abrir y al actualizar). Mientras llega, las filas anteriores se atenúan y no responden; si falla,
+desaparecen, para no dejar bajo un filtro lo que no le corresponde. Se pagina de 25 en 25; si una página
+falla, se avisa al final y no se vuelve a pedir hasta tocar «Reintentar». Actualizar pide todo lo que ya
+estaba cargado (en páginas de 100) para no perder el sitio. Anular y restaurar van en cola y no esperan
+a que termine una actualización.
+Las fechas del formulario/filtros usan la zona local
 del dispositivo y se envían en UTC; Hasta incluye todo el día seleccionado.
 El formulario solo ofrece recursos activos y transferencias de la misma moneda;
 la creación conserva UUID y payload al reintentar respuestas inciertas.
@@ -464,28 +500,42 @@ la moneda se elige en el cliente (una a la vez) y la API usa la zona horaria del
 cambiar de periodo se conserva el dibujo anterior atenuado y se ignoran las respuestas
 atrasadas o de espacios abandonados. Acceso viewer.
 
-Inicio (`features/home`) es el saldo, cómo va el mes y lo último que anotaste, sin tarjetas:
-1. **Saldo total** (`home_balance.dart`), directo sobre el papel, con el selector de moneda (solo
-   si hay más de una) y el ojo de «Ocultar saldos». Tocarlo abre Cuentas: las cuentas ya no se
-   listan en Inicio.
-2. **Tu mes de un vistazo** (`home_month.dart`): ingresos y gastos en dos columnas,
-   seguidos de un anillo editorial por categoría, directamente sobre el fondo.
-   Se muestran como máximo tres porciones: si hay más categorías, las menores
-   se agrupan en «Otros». Los importes se suman con BigInt; solo el dibujo usa double.
-   El color personalizado de cada categoría se conserva; si falta, se usa una paleta
-   sobria. Tocar una porción o su leyenda actualiza el importe y porcentaje centrales;
-   tocarla de nuevo vuelve al total. «Ver análisis» abre Estadísticas.
-3. **Últimos movimientos** (tres, con «Ver todos»); cada fila muestra también su cuenta.
+Inicio (`features/home`, la pestaña «Billetera») es cuánto tienes, en qué cuentas y lo último que anotaste:
 
-El anillo vive en `home_expense_ring.dart`. Una petición `GET …/statistics` con
-`granularity=month` cubre del día 1 a hoy; no se pide el mes anterior ni una serie
-adicional de saldo. Solo las cuentas son imprescindibles: si el resumen falla,
-se conserva el resto y se ofrece reintentar. Sin gastos hay un mensaje, sin
-porciones ficticias. Mientras carga, un esqueleto circular pulsa suavemente;
-al llegar los datos el anillo se dibuja en 850 ms. La animación no se repite en
-actualizaciones silenciosas ni al seleccionar una categoría. «Quitar animaciones»
-muestra el resultado directamente. «Ocultar saldos» enmascara importes y porcentajes
-y sustituye las porciones por un anillo neutro, sin conservar valores salientes.
+1. **Saldo total** (`home_balance.dart`), directo sobre el papel, con el selector de moneda (solo si hay más
+   de una); el ojo de «Ocultar saldos» está en la barra de arriba. Tocarlo abre Cuentas. Debajo, la píldora
+   de lo que queda del mes (`home_month.dart`), que abre Estadísticas: allí viven el resumen y sus gráficas.
+2. **La billetera** (`home_wallet.dart`): las cuentas abiertas como tarjetas apiladas, la elegida delante y
+   tres asomando. Se cambia deslizando o tocando una de atrás; tocar la de delante abre su detalle.
+3. **Últimos movimientos** de la cuenta de delante, tres. Tocar uno abre su recibo ahí mismo
+   (`movements/movement_detail.dart`, el de Movimientos), con corregir, anular y deshacer; «Ver los 63» abre
+   Movimientos filtrado por esa cuenta y no sale si ya se ven todos.
+
+**La tarjeta de delante** (`accounts/account_front_card.dart`, la misma que en el detalle de la cuenta) dice qué
+es su cifra: «Saldo disponible»; «Debes», en positivo, si es una tarjeta de crédito en rojo; y «… aparte de tu
+total» si la cuenta no suma. Lleva lo que entró y salió en el mes (lo que está en cero no se dice, y si no se
+pudo leer tampoco) y un atajo: «Transferir» o, en una tarjeta de crédito con deuda, «Pagar», que abre una
+transferencia hacia ella desde la última cuenta usada o, si esa no sirve, desde la de más saldo
+(`payingAccount`). El atajo necesita permiso de escritura y otra cuenta de la misma moneda. Con los saldos
+ocultos no se nota si hay deuda.
+
+**El mazo se abre** tocando «2 de 7»: todas las cuentas en dos grupos, las que suman al total de arriba y las
+que van aparte (según la moneda elegida), con las archivadas que aún suman en una línea; así el total siempre
+cuadra con lo que se ve. Elegir una la deja delante y lo cierra; también «Cerrar» y Atrás. Abierto y cerrado son
+la misma estructura (`_stacked` y `_fanned` solo dicen dónde va cada tarjeta), así que cada una viaja de un
+sitio al otro. La escena de la temporada se retira mientras está abierto, porque se quedaría sin suelo.
+
+**La cuenta de delante se recuerda** en este dispositivo (`UsageStore.frontAccount`,
+`pisto.frontAccount.<espacio>`): la última que se trajo al frente o con la que se registró algo. Sin ninguna, la
+de más saldo entre las que suman. «+» desde la billetera empieza con ella; desde otra pestaña, con la última
+usada.
+
+Peticiones: cuentas, categorías, el resumen del mes (`GET …/statistics`, del día 1 a hoy), los tres últimos de la
+cuenta de delante y, con `limit=1` y `from` el día 1, su resumen del mes. Las dos últimas se repiten al cambiar
+de cuenta; el resumen de cada una se guarda hasta la próxima recarga. Solo las cuentas son imprescindibles: si
+falla el resumen se conserva el resto y se ofrece reintentar. `ResponseSnapshot` guarda también el mes de cada
+cuenta, uno por cuenta.
+
 Configuración integra perfil (nombre visible/zona IANA validada por API), datos
 del espacio (nombre/moneda base, solo owner/admin) y tema local. El perfil es
 editable también para member/viewer. La actualización del espacio refresca los

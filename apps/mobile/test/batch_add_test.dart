@@ -51,6 +51,19 @@ class BatchFinance extends FakeFinance {
   ];
 }
 
+/// Guarda el primero y falla en el segundo.
+class _SecondFails extends FakeMovements {
+  @override
+  Future<void> saveMovement(
+    String workspace,
+    Map<String, Object?> data, {
+    String? id,
+  }) {
+    this.fail = saves.length == 1;
+    return super.saveMovement(workspace, data, id: id);
+  }
+}
+
 void main() {
   late FakeMovements repository;
   late MemoryUsageStore usage;
@@ -236,10 +249,97 @@ void main() {
     await tester.tap(find.text('Volver a escribir'));
     await tester.pumpAndSettle();
     expect(find.text('150 almuerzo'), findsOneWidget);
-    await tester.tap(find.byTooltip('Cerrar'));
-    await tester.pumpAndSettle();
-    expect(result, 0);
     expect(repository.saves, isEmpty);
+  });
+
+  group('closing', () {
+    final question = find.text('¿Salir sin guardar?');
+
+    Future<void> close(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> answer(WidgetTester tester, String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('with nothing written just closes', (tester) async {
+      await open(tester);
+      await write(tester, '  \n ');
+      await close(tester);
+      expect(question, findsNothing);
+      expect(result, 0);
+    });
+
+    testWidgets('with a list written asks first, and keeps it', (tester) async {
+      await open(tester);
+      await write(tester, '150 almuerzo\nhola');
+      await close(tester);
+      expect(question, findsOneWidget);
+      expect(find.text('Se perderá lo que llevas escrito.'), findsOneWidget);
+      await answer(tester, 'Seguir aquí');
+      expect(result, isNull);
+      expect(find.text('150 almuerzo\nhola'), findsOneWidget);
+      await close(tester);
+      await answer(tester, 'Descartar');
+      expect(result, 0);
+      expect(find.text('Anotar varios'), findsNothing);
+      expect(repository.saves, isEmpty);
+    });
+
+    testWidgets("the phone's own back asks too, also while reviewing", (
+      tester,
+    ) async {
+      await open(tester);
+      await write(tester, '150 almuerzo');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(question, findsOneWidget);
+      // Volver otra vez cierra la pregunta, no la hoja.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(question, findsNothing);
+      await tester.tap(find.text('Revisar 1 movimiento'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(question, findsOneWidget);
+      await answer(tester, 'Seguir aquí');
+      expect(find.text('Almuerzo'), findsOneWidget);
+      expect(result, isNull);
+    });
+
+    testWidgets('halfway through says what stays, and counts it', (
+      tester,
+    ) async {
+      final halfway = _SecondFails();
+      repository = halfway;
+      await open(tester);
+      await write(tester, '150 almuerzo\n800 gasolina');
+      await tester.tap(find.text('Revisar 2 movimientos'));
+      await tester.pumpAndSettle();
+      await save(tester, 'Guardar 2 movimientos');
+      expect(find.text('Reintentar (1)'), findsOneWidget);
+      await close(tester);
+      expect(
+        find.text('Lo que ya se guardó se queda. Se perderá lo que falta.'),
+        findsOneWidget,
+      );
+      await answer(tester, 'Descartar');
+      expect(result, 1);
+    });
+
+    testWidgets('after saving them all it does not ask', (tester) async {
+      await open(tester);
+      await write(tester, '150 almuerzo');
+      await tester.tap(find.text('Revisar 1 movimiento'));
+      await tester.pumpAndSettle();
+      await save(tester, 'Guardar 1 movimiento');
+      expect(question, findsNothing);
+      expect(result, 1);
+    });
   });
 
   testWidgets('«Varios» in quick add hands over to the batch', (tester) async {

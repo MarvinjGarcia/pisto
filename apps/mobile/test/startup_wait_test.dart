@@ -84,6 +84,20 @@ void main() {
       );
     });
 
+    test('keeps this month of each account, and only this one', () async {
+      final snapshot = ResponseSnapshot(MemorySnapshotStorage());
+      await snapshot.bind('ana');
+      String month(String account, String from) =>
+          '/workspaces/w1/transactions?limit=1&offset=0&includeCancelled=false'
+          '&accountId=$account&from=$from';
+      snapshot.keep(month('cash', '2026-11-01'), 1);
+      snapshot.keep(month('bank', '2026-11-01'), 2);
+      snapshot.keep(month('cash', '2026-12-01'), 3);
+      expect(snapshot.peek(month('cash', '2026-12-01')), 3);
+      expect(snapshot.peek(month('cash', '2026-11-01')), isNull);
+      expect(snapshot.peek(month('bank', '2026-11-01')), 2);
+    });
+
     test('a read inside fromSnapshot never touches the network', () async {
       var requests = 0;
       final snapshot = ResponseSnapshot.active = ResponseSnapshot(

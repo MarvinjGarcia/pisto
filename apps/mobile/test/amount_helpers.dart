@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/core/amount_input.dart';
 import 'package:money_manager/features/movements/amount_keypad.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 
@@ -28,9 +29,26 @@ Future<void> typeAmount(WidgetTester tester, String keys) async {
   }
 }
 
-/// Lo que hay escrito ahora en el importe.
+/// Lo que hay escrito ahora en el importe, sin las comas de miles con que se ve.
 String typedInAmount(WidgetTester tester) =>
+    ungroupAmount(shownInAmount(tester));
+
+/// El importe tal como se ve («1,250.50»).
+String shownInAmount(WidgetTester tester) =>
     tester.widget<TextField>(amountField).controller!.text;
+
+/// Abre el menú de la fecha y elige.
+Future<void> pickDay(WidgetTester tester, String day) async {
+  await tester.tap(find.byKey(movementDateKey));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.ancestor(
+      of: find.text(day),
+      matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
 /// Llena la hoja de alta (importe y categoría) para dejarla lista para guardar.
 Future<void> fillMovement(WidgetTester tester, {String amount = '5'}) async {

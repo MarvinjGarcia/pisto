@@ -94,4 +94,57 @@ void main() {
       expect(result, edited);
     });
   });
+
+  group('with thousands separators', () {
+    TextEditingValue edit(String before, String after, {int? caret}) =>
+        const GroupedAmountFormatter().formatEditUpdate(
+          TextEditingValue(
+            text: before,
+            selection: TextSelection.collapsed(offset: before.length),
+          ),
+          TextEditingValue(
+            text: after,
+            selection: TextSelection.collapsed(offset: caret ?? after.length),
+          ),
+        );
+
+    test('they appear and go away as it is typed and deleted', () {
+      var shown = const TextEditingValue();
+      for (final key in '1250.5'.split('')) {
+        shown = edit(shown.text, '${shown.text}$key');
+      }
+      expect(shown.text, '1,250.5');
+      expect(shown.selection.baseOffset, 7);
+      expect(ungroupAmount(shown.text), '1250.5');
+      expect(edit('1,250', '1,25').text, '125');
+    });
+
+    test('deleting a comma deletes the digit before it', () {
+      expect(edit('1,250', '1250', caret: 1).text, '250');
+    });
+
+    test('in the middle, the caret stays after the same digit', () {
+      final value = edit('1,250', '19,250', caret: 2);
+      expect(value.text, '19,250');
+      expect(value.selection.baseOffset, 2);
+      final longer = edit('250', '2950', caret: 2);
+      expect(longer.text, '2,950');
+      expect(longer.selection.baseOffset, 3);
+    });
+
+    test(
+      'a pasted figure keeps its meaning, and an ambiguous one is refused',
+      () {
+        expect(edit('', '1,250.50').text, '1,250.50');
+        expect(edit('', '1.250,50').text, '1,250.50');
+        expect(edit('', '1250000').text, '1,250,000');
+        expect(edit('7', '12.345').text, '7');
+      },
+    );
+
+    test('the limits are the same as without them', () {
+      expect(edit('123,456,789', '123,456,7890').text, '123,456,789');
+      expect(edit('1,250.50', '1,250.505').text, '1,250.50');
+    });
+  });
 }

@@ -136,6 +136,7 @@ class _PistoRefreshState extends State<PistoRefresh>
         _status == RefreshIndicatorStatus.armed;
     if (!dragging) return false;
     _reach = math.max(60, notification.metrics.viewportDimension / 6);
+    final pulled = _pull.value > 0;
     if (notification is OverscrollNotification) {
       _pull.value = math.max(0, _pull.value - notification.overscroll);
     } else if (notification is ScrollUpdateNotification) {
@@ -144,6 +145,7 @@ class _PistoRefreshState extends State<PistoRefresh>
           ? -pixels
           : math.max(0, _pull.value - (notification.scrollDelta ?? 0));
     }
+    if (pulled != _pull.value > 0) setState(() {});
     _tell(RefreshPhase.pulling);
     return false;
   }
@@ -151,8 +153,10 @@ class _PistoRefreshState extends State<PistoRefresh>
   @override
   Widget build(BuildContext context) {
     final status = _status;
+    // `drag` empieza con cualquier arrastre desde arriba, también el que baja por
+    // la lista: solo asoma si de verdad se está jalando.
     final visible =
-        status == RefreshIndicatorStatus.drag ||
+        (status == RefreshIndicatorStatus.drag && _pull.value > 0) ||
         status == RefreshIndicatorStatus.armed ||
         status == RefreshIndicatorStatus.snap ||
         status == RefreshIndicatorStatus.refresh;

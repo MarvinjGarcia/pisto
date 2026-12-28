@@ -21,6 +21,7 @@ import 'package:money_manager/features/categories/category_suggestions.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
+import 'movement_filter_helpers.dart';
 import 'catalog_test.dart' show CatalogFake, showForm, viewer, workspace;
 import 'quick_add_test.dart' show ScriptedMovements;
 
@@ -1065,7 +1066,7 @@ void main() {
         await render(tester, workspace);
         expect(find.text('Aún no hay movimientos'), findsOneWidget);
         expect(find.textContaining('botón «+»'), findsOneWidget);
-        expect(find.text('Limpiar filtros'), findsNothing);
+        expect(find.text('Quitar filtros'), findsNothing);
       },
     );
 
@@ -1081,13 +1082,13 @@ void main() {
       tester,
     ) async {
       await render(tester, workspace);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
+      await chooseKind(tester, 'expense');
       await tester.pumpAndSettle();
       expect(
         find.text('No hay movimientos para estos filtros.'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Limpiar filtros'));
+      await tester.tap(find.text('Quitar filtros'));
       await tester.pumpAndSettle();
       expect(find.text('Aún no hay movimientos'), findsOneWidget);
     });

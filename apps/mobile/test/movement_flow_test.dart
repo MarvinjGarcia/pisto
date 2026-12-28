@@ -194,23 +194,22 @@ void main() {
           .isSelected,
       ui.Tristate.isTrue,
     );
-    await tester.ensureVisible(find.text('Ayer'));
-    await tester.tap(find.text('Ayer'));
-    await tester.ensureVisible(find.text('Añadir nota'));
+    await pickDay(tester, 'Ayer');
     await tester.tap(find.text('Añadir nota'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Nota'), 'Almuerzo');
     await tester.pump();
     expect(typedInAmount(tester), '25');
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Ayer'))
-          .selected,
-      isTrue,
-    );
     await tester.tap(find.text('Guardar gasto'));
     await tester.pumpAndSettle();
     expect(repository.saves.single['note'], 'Almuerzo');
+    final when = DateTime.parse(repository.saves.single['occurredAt'] as String)
+        .toLocal();
+    final now = DateTime.now();
+    expect(
+      DateTime(when.year, when.month, when.day),
+      DateTime(now.year, now.month, now.day - 1),
+    );
     expect(repository.saves.single['amountMinor'], '2500');
     semantics.dispose();
   });

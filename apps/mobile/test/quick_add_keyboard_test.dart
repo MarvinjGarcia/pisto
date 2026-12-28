@@ -109,7 +109,7 @@ void main() {
       await tester.enterText(amountField, '1,250.50');
       await tester.pump();
       expect(typedInAmount(tester), '1250.50');
-      expect(find.text('HNL 1,250.50 · hoy'), findsOneWidget);
+      expect(shownInAmount(tester), '1,250.50');
       // Más de dos decimales, de nueve cifras o ambiguo: no se recorta ni se adivina, se rechaza.
       await tester.enterText(amountField, '12.345');
       await tester.pump();
@@ -164,7 +164,6 @@ void main() {
     await tester.ensureVisible(find.text('Comida'));
     await tester.tap(find.text('Comida'));
     await tester.pump();
-    // Con el teclado abierto la hoja se desplaza: se baja hasta el botón.
     await tester.ensureVisible(find.text('Añadir nota'));
     await tester.tap(find.text('Añadir nota'));
     await tester.pumpAndSettle();
@@ -179,12 +178,9 @@ void main() {
   ) async {
     await open(tester);
     await fillMovement(tester, amount: '8');
-    // Se pasa a otro paso (el día) y el teclado se esconde.
-    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Hoy'));
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Hoy'));
-    await tester.pump();
+    // Elegir la categoría esconde el teclado.
     expect(tester.testTextInput.isVisible, isFalse);
-    await tester.tap(find.text('Guardar y añadir otro'));
+    await tester.tap(find.text('Y otro'));
     await tester.pumpAndSettle();
     expect(typedInAmount(tester), '');
     expect(focused(tester), isTrue);

@@ -77,6 +77,37 @@ class MoneyText extends StatefulWidget {
   /// Por ejemplo, tachado para un movimiento anulado.
   final TextDecoration? decoration;
 
+  /// Lo que ocupa a lo ancho [value] entero, sin encoger, con las mismas letras
+  /// con que se pinta. Para saber si a su lado cabe algo más.
+  static double widthOf(
+    BuildContext context,
+    BigInt value,
+    String currency, {
+    double size = 32,
+    FontWeight weight = FontWeight.w700,
+    bool spacedSymbol = false,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(
+        style: DefaultTextStyle.of(context).style,
+        children: [
+          _moneySpan(
+            moneyParts(value, currency),
+            size: size,
+            weight: weight,
+            spacedSymbol: spacedSymbol,
+          ),
+        ],
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   @override
   State<MoneyText> createState() => _MoneyTextState();
 }
@@ -200,40 +231,63 @@ class _MoneyTextState extends State<MoneyText> {
       // El signo sigue al valor real: mientras rueda de −5 a +5 no parpadea.
       negative: widget.value.isNegative,
     );
-    final lead = widget.spacedSymbol && !parts.lead.endsWith(' ')
-        ? '${parts.lead} '
-        : parts.lead;
-    final small = TextStyle(
-      fontSize: widget.size * .5,
-      fontWeight: FontWeight.w600,
-      color: soft,
-      letterSpacing: 0,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
     return Text.rich(
-      TextSpan(
-        style: TextStyle(decoration: widget.decoration, decorationColor: base),
-        children: [
-          // Oculto, solo la máscara: igual que el resto de importes ocultos.
-          if (!widget.hidden) TextSpan(text: lead, style: small),
-          TextSpan(
-            text: widget.hidden ? maskedAmount : parts.units,
-            style: TextStyle(
-              fontSize: widget.size,
-              height: 1.1,
-              fontWeight: widget.weight,
-              letterSpacing: -widget.size * .025,
-              color: base,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          if (!widget.hidden) TextSpan(text: parts.cents, style: small),
-        ],
+      _moneySpan(
+        parts,
+        size: widget.size,
+        weight: widget.weight,
+        spacedSymbol: widget.spacedSymbol,
+        hidden: widget.hidden,
+        color: base,
+        softColor: soft,
+        decoration: widget.decoration,
       ),
       maxLines: 1,
       softWrap: false,
     );
   }
+}
+
+/// Las letras de un importe: la cifra grande y, a la mitad, el símbolo y los
+/// centavos. Con [hidden], solo la máscara, como el resto de importes ocultos.
+TextSpan _moneySpan(
+  ({String lead, String units, String cents}) parts, {
+  required double size,
+  required FontWeight weight,
+  required bool spacedSymbol,
+  bool hidden = false,
+  Color? color,
+  Color? softColor,
+  TextDecoration? decoration,
+}) {
+  final lead = spacedSymbol && !parts.lead.endsWith(' ')
+      ? '${parts.lead} '
+      : parts.lead;
+  final small = TextStyle(
+    fontSize: size * .5,
+    fontWeight: FontWeight.w600,
+    color: softColor,
+    letterSpacing: 0,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+  return TextSpan(
+    style: TextStyle(decoration: decoration, decorationColor: color),
+    children: [
+      if (!hidden) TextSpan(text: lead, style: small),
+      TextSpan(
+        text: hidden ? maskedAmount : parts.units,
+        style: TextStyle(
+          fontSize: size,
+          height: 1.1,
+          fontWeight: weight,
+          letterSpacing: -size * .025,
+          color: color,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      if (!hidden) TextSpan(text: parts.cents, style: small),
+    ],
+  );
 }
 
 /// Las tres piezas de [formatAmount]: lo que va delante de la cifra (signo,

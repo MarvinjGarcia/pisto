@@ -58,7 +58,13 @@ class ResponseSnapshot {
     RegExp(r'^/workspaces/[^/]+/categories\?status=all$'),
     RegExp(r'^/workspaces/[^/]+/statistics\?'),
     RegExp(r'^/workspaces/[^/]+/transactions\?limit=3&offset=0&'),
+    _monthOfAccount,
   ];
+
+  /// Lo que entró y salió en el mes por una cuenta (la tarjeta de delante).
+  static final _monthOfAccount = RegExp(
+    r'^/workspaces/[^/]+/transactions\?limit=1&offset=0&.*accountId=.*from=',
+  );
 
   /// Solo lo que pinta el arranque; el resto de la app siempre va al servidor.
   static bool keeps(String path) => _kept.any((rule) => rule.hasMatch(path));
@@ -116,6 +122,11 @@ class ResponseSnapshot {
       // Un solo resumen por espacio: los de otros días se reemplazan.
       final base = path.split('?').first;
       _bodies.removeWhere((key, _) => key.startsWith('$base?'));
+    }
+    if (_monthOfAccount.hasMatch(path)) {
+      // Uno por cuenta: el del mes pasado ya no se enseña.
+      final base = path.split('from=').first;
+      _bodies.removeWhere((key, _) => key.startsWith('${base}from='));
     }
     _bodies[path] = body;
     _save?.cancel();
