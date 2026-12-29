@@ -12,11 +12,12 @@ import { expenses, wallet } from './sample'
 // `step`: cuántos de los cuatro toques van.
 const props = defineProps<{ step: number }>()
 const amount = computed(() => ['', '4', '45'][props.step] ?? '45')
-const cards = [...wallet].reverse()
+// Las dos que caben enteras: la tercera quedaría cortada por el borde.
+const cards = [...wallet].reverse().slice(0, 2)
 const kinds = [
   { value: 'expense', label: 'Gasto' },
   { value: 'income', label: 'Ingreso' },
-  { value: 'transfer', label: 'Transferencia' },
+  { value: 'transfer', label: 'Transferir' },
 ] as const
 const preview = computed(() =>
   amount.value

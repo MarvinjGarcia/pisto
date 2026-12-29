@@ -41,11 +41,32 @@ afterEach(() => {
 describe('Landing', () => {
   it('says what Pisto is for and invites to create an account or to enter', async () => {
     await mountHome()
-    expect(wrapper!.get('h1').text()).toBe('Sabe a dónde se va tu pisto.')
+    expect(wrapper!.get('h1').text()).toBe('¿En qué se te va el pisto?')
     const hrefs = wrapper!.findAll('.hero-actions a').map((a) => a.attributes('href'))
     expect(hrefs).toEqual(['/login?modo=registro', '/login'])
+    // La moneda mordida va con la pregunta, y no se lee.
+    expect(wrapper!.get('h1 .bite-coin').attributes('aria-hidden')).toBe('true')
     expect(wrapper!.findAll('.feature')).toHaveLength(4)
-    expect(wrapper!.text()).toContain('Cada moneda, en su sitio.')
+    expect(wrapper!.text()).toContain('Cuánto tienes y dónde lo tienes')
+  })
+
+  it('gives every section its own ground, never the same as the one above', async () => {
+    await mountHome()
+    const grounds = wrapper!.findAll('.landing > *').map((section) => {
+      const names = section.classes()
+      return names.find((name) => name.startsWith('is-') && name !== 'is-flip') ?? names[0]
+    })
+    expect(grounds).toEqual([
+      'hero',
+      'strip',
+      'is-green',
+      'is-amber',
+      'feature',
+      'is-blue',
+      'extras',
+      'closing',
+      'landing-foot',
+    ])
   })
 
   it('shows today’s wallet with made-up data that adds up', async () => {
@@ -69,6 +90,8 @@ describe('Landing', () => {
     const phone = wrapper!.get('.phone')
     expect(phone.get<HTMLInputElement>('.amount-input').element.value).toBe('45')
     expect(phone.get('.tile.is-selected').text()).toBe('Café')
+    // Solo las que caben enteras en la pantalla del teléfono.
+    expect(phone.findAll('.mini-card')).toHaveLength(2)
     expect(phone.get('.mini-card.is-selected').text()).toContain('Quedan L 3,195.00')
   })
 
@@ -94,6 +117,8 @@ describe('Landing', () => {
       expect(mock.get('.is-front .wallet-landing').text()).toBe('−L 45.00')
       expect(mock.get('.is-front').text()).toContain('3,195')
       expect(mock.get('.movement-row').text()).toContain('Café')
+      // Entra uno y sale otro: la portada no cambia de alto.
+      expect(mock.findAll('.movement-row')).toHaveLength(2)
     } finally {
       vi.unstubAllGlobals()
       vi.useRealTimers()
@@ -124,6 +149,8 @@ describe('Landing', () => {
     const [movements, notices, accounts, stats] = wrapper!.findAll('.shot')
     expect(movements!.findAll('.day-group')).toHaveLength(2)
     expect(movements!.text()).toContain('−L 1,295.00')
+    // El aviso que sale al guardar, no el de anular: es el café de la lista.
+    expect(movements!.get('.toast').text()).toMatch(/^Gasto de L 45\.00 en Efectivo\s*Deshacer$/)
     expect(notices!.findAll('.pending-row')).toHaveLength(3)
     expect(notices!.findAll('.plain-dot.is-missing')).toHaveLength(1)
     expect(notices!.text()).toContain('Confirmar 2 listos')
@@ -164,22 +191,22 @@ describe('Landing', () => {
   it('tells each feature in words, with facts taken from the app', async () => {
     await mountHome()
     expect(wrapper!.findAll('.feature-copy h2').map((h) => h.text())).toEqual([
-      'Anotar es cuestión de segundos.',
-      'Lo que avisa tu banco, casi anotado.',
-      'Cada moneda, en su sitio.',
-      'Tu mes, de un vistazo.',
+      'Anota el gasto antes de guardar el vuelto',
+      'Las compras con tarjeta llegan solas',
+      'Cuánto tienes y dónde lo tienes',
+      'Mira si vas gastando más que el mes pasado',
     ])
-    expect(wrapper!.findAll('.ticks li')).toHaveLength(12)
+    expect(wrapper!.findAll('.ticks li')).toHaveLength(10)
     expect(wrapper!.get('.strip-title').text()).toContain(
       `${categoryIconCatalog.length} iconos y ${categoryPalette.length} colores`,
     )
     expect(wrapper!.findAll('.extras dt').map((n) => n.text())).toEqual([
-      'A tu gusto',
-      'Espacios separados',
-      'Tus datos son tuyos',
-      'Trae lo que ya tenías',
-      'Ctrl + K',
-      'También en el celular',
+      'Tres temas',
+      'Lo personal y lo del negocio',
+      'Respaldo',
+      '¿Vienes de Money Manager?',
+      'Atajo de teclado',
+      'En el celular',
     ])
   })
 

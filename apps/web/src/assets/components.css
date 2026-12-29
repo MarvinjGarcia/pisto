@@ -19,6 +19,7 @@
 }
 .movement-list,
 .account-list {
+  position: relative;
   margin: 0;
   padding: 0;
   overflow: clip;

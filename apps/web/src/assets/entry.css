@@ -375,11 +375,12 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.35rem 0.1rem;
 }
+/* El aire bajo el icono deja sitio al marco de la elegida (5.5 px), que así no toca el nombre. */
 .tile {
   display: grid;
   align-content: start;
   justify-items: center;
-  gap: 0.3rem;
+  gap: 0.5rem;
   min-width: 0;
   padding: 0.35rem 0;
   border: 0;

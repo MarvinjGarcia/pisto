@@ -309,3 +309,15 @@
     display: none;
   }
 }
+/* Lo que es, entero en su línea: «sugerida» no se queda sola. En el celular va debajo del banco. */
+.pending-what {
+  display: inline-block;
+}
+@media (max-width: 560px) {
+  .pending-dot {
+    display: none;
+  }
+  .pending-what {
+    display: block;
+  }
+}

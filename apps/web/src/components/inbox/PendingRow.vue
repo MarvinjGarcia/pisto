@@ -31,14 +31,12 @@ const amount = computed(() => {
     signed: !transfer.value,
   })
 })
-const detail = computed(() =>
-  [
-    sourceOf(props.item),
+const detail = computed(
+  () =>
     missing.value ||
-      (transfer.value
-        ? 'Transferencia'
-        : `${props.category?.name}${props.draft.guessed ? ' · sugerida' : ''}`),
-  ].join(' · '),
+    (transfer.value
+      ? 'Transferencia'
+      : `${props.category?.name}${props.draft.guessed ? ' · sugerida' : ''}`),
 )
 const warning = computed(() =>
   props.item.duplicate
@@ -84,7 +82,10 @@ const symbol = computed(() =>
     </Transition>
     <span class="movement-text">
       <span class="movement-title">{{ draft.note.trim() || providerName(item) }}</span>
-      <span class="movement-sub" :class="{ 'is-missing': missing }">{{ detail }}</span>
+      <span class="movement-sub" :class="{ 'is-missing': missing }"
+        >{{ sourceOf(item) }}<span class="pending-dot"> · </span
+        ><span class="pending-what">{{ detail }}</span></span
+      >
       <span v-if="warning" class="pending-warning">
         <Copy :size="13" aria-hidden="true" />{{ warning }}
       </span>

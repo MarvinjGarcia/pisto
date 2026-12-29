@@ -49,7 +49,7 @@ const notices = [
 
 <template>
   <SampleFrame>
-    <p class="pending-hint small">A 1 le falta la cuenta o la categoría.</p>
+    <h2>Por confirmar</h2>
     <div class="day-group">
       <h2 class="day-head">Hoy</h2>
       <ul class="movement-list">

@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { ChevronDown, Search, X } from '@lucide/vue'
+import { formatAmount } from '../../lib/money'
 import { groupByDay } from '../../lib/movementView'
 import DayCard from '../movements/DayCard.vue'
 import { accounts, categories, sampleMovement } from './sample'
 import SampleFrame from './SampleFrame.vue'
 
-// «Movimientos» con datos de ejemplo: los filtros, una tarjeta por día y el aviso con «Deshacer».
+// «Movimientos» con datos de ejemplo: los filtros, una tarjeta por día y el aviso de lo recién guardado, con «Deshacer».
 const days = groupByDay([
   sampleMovement('coffee', '', '-4500', 'cash'),
-  sampleMovement('market', 'Supermercado', '-125000', 'cash'),
-  sampleMovement('salary', 'Pago quincenal', '1400000', 'bank', 1),
+  sampleMovement('market', 'Súper', '-125000', 'cash'),
+  sampleMovement('salary', 'Quincena', '1400000', 'bank', 1),
   sampleMovement('fuel', 'Tanque lleno', '-90000', 'card', 1),
 ])
 </script>
@@ -37,7 +38,7 @@ const days = groupByDay([
       :accounts="accounts"
     />
     <div class="toast shot-toast">
-      <span class="toast-text">Movimiento anulado.</span>
+      <span class="toast-text">Gasto de {{ formatAmount(4500n, 'HNL') }} en Efectivo</span>
       <span class="toast-action">Deshacer</span>
     </div>
   </SampleFrame>

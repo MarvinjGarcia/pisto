@@ -10,7 +10,7 @@ marca foco y selección, el ingreso va en verde, el gasto en tinta y el rojo sol
 
 | Ruta | Pantalla | Notas |
 | --- | --- | --- |
-| `/` | Landing (`views/HomeView.vue`) | Portada con la Billetera, el teléfono que anota un café en cuatro toques y la moneda mordida; tira de categorías, cuatro funciones con su pantalla al lado (Movimientos, Por confirmar, cuentas, Estadísticas), «y además…», cierre en banda de tinta y pie. Con sesión ofrece «Abrir Pisto». Ver «Landing». |
+| `/` | Landing (`views/HomeView.vue`) | Portada con la Billetera, el teléfono que anota un café en cuatro toques y la moneda mordida; tira de categorías, cuatro funciones con su pantalla al lado (Movimientos, Por confirmar, cuentas, Estadísticas), «también trae», cierre en banda de tinta y pie. Con sesión ofrece «Abrir Pisto». Ver «Landing». |
 | `/login` | Acceso (`views/LoginView.vue`) | Tres modos: iniciar sesión, crear cuenta y recuperar contraseña (`?modo=registro` / `?modo=recuperar`). |
 | `/restablecer` | Contraseña nueva (`views/ResetPasswordView.vue`) | Destino del correo de recuperación; sin sesión temporal muestra «Este enlace ya no sirve». |
 | `/dashboard` | Billetera | Total por moneda, lo que queda del mes, las cuentas como tarjetas (`WalletStack`) y los últimos movimientos de la que va delante; saldo en 30 días. En escritorio, la billetera a un lado y los movimientos al otro. |
@@ -141,12 +141,21 @@ Todo lo que parece captura son los componentes de la propia web con datos invent
 sí (`components/landing/sample.ts`): si una pantalla cambia, su muestra cambia con ella. `HeroArt` reúne
 `WalletMock` (la Billetera, con `WalletStack`) y `PhoneMock` (la hoja de Registrar a 360 px, reducida con
 `transform`): el teléfono anota un café en cuatro toques (4, 5, Café, Guardar) y el importe cae sobre su
-tarjeta; pasa una vez, y sin movimiento o en pantallas de menos de 561 px (donde no hay teléfono) se ve
+tarjeta; pasa una vez, y sin movimiento o en pantallas de menos de 701 px (donde no hay teléfono) se ve
 todo ya puesto. Luego, `MovementsShot`, `NoticesShot`, `AccountsShot` y `StatsShot`, dentro de
 `SampleFrame`, que las deja quietas hasta que se ven, y `CategoryStrip`. Solo se copian a mano los
 filtros, la fecha y la nota: los de verdad arrastrarían los menús. Son decorativas (`aria-hidden` +
 `inert`): el texto de la página cuenta lo mismo y nada de ellas entra en el orden de tabulación. Los
 números de iconos y colores salen de sus catálogos; lo demás que se afirma tiene que existir en la web.
+Cada sección ocupa todo el ancho con su propio fondo (`--band` en `public.css`), y el cambio de una a otra
+es un corte recto, sin esquinas ni sombra: papel, gris cálido, verde y azul de cuenta, ámbar, blanco, papel
+y tinta. Dos seguidas nunca llevan el mismo; las de color de cuenta llevan de fondo el dibujo de su tarjeta.
+El dibujo de fondo queda del lado de la muestra y se borra antes de llegar al texto.
+
+En las muestras nada sale a medias: los filtros que no caben enteros no se ven, el teléfono enseña dos cuentas
+enteras. En la portada, el teléfono (derecho, con su rótulo encima) y la billetera son dos columnas que acaban
+a la misma altura, y la moneda mordida va pegada a la pregunta del título, no suelta. Los textos cuentan lo que hace la app con las palabras de quien la
+usa («el vuelto», «se te juntaron»), sin lemas ni adjetivos, y cada dato se comprueba en el código.
 `BiteCoin` es la ilustración de marca: la moneda con una mordida, como la «o» del logotipo, dibujada con
 los colores del tema (en la banda de cierre se invierte). Las notas «a mano» usan Caveat 600 reducida
 al latín español (≈16 KB, `assets/fonts/caveat-600-subset.woff2`, licencia OFL en `CAVEAT-OFL.txt`); es
@@ -221,7 +230,7 @@ comandos y la cabecera pública (`ThemeControl`).
 
 Presupuesto medido con `npm run bundle:check` (parte de `npm run check`, después de `build`; mide los
 archivos de `apps/web/dist` con gzip): **carga inicial ≤ 170 KB** (HTML, JS precargado y CSS de la
-primera pantalla) y **total ≤ 300 KB**. Medido el 2026-12-29: inicial ≈ 143 KB, total ≈ 299.7 KB en
+primera pantalla) y **total ≤ 300 KB**. Medido el 2026-12-29: inicial ≈ 143 KB, total ≈ 299.9 KB en
 63 archivos: no queda margen, lo próximo que se añada tendrá que recortar algo. Una pantalla de dentro baja ≈ 171–174 KB en unos 23 archivos, contando la carga inicial; la landing,
 144 KB. `vite.config.ts` junta los iconos y lo que usan cuatro pantallas o más: sin eso eran 104 archivos y el
 total no cabía. También quita al compilar las claves internas de los iconos (`plainIcons`, casi 3 KB). Si se toca esa regla, medir también lo que baja cada pantalla, no solo el total. Si se supera el

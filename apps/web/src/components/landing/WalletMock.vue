@@ -22,11 +22,12 @@ const cards = computed(() =>
   ),
 )
 const recent = [
-  sampleMovement('market', 'Supermercado', '-125000', 'cash'),
+  sampleMovement('market', 'Súper', '-125000', 'cash'),
   sampleMovement('taxi', 'Taxi al trabajo', '-8000', 'cash', 1),
 ]
+/** Siempre dos: el café entra arriba y el más viejo sale, sin que la portada cambie de alto. */
 const rows = computed(() =>
-  props.spent ? [sampleMovement('coffee', '', String(-coffee), 'cash'), ...recent] : recent,
+  props.spent ? [sampleMovement('coffee', '', String(-coffee), 'cash'), recent[0]!] : recent,
 )
 const now = new Date()
 </script>

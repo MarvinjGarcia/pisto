@@ -60,7 +60,7 @@ nota, el lema suena a eslogan genérico y no usa la palabra que le da carácter 
 - usa el propio nombre y la palabra local para dinero, así que se entiende y se recuerda a la vez;
 - dice lo que hace la app (ordenar) en cuatro palabras, sin adjetivos;
 - es corto: cabe como subtítulo de ficha de tienda, bajo el logotipo del acceso y en el pie de la web;
-- acompaña al titular de la landing («Sabe a dónde se va tu pisto.») sin repetirlo.
+- acompaña al titular de la landing («¿En qué se te va el pisto?») sin repetirlo.
 
 Va como texto real: constante `pistoTagline` en la app (`core/brand/tagline.dart`) y `tagline` en la web
 (`lib/brand.ts`); cambiarlo es tocar un solo sitio por plataforma. Las iniciales M y G dejan de llevarse
