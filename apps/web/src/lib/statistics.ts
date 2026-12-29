@@ -43,6 +43,20 @@ export interface Statistics {
   categories: CategoryTotal[]
   previous: PreviousPeriod | null
 }
+/** Lo que suman los movimientos con una misma nota («Netflix»). */
+export interface NoteTotal {
+  note: string
+  amount: bigint
+  count: number
+}
+/** En qué se fue una categoría, nota por nota. */
+export interface CategoryNotes {
+  items: NoteTotal[]
+  /** Los que no tienen nota, los que no caben en `items` y todos juntos. */
+  unnamed: Omit<NoteTotal, 'note'>
+  rest: Omit<NoteTotal, 'note'>
+  total: Omit<NoteTotal, 'note'>
+}
 export interface BalancePoint {
   period: Date
   end: Date
@@ -149,7 +163,7 @@ export interface StatisticsFilters {
   granularity?: Granularity
   compare?: 'previous'
 }
-const query = (filters: StatisticsFilters) => {
+const query = (filters: object) => {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
   return params.toString()
@@ -165,6 +179,34 @@ export async function getStatistics(
       { signal },
     ),
   )
+}
+export interface CategoryNotesFilters {
+  from: string
+  to: string
+  kind: string
+  categoryId: string
+  currency: string
+  accountId?: string
+}
+export async function getCategoryNotes(
+  workspaceId: string,
+  filters: CategoryNotesFilters,
+  signal?: AbortSignal,
+): Promise<CategoryNotes> {
+  const data = await apiRequest<Raw>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/statistics/category-notes?${query(filters)}`,
+    { signal },
+  )
+  const sum = (row: unknown) => {
+    const { amount, count } = row as Raw
+    return { amount: big(amount), count: Number(count) }
+  }
+  return {
+    items: (data.items as Raw[]).map((row) => ({ note: String(row.note ?? ''), ...sum(row) })),
+    unnamed: sum(data.unnamed),
+    rest: sum(data.rest),
+    total: sum(data.total),
+  }
 }
 export async function getBalanceSeries(
   workspaceId: string,

@@ -12,6 +12,8 @@ Propietarios y administradores pueden editar nombre y moneda base. Cambiar esta 
 
 La selección se recuerda por usuario y dispositivo; si ya no tiene acceso al espacio recordado se elige uno disponible. La web también admite enlaces con `?workspace=<id>` y mantiene ese parámetro al cambiar. La app usa preferencias locales, no datos financieros ni tokens. No se reutiliza la antigua preferencia web global entre usuarios.
 
+Cada espacio tiene un color y un icono para reconocerlo. Se guardan solo en el teléfono o navegador donde se eligen; sin elegirlos, se proponen por el nombre y el orden. Cualquiera puede cambiarlos, también quien solo puede mirar.
+
 Al cambiar de espacio se reconstruyen las pantallas financieras para evitar mezclar datos. La web avisa si se ha interactuado con un formulario o está abierto el panel de movimientos; no cambia mientras haya una escritura de API en curso. En la app se cambia desde la pantalla principal: las pantallas de edición se abren encima y no tienen ese selector; el formulario de espacios avisa antes de descartar cambios y bloquea la salida mientras guarda. Los formularios de movimientos muestran su espacio destino.
 
 Los respaldos importados se seleccionan automáticamente al terminar, en ambas plataformas. No hay eliminación, archivado de espacios ni gestión de invitaciones en este alcance.

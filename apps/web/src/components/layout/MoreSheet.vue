@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { X } from '@lucide/vue'
 import {
   DialogClose,
@@ -9,11 +10,32 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { manageLinks, settingsLink } from '../../layouts/navigation'
+import { inboxLink, manageLinks, settingsLink } from '../../layouts/navigation'
+import { backupIsOld, lastBackupText, readLastBackup } from '../../lib/lastBackup'
+import { useWorkspace } from '../../modules/finance/workspace'
+import { useInboxStore } from '../../stores/inbox'
+import PendingBanner from '../inbox/PendingBanner.vue'
 
-defineProps<{ open: boolean }>()
+const props = defineProps<{ open: boolean; canWrite: boolean }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
-const links = [...manageLinks, settingsLink]
+const [accounts, categories, ...rest] = manageLinks
+// Como en la app: Cuentas y Categorías, que se abren más, en grande; lo demás, en una lista.
+// Con avisos por confirmar los anuncia la franja de arriba; sin ninguno, se llega a ellos desde la
+// lista: ahí se conectan.
+const inbox = useInboxStore()
+const groups = computed(() => [
+  { class: 'more-tiles', links: [accounts!, categories!] },
+  {
+    class: 'more-list',
+    links: [...(props.canWrite && !inbox.count ? [inboxLink] : []), ...rest, settingsLink],
+  },
+])
+/** Respaldos dice cuándo fue el último; si ya toca otro, en ámbar. */
+const workspace = useWorkspace()
+const last = computed(() =>
+  props.open && workspace.value ? readLastBackup(workspace.value.id) : null,
+)
+const backups = manageLinks[3]!
 </script>
 
 <template>
@@ -28,19 +50,31 @@ const links = [...manageLinks, settingsLink]
           /></DialogClose>
         </div>
         <DialogDescription class="visually-hidden">
-          Espacios, cuentas, categorías, respaldos y configuración.
+          Avisos del banco, cuentas, categorías, espacios, respaldos y configuración.
         </DialogDescription>
-        <nav class="more-list" aria-label="Más opciones">
-          <RouterLink
-            v-for="link in links"
-            :key="link.to"
-            :to="link.to"
-            class="more-item"
-            @click="emit('update:open', false)"
-          >
-            <component :is="link.icon" :size="20" aria-hidden="true" />
-            {{ link.label }}
-          </RouterLink>
+        <nav class="more-groups" aria-label="Más opciones">
+          <PendingBanner compact @click="emit('update:open', false)" />
+          <div v-for="group in groups" :key="group.class" :class="group.class">
+            <RouterLink
+              v-for="link in group.links"
+              :key="link.to"
+              :to="link.to"
+              class="more-item"
+              active-class="is-active"
+              @click="emit('update:open', false)"
+            >
+              <component :is="link.icon" :size="22" aria-hidden="true" />
+              <span class="more-name">{{ link.label }}</span>
+              <span
+                v-if="link === backups && last"
+                class="more-hint"
+                :class="{ 'is-old': backupIsOld(last) }"
+              >
+                Guardado {{ lastBackupText(last) }}
+              </span>
+              <span v-else class="more-hint">{{ link.hint }}</span>
+            </RouterLink>
+          </div>
         </nav>
       </DialogContent>
     </DialogPortal>

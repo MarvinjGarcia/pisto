@@ -4,17 +4,6 @@
 /** Importe en unidades mayores para dibujar (nunca para mostrar ni sumar). */
 export const drawValue = (minor: bigint): number => Number(minor) / 100
 
-/** Texto corto para ejes: «950», «1.5 mil», «12 mil», «1.2 M». */
-export function compactAmount(units: number): string {
-  const sign = units < 0 ? '−' : ''
-  const value = Math.abs(units)
-  const trim = (v: number) => v.toFixed(1).replace(/\.0$/, '')
-  if (value >= 1e6) return `${sign}${trim(value / 1e6)} M`
-  if (value >= 1e4) return `${sign}${Math.round(value / 1e3)} mil`
-  if (value >= 1e3) return `${sign}${trim(value / 1e3)} mil`
-  return `${sign}${Math.round(value)}`
-}
-
 /** Porcentaje con un decimal exacto («12.3 %») con aritmética entera. */
 export function formatPercent(part: bigint, whole: bigint): string {
   if (whole <= 0n) return '0.0 %'
@@ -23,36 +12,23 @@ export function formatPercent(part: bigint, whole: bigint): string {
 }
 
 /**
- * Variación porcentual entre dos importes no negativos, con un decimal. Es `null` cuando no hay
- * base de comparación (el periodo anterior fue cero).
+ * El porcentaje entero de cada importe, repartido para que juntos sumen 100: lo que falta por
+ * redondear va a los que más cerca estaban del siguiente.
  */
-export function variationPercent(current: bigint, previous: bigint): number | null {
-  if (previous <= 0n) return null
-  const diff = current - previous
-  const tenths = Number((diff * 2000n + (diff < 0n ? -previous : previous)) / (previous * 2n))
-  return tenths / 10
+export function wholePercents(amounts: bigint[]): number[] {
+  const total = amounts.reduce((sum, amount) => sum + amount, 0n)
+  if (total <= 0n) return amounts.map(() => 0)
+  const shares = amounts.map((amount) => Number((amount * 100n) / total))
+  const left = 100 - shares.reduce((sum, share) => sum + share, 0)
+  const rest = (i: number) => (amounts[i]! * 100n) % total
+  const order = amounts.map((_, i) => i)
+  order.sort((a, b) => (rest(a) === rest(b) ? a - b : rest(a) < rest(b) ? 1 : -1))
+  for (const i of order.slice(0, left)) shares[i]!++
+  return shares
 }
-
-/** «12.3 %» sin signo (el sentido lo dan la flecha y el texto). */
-export const formatVariation = (percent: number) => `${Math.abs(percent).toFixed(1)} %`
-
-/**
- * Eje «agradable»: un paso redondo (1, 2 o 5 por una potencia de diez) y el máximo que cubre
- * `max`, para que los rótulos sean 0, 2 mil, 4 mil…
- */
-export function niceAxis(max: number, ticks = 3): { interval: number; top: number } {
-  if (max <= 0) return { interval: 1, top: 1 }
-  const raw = max / ticks
-  let magnitude = 1
-  while (magnitude * 10 <= raw) magnitude *= 10
-  while (magnitude > raw) magnitude /= 10
-  const scaled = raw / magnitude
-  const step = scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 5 ? 5 : 10
-  const interval = step * magnitude
-  let top = Math.ceil(max / interval) * interval
-  if (top <= max) top += interval
-  return { interval, top }
-}
+/** «39 %»; lo que no llega a uno, «<1 %». */
+export const formatShare = (percent: number, amount: bigint) =>
+  percent === 0 && amount > 0n ? '<1 %' : `${percent} %`
 
 /** Proporción gráfica (0–1) de un importe respecto al máximo, con aritmética entera. */
 export function chartRatio(amount: bigint, maximum: bigint): number {

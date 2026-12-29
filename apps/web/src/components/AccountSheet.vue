@@ -1,327 +1,451 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { Check, Search } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Check, Palette } from '@lucide/vue'
 import type { Account, AccountChanges, AccountKind, Currency } from '../lib/accounts'
-import { accountKindStyles } from '../lib/accountStyle'
-import { categoryIcon, categoryIconCatalog, categoryIconGroups } from '../lib/categoryIcons'
-import { categoryPalette, isHexColor, paletteName } from '../lib/categoryPalette'
-import { foldText } from '../lib/search'
-import { currencySymbol, parseAmountMinor, typedFromMinor } from '../lib/money'
-import AccountDot from './AccountDot.vue'
+import { suggestAccountKind } from '../lib/accountRules'
+import {
+  accountCardPaint,
+  accountDisplayColor,
+  accountKindStyle,
+  accountKindStyles,
+  cardDesigns,
+  cardPalette,
+} from '../lib/accountStyle'
+import { categoryIcon } from '../lib/categoryIcons'
+import { currencyCodes, formatAmount, parseAmountMinor, typedFromMinor } from '../lib/money'
+import { useConfirm } from '../stores/confirm'
+import AmountField from './movements/AmountField.vue'
+import ColorSwatches from './ui/ColorSwatches.vue'
+import IconPicker from './ui/IconPicker.vue'
 import SegmentedControl from './ui/SegmentedControl.vue'
 import SideSheet from './ui/SideSheet.vue'
+import AccountCard from './wallet/AccountCard.vue'
+import CardPattern from './wallet/CardPattern.vue'
 
+// Crear o editar una cuenta. La tarjeta de arriba se va pintando con lo que se escribe; su botón
+// «Diseño» lleva al color, el fondo y el icono. El saldo se escribe siempre en positivo: si es lo que se
+// debe, lo dice la pregunta («¿Cuánto debes hoy?») y no un signo.
 export type AccountDraft = AccountChanges & { currency: Currency; openingBalanceMinor: string }
 
 const props = defineProps<{
   open: boolean
-  /** La cuenta que se edita; `null` para crear una. */
+  /** La cuenta que se edita, como la tiene el servidor; `null` para crear una. */
   account: Account | null
   busy: boolean
+  /** No se sabe si llegó a guardarse: solo se puede reintentar con los mismos datos. */
+  unsure?: boolean
   defaultCurrency: string
   /** Mensaje del servidor al guardar. */
   error?: string
+  /** Saldos ocultos: el campo del saldo sale vacío, y vacío no lo cambia. */
+  hideBalance?: boolean
 }>()
-const emit = defineEmits<{ 'update:open': [value: boolean]; save: [data: AccountDraft] }>()
+const emit = defineEmits<{
+  'update:open': [value: boolean]
+  /** `kindChosen`: el tipo lo eligió la persona, no lo propuso el nombre. */
+  save: [data: AccountDraft, kindChosen: boolean]
+}>()
+const confirm = useConfirm()
 
-const kinds = (Object.keys(accountKindStyles) as AccountKind[]).map((value) => ({
-  value,
-  label: accountKindStyles[value].short,
-}))
-const currencies = [
-  { value: 'HNL', label: 'HNL · Lempira' },
-  { value: 'USD', label: 'USD · Dólar' },
-  { value: 'EUR', label: 'EUR · Euro' },
-] as const
+const kinds = Object.keys(accountKindStyles) as AccountKind[]
+const currencies = currencyCodes.map((value) => ({ value, label: value }))
 
 const name = ref('')
 const kind = ref<AccountKind>('cash')
 const currency = ref<Currency>('HNL')
-const opening = ref('')
-const balance = ref('')
+/** Sin signo ni comas. */
+const typed = ref('')
+const negative = ref(false)
 const included = ref(true)
-const color = ref(accountKindStyles.cash.color)
-const icon = ref('banknote')
-const search = ref('')
-const appearanceCustomized = ref(false)
-const problems = ref<{ name?: string; opening?: string }>({})
-const editing = computed(() => props.account !== null)
+const color = ref('')
+const icon = ref('')
+const design = ref('plain')
+/** Lo que la persona ya decidió no lo cambia una propuesta. */
+const kindChosen = ref(false)
+const signChosen = ref(false)
+const styleChosen = ref(false)
+const looks = ref(false)
+const problems = ref<{ name?: string; balance?: string }>({})
+const untouched = ref('')
+
+const creating = computed(() => props.account === null)
+const locked = computed(() => props.busy || !!props.unsure)
+const balanceNow = computed(() => BigInt(props.account?.balance_minor ?? '0'))
+
+/** Lo escrito en centavos y sin signo; nada si está vacío. */
+const typedMinor = computed(() => {
+  const text = typed.value.replace(/\.$/, '')
+  if (!text) return null
+  try {
+    return BigInt(parseAmountMinor(text))
+  } catch {
+    return null
+  }
+})
+/** El saldo con el que quedará: vacío es cero al crear y, al editar, el que tiene. */
+const target = computed(() =>
+  typedMinor.value === null
+    ? balanceNow.value
+    : negative.value
+      ? -typedMinor.value
+      : typedMinor.value,
+)
+const state = computed(() =>
+  JSON.stringify([
+    name.value.trim(),
+    kind.value,
+    currency.value,
+    target.value.toString(),
+    included.value,
+    icon.value,
+    color.value,
+    design.value,
+  ]),
+)
+const dirty = computed(() => state.value !== untouched.value)
 
 watch(
   () => props.open,
   (open) => {
     if (!open) return
-    name.value = props.account?.name ?? ''
-    kind.value = props.account?.kind ?? 'cash'
-    const defaults = accountKindStyles[kind.value]
-    color.value = isHexColor(props.account?.color)
-      ? props.account!.color!.toLowerCase()
-      : defaults.color
-    icon.value = props.account?.icon
-      ? categoryIcon(props.account.icon).id
-      : categoryIconName(kind.value)
-    search.value = ''
-    appearanceCustomized.value = Boolean(props.account?.color || props.account?.icon)
-    currency.value = (
-      ['HNL', 'USD', 'EUR'].includes(props.defaultCurrency) ? props.defaultCurrency : 'HNL'
-    ) as Currency
-    opening.value = ''
-    balance.value = props.account ? `${BigInt(props.account.balance_minor) < 0n ? '-' : ''}${typedFromMinor(BigInt(props.account.balance_minor))}` : ''
-    included.value = props.account?.include_in_total ?? true
+    const account = props.account
+    name.value = account?.name ?? ''
+    kind.value = account?.kind ?? 'cash'
+    color.value = accountDisplayColor(kind.value, account?.color).toLowerCase()
+    icon.value = account?.icon
+      ? categoryIcon(account.icon).id
+      : accountKindStyle(account?.kind ?? 'cash').iconId
+    design.value = account?.card_design ?? 'plain'
+    currency.value = (account?.currency ??
+      currencyCodes.find((code) => code === props.defaultCurrency) ??
+      'HNL') as Currency
+    included.value = account?.include_in_total ?? true
+    const known = !!account && !props.hideBalance
+    typed.value = known ? typedFromMinor(balanceNow.value) : ''
+    // Oculto, el signo también delataría una deuda: se propone el de su tipo.
+    negative.value =
+      known && balanceNow.value !== 0n ? balanceNow.value < 0n : kind.value === 'credit'
+    kindChosen.value = signChosen.value = looks.value = false
+    styleChosen.value = Boolean(account?.color || account?.icon)
     problems.value = {}
+    untouched.value = state.value
   },
   { immediate: true },
 )
 
-function categoryIconName(value: AccountKind) {
-  return value === 'cash'
-    ? 'banknote'
-    : value === 'bank'
-      ? 'landmark'
-      : value === 'cooperative'
-        ? 'users'
-        : value === 'credit'
-          ? 'credit-card'
-          : 'wallet'
+// ------------------------------------------------------------------ lo que elige
+function applyKind(value: AccountKind) {
+  kind.value = value
+  if (!styleChosen.value) {
+    color.value = accountKindStyles[value].color
+    icon.value = accountKindStyles[value].iconId
+  }
+  // En una tarjeta de crédito se empieza por lo que se debe. Una cuenta con saldo ya tiene su signo.
+  if (!signChosen.value && (creating.value || props.hideBalance || balanceNow.value === 0n))
+    negative.value = value === 'credit'
+}
+function onName() {
+  delete problems.value.name
+  if (!creating.value || kindChosen.value) return
+  const guess = suggestAccountKind(name.value)
+  if (guess && guess !== kind.value) applyKind(guess)
+}
+function chooseKind(value: AccountKind) {
+  kindChosen.value = true
+  applyKind(value)
+}
+function flip(to = !negative.value) {
+  negative.value = to
+  signChosen.value = true
+}
+/** El campo no lleva signo: quien teclea «-» dice que es lo que debe. */
+function onSign(event: KeyboardEvent) {
+  if (event.key !== '-') return
+  event.preventDefault()
+  flip(true)
 }
 
-watch(kind, (value) => {
-  if (appearanceCustomized.value) return
-  color.value = accountKindStyles[value].color
-  icon.value = categoryIconName(value)
+const credit = computed(() => kind.value === 'credit')
+const question = computed(() =>
+  credit.value
+    ? negative.value
+      ? '¿Cuánto debes hoy?'
+      : '¿Cuánto tienes a favor?'
+    : negative.value
+      ? '¿De cuánto es el saldo negativo?'
+      : '¿Cuánto hay hoy?',
+)
+const flipLabel = computed(() =>
+  credit.value
+    ? negative.value
+      ? 'Tengo saldo a favor'
+      : 'Debo dinero'
+    : negative.value
+      ? 'Está en positivo'
+      : 'Está en negativo',
+)
+/** De cuánto será el ajuste, antes de guardar: se anota como un ingreso o un gasto. */
+const adjustment = computed(() => {
+  if (creating.value) return ''
+  if (props.hideBalance)
+    return typedMinor.value === null
+      ? 'Déjalo vacío para no cambiarlo.'
+      : 'Al guardar, la diferencia se anota como un ajuste.'
+  const delta = target.value - balanceNow.value
+  return delta === 0n
+    ? 'Si lo cambias, la diferencia se anota como un ajuste.'
+    : `Al guardar se anota un ajuste de ${formatAmount(delta, currency.value, { signed: true })}, como ${delta < 0n ? 'gasto' : 'ingreso'}.`
 })
 
-const colors = computed(() =>
-  categoryPalette.some((item) => item.hex === color.value)
-    ? categoryPalette
-    : [{ hex: color.value, name: 'Actual' }, ...categoryPalette],
-)
-const matches = computed(() => {
-  const query = foldText(search.value.trim())
-  return categoryIconCatalog.filter(
-    (item) => !query || foldText(`${item.label} ${item.group} ${item.keywords}`).includes(query),
+// ------------------------------------------------------------------ la tarjeta
+const preview = computed<Account>(() => ({
+  id: props.account?.id ?? 'new',
+  workspace_id: '',
+  name: name.value.trim() || 'Nueva cuenta',
+  kind: kind.value,
+  currency: currency.value,
+  color: color.value,
+  icon: icon.value,
+  card_design: design.value,
+  include_in_total: included.value,
+  balance_minor: target.value.toString(),
+}))
+const paint = computed(() => accountCardPaint(preview.value))
+const swatchPaint = (id: string) => {
+  const { base, end, ink } = accountCardPaint({ ...preview.value, card_design: id })
+  return { '--card': base, '--card-end': end, '--card-ink': ink }
+}
+
+// ------------------------------------------------------------------ cerrar y guardar
+function onAutoFocus(event: Event) {
+  if (!creating.value) return
+  event.preventDefault()
+  document.getElementById('account-name')?.focus()
+}
+async function close() {
+  if (props.busy) return
+  if (
+    (props.unsure || dirty.value) &&
+    !(await confirm({
+      title: props.unsure ? '¿Salir sin confirmar?' : '¿Salir sin guardar?',
+      message: props.unsure
+        ? creating.value
+          ? 'No sabemos si la cuenta llegó a guardarse. Búscala en la lista antes de crearla otra vez.'
+          : 'No sabemos si los cambios llegaron a guardarse. Revisa la cuenta al salir.'
+        : creating.value
+          ? 'La cuenta aún no se ha guardado.'
+          : `Los cambios de «${props.account!.name}» no se han guardado.`,
+      confirmLabel: props.unsure ? 'Salir' : 'Descartar',
+      cancelLabel: 'Seguir aquí',
+      tone: 'danger',
+    }))
   )
-})
-const sections = computed(() =>
-  search.value.trim()
-    ? [{ title: '', icons: matches.value }]
-    : categoryIconGroups.map((group) => ({
-        title: group,
-        icons: categoryIconCatalog.filter((item) => item.group === group),
-      })),
-)
-
-function submit() {
+    return
+  emit('update:open', false)
+}
+async function submit() {
   if (props.busy) return
   problems.value = {}
   if (!name.value.trim()) problems.value.name = 'Escribe un nombre para la cuenta.'
-  let openingBalanceMinor = '0'
-  if (!editing.value && opening.value.trim()) {
-    try {
-      openingBalanceMinor = parseAmountMinor(opening.value)
-    } catch (cause) {
-      problems.value.opening = cause instanceof Error ? cause.message : 'Revisa el saldo.'
-    }
+  if (typed.value && typedMinor.value === null) problems.value.balance = 'Ese saldo es muy grande.'
+  else if (!creating.value && !props.hideBalance && typedMinor.value === null)
+    problems.value.balance = 'Escribe cuánto hay. Si no hay nada, pon 0.'
+  if (problems.value.name || problems.value.balance) {
+    looks.value = false
+    await nextTick()
+    document.getElementById(problems.value.name ? 'account-name' : 'account-balance')?.focus()
+    return
   }
-  let balanceMinor: string | undefined
-  if (editing.value) {
-    try {
-      balanceMinor = parseAmountMinor(balance.value)
-    } catch (cause) {
-      problems.value.opening = cause instanceof Error ? cause.message : 'Revisa el saldo.'
-    }
-  }
-  if (problems.value.name || problems.value.opening) return
-  emit('save', {
-    name: name.value.trim(),
-    kind: kind.value,
-    color: color.value,
-    icon: icon.value,
-    includeInTotal: included.value,
-    currency: currency.value,
-    openingBalanceMinor,
-    ...(balanceMinor !== undefined ? { balanceMinor } : {}),
-  })
+  emit(
+    'save',
+    {
+      name: name.value.trim(),
+      kind: kind.value,
+      color: color.value,
+      icon: icon.value,
+      cardDesign: design.value,
+      includeInTotal: included.value,
+      currency: currency.value,
+      openingBalanceMinor: creating.value ? target.value.toString() : '0',
+      ...(!creating.value && typedMinor.value !== null
+        ? { balanceMinor: target.value.toString() }
+        : {}),
+    },
+    kindChosen.value,
+  )
 }
 </script>
 
 <template>
   <SideSheet
     :open="open"
-    :title="editing ? 'Editar cuenta' : 'Nueva cuenta'"
-    description="Nombre, tipo, moneda y saldo inicial de la cuenta."
-    @update:open="(value) => emit('update:open', value)"
+    :title="creating ? 'Nueva cuenta' : 'Editar cuenta'"
+    description="Nombre, tipo, saldo y diseño de la cuenta."
+    @update:open="(value) => !value && close()"
+    @auto-focus="onAutoFocus"
   >
-    <form class="movement-form" novalidate @submit.prevent="submit">
-      <div class="category-preview">
-        <AccountDot :kind="kind" :icon="icon" :color="color" :size="48" />
-        <strong>{{ name.trim() || 'Vista previa' }}</strong>
-      </div>
-      <label class="field">
-        <span>Nombre</span>
-        <input
-          id="account-name"
-          v-model="name"
-          maxlength="100"
-          autocomplete="off"
-          placeholder="Ej. Efectivo o Banco"
-          :disabled="busy"
-          :aria-invalid="problems.name ? 'true' : undefined"
-          :aria-describedby="problems.name ? 'account-name-error' : undefined"
-        />
-        <small v-if="problems.name" id="account-name-error" class="field-error">{{
-          problems.name
-        }}</small>
-      </label>
-
-      <div class="field">
-        <span class="group-label">Tipo</span>
-        <SegmentedControl
-          v-model="kind"
-          :options="kinds"
-          label="Tipo de cuenta"
-          name="account-kind"
-          :disabled="busy"
-        />
-      </div>
-
-      <fieldset class="swatches" :disabled="busy">
-        <legend class="group-label">Color · {{ paletteName(color) }}</legend>
-        <div class="swatch-grid">
-          <label
-            v-for="option in colors"
-            :key="option.hex"
-            class="color-swatch"
-            :class="{ 'is-selected': color === option.hex }"
-            :style="{ '--swatch': option.hex }"
+    <form class="movement-form account-form" novalidate @submit.prevent="submit">
+      <div class="account-preview">
+        <AccountCard :account="preview" :hidden="!!hideBalance && !creating" fixed>
+          <button
+            type="button"
+            class="card-action"
+            :style="{ background: paint.ink, color: paint.base }"
+            :aria-pressed="looks"
+            :disabled="busy"
+            @click="looks = !looks"
           >
+            <component :is="looks ? Check : Palette" :size="15" aria-hidden="true" />
+            {{ looks ? 'Listo' : 'Diseño' }}
+          </button>
+        </AccountCard>
+      </div>
+
+      <Transition name="entry-swap" mode="out-in">
+        <div v-if="!looks" key="data" class="form-part">
+          <label class="field">
+            <span>Nombre</span>
             <input
-              v-model="color"
-              type="radio"
-              class="visually-hidden"
-              name="account-color"
-              :value="option.hex"
-              :aria-label="option.name"
-              @change="appearanceCustomized = true"
+              id="account-name"
+              v-model="name"
+              maxlength="100"
+              autocomplete="off"
+              placeholder="Ej. Efectivo o Banco"
+              :disabled="locked"
+              :aria-invalid="problems.name ? 'true' : undefined"
+              :aria-describedby="problems.name ? 'account-name-error' : undefined"
+              @input="onName"
             />
-            <Check v-if="color === option.hex" :size="18" aria-hidden="true" />
+            <small v-if="problems.name" id="account-name-error" class="field-error">{{
+              problems.name
+            }}</small>
+          </label>
+
+          <fieldset class="chip-choice" :disabled="locked">
+            <legend class="visually-hidden">Tipo de cuenta</legend>
+            <label
+              v-for="value in kinds"
+              :key="value"
+              class="chip"
+              :class="{ 'is-selected': kind === value }"
+            >
+              <input
+                type="radio"
+                class="visually-hidden"
+                name="account-kind"
+                :value="value"
+                :checked="kind === value"
+                @change="chooseKind(value)"
+              />
+              <component :is="accountKindStyles[value].icon" :size="17" aria-hidden="true" />
+              {{ accountKindStyles[value].short }}
+            </label>
+          </fieldset>
+
+          <div class="balance-field">
+            <div class="card-line">
+              <span class="group-label">{{ question }}</span>
+              <SegmentedControl
+                v-if="creating"
+                v-model="currency"
+                class="is-small"
+                :options="currencies"
+                label="Moneda de la cuenta"
+                name="account-currency"
+                :disabled="locked"
+              />
+            </div>
+            <AmountField
+              id="account-balance"
+              v-model="typed"
+              :currency="currency"
+              :label="`${question} En ${currency}`"
+              :placeholder="hideBalance && !creating ? '••••' : '0.00'"
+              :units="13"
+              :invalid="!!problems.balance"
+              :disabled="locked"
+              @input="delete problems.balance"
+              @keydown="onSign"
+            />
+            <small v-if="problems.balance" class="field-error" role="alert">{{
+              problems.balance
+            }}</small>
+            <button type="button" class="link-button" :disabled="locked" @click="flip()">
+              {{ flipLabel }}
+            </button>
+            <small v-if="adjustment" class="field-hint" role="status">{{ adjustment }}</small>
+          </div>
+
+          <label class="switch-field">
+            Suma a tu total
+            <input v-model="included" type="checkbox" role="switch" :disabled="locked" />
           </label>
         </div>
-      </fieldset>
 
-      <div class="field">
-        <span class="group-label">Icono · {{ categoryIcon(icon).label }}</span>
-        <div class="search-field">
-          <Search :size="18" aria-hidden="true" />
-          <label class="visually-hidden" for="account-icon-search">Buscar un icono</label>
-          <input
-            id="account-icon-search"
-            v-model="search"
-            type="search"
-            placeholder="Buscar: banco, tarjeta, ahorro…"
-            autocomplete="off"
-            :disabled="busy"
-            @keydown.enter.prevent
+        <div v-else key="looks" class="form-part">
+          <ColorSwatches
+            v-model="color"
+            :palette="cardPalette"
+            name="account-color"
+            customizable
+            :disabled="locked"
+            @pick="styleChosen = true"
           />
-        </div>
-        <fieldset class="icon-picker" :disabled="busy">
-          <legend class="visually-hidden">Icono de la cuenta</legend>
-          <p v-if="!matches.length" class="muted small" role="status">
-            No hay iconos para «{{ search.trim() }}».
-          </p>
-          <template v-for="section in sections" :key="section.title">
-            <h3 v-if="section.title && section.icons.length" class="icon-group">
-              {{ section.title }}
-            </h3>
-            <div class="icon-grid">
+          <fieldset class="swatches" :disabled="locked">
+            <legend class="group-label">
+              Fondo de la tarjeta ·
+              {{ cardDesigns[design as keyof typeof cardDesigns] ?? 'Liso' }}
+            </legend>
+            <div class="design-grid">
               <label
-                v-for="item in section.icons"
-                :key="item.id"
-                class="icon-option"
-                :class="{ 'is-selected': icon === item.id }"
-                :style="{ '--dot': color }"
-                :title="item.label"
+                v-for="(label, id) in cardDesigns"
+                :key="id"
+                class="design-option"
+                :class="{ 'is-selected': design === id }"
               >
                 <input
-                  v-model="icon"
+                  v-model="design"
                   type="radio"
                   class="visually-hidden"
-                  name="account-icon"
-                  :value="item.id"
-                  :aria-label="item.label"
-                  @change="appearanceCustomized = true"
+                  name="account-design"
+                  :value="id"
                 />
-                <component :is="item.component" :size="22" aria-hidden="true" />
+                <span class="design-swatch" :style="swatchPaint(id)"
+                  ><CardPattern :design="id"
+                /></span>
+                {{ label }}
               </label>
             </div>
-          </template>
-        </fieldset>
-      </div>
-
-      <template v-if="!editing">
-        <div class="field">
-          <span class="group-label">Moneda</span>
-          <SegmentedControl
-            v-model="currency"
-            :options="currencies"
-            label="Moneda de la cuenta"
-            name="account-currency"
-            :disabled="busy"
-          />
-        </div>
-        <label class="field">
-          <span>Saldo inicial</span>
-          <span class="input-prefix">
-            <span class="prefix" aria-hidden="true">{{ currencySymbol(currency) }}</span>
-            <input
-              id="account-opening"
-              v-model="opening"
-              inputmode="decimal"
-              autocomplete="off"
-              placeholder="0.00"
-              :disabled="busy"
-              :aria-invalid="problems.opening ? 'true' : undefined"
-              :aria-describedby="
-                problems.opening ? 'account-opening-error' : 'account-opening-hint'
-              "
+          </fieldset>
+          <div class="field">
+            <span class="group-label">Icono · {{ categoryIcon(icon).label }}</span>
+            <IconPicker
+              v-model="icon"
+              name="account-icon"
+              label="Icono de la cuenta"
+              :color="color"
+              placeholder="Buscar: banco, tarjeta, ahorro…"
+              :disabled="locked"
+              @pick="styleChosen = true"
             />
-          </span>
-          <small v-if="problems.opening" id="account-opening-error" class="field-error">{{
-            problems.opening
-          }}</small>
-          <small v-else id="account-opening-hint" class="field-hint"
-            >Lo que tienes ahora en esta cuenta. Si es una deuda, escribe un valor negativo (ej.
-            -500.00).</small
-          >
-        </label>
-      </template>
-      <label v-else class="field">
-        <span>Saldo actual · {{ account?.currency }}</span>
-        <span class="input-prefix">
-          <span class="prefix" aria-hidden="true">{{ currencySymbol(account?.currency ?? currency) }}</span>
-          <input id="account-balance" v-model="balance" inputmode="decimal" autocomplete="off"
-            :disabled="busy" :aria-invalid="problems.opening ? 'true' : undefined" />
-        </span>
-        <small v-if="problems.opening" class="field-error">{{ problems.opening }}</small>
-        <small v-else class="field-hint">La diferencia se registrará como ingreso o gasto por ajuste de saldo.</small>
-      </label>
-
-      <label class="check-field">
-        <input v-model="included" type="checkbox" :disabled="busy" />
-        Incluir en el total de esta moneda
-      </label>
+          </div>
+        </div>
+      </Transition>
 
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <div class="sheet-actions">
         <button type="submit" class="btn btn-primary" :disabled="busy" :aria-busy="busy">
-          {{ busy ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear cuenta' }}
+          {{
+            busy
+              ? 'Guardando…'
+              : unsure
+                ? 'Reintentar guardado'
+                : creating
+                  ? 'Crear cuenta'
+                  : 'Guardar cambios'
+          }}
         </button>
-        <button
-          type="button"
-          class="btn btn-ghost"
-          :disabled="busy"
-          @click="emit('update:open', false)"
-        >
+        <button type="button" class="btn btn-ghost" :disabled="busy" @click="close">
           Cancelar
         </button>
       </div>

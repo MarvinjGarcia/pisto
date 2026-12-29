@@ -27,6 +27,13 @@ export function formatWeekday(date: Date, now: Date = new Date()): string {
   return short(date, true, date.getFullYear() !== now.getFullYear())
 }
 
+/** «5:00 p. m.». */
+export function formatTime(date: Date): string {
+  return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', hour12: true })
+    .format(date)
+    .replace(/ | /g, ' ')
+}
+
 /** «9 oct 2026, 5:00 p. m.». */
 export function formatDateTime(date: Date): string {
   const day = tidy(
@@ -34,10 +41,7 @@ export function formatDateTime(date: Date): string {
       date,
     ),
   )
-  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', hour12: true })
-    .format(date)
-    .replace(/ | /g, ' ')
-  return `${day}, ${time}`
+  return `${day}, ${formatTime(date)}`
 }
 
 /** «Hoy · vie 9 oct», «Ayer · jue 8 oct» o «mié 7 oct». */

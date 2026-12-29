@@ -76,8 +76,9 @@ const page = (items: Movement[], total = items.length): MovementPage => ({
 })
 
 let wrapper: VueWrapper | undefined
+let router: ReturnType<typeof createRouter>
 async function mountView(workspace = owner, path = '/dashboard/transactions') {
-  const router = createRouter({
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/dashboard/transactions', component: { template: '<div />' } }],
   })
@@ -96,6 +97,26 @@ async function mountView(workspace = owner, path = '/dashboard/transactions') {
   return wrapper
 }
 const text = () => document.body.textContent ?? ''
+const q = <T extends HTMLElement>(selector: string) => document.body.querySelector<T>(selector)!
+/** Lo que se pidió para la lista (los totales del mes piden uno solo). */
+const asked = () => mocks.listMovements.mock.calls.map(([, f]) => f).filter((f) => f.limit !== 1)
+/** Abre el filtro (con el teclado, como lo abriría Enter) y elige una opción. */
+async function filterBy(name: string, option: string) {
+  const trigger = [...document.body.querySelectorAll<HTMLElement>('.filter-open')].find((node) =>
+    node.getAttribute('aria-label')?.startsWith(name),
+  )!
+  trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await flushPromises()
+  const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+    (node) => node.textContent?.trim() === option,
+  )!
+  item.click()
+  await flushPromises()
+}
+async function openSearch() {
+  await wrapper!.get('[aria-label="Buscar movimientos"]').trigger('click')
+  await flushPromises()
+}
 const click = async (label: string | RegExp, scope: ParentNode = document.body) => {
   const button = [...scope.querySelectorAll<HTMLElement>('button, a')].find((node) =>
     typeof label === 'string'
@@ -127,74 +148,80 @@ afterEach(() => {
 })
 
 describe('Movimientos', () => {
-  it('shows included balances by currency and the selected account balance when filtered', async () => {
-    mocks.listAccounts.mockResolvedValue([
-      { ...cash, balance_minor: '12345' },
-      { ...cash, id: 'bank', name: 'Banco', balance_minor: '2000' },
-      { ...cash, id: 'apart', name: 'Aparte', include_in_total: false, balance_minor: '90000' },
-    ])
+  it('says how the month is going, and shows only it when tapped', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 10, 9) })
     await mountView()
-    expect(wrapper!.get('[aria-label="Saldo de cuentas"]').text()).toContain('L 143.45')
-    expect(wrapper!.get('[aria-label="Saldo de cuentas"]').text()).not.toContain('900.00')
-    await click('Filtros')
-    const select = document.body.querySelector<HTMLSelectElement>('.sheet select')!
-    select.value = 'apart'
-    select.dispatchEvent(new Event('change'))
-    await click('Aplicar')
-    expect(wrapper!.get('[aria-label="Saldo de cuentas"]').text()).toContain('Aparte · HNL')
-    expect(wrapper!.get('[aria-label="Saldo de cuentas"]').text()).toContain('L 900.00')
+    const totals = q('.movement-totals')
+    expect(totals.textContent).toContain('Octubre')
+    expect(totals.textContent).toContain('2 movimientos')
+    expect(totals.textContent).toMatch(/Salió\s*L 12\.50/)
+    expect(totals.textContent).toMatch(/Entró\s*L 28,000\.00/)
+    q('.totals-title').click()
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ from: '2026-10-01', to: '2026-10-10' })
+    expect(q('.movement-totals').textContent).toContain('Quitar filtros')
+    expect(text()).toContain('Este mes')
   })
 
-  it('groups by day, with the title, category line, signed amount and the totals', async () => {
+  it('hides the totals on request; each movement keeps its amount', async () => {
+    mocks.listMovements.mockResolvedValue(page([movement('a')]))
     await mountView()
-    expect(wrapper!.text()).toContain('Nota a')
-    expect(wrapper!.text()).toContain('Comida · Efectivo')
-    expect(wrapper!.text()).toContain('−L 12.50')
-    expect(wrapper!.text()).toContain('Ingresos L 28,000.00')
-    expect(wrapper!.text()).toContain('Gastos L 12.50')
-    expect(wrapper!.findAll('.day-head')).toHaveLength(2)
+    q('[aria-label="Ocultar saldos"]').click()
+    try {
+      await flushPromises()
+      expect(q('.movement-totals').textContent).toContain('••••')
+      expect(q('.movement-totals').textContent).not.toMatch(/\d\.\d\d/)
+      expect(q('.movement-amount').textContent).toContain('12.50')
+    } finally {
+      q('[aria-label="Mostrar saldos"]').click() // es global
+    }
+  })
+
+  it('groups by day in cards, with the title, the category, the account and the amount', async () => {
+    await mountView()
+    expect(wrapper!.findAll('.day-group')).toHaveLength(2)
     expect(wrapper!.findAll('.movement-row')).toHaveLength(2)
-    expect(wrapper!.text()).toContain('2 movimientos en total')
+    const row = wrapper!.get('.movement-row').text()
+    for (const part of ['Nota a', 'Comida', 'Efectivo', '−L 12.50']) expect(row).toContain(part)
   })
 
   it('searches after a pause, with the trimmed text, and clears', async () => {
-    vi.useFakeTimers()
     await mountView()
+    await openSearch()
+    vi.useFakeTimers()
     const input = wrapper!.get<HTMLInputElement>('#movement-search')
     await input.setValue('  peña ')
     vi.advanceTimersByTime(300)
-    expect(mocks.listMovements.mock.calls.filter(([, f]) => f.q)).toHaveLength(0)
+    expect(asked().filter((f) => f.q)).toHaveLength(0)
     vi.advanceTimersByTime(100)
     await flushPromises()
-    expect(mocks.listMovements).toHaveBeenLastCalledWith(
-      'ws',
-      expect.objectContaining({ q: 'peña', offset: 0 }),
-      expect.anything(),
-    )
+    expect(asked().pop()).toMatchObject({ q: 'peña', offset: 0 })
     await wrapper!.get('[aria-label="Borrar búsqueda"]').trigger('click')
     await flushPromises()
-    expect(mocks.listMovements.mock.lastCall![1].q).toBeUndefined()
-    expect(input.element.value).toBe('')
+    expect(asked().pop()!.q).toBeUndefined()
   })
 
-  it('filters by kind and by the filter sheet, and counts what is active', async () => {
+  it('filters by kind and account from their menus, and keeps them in the address', async () => {
     await mountView()
-    await wrapper!
-      .findAll('.chip')
-      .find((chip) => chip.text() === 'Gastos')!
-      .trigger('click')
+    await filterBy('Tipo', 'Gastos')
+    expect(asked().pop()!.kind).toBe('expense')
+    await filterBy('Cuenta', 'Efectivo')
+    expect(asked().pop()).toMatchObject({ kind: 'expense', accountId: 'cash' })
+    expect(router.currentRoute.value.query).toEqual({ kind: 'expense', accountId: 'cash' })
+    q('[aria-label="Quitar cuenta: Efectivo"]').click()
     await flushPromises()
-    expect(mocks.listMovements.mock.lastCall![1].kind).toBe('expense')
-    await click('Filtros')
-    const select = document.body.querySelector<HTMLSelectElement>('.sheet select')!
-    select.value = 'cash'
-    select.dispatchEvent(new Event('change'))
-    await click('Aplicar')
-    expect(mocks.listMovements.mock.lastCall![1]).toMatchObject({
-      kind: 'expense',
-      accountId: 'cash',
-    })
-    expect(wrapper!.text()).toContain('Filtros · 1')
+    expect(asked().pop()!.accountId).toBeUndefined()
+    await click('Quitar filtros')
+    expect(asked().pop()!.kind).toBeUndefined()
+    expect(router.currentRoute.value.query).toEqual({})
+  })
+
+  it('shows the cancelled ones only when asked', async () => {
+    await mountView()
+    expect(asked().pop()!.includeCancelled).toBe(false)
+    await click('Anulados')
+    expect(asked().pop()!.includeCancelled).toBe(true)
+    expect(router.currentRoute.value.query).toEqual({ cancelled: '1' })
   })
 
   it('explains an empty search, and an empty space', async () => {
@@ -202,6 +229,7 @@ describe('Movimientos', () => {
     await mountView()
     expect(wrapper!.text()).toContain('Aún no hay movimientos')
     expect(wrapper!.text()).toContain('Registrar mi primer movimiento')
+    await openSearch()
     vi.useFakeTimers()
     await wrapper!.get('#movement-search').setValue('zzz')
     vi.advanceTimersByTime(400)
@@ -212,13 +240,37 @@ describe('Movimientos', () => {
   })
 
   it('loads more pages after the ones it has, without repeating', async () => {
-    mocks.listMovements.mockResolvedValueOnce(page([movement('a')], 2))
+    mocks.listMovements.mockImplementation(async (_ws, { offset }) =>
+      offset ? page([movement('b', { occurred_at: day(-2) })], 2) : page([movement('a')], 2),
+    )
     await mountView()
-    mocks.listMovements.mockResolvedValueOnce(page([movement('b', { occurred_at: day(-2) })], 2))
     await click(/Cargar más \(1\)/)
-    expect(mocks.listMovements.mock.lastCall![1]).toMatchObject({ offset: 1 })
+    expect(asked().pop()).toMatchObject({ offset: 1 })
     expect(wrapper!.findAll('.movement-row')).toHaveLength(2)
     expect(wrapper!.text()).not.toContain('Cargar más')
+  })
+
+  it('folds the balance adjustments of a day into one line', async () => {
+    const adjustment = (id: string, amount: string) =>
+      movement(id, {
+        note: 'Ajuste de saldo',
+        category_id: null,
+        category_name: null,
+        entries: [
+          { account_id: 'cash', account_name: 'Efectivo', currency: 'HNL', amount_minor: amount },
+        ],
+      })
+    mocks.listMovements.mockResolvedValue(
+      page([movement('a'), adjustment('x', '-500'), adjustment('y', '-700')]),
+    )
+    await mountView()
+    const joined = wrapper!.get('.movement-row[aria-expanded]')
+    expect(joined.text()).toContain('2 ajustes')
+    expect(joined.text()).toContain('−L 12.00')
+    expect(q('.day-group .fold').hasAttribute('inert')).toBe(true)
+    await joined.trigger('click')
+    expect(joined.attributes('aria-expanded')).toBe('true')
+    expect(q('.day-group .fold').textContent).toContain('−L 5.00')
   })
 
   it('cancels with a confirmation, offers to undo, and restores', async () => {
@@ -274,6 +326,22 @@ describe('Movimientos', () => {
     expect(ui.sheetMovement?.id).toBe('a')
   })
 
+  it('repeats a movement, and filters by its category from the receipt', async () => {
+    await mountView()
+    const ui = useUiStore()
+    await wrapper!.get('.movement-row').trigger('click')
+    await flushPromises()
+    await click('Repetir')
+    expect(ui.sheetTemplate?.id).toBe('a')
+    expect(ui.sheetMovement).toBeNull()
+    await wrapper!.get('.movement-row').trigger('click')
+    await flushPromises()
+    q('.receipt-link').click()
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ kind: 'expense', categoryId: 'food' })
+    expect(document.body.querySelector('.receipt')).toBeNull()
+  })
+
   it('gives a viewer no way to write', async () => {
     await mountView(viewer)
     expect(wrapper!.text()).not.toContain('Nuevo movimiento')
@@ -307,12 +375,11 @@ describe('Movimientos', () => {
 
   it('refreshes quietly when something changed, and keeps the list if that fails', async () => {
     await mountView()
-    const ui = useUiStore()
-    const before = mocks.listMovements.mock.calls.length
-    mocks.listMovements.mockRejectedValueOnce(new Error('Sin conexión'))
-    ui.notifyChanged()
+    const before = asked().length
+    mocks.listMovements.mockRejectedValue(new Error('Sin conexión'))
+    useUiStore().notifyChanged()
     await flushPromises()
-    expect(mocks.listMovements.mock.calls.length).toBe(before + 1)
+    expect(asked()).toHaveLength(before + 1)
     expect(wrapper!.text()).toContain('Nota a')
     expect(wrapper!.text()).not.toContain('Sin conexión')
   })
@@ -322,11 +389,9 @@ describe('Movimientos', () => {
       owner,
       '/dashboard/transactions?kind=expense&categoryId=food&from=2026-10-01&to=2026-10-10',
     )
-    expect(mocks.listMovements.mock.calls[0]![1]).toMatchObject({
-      kind: 'expense',
-      categoryId: 'food',
-    })
-    expect(mocks.listMovements.mock.calls[0]![1].from).toBeTruthy()
-    expect(wrapper!.text()).toContain('Filtros · 3')
+    expect(asked()[0]).toMatchObject({ kind: 'expense', categoryId: 'food' })
+    expect(asked()[0]!.from).toBeTruthy()
+    const set = wrapper!.findAll('.filter-chip.is-set').map((chip) => chip.text())
+    expect(set).toEqual(['Gastos', '1 oct – 10 oct', 'Comida'])
   })
 })

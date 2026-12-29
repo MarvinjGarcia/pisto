@@ -10,6 +10,8 @@ export interface Account {
   currency: string
   color?: string | null
   icon?: string | null
+  /** El fondo de su tarjeta («topo», «waves»…); una API anterior no lo envía. */
+  card_design?: string | null
   include_in_total: boolean
   balance_minor: string
   archived_at?: string | null
@@ -17,8 +19,10 @@ export interface Account {
 export interface AccountChanges {
   name: string
   kind: AccountKind
-  color: string
-  icon: string
+  /** Sin ellos, los que ya tenía. */
+  color?: string
+  icon?: string
+  cardDesign?: string
   includeInTotal: boolean
   balanceMinor?: string
   expectedBalanceMinor?: string

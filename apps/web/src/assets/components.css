@@ -2,6 +2,50 @@
    categoría, esqueletos y estados vacíos. Mismos principios que la app móvil: ingreso en
    verde, gasto en tinta, rojo solo para lo negativo; el amarillo, solo para actuar. */
 
+/* ------------------------------------------------------------------ tarjetas */
+/* Tarjeta blanca sobre papel, sin contorno: se separa del fondo por tono, como en la app. Una lista
+   (movimientos, cuentas) es una sola tarjeta con una línea fina entre filas, a la altura del texto. */
+.card,
+.movement-list,
+.account-list,
+.day-group,
+.skeleton-list {
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.card {
+  padding: 1.15rem 1.25rem 1.25rem;
+}
+.movement-list,
+.account-list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  list-style: none;
+}
+.movement-list > li,
+.account-list > li {
+  position: relative;
+}
+.movement-list > li + li::before,
+.account-list > li + li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 1rem;
+  left: 4.35rem;
+  height: 1px;
+  background: var(--color-border);
+}
+/* Dentro de una tarjeta que recorta, el foco se dibuja hacia dentro. */
+.movement-list button:focus-visible,
+.account-list .account-main:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--radius-lg);
+}
+
 /* ------------------------------------------------------------------ campos */
 .field {
   display: grid;
@@ -39,9 +83,6 @@
   border-radius: var(--radius-md);
   background: var(--color-surface-muted);
   color: var(--color-text);
-}
-.align-start {
-  align-self: flex-start;
 }
 .align-end {
   align-self: flex-end;
@@ -118,11 +159,6 @@
 }
 
 /* ------------------------------------------------------------------ chips y segmentado */
-.chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
 .chip {
   display: inline-flex;
   align-items: center;
@@ -131,7 +167,7 @@
   padding: 0 0.9rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--color-surface);
   color: var(--color-text);
   font-weight: 600;
   cursor: pointer;
@@ -150,36 +186,32 @@
 .chip.is-selected:hover:not(:disabled) {
   background: var(--color-text);
 }
-.chip-fixed {
-  align-self: flex-start;
-  padding: 0.3rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  font-weight: 600;
-}
 .segmented {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
+  gap: 0.15rem;
   margin: 0;
-  padding: 0;
-  border: 1px solid var(--color-input-border);
-  border-radius: var(--radius-pill);
-  overflow: hidden;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 16px;
+  background: var(--color-surface-muted);
 }
 .segmented label {
   display: grid;
   place-items: center;
-  min-height: 42px;
+  min-height: 40px;
   padding: 0 0.75rem;
+  border-radius: var(--radius-md);
+  color: var(--color-muted);
   font-weight: 650;
   cursor: pointer;
   transition:
     background-color var(--motion-fast) var(--ease-standard),
     color var(--motion-fast) var(--ease-standard);
 }
-.segmented label + label {
-  border-left: 1px solid var(--color-input-border);
+.segmented label:hover:not(.is-selected) {
+  color: var(--color-text);
 }
 .segmented label.is-selected {
   background: var(--color-text);
@@ -259,15 +291,6 @@
   outline: none;
   border-bottom-color: var(--color-text);
 }
-.amount-echo {
-  text-align: center;
-  min-height: 1.5em;
-}
-.saved-note {
-  text-align: center;
-  color: var(--color-action-text);
-  font-size: 0.9rem;
-}
 .movement-form {
   display: flex;
   flex-direction: column;
@@ -332,29 +355,9 @@
   width: 32px;
   height: 32px;
 }
-.check-field {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 44px;
-}
 .search-field.wide {
   width: 100%;
 }
-.filter-row {
-  align-items: center;
-}
-.totals {
-  display: grid;
-  gap: 0.15rem;
-}
-.totals p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 1rem;
-  font-weight: 650;
-}
-.totals .is-income,
 .movement-amount.is-income {
   color: var(--color-income);
 }
@@ -370,27 +373,18 @@
 }
 
 /* ------------------------------------------------------------------ lista de movimientos */
+/* Un día es una tarjeta: su nombre y neto arriba, y sus movimientos debajo. */
 .day-group {
-  display: grid;
-  gap: 0.25rem;
+  padding-bottom: 0.35rem;
 }
 .day-head {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  margin-top: 0.75rem;
+  padding: 0.85rem 1rem 0.2rem;
   font-size: 0.9rem;
   font-weight: 650;
   color: var(--color-muted);
-}
-.movement-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--color-border);
-}
-.movement-list > li {
-  border-bottom: 1px solid var(--color-border);
 }
 .movement-row {
   display: flex;
@@ -398,9 +392,9 @@
   gap: 0.9rem;
   width: 100%;
   min-height: 64px;
-  padding: 0.55rem 0.5rem;
+  padding: 0.6rem 1rem;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: 0;
   background: transparent;
   color: var(--color-text);
   text-align: left;
@@ -429,9 +423,25 @@
   font-weight: 700;
   white-space: nowrap;
 }
+/* A la derecha, cuánto y de qué cuenta; un nombre largo no empuja al título. */
+.movement-side {
+  display: grid;
+  justify-items: end;
+  flex: none;
+  max-width: 48%;
+}
+.movement-account {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+}
+.movement-account > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .is-cancelled .movement-title,
-.is-cancelled .movement-amount,
-.detail-amount.is-cancelled {
+.is-cancelled .movement-amount {
   text-decoration: line-through;
   color: var(--color-muted);
 }
@@ -450,14 +460,14 @@
 }
 .skeleton-list {
   display: grid;
-  gap: 0.25rem;
+  padding-block: 0.35rem;
 }
 .skeleton-row {
   display: flex;
   align-items: center;
   gap: 0.9rem;
   min-height: 64px;
-  padding: 0.55rem 0.5rem;
+  padding: 0.6rem 1rem;
 }
 .skeleton-lines {
   display: grid;
@@ -483,39 +493,7 @@
   margin-top: 0.5rem;
 }
 
-/* ------------------------------------------------------------------ detalle */
-.detail-hero {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-.detail-amount {
-  font-size: 1.75rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-.detail-list {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-}
-.detail-list > div {
-  display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
-  gap: 0.75rem;
-}
-.detail-list dt {
-  color: var(--color-muted);
-}
-.detail-list dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.detail-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
+/* ------------------------------------------------------------------ historial de cambios */
 .revisions ul {
   display: grid;
   gap: 0.75rem;

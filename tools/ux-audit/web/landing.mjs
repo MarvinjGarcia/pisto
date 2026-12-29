@@ -29,8 +29,12 @@ for (const profile of profiles) {
   const page = await context.newPage();
   await page.goto(ORIGIN + '/', { waitUntil: 'networkidle' });
   await page.addStyleTag({ content: hideDevtools });
-  await page.waitForTimeout(3200); // la maqueta termina su secuencia
+  await page.waitForTimeout(5600); // la portada termina de anotar el café
   await page.screenshot({ path: `${out}${profile.id}-landing-top.png` });
+  // Las muestras esperan a que se vean: se recorre la página antes de la captura entera.
+  for (let y = 0; y < 9000; y += 400) { await page.evaluate((top) => scrollTo(0, top), y); await page.waitForTimeout(80); }
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForTimeout(1200);
   await page.screenshot({ path: `${out}${profile.id}-landing.png`, fullPage: true });
   await context.close();
 }

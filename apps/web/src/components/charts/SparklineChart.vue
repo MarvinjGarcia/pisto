@@ -63,12 +63,7 @@ function onKey(event: KeyboardEvent) {
     >
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <path class="spark-area" :d="geometry.area" />
-        <path
-          class="spark-line"
-          :d="geometry.line"
-          pathLength="1"
-          vector-effect="non-scaling-stroke"
-        />
+        <path class="spark-line" :d="geometry.line" vector-effect="non-scaling-stroke" />
       </svg>
       <span
         class="spark-dot"

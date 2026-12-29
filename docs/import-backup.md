@@ -5,16 +5,17 @@ Para exportar/restaurar el formato nativo `.pisto.json`, consultar [Respaldos m�
 
 ## Uso
 
-1. Abrir Mi espacio → Importar respaldo y seleccionar un `.mmbackup` (máximo 8 MB).
-2. Elegir la zona de las fechas originales: Honduras UTC−06:00 o UTC.
-3. Pulsar Analizar sin importar. Revisar cuentas, saldos, ajustes y ejemplos de importes.
+1. En la web, abrir Respaldos → Traer un respaldo y elegir o soltar un `.mmbackup` (máximo 8 MB). Se analiza
+   solo, sin guardar nada.
+2. Comprobar la zona de las fechas originales: Honduras UTC−06:00 o UTC. Al cambiarla se analiza otra vez.
+3. Revisar cuentas, saldos y ejemplos de importes.
 4. Verificar los importes contra la aplicación anterior. Se interpretan los enteros como
    centavos: 100 unidades del respaldo representan 1.00. Si no coinciden, no confirmar.
-5. Revisar advertencias y confirmar. Se crea un espacio nuevo, por defecto Respaldo
-   personal, sin modificar los espacios existentes. Abrirlo desde el enlace de resultado.
+5. Revisar los avisos y pulsar «Crear espacio». Se crea uno nuevo con el nombre propuesto, que se puede
+   cambiar, sin modificar los existentes, y se abre al terminar.
 
-La vista previa caduca en 15 minutos y se pierde al reiniciar la API. Confirmar requiere
-revisión explícita y un diálogo adicional. Si la respuesta se pierde, reintentar la misma
+La vista previa caduca en 15 minutos y se pierde al reiniciar la API. Si caduca con la
+pantalla abierta, se analiza de nuevo al crear. Si la respuesta se pierde, reintentar la misma
 confirmación es seguro: el respaldo idéntico vuelve al mismo espacio, sin duplicados.
 El MVP importa instantáneas, no sincroniza respaldos posteriores sobre el espacio existente.
 Un respaldo cambiado constituye una nueva instantánea para un espacio nuevo.
@@ -32,7 +33,7 @@ Un respaldo cambiado constituye una nueva instantánea para un espacio nuevo.
 - Movimientos eliminados en origen: omitidos. Cuentas/categorías retiradas se conservan
   archivadas para no perder las referencias del historial.
 - Saldo inicial conciliado = saldo final del respaldo menos el efecto de los movimientos
-  importados. Puede ser negativo. Se muestra antes de confirmar y se registra como saldo
+  importados. Puede ser negativo. Antes de crear se ve el saldo final; este se registra como saldo
   inicial, no como ingreso/gasto, con fecha técnica 01/01/1900. No es un movimiento original.
 - Los saldos calculados se contrastan nuevamente dentro de la transacción PostgreSQL;
   cualquier diferencia revierte todo, incluido el espacio nuevo.
@@ -43,7 +44,7 @@ el adaptador produce cuentas, categorías y movimientos del modelo canónico.
 
 ## Privacidad y límites
 
-El usuario envía el archivo únicamente a la API propia al pulsar Analizar. No se usa
+El usuario envía el archivo únicamente a la API propia al elegirlo. No se usa
 Supabase Storage ni se persiste el respaldo. SQLite se abre en modo solo lectura,
 sin extensiones y en un temporal del sistema eliminado al finalizar. La lectura corre
 en un worker con límite de memoria y tiempo (15 s); solo se extrae MyFinance.db del ZIP,

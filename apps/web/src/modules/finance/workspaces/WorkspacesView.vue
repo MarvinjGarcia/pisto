@@ -1,238 +1,170 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { useRoute, onBeforeRouteLeave } from 'vue-router'
-import { useConfirm } from '../../../stores/confirm'
-import { apiRequest } from '../../../lib/api'
+import { ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Check, Pencil, Plus } from '@lucide/vue'
+import SpaceMark from '../../../components/SpaceMark.vue'
+import { useSpaceStyles } from '../../../lib/spaceStyle'
+import { useToastStore } from '../../../stores/toasts'
 import type { Workspace } from '../workspace'
-import { useWorkspaceManager } from './manager'
+import { roleLabel, useWorkspaceManager } from './manager'
+import SpaceSheet from './SpaceSheet.vue'
+
+// Los espacios: tocar uno lo usa y su lápiz lo edita. En el teléfono son una lista; con sitio, fichas.
 const manager = useWorkspaceManager()
-const route = useRoute(),
-  confirm = useConfirm()
-const dirty = ref(false)
-const roleLabel = (role: string) =>
-  (
-    ({
-      owner: 'Propietario',
-      admin: 'Administrador',
-      member: 'Miembro',
-      viewer: 'Solo lectura',
-    }) as Record<string, string>
-  )[role] ?? role
-const name = ref(''),
-  currency = ref('HNL'),
-  defaults = ref(true),
-  editing = ref<Workspace | null>(null)
-const formOpen = ref(false),
-  error = ref(''),
-  operation = ref(''),
-  attempted = ref(false)
-async function open(space: Workspace | null = null) {
-  if (
-    formOpen.value &&
-    dirty.value &&
-    !(await confirm({
-      title: '¿Descartar cambios?',
-      message: 'Los datos sin guardar se perderán.',
-      confirmLabel: 'Descartar',
-    }))
-  )
-    return
-  editing.value = space
-  name.value = space?.name ?? ''
-  currency.value = space?.base_currency ?? 'HNL'
-  defaults.value = true
-  operation.value = crypto.randomUUID()
-  attempted.value = false
-  error.value = ''
-  formOpen.value = true
-  dirty.value = false
+const styles = useSpaceStyles()
+const toasts = useToastStore()
+const route = useRoute()
+const router = useRouter()
+
+const open = ref(false)
+const edited = shallowRef<Workspace>()
+function edit(space?: Workspace) {
+  edited.value = space
+  open.value = true
 }
+// «Crear espacio», en el selector de arriba, llega con `?create=1`.
 watch(
   () => route.query.create,
-  (value) => {
-    if (value === '1' && !formOpen.value) void open()
+  (create) => {
+    if (create !== '1') return
+    const query = { ...route.query }
+    delete query.create
+    void router.replace({ query })
+    edit()
   },
   { immediate: true },
 )
-onBeforeRouteLeave(async () => {
-  if (manager.busy.value) return false
-  return (
-    !dirty.value ||
-    (await confirm({
-      title: '¿Descartar cambios?',
-      message: 'Los datos sin guardar se perderán.',
-      confirmLabel: 'Descartar',
-    }))
-  )
-})
-async function save() {
-  if (manager.busy.value) return
-  if (!name.value.trim() || name.value.trim().length > 100) {
-    error.value = 'Escribe un nombre de 1 a 100 caracteres.'
-    return
-  }
-  manager.busy.value = true
-  error.value = ''
-  attempted.value = true
+
+/** «Propietario» no dice nada: casi siempre lo eres. Lo demás, sí. */
+const detail = (space: Workspace) =>
+  [
+    space.base_currency,
+    space.role === 'owner' ? '' : roleLabel(space.role),
+    space.id === manager.active.value ? 'En uso' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+async function onSaved(space: Workspace, created: boolean) {
+  toasts.info(created ? `Ya estás en «${space.name}».` : 'Espacio guardado.')
   try {
-    const space = editing.value
-      ? await apiRequest<Workspace>(`/workspaces/${editing.value.id}/settings`, {
-          method: 'PATCH',
-          body: JSON.stringify({ name: name.value.trim(), baseCurrency: currency.value }),
-        })
-      : await apiRequest<Workspace>('/workspaces', {
-          method: 'POST',
-          body: JSON.stringify({
-            operationId: operation.value,
-            name: name.value.trim(),
-            baseCurrency: currency.value,
-            defaultCategories: defaults.value,
-          }),
-        })
-    dirty.value = false
-    await manager.refresh(editing.value ? undefined : space.id)
-    formOpen.value = false
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : 'No pudimos guardar el espacio.'
-  } finally {
-    manager.busy.value = false
+    await manager.refresh(created ? space.id : undefined)
+  } catch {
+    toasts.error('Se guardó, pero no pudimos actualizar la lista. Recarga la página.')
   }
 }
 </script>
+
 <template>
   <section class="page">
     <header class="page-head">
       <div>
         <h1>Espacios</h1>
-        <p class="muted">Cada espacio mantiene sus cuentas, categorías y movimientos separados.</p>
+        <p class="muted">Cada uno lleva sus propias cuentas, categorías y movimientos.</p>
       </div>
-      <button class="btn btn-primary" :disabled="manager.busy.value" @click="open()">
-        Crear espacio
+      <button class="btn btn-primary" :disabled="manager.busy.value" @click="edit()">
+        <Plus :size="18" aria-hidden="true" /> Nuevo espacio
       </button>
     </header>
-    <form v-if="formOpen" class="settings-card" @submit.prevent="save" @input="dirty = true">
-      <h2>{{ editing ? 'Editar espacio' : 'Crear espacio' }}</h2>
-      <label class="field"
-        >Nombre<input
-          v-model="name"
-          required
-          maxlength="100"
-          :disabled="manager.busy.value || attempted"
-      /></label>
-      <label class="field"
-        >Moneda base<select v-model="currency" :disabled="manager.busy.value || attempted">
-          <option value="HNL">HNL · Lempira</option>
-          <option value="USD">USD · Dólar</option>
-          <option value="EUR">EUR · Euro</option>
-          <option
-            v-if="editing && !['HNL', 'USD', 'EUR'].includes(editing.base_currency)"
-            :value="editing.base_currency"
-          >
-            {{ editing.base_currency }}
-          </option>
-        </select></label
-      >
-      <p class="muted small">
-        La moneda base no convierte automáticamente los saldos de tus cuentas.
-      </p>
-      <label v-if="!editing"
-        ><input v-model="defaults" type="checkbox" :disabled="manager.busy.value || attempted" />
-        Incluir categorías predeterminadas</label
-      >
-      <p v-if="!editing" class="muted small">
-        Serás propietario. No se crean cuentas ni movimientos de ejemplo.
-      </p>
-      <p v-if="error" role="alert" class="form-error">{{ error }}</p>
-      <p v-if="error && attempted" class="muted small">
-        Puedes reintentar con los mismos datos sin duplicar el espacio, o cancelar y revisar la
-        lista antes de iniciar otro intento.
-      </p>
-      <div class="form-actions">
+
+    <ul class="space-list">
+      <li v-for="space in manager.spaces.value" :key="space.id">
         <button
           type="button"
-          class="btn btn-outline"
+          class="space-row"
+          :aria-current="space.id === manager.active.value || undefined"
           :disabled="manager.busy.value"
-          @click="
-            async () => {
-              if (
-                !dirty ||
-                (await confirm({
-                  title: '¿Descartar cambios?',
-                  message: 'Los datos sin guardar se perderán.',
-                  confirmLabel: 'Descartar',
-                }))
-              ) {
-                formOpen = false
-                dirty = false
-              }
-            }
-          "
+          @click="manager.select(space.id)"
         >
-          Cancelar</button
-        ><button
-          class="btn btn-primary"
-          :disabled="manager.busy.value"
-          :aria-busy="manager.busy.value"
-        >
-          {{ manager.busy.value ? 'Guardando…' : error ? 'Reintentar' : 'Guardar espacio' }}
+          <SpaceMark :look="styles.look(space, manager.spaces.value)" :size="44" />
+          <span class="action-text">
+            <strong>{{ space.name }}</strong>
+            <small>{{ detail(space) }}</small>
+          </span>
+          <Check v-if="space.id === manager.active.value" :size="20" aria-hidden="true" />
         </button>
-      </div>
-    </form>
-    <ul class="spaces-list">
-      <li v-for="space in manager.spaces.value" :key="space.id" class="settings-card">
-        <div>
-          <h2>
-            {{ space.name }}
-            <span v-if="space.id === manager.active.value" class="pill">Activo</span>
-          </h2>
-          <p class="muted">{{ space.base_currency }} · {{ roleLabel(space.role) }}</p>
-        </div>
-        <div class="form-actions">
-          <button
-            class="btn btn-outline"
-            :disabled="manager.busy.value || space.id === manager.active.value"
-            @click="manager.select(space.id)"
-          >
-            {{ space.id === manager.active.value ? 'Espacio activo' : 'Abrir espacio' }}</button
-          ><button
-            v-if="['owner', 'admin'].includes(space.role)"
-            class="btn btn-outline"
-            :disabled="manager.busy.value"
-            @click="open(space)"
-          >
-            Editar
-          </button>
-        </div>
+        <button
+          type="button"
+          class="icon-button"
+          :aria-label="`Editar ${space.name}`"
+          :disabled="manager.busy.value"
+          @click="edit(space)"
+        >
+          <Pencil :size="18" aria-hidden="true" />
+        </button>
       </li>
     </ul>
+    <p v-if="manager.spaces.value.length < 2" class="muted">
+      Con otro espacio separas las cuentas de tu negocio, tu casa o un viaje.
+    </p>
+
+    <SpaceSheet v-model:open="open" :space="edited" @saved="onSaved" />
   </section>
 </template>
+
 <style scoped>
-.spaces-list {
-  list-style: none;
+.space-list {
+  margin: 0;
   padding: 0;
-  display: grid;
-  gap: 1rem;
-}
-.settings-card {
-  border: 1px solid var(--color-border);
+  overflow: clip;
   border-radius: var(--radius-lg);
-  padding: 1.25rem;
-  margin-bottom: 1rem;
   background: var(--color-surface);
+  list-style: none;
 }
-.field {
-  display: grid;
-  gap: 0.5rem;
-  margin: 1rem 0;
+.space-list > li {
+  display: flex;
+  align-items: center;
+  padding-right: 0.5rem;
 }
-.field input,
-.field select {
-  max-width: 30rem;
-  padding: 0.7rem;
-  border: 1px solid var(--color-input-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+.space-list > li + li {
+  border-top: 1px solid var(--color-border);
+}
+.space-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+  min-height: 72px;
+  padding: 0.75rem 0.5rem 0.75rem 1rem;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
   color: inherit;
+  text-align: left;
+}
+.space-row:focus-visible {
+  outline-offset: -3px;
+}
+.space-row[aria-current] strong {
+  font-weight: 800;
+}
+.space-row strong {
+  overflow-wrap: anywhere;
+}
+.space-row > svg {
+  flex: none;
+}
+@media (min-width: 700px) {
+  .space-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 0.75rem;
+    overflow: visible;
+    background: none;
+  }
+  .space-list > li {
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+  .space-list > li:has([aria-current]) {
+    box-shadow: inset 0 0 0 2px var(--color-text);
+  }
+}
+@media (hover: hover) {
+  .space-list > li:has(.space-row:hover:not(:disabled)) {
+    background: var(--color-surface-muted);
+  }
 }
 </style>

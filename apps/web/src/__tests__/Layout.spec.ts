@@ -3,15 +3,24 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Identity } from '../lib/api'
+import type { PendingMovement } from '../lib/inbox'
 import WorkspaceLayout from '../layouts/WorkspaceLayout.vue'
 import WorkspacePicker from '../components/layout/WorkspacePicker.vue'
 import { useThemeStore } from '../stores/theme'
+import { useInboxStore } from '../stores/inbox'
 import { useUiStore } from '../stores/ui'
 import { useConfirmStore } from '../stores/confirm'
 import { pendingWrites } from '../lib/pendingWrites'
 import { useWorkspace } from '../modules/finance/workspace'
 
-const mocks = vi.hoisted(() => ({ getIdentity: vi.fn<() => Promise<Identity>>() }))
+const mocks = vi.hoisted(() => ({
+  getIdentity: vi.fn<() => Promise<Identity>>(),
+  listPending: vi.fn<(ws: string) => Promise<PendingMovement[]>>(),
+}))
+vi.mock('../lib/inbox', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/inbox')>()),
+  listPending: mocks.listPending,
+}))
 vi.mock('../lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/api')>()),
   getIdentity: mocks.getIdentity,
@@ -52,6 +61,7 @@ async function mountLayout(path = '/dashboard', data = identity()) {
           { path: 'accounts', component: Page },
           { path: 'transactions', component: Page },
           { path: 'statistics', component: Page },
+          { path: 'pending', component: Page },
           { path: 'categories', component: Page },
           { path: 'settings', component: Page },
           { path: 'imports', component: Page },
@@ -78,6 +88,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
   localStorage.clear()
+  mocks.listPending.mockResolvedValue([])
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -133,12 +144,13 @@ describe('estructura del espacio de trabajo', () => {
     const nav = wrapper!.get('.sidebar-nav')
     expect(nav.findAll('.sidebar-heading').map((h) => h.text())).toEqual(['Diario', 'Gestionar'])
     expect(nav.findAll('a').map((a) => a.text())).toEqual([
-      'Inicio',
+      'Billetera',
       'Movimientos',
       'Estadísticas',
-      'Espacios',
+      'Por confirmar',
       'Cuentas',
       'Categorías',
+      'Espacios',
       'Respaldos',
     ])
     expect(nav.findAll('a.is-active').map((a) => a.text())).toEqual(['Movimientos'])
@@ -146,7 +158,7 @@ describe('estructura del espacio de trabajo', () => {
     expect(wrapper!.find('.topbar-space > a').exists()).toBe(false)
   })
 
-  it('Inicio is only active on its own page', async () => {
+  it('Billetera is only active on its own page', async () => {
     await mountLayout('/dashboard/accounts')
     expect(wrapper!.findAll('.sidebar a.is-active').map((a) => a.text())).toEqual(['Cuentas'])
   })
@@ -161,7 +173,7 @@ describe('estructura del espacio de trabajo', () => {
     expect(localStorage.getItem('pisto.sidebar')).toBe('collapsed')
     expect(wrapper!.get('.shell').classes()).toContain('is-collapsed')
     expect(wrapper!.get('.sidebar-toggle').attributes('aria-expanded')).toBe('false')
-    expect(wrapper!.get('.sidebar-nav a').attributes('aria-label')).toBe('Inicio')
+    expect(wrapper!.get('.sidebar-nav a').attributes('aria-label')).toBe('Billetera')
   })
 
   it('gives editors the new-movement button and a viewer none', async () => {
@@ -179,26 +191,103 @@ describe('estructura del espacio de trabajo', () => {
     expect(wrapper!.get('.topbar-space').text()).toContain('Solo lectura')
   })
 
-  it('offers the mobile bar with a central plus, and "Más" opens the rest', async () => {
+  it('offers the same mobile bar as the app, with a central plus, and "Más" opens the rest', async () => {
     await mountLayout()
     const bar = wrapper!.get('.bottom-bar')
     expect(bar.findAll('.bottom-item').map((i) => i.text())).toEqual([
-      'Inicio',
+      'Billetera',
       'Movimientos',
+      'Registrar',
       'Estadísticas',
       'Más',
     ])
-    expect(bar.get('.bottom-add').attributes('aria-label')).toBe('Nuevo movimiento')
-    await bar.findAll('.bottom-item')[3]!.trigger('click')
+    await bar.get('.bottom-add').trigger('click')
+    expect(useUiStore().sheetOpen).toBe(true)
+    await bar.findAll('.bottom-item')[4]!.trigger('click')
     await flushPromises()
     const sheet = body().querySelector('.sheet-bottom')!
-    expect([...sheet.querySelectorAll('a')].map((a) => a.textContent?.trim())).toEqual([
-      'Espacios',
+    expect([...sheet.querySelectorAll('.more-name')].map((a) => a.textContent)).toEqual([
       'Cuentas',
       'Categorías',
+      'Por confirmar',
+      'Espacios',
       'Respaldos',
       'Configuración',
     ])
+  })
+
+  it('says how many bank notices are waiting, and drops the number as they are confirmed', async () => {
+    const item = { kind: 'expense', amount_minor: '1000', currency: 'HNL' } as PendingMovement
+    mocks.listPending.mockResolvedValue([
+      { ...item, id: 'a' },
+      { ...item, id: 'b' },
+    ])
+    await mountLayout()
+    expect(mocks.listPending.mock.calls).toEqual([['one']])
+    const link = () => wrapper!.get('.sidebar-nav a[href="/dashboard/pending"]')
+    expect(link().get('.nav-count').text()).toBe('2')
+    expect(link().attributes('aria-label')).toBe('Por confirmar, 2 en espera')
+    expect(wrapper!.findAll('.bottom-item')[4]!.text()).toBe('Más, hay avisos por confirmar')
+
+    useUiStore().moreOpen = true
+    await flushPromises()
+    const strip = body().querySelector<HTMLElement>('.sheet-bottom .pending-banner')!
+    expect(strip.textContent).toContain('2 avisos del banco por confirmar')
+    // Los anuncia la franja: en la lista no se repiten.
+    expect(body().querySelector('.more-list')!.textContent).not.toContain('Por confirmar')
+    strip.click()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/dashboard/pending')
+    expect(useUiStore().moreOpen).toBe(false)
+
+    useInboxStore().remove('a')
+    await flushPromises()
+    expect(link().get('.nav-count').text()).toBe('1')
+    // Algo cambió en otra parte: se vuelve a preguntar.
+    mocks.listPending.mockResolvedValue([])
+    useUiStore().notifyChanged()
+    await flushPromises()
+    expect(link().text()).toBe('Por confirmar')
+  })
+
+  it('does not ask for notices nor offer them to a viewer', async () => {
+    localStorage.setItem('pisto.workspace.u1', 'two')
+    await mountLayout()
+    expect(mocks.listPending).not.toHaveBeenCalled()
+    expect(wrapper!.find('a[href="/dashboard/pending"]').exists()).toBe(false)
+  })
+
+  it('asks again on coming back to the tab after a while', async () => {
+    await mountLayout()
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(mocks.listPending).toHaveBeenCalledTimes(1)
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000)
+    document.dispatchEvent(new Event('visibilitychange'))
+    later.mockRestore()
+    expect(mocks.listPending).toHaveBeenCalledTimes(2)
+  })
+
+  it('marks "Más" when you are in one of its sections', async () => {
+    await mountLayout('/dashboard/categories')
+    expect(wrapper!.findAll('.bottom-item.is-active').map((i) => i.text())).toEqual(['Más'])
+  })
+
+  it('shrinks the mobile bar while reading down a list and brings it back going up', async () => {
+    await mountLayout()
+    const scrollTo = async (y: number) => {
+      vi.stubGlobal('scrollY', y)
+      window.dispatchEvent(new Event('scroll'))
+      await flushPromises()
+      return wrapper!.get('.bottom-island').classes('is-compact')
+    }
+    try {
+      expect(await scrollTo(40)).toBe(false)
+      expect(await scrollTo(400)).toBe(true)
+      expect(await scrollTo(396)).toBe(true) // un temblor del dedo no cuenta
+      expect(await scrollTo(300)).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('has a skip link to the content', async () => {
@@ -269,7 +358,9 @@ describe('paleta de comandos', () => {
     )
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     await flushPromises()
-    expect(body().querySelector('[role="option"].is-active')?.textContent).toContain('Inicio')
+    expect(body().querySelector('[role="option"].is-active')?.textContent).toContain(
+      'Anotar varios movimientos',
+    )
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flushPromises()
@@ -287,6 +378,14 @@ describe('paleta de comandos', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flushPromises()
     expect(useThemeStore().preference).toBe('dark')
+    key({ key: 'k', ctrlKey: true })
+    await flushPromises()
+    const again = body().querySelector<HTMLInputElement>('.palette-input')!
+    again.value = 'bosque'
+    again.dispatchEvent(new Event('input'))
+    await flushPromises()
+    const options = [...body().querySelectorAll('[role="option"]')].map((o) => o.textContent)
+    expect(options.some((o) => o?.includes('Tema Bosque'))).toBe(true)
   })
 
   it('says when nothing matches, and offers the other space only if there are two', async () => {
@@ -355,7 +454,7 @@ describe('menú de la cuenta', () => {
     await wrapper!.get('.avatar-button').trigger('keydown', { key: 'Escape' })
     await wrapper!.get('[aria-label="Espacio activo"]').trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(body().querySelector('.workspace-menu')?.textContent).toContain('Crear espacio')
+    expect(body().querySelector('.workspace-menu')?.textContent).toContain('Nuevo espacio')
   })
   it('re-reads the profile quietly when the name changes, keeping the space', async () => {
     localStorage.setItem('pisto.workspace.u1', 'two')

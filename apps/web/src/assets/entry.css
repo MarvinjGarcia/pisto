@@ -1,0 +1,585 @@
+/* Registrar: la hoja de un movimiento y la de «Anotar varios». La cabecera y los botones quedan fijos;
+   entre los dos se desliza lo demás. */
+.sheet.movement-sheet {
+  gap: 0;
+  width: min(500px, 100vw);
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+.entry-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.9rem 0.75rem 0.5rem 1.1rem;
+}
+.entry-head > .segmented {
+  flex: 1;
+  margin-right: 0.25rem;
+}
+.entry-head > .segmented label {
+  padding-inline: 0.4rem;
+}
+.entry-head > .sheet-title {
+  flex: 1;
+}
+.entry-head > .segmented {
+  background: var(--color-surface);
+}
+.entry-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.entry-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-height: 0;
+  padding: 0.25rem 1.1rem 1.25rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.entry-body > * {
+  flex: none;
+}
+.entry-foot {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem 1.1rem calc(0.9rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+}
+.entry-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+.entry-actions .btn {
+  min-height: 52px;
+  white-space: nowrap;
+}
+.entry-actions .btn-primary {
+  flex: 1;
+  font-size: 1.05rem;
+}
+@media (max-width: 899px) {
+  .sheet.movement-sheet {
+    bottom: var(--keyboard, 0);
+    width: 100%;
+    height: min(94dvh, calc(100dvh - var(--keyboard, 0px) - 8px));
+    max-height: none;
+  }
+}
+
+/* ------------------------------------------------------------------ el importe */
+.entry-amount {
+  display: grid;
+  container-type: inline-size;
+}
+.entry-note {
+  min-height: 1.4rem;
+  font-size: 0.9rem;
+  text-align: center;
+}
+.entry-saved {
+  display: inline-block;
+  color: var(--color-income);
+  font-weight: 650;
+}
+.entry-saved-enter-active {
+  transition:
+    opacity 320ms var(--ease-standard),
+    transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.entry-saved-enter-from {
+  opacity: 0;
+  transform: translateY(40px);
+}
+.entry-amount .amount-row {
+  align-items: center;
+  margin: 0;
+}
+.entry-amount .amount-symbol {
+  font-size: 1.7rem;
+}
+.entry-amount .amount-input {
+  width: calc(var(--digits, 1) * 0.62em + 0.2em);
+  min-width: 1.1em;
+  max-width: calc(100% - 2.5rem);
+  padding-block: 0.1rem;
+  border-bottom-width: 0;
+  /* Una cifra larga se encoge hasta caber entera. */
+  font-size: min(3.6rem, calc((100cqw - 2.75rem) / (var(--digits, 1) * 0.62 + 0.25)));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-align: left;
+  caret-color: var(--color-text);
+}
+.entry-amount .amount-input.is-income {
+  color: var(--color-income);
+}
+.entry-amount .amount-input::placeholder {
+  color: color-mix(in srgb, var(--color-muted) 55%, transparent);
+}
+/* El cursor (grande, en tinta) ya dice que se está escribiendo aquí; la raya de abajo lo confirma. */
+.entry-amount:has(.amount-input:focus-visible)::after {
+  content: '';
+  justify-self: center;
+  width: 4.5rem;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-text);
+}
+.entry-amount:not(:has(.amount-input:focus-visible))::after {
+  content: '';
+  height: 3px;
+}
+
+/* ------------------------------------------------------------------ fecha y nota */
+.entry-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.form-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0 0.95rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--pill, var(--color-surface));
+  color: var(--color-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.form-pill:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+.date-pill {
+  display: flex;
+  gap: 0.5rem;
+}
+.date-input {
+  min-height: 44px;
+  max-width: 10.5rem;
+  padding: 0 0.85rem;
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+}
+.note-pill {
+  flex: 1;
+  min-width: 9.5rem;
+  padding-right: 0.35rem;
+  color: var(--color-muted);
+}
+.note-pill:hover:not(:disabled) {
+  background: var(--pill, var(--color-surface));
+}
+.note-pill > svg {
+  flex: none;
+}
+.note-pill input {
+  flex: 1;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+}
+.note-pill input:focus-visible {
+  outline: none;
+}
+.note-pill:has(input:focus-visible) {
+  outline: 2px solid var(--color-text);
+}
+.note-clear {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-muted);
+}
+.note-clear:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+.entry-body > .fold {
+  margin-block: -0.45rem;
+}
+.note-chips {
+  display: flex;
+  gap: 0.45rem;
+  min-width: 0;
+  min-height: 0;
+  margin-inline: -1.1rem;
+  padding-inline: 1.1rem;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.note-chip {
+  flex: none;
+  min-height: 40px;
+  padding: 0 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.note-chip:hover:not(:disabled) {
+  background: var(--color-surface);
+}
+.note-chip.is-selected,
+.note-chip.is-selected:hover:not(:disabled) {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+/* ------------------------------------------------------------------ cuentas */
+.entry-block {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.mini-cards {
+  min-width: 0;
+  margin: 0 -1.1rem;
+  padding: 0;
+  border: 0;
+}
+.mini-row {
+  position: relative;
+  display: flex;
+  gap: 0.15rem;
+  padding: 0.25rem 0.85rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mini-row::-webkit-scrollbar,
+.note-chips::-webkit-scrollbar {
+  display: none;
+}
+.mini-card {
+  flex: none;
+  width: 11rem;
+  padding: 3px;
+  border: 2.5px solid transparent;
+  border-radius: 18px;
+  cursor: pointer;
+  transition:
+    border-color 200ms var(--ease-standard),
+    transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.mini-card.is-selected {
+  border-color: var(--color-text);
+}
+.mini-card:active {
+  transform: scale(0.94);
+}
+.mini-card:has(input:focus-visible) {
+  outline: 3px solid var(--color-text);
+  outline-offset: 1px;
+}
+.mini-face {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 62px;
+  padding: 0.5rem 0.7rem;
+  overflow: hidden;
+  border-radius: 13px;
+  background: linear-gradient(135deg, var(--card), var(--card-end));
+  color: var(--card-ink);
+  line-height: 1.25;
+}
+.mini-name {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.mini-name > svg {
+  flex: none;
+}
+.mini-name > span,
+.mini-balance,
+.mini-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-balance {
+  font-size: 0.82rem;
+  opacity: 0.85;
+}
+.mini-preview {
+  align-self: flex-start;
+  max-width: 100%;
+  margin-left: -0.3rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--card-ink) 18%, transparent);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.mini-preview.is-short {
+  background: #fff;
+  color: #a3211a;
+}
+.mini-swap-enter-active,
+.mini-swap-leave-active {
+  transition:
+    opacity 160ms var(--ease-standard),
+    transform 260ms var(--ease-standard);
+}
+.mini-swap-enter-from {
+  opacity: 0;
+  transform: translateY(14px);
+}
+.mini-swap-leave-to {
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------------ categorías */
+.tiles {
+  display: grid;
+  gap: 0.5rem;
+}
+.tiles-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: -0.5rem;
+}
+.tiles-head .search-field {
+  flex: 1;
+  min-height: 44px;
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+}
+.tiles-head .search-field input {
+  padding-block: 0.4rem;
+}
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem 0.1rem;
+}
+/* El aire bajo el icono deja sitio al marco de la elegida (5.5 px), que así no toca el nombre. */
+.tile {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.35rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.tile:hover:not(:disabled) {
+  background: transparent;
+}
+.tile .category-dot,
+.tile-outline {
+  transition:
+    box-shadow 200ms var(--ease-standard),
+    transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.tile:hover:not(:disabled) .category-dot,
+.tile:hover:not(:disabled) .tile-outline {
+  transform: translateY(-3px);
+}
+.tile:active:not(:disabled) .category-dot {
+  transform: scale(0.86);
+}
+/* La elegida lleva el mismo marco de tinta que la cuenta elegida. */
+.tile.is-selected .category-dot {
+  box-shadow:
+    0 0 0 3px var(--ground, var(--color-bg)),
+    0 0 0 5.5px var(--color-text);
+}
+.tile-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  hyphens: auto;
+  overflow-wrap: break-word;
+  text-align: center;
+}
+.tile-hint {
+  margin-top: -0.2rem;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+.tile-outline {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1.5px dashed var(--color-input-border);
+  border-radius: 34%;
+  color: var(--color-muted);
+}
+.tile-move {
+  transition: transform 420ms var(--ease-standard);
+}
+.tile-enter-active {
+  transition:
+    opacity 260ms var(--ease-standard),
+    transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.tile-enter-from {
+  opacity: 0;
+  transform: translateY(30px) scale(0.7);
+}
+.entry-swap-enter-active {
+  transition:
+    opacity 240ms var(--ease-standard),
+    transform 420ms var(--ease-standard);
+}
+.entry-swap-leave-active {
+  transition: opacity 80ms linear;
+}
+.entry-swap-enter-from {
+  opacity: 0;
+  transform: translateX(64px);
+}
+.entry-swap-leave-to {
+  opacity: 0;
+}
+.entry-wait {
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
+  gap: 0.75rem 0.5rem;
+}
+.entry-wait > .skeleton {
+  grid-column: span 5;
+  border-radius: 14px;
+}
+.entry-wait > .entry-wait-tile {
+  grid-column: span 3;
+  justify-self: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 34%;
+}
+
+/* ------------------------------------------------------------------ anotar varios */
+.batch-text {
+  width: 100%;
+  resize: vertical;
+  border-color: transparent;
+  border-radius: var(--radius-lg);
+  font-size: 1.1rem;
+  line-height: 1.7;
+}
+.batch-count {
+  min-height: 1.5rem;
+  margin-block: -0.4rem;
+  font-weight: 650;
+}
+.batch-examples {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.batch-examples code {
+  margin-right: 0.35rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font: inherit;
+  font-weight: 600;
+}
+.batch-list {
+  margin: 0;
+  padding: 0.3rem 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  list-style: none;
+}
+.batch-list > li + li {
+  border-top: 1px solid var(--color-border);
+}
+.batch-list .movement-row:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.batch-list .is-saved .movement-row {
+  opacity: 0.6;
+}
+.batch-list .is-missing {
+  color: var(--color-text);
+  font-weight: 700;
+}
+.batch-state {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+}
+.batch-check {
+  color: var(--color-income);
+  animation: receipt-stamp 460ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.batch-editor {
+  --ground: var(--color-surface);
+  display: grid;
+  gap: 0.9rem;
+  min-height: 0;
+  padding-inline: 1rem;
+  overflow: hidden;
+}
+.batch-editor > :first-child {
+  margin-top: 0.5rem;
+}
+.batch-editor > :last-child {
+  margin-bottom: 1rem;
+}
+.batch-editor .field-grid {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.batch-editor-foot {
+  display: flex;
+  justify-content: space-between;
+}
+.batch-editor-foot .btn {
+  min-height: 44px;
+}
+.btn.is-danger {
+  color: var(--color-danger);
+}
+.batch-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-inline: 1rem;
+}
+
+/* Una hoja encima de otra (crear una categoría sin salir de Registrar). */
+.overlay.is-stacked {
+  z-index: 52;
+}
+.sheet.is-stacked {
+  z-index: 53;
+}

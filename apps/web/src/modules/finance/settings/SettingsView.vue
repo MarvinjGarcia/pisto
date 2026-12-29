@@ -1,168 +1,209 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { apiRequest, getIdentity } from '../../../lib/api'
-import { currencyOptions, timezoneOptions } from '../../../lib/pickerOptions'
+import { computed, inject, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { KeyRound, LogOut, MonitorSmartphone, UserRound } from '@lucide/vue'
+import ActionRow from '../../../components/ui/ActionRow.vue'
+import { useHideBalances } from '../../../composables/useHideBalances'
+import { useAuthStore } from '../../../stores/auth'
+import { useConfirm } from '../../../stores/confirm'
 import { useToastStore } from '../../../stores/toasts'
 import { useUiStore } from '../../../stores/ui'
-import SearchSelect from '../../../components/ui/SearchSelect.vue'
-import { useWorkspace } from '../workspace'
+import { signOutKey, useProfile, type Profile } from '../workspace'
+import AppearanceCard from './AppearanceCard.vue'
+import PasswordSheet from './PasswordSheet.vue'
+import ProfileSheet from './ProfileSheet.vue'
 
-const workspace = useWorkspace()
+// Perfil, Seguridad y Apariencia: en la app son tres pantallas; aquí caben juntas. El nombre y la moneda
+// del espacio se cambian en Espacios. Lo que se elige se aplica al momento, sin un botón de guardar.
+const loaded = useProfile()
+const signOut = inject(signOutKey, undefined)
+const auth = useAuthStore()
+const confirm = useConfirm()
 const toasts = useToastStore()
 const ui = useUiStore()
-const displayName = ref('')
-const timezone = ref('America/Tegucigalpa')
-const name = ref(workspace.value?.name ?? '')
-const baseCurrency = ref(workspace.value?.base_currency ?? 'HNL')
-const ready = ref(false)
-const busy = ref<'' | 'profile' | 'workspace'>('')
-const error = ref('')
-const abort = new AbortController()
-const canManage = computed(() => ['owner', 'admin'].includes(workspace.value?.role ?? ''))
-// Las listas se arman una vez; la zona o la moneda que ya tiene la persona se añade si falta.
-const zones = computed(() => (ready.value ? timezoneOptions(timezone.value) : []))
-const currencies = computed(() => currencyOptions(baseCurrency.value))
+const { hidden, toggle, amountsHidden, toggleAmounts } = useHideBalances()
 
-async function load() {
-  error.value = ''
-  try {
-    const identity = await getIdentity(abort.signal)
-    displayName.value = identity.profile?.display_name ?? ''
-    timezone.value = identity.profile?.timezone ?? 'America/Tegucigalpa'
-    ready.value = true
-  } catch (cause) {
-    if (!abort.signal.aborted)
-      error.value = cause instanceof Error ? cause.message : 'No pudimos cargar tu perfil.'
-  }
+/** Lo recién guardado se ve al momento, sin esperar a que se vuelva a leer. */
+const saved = ref<Pick<Profile, 'name' | 'timezone'>>()
+const profile = computed<Profile>(() => ({ ...loaded.value, ...saved.value }))
+const initial = computed(() =>
+  (profile.value.name || profile.value.email || '?').charAt(0).toUpperCase(),
+)
+/** «America/Tegucigalpa» → «Tegucigalpa». */
+const city = computed(() => profile.value.timezone.split('/').pop()!.replace(/_/g, ' '))
+const sheet = ref<'profile' | 'password'>()
+const show = (name: 'profile' | 'password', open: boolean) =>
+  (sheet.value = open ? name : undefined)
+
+function onSaved(data: Pick<Profile, 'name' | 'timezone'>) {
+  // La zona horaria cambia cómo se agrupan los datos por día.
+  if (data.timezone !== profile.value.timezone) ui.notifyChanged()
+  saved.value = data
+  ui.notifyProfileChanged()
+  toasts.info('Perfil guardado.')
 }
 
-async function save(target: 'profile' | 'workspace') {
-  if (!workspace.value || busy.value) return
-  busy.value = target
-  error.value = ''
+const closing = ref(false)
+async function closeOthers() {
+  if (
+    closing.value ||
+    !(await confirm({
+      title: '¿Cerrar la sesión en los demás?',
+      message:
+        'Se cierra en todos los otros teléfonos y navegadores donde entraste con tu cuenta. Aquí sigues dentro. Allí puede tardar un rato en notarse.',
+      confirmLabel: 'Cerrar en los demás',
+      cancelLabel: 'Cancelar',
+    }))
+  )
+    return
+  closing.value = true
   try {
-    if (target === 'profile') {
-      await apiRequest('/me/settings', {
-        method: 'PATCH',
-        body: JSON.stringify({ displayName: displayName.value, timezone: timezone.value }),
-        signal: abort.signal,
-      })
-      ui.notifyProfileChanged()
-    } else {
-      const updated = await apiRequest<{ name: string; base_currency: string }>(
-        `/workspaces/${workspace.value.id}/settings`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({ name: name.value, baseCurrency: baseCurrency.value }),
-          signal: abort.signal,
-        },
-      )
-      Object.assign(workspace.value, updated)
-    }
-    toasts.info('Cambios guardados.')
-    // La zona horaria y la moneda base cambian cómo se agrupan y se muestran los datos.
-    ui.notifyChanged()
-  } catch (cause) {
-    if (!abort.signal.aborted)
-      error.value = cause instanceof Error ? cause.message : 'No pudimos guardar los cambios.'
+    await auth.signOutOthers()
+    toasts.info('Tu cuenta ya solo está abierta en este navegador.')
+  } catch {
+    toasts.error('No pudimos cerrar las otras sesiones. Revisa tu conexión e inténtalo de nuevo.')
   } finally {
-    busy.value = ''
+    closing.value = false
   }
 }
-onMounted(load)
-onUnmounted(() => abort.abort())
+
+// «Tema y temporada», en el menú de la cuenta, trae hasta Apariencia.
+const route = useRoute()
+const jump = () => {
+  if (route.hash) document.getElementById(route.hash.slice(1))?.scrollIntoView?.()
+}
+onMounted(jump)
+watch(() => route.hash, jump)
 </script>
 
 <template>
   <section class="page">
     <header class="page-head">
-      <div>
-        <h1>Configuración</h1>
-        <p class="muted">Tu perfil y este espacio. El tema se cambia desde el menú de tu cuenta.</p>
-      </div>
+      <h1>Configuración</h1>
     </header>
 
-    <div v-if="error" class="notice-error" role="alert">
-      <p>{{ error }}</p>
-      <button v-if="!ready" type="button" class="btn btn-outline btn-small" @click="load">
-        Reintentar
-      </button>
+    <div class="pair-layout">
+      <div class="pair-column">
+        <section class="list-group" aria-labelledby="profile-title">
+          <h2 id="profile-title">Mi perfil</h2>
+          <div class="row-card">
+            <div class="profile-head">
+              <span class="profile-mark" aria-hidden="true">{{ initial }}</span>
+              <p>
+                <strong>{{ profile.name || 'Sin nombre' }}</strong>
+                <span class="muted">{{ profile.email }}</span>
+              </p>
+            </div>
+            <ActionRow
+              :icon="UserRound"
+              title="Nombre y zona horaria"
+              :value="city"
+              @click="show('profile', true)"
+            />
+            <ActionRow
+              v-if="signOut"
+              class="is-danger"
+              :icon="LogOut"
+              title="Cerrar sesión"
+              plain
+              @click="signOut"
+            />
+          </div>
+        </section>
+
+        <section class="list-group" aria-labelledby="security-title">
+          <h2 id="security-title">Seguridad</h2>
+          <div class="row-card">
+            <ActionRow
+              v-if="profile.email"
+              :icon="KeyRound"
+              title="Cambiar contraseña"
+              @click="show('password', true)"
+            />
+            <ActionRow
+              :icon="MonitorSmartphone"
+              :title="closing ? 'Cerrando…' : 'Cerrar sesión en los demás'"
+              hint="En otros teléfonos y navegadores."
+              plain
+              :busy="closing"
+              @click="closeOthers"
+            />
+            <label class="switch-field">
+              <span class="action-text">
+                <strong>Ocultar saldos y totales</strong>
+                <small>Es el ojo de la Billetera.</small>
+              </span>
+              <input type="checkbox" role="switch" :checked="hidden" @change="toggle" />
+            </label>
+            <label class="switch-field">
+              <span class="action-text">
+                <strong>Ocultar el importe de cada movimiento</strong>
+                <small>Para cuando alguien puede ver tu pantalla.</small>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                :checked="amountsHidden"
+                @change="toggleAmounts"
+              />
+            </label>
+          </div>
+        </section>
+      </div>
+      <AppearanceCard id="apariencia" />
     </div>
-    <p v-if="!ready && !error" class="muted" role="status">Cargando tu perfil…</p>
-
-    <form v-if="ready" class="settings-card" @submit.prevent="save('profile')">
-      <h2>Mi perfil</h2>
-      <label class="field">
-        <span>Nombre visible</span>
-        <input
-          v-model="displayName"
-          required
-          maxlength="100"
-          autocomplete="name"
-          :disabled="!!busy"
-        />
-      </label>
-      <SearchSelect
-        v-model="timezone"
-        label="Zona horaria"
-        placeholder="Busca una ciudad o una zona"
-        hint="Las estadísticas agrupan las fechas según esta zona; los movimientos conservan su instante original."
-        :options="zones"
-        :disabled="!!busy"
-      />
-      <div class="form-actions">
-        <button
-          type="submit"
-          class="btn btn-primary"
-          :disabled="!!busy"
-          :aria-busy="busy === 'profile'"
-        >
-          {{ busy === 'profile' ? 'Guardando…' : 'Guardar perfil' }}
-        </button>
-      </div>
-    </form>
-
-    <form class="settings-card" @submit.prevent="save('workspace')">
-      <h2>Este espacio</h2>
-      <p v-if="!canManage" class="muted">
-        Solo el propietario y los administradores pueden modificar este espacio.
-      </p>
-      <label class="field">
-        <span>Nombre</span>
-        <input v-model="name" required maxlength="100" :disabled="!!busy || !canManage" />
-      </label>
-      <SearchSelect
-        v-model="baseCurrency"
-        label="Moneda base"
-        placeholder="Busca por código o nombre"
-        hint="Cambiarla no convierte saldos ni modifica la moneda de las cuentas y los movimientos que ya existen."
-        :options="currencies"
-        :disabled="!!busy || !canManage"
-      />
-      <div v-if="canManage" class="form-actions">
-        <button
-          type="submit"
-          class="btn btn-primary"
-          :disabled="!!busy"
-          :aria-busy="busy === 'workspace'"
-        >
-          {{ busy === 'workspace' ? 'Guardando…' : 'Guardar espacio' }}
-        </button>
-      </div>
-    </form>
     <footer class="settings-credit muted" aria-label="Acerca de Pisto">
       Hecho por Marvin García
     </footer>
+
+    <ProfileSheet
+      :open="sheet === 'profile'"
+      :profile="profile"
+      @update:open="(open) => show('profile', open)"
+      @saved="onSaved"
+    />
+    <PasswordSheet
+      :open="sheet === 'password'"
+      @update:open="(open) => show('password', open)"
+      @changed="toasts.info('Contraseña cambiada.')"
+    />
   </section>
 </template>
 
 <style scoped>
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem 1rem;
+}
+.profile-head > p {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profile-head strong {
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+.profile-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: 1.6rem;
+  font-weight: 800;
+}
 .settings-credit {
-  margin-top: 24px;
-  padding-block: 8px;
+  padding-block: 0.5rem;
   text-align: center;
   font-size: 0.75rem;
-  font-weight: 400;
-  line-height: 1.5;
+}
+#apariencia {
+  scroll-margin-top: 1rem;
 }
 </style>

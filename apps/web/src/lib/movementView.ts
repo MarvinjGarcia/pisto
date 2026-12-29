@@ -13,26 +13,46 @@ export function movementTitle(movement: Movement): string {
   return movement.category_name ?? 'Sin categoría'
 }
 
+type Entry = Movement['entries'][number]
+const negative = (entry: Entry) => BigInt(entry.amount_minor) < 0n
+
+/** De qué cuenta sale y a cuál va una transferencia. */
+export function transferEnds(movement: Movement): { from: Entry; to: Entry } | null {
+  const entries = movement.entries
+  if (movement.kind !== 'transfer' || entries.length < 2) return null
+  return {
+    from: entries.find(negative) ?? entries[0]!,
+    to: entries.find((e) => !negative(e)) ?? entries[entries.length - 1]!,
+  }
+}
+
 /**
- * Segunda línea: categoría (si el título es la nota) y cuenta; en una transferencia, el
- * recorrido «origen → destino».
+ * Segunda línea: la categoría, si el título es la nota; en una transferencia, el recorrido
+ * «origen → destino». La cuenta va aparte, bajo el importe (`movementAccount`).
  */
 export function movementSubtitle(movement: Movement): string {
-  const entries = movement.entries
-  if (movement.kind === 'transfer' && entries.length > 1) {
-    const from = entries.find((e) => BigInt(e.amount_minor) < 0n) ?? entries[0]!
-    const to = entries.find((e) => BigInt(e.amount_minor) >= 0n) ?? entries[entries.length - 1]!
-    return `${from.account_name} → ${to.account_name}`
-  }
-  const note = movement.note.trim()
+  const ends = transferEnds(movement)
+  if (ends) return `${ends.from.account_name} → ${ends.to.account_name}`
   return [
-    note && movement.category_name ? movement.category_name : null,
-    entries[0]?.account_name,
+    movement.note.trim() && movement.kind !== 'opening_balance' ? movement.category_name : null,
     movement.deleted_at ? 'Anulado' : null,
   ]
     .filter(Boolean)
     .join(' · ')
 }
+
+/** La cuenta de un movimiento que solo toca una; en una transferencia ya se dice en su recorrido. */
+export const movementAccount = (movement: Movement): Entry | undefined =>
+  transferEnds(movement) ? undefined : movement.entries[0]
+
+/**
+ * Un ajuste de saldo: lo crea el servidor al corregir el saldo de una cuenta, como un ingreso o gasto
+ * sin categoría con esta nota. No hay otra marca que lo distinga.
+ */
+export const isBalanceAdjustment = (movement: Movement) =>
+  (movement.kind === 'income' || movement.kind === 'expense') &&
+  !movement.category_id &&
+  movement.note.trim() === 'Ajuste de saldo'
 
 /** Importe de una fila, con signo en ingresos y gastos; sin signo en una transferencia. */
 export function movementAmount(movement: Movement): string {
@@ -53,6 +73,18 @@ export interface DayGroup {
   items: Movement[]
   /** Neto de ingresos y gastos activos del día, por moneda (sin transferencias ni aperturas). */
   net: Record<string, bigint>
+  /** Cuántos suman en ese neto: con uno solo repetiría su importe y no se dice. */
+  counted: number
+}
+const counts = (movement: Movement) =>
+  !movement.deleted_at && (movement.kind === 'income' || movement.kind === 'expense')
+
+function netOf(movements: Movement[]): Record<string, bigint> {
+  const net: Record<string, bigint> = {}
+  for (const movement of movements.filter(counts))
+    for (const entry of movement.entries)
+      net[entry.currency] = (net[entry.currency] ?? 0n) + BigInt(entry.amount_minor)
+  return net
 }
 
 export function groupByDay(movements: Movement[]): DayGroup[] {
@@ -62,16 +94,50 @@ export function groupByDay(movements: Movement[]): DayGroup[] {
     const last = groups[groups.length - 1]
     const group = last && last.day.getTime() === day.getTime() ? last : undefined
     if (group) group.items.push(movement)
-    else groups.push({ day, items: [movement], net: {} })
+    else groups.push({ day, items: [movement], net: {}, counted: 0 })
   }
-  for (const group of groups)
-    for (const movement of group.items) {
-      if (movement.deleted_at) continue
-      if (movement.kind !== 'income' && movement.kind !== 'expense') continue
-      for (const entry of movement.entries)
-        group.net[entry.currency] = (group.net[entry.currency] ?? 0n) + BigInt(entry.amount_minor)
-    }
+  for (const group of groups) {
+    group.net = netOf(group.items)
+    group.counted = group.items.filter(counts).length
+  }
   return groups
+}
+
+/** Los ajustes de saldo de un mismo día, en una sola fila que se abre. */
+export interface AdjustmentGroup {
+  id: string
+  items: Movement[]
+  net: Record<string, bigint>
+  /** «4 cuentas», o «3 ajustes» si alguna se ajustó más de una vez. */
+  caption: string
+}
+export type DayEntry = { movement: Movement } | { adjustments: AdjustmentGroup }
+
+/**
+ * Lo que se dibuja de un día: sus movimientos en orden, con los ajustes de saldo (si hay varios)
+ * juntos donde estaba el primero. Los anulados no se juntan: van tachados y por su cuenta.
+ */
+export function dayEntries(items: Movement[]): DayEntry[] {
+  const joins = (m: Movement) => !m.deleted_at && isBalanceAdjustment(m)
+  const adjustments = items.filter(joins)
+  if (adjustments.length < 2) return items.map((movement) => ({ movement }))
+  const accounts = new Set(adjustments.flatMap((m) => m.entries.map((e) => e.account_id)))
+  const joined: AdjustmentGroup = {
+    id: adjustments[0]!.id,
+    items: adjustments,
+    net: netOf(adjustments),
+    caption:
+      accounts.size === adjustments.length
+        ? `${adjustments.length} cuentas`
+        : `${adjustments.length} ajustes`,
+  }
+  return items.flatMap<DayEntry>((movement) =>
+    !joins(movement)
+      ? [{ movement }]
+      : movement === adjustments[0]
+        ? [{ adjustments: joined }]
+        : [],
+  )
 }
 
 /** «−L 814.00 · $12.00»: el neto de un día en todas sus monedas. */

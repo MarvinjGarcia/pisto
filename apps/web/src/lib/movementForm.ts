@@ -66,7 +66,7 @@ export function toDateInput(date: Date): string {
 }
 
 /**
- * Fecha y hora del movimiento. Al crear: el día elegido con la hora actual. Al corregir
+ * Fecha y hora del movimiento. Al crear: ahora mismo o, en otro día, la hora actual. Al corregir
  * ([original]): el día elegido con la hora que ya tenía, para no mover el orden del día.
  */
 export function occurredAtFor(
@@ -75,6 +75,7 @@ export function occurredAtFor(
   original: Date | null,
   now: Date = new Date(),
 ): Date {
+  if (when === 'today' && !original) return now
   let day: Date
   if (when === 'today') day = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   else if (when === 'yesterday')

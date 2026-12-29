@@ -1,3 +1,6 @@
+/** Las monedas en que se puede tener una cuenta. */
+export const currencyCodes = ['HNL', 'USD', 'EUR'] as const
+
 // HNL, USD and EUR use two decimal places. Never round financial input with floats.
 export function parseAmountMinor(value: string): string {
   const match = /^(-?)(\d+)(?:[.,](\d{1,2}))?$/.exec(value.trim())
@@ -6,6 +9,16 @@ export function parseAmountMinor(value: string): string {
   const amount = BigInt(match[2]!) * 100n + BigInt((match[3] ?? '').padEnd(2, '0'))
   if (amount > 9007199254740991n) throw new Error('El saldo supera el límite permitido.')
   return (match[1] === '-' ? -amount : amount).toString()
+}
+
+/** Lo que se lleva escrito en unidades menores («1250.» vale 1250); nada si no es un importe mayor que cero. */
+export function typedMinor(typed: string): bigint | null {
+  try {
+    const value = BigInt(parseAmountMinor(typed.replace(/\.$/, '')))
+    return value > 0n ? value : null
+  } catch {
+    return null
+  }
 }
 
 export function formatMoney(minor: string, currency: string): string {

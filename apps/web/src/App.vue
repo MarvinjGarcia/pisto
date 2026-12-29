@@ -1,7 +1,9 @@
 <template>
   <div class="app-shell">
     <header v-if="!inWorkspace" class="public-header">
-      <RouterLink class="brand" to="/" aria-label="Pisto, inicio"><PistoLogo /></RouterLink>
+      <RouterLink class="brand" to="/" aria-label="Pisto, inicio"
+        ><PistoLogo seasonal
+      /></RouterLink>
       <nav aria-label="Navegación principal" class="public-nav">
         <ThemeControl />
         <template v-if="auth.signedIn">

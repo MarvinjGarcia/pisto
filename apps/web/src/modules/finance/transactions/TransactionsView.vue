@@ -1,95 +1,81 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Search, X } from '@lucide/vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useHideBalances } from '../../../composables/useHideBalances'
+import { useMovementDetail } from '../../../composables/useMovementDetail'
 import { listAccounts, type Account } from '../../../lib/accounts'
 import { listCategories, type Category } from '../../../lib/categories'
-import { dayLabel } from '../../../lib/format'
-import { formatAmount } from '../../../lib/money'
-import { formatNet, groupByDay } from '../../../lib/movementView'
+import { capitalized, monthName } from '../../../lib/dateRanges'
+import { apiDate, startOfDay } from '../../../lib/format'
+import { groupByDay } from '../../../lib/movementView'
 import {
-  cancelMovement,
   dateBoundary,
   listMovements,
-  restoreMovement,
   type Movement,
   type MovementFilters as Query,
   type MovementPage,
 } from '../../../lib/transactions'
-import { useConfirm } from '../../../stores/confirm'
-import { useToastStore } from '../../../stores/toasts'
 import { useUiStore } from '../../../stores/ui'
-import MovementDetail from '../../../components/MovementDetail.vue'
-import MovementFilters, { type FilterValues } from '../../../components/MovementFilters.vue'
-import MovementRow from '../../../components/MovementRow.vue'
+import MovementDetail, { type ReceiptFilter } from '../../../components/MovementDetail.vue'
+import DayCard from '../../../components/movements/DayCard.vue'
+import FilterBar, {
+  noFilters,
+  type MovementFilterValues,
+} from '../../../components/movements/FilterBar.vue'
+import MovementTotals from '../../../components/movements/MovementTotals.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
+import HideBalancesButton from '../../../components/ui/HideBalancesButton.vue'
 import { useWorkspace } from '../workspace'
 
 const workspace = useWorkspace()
 const route = useRoute()
+const router = useRouter()
 const ui = useUiStore()
-const toasts = useToastStore()
-const confirm = useConfirm()
 const abort = new AbortController()
-const { hidden } = useHideBalances()
+const { hidden, amountsHidden } = useHideBalances()
+/** Un total de movimientos delata lo mismo que sus importes: se tapa con cualquiera de las dos. */
+const totalsHidden = computed(() => hidden.value || amountsHidden.value)
+const { detail, busy, correct, repeat, cancel, restore } = useMovementDetail(
+  () => workspace.value?.id,
+)
 
 const accounts = ref<Account[]>([])
 const categories = ref<Category[]>([])
 const items = ref<Movement[]>([])
 const total = ref(0)
 const summary = ref<MovementPage['summary']>([])
+/** Cuánto va del mes: se dice cuando no hay filtros. */
+const month = ref<Pick<MovementPage, 'total' | 'summary'> | null>(null)
 const loading = ref(true)
+/** Lo que se ve es de los filtros de antes: queda atenuado hasta que llegue lo nuevo. */
+const stale = ref(false)
 const loadingMore = ref(false)
 const error = ref('')
 
-const kind = ref('')
 const queryDraft = ref('')
 const query = ref('')
-const filters = ref<FilterValues>({
-  accountId: '',
-  categoryId: '',
-  from: '',
-  to: '',
-  includeCancelled: false,
-})
-const filtersOpen = ref(false)
-const detail = ref<Movement | null>(null)
-const busy = ref(false)
+const filters = ref<MovementFilterValues>({ ...noFilters })
 let request = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const canWrite = computed(() => ['owner', 'admin', 'member'].includes(workspace.value?.role ?? ''))
+const accountById = computed(() => new Map(accounts.value.map((a) => [a.id, a])))
 const categoryById = computed(() => new Map(categories.value.map((c) => [c.id, c])))
 const groups = computed(() => groupByDay(items.value))
-const balances = computed(() => {
-  const selected = accounts.value.find((account) => account.id === filters.value.accountId)
-  const relevant = selected ? [selected] : accounts.value.filter((account) => account.include_in_total && !account.archived_at)
-  const sums = new Map<string, bigint>()
-  for (const account of relevant)
-    sums.set(account.currency, (sums.get(account.currency) ?? 0n) + BigInt(account.balance_minor))
-  return [...sums].map(([currency, amount]) => ({ currency, amount }))
-})
-const balanceTitle = computed(() =>
-  accounts.value.find((account) => account.id === filters.value.accountId)?.name ?? 'Saldo total',
+const filtered = computed(() =>
+  (Object.keys(noFilters) as (keyof MovementFilterValues)[]).some(
+    (key) => filters.value[key] !== noFilters[key],
+  ),
 )
-const activeFilters = computed(
-  () =>
-    (filters.value.accountId ? 1 : 0) +
-    (filters.value.categoryId ? 1 : 0) +
-    (filters.value.from ? 1 : 0) +
-    (filters.value.to ? 1 : 0) +
-    (filters.value.includeCancelled ? 1 : 0),
-)
-const filtering = computed(() => activeFilters.value > 0 || !!kind.value || !!query.value)
-const kinds = [
-  ['', 'Todos'],
-  ['expense', 'Gastos'],
-  ['income', 'Ingresos'],
-  ['transfer', 'Transferencias'],
-] as const
+const filtering = computed(() => filtered.value || !!query.value)
+
+const monthStart = () => {
+  const today = startOfDay(new Date())
+  return new Date(today.getFullYear(), today.getMonth(), 1)
+}
 
 function params(offset: number, limit?: number): Query {
+  const { kind, accountId, categoryId, includeCancelled } = filters.value
   const from = dateBoundary(filters.value.from)
   const to = dateBoundary(filters.value.to, true)
   if (from && to && from >= to)
@@ -97,46 +83,86 @@ function params(offset: number, limit?: number): Query {
   return {
     offset,
     limit,
-    kind: kind.value || undefined,
-    accountId: filters.value.accountId || undefined,
-    categoryId: filters.value.categoryId || undefined,
+    kind: kind || undefined,
+    accountId: accountId || undefined,
+    categoryId: categoryId || undefined,
     from,
     to,
-    includeCancelled: filters.value.includeCancelled,
+    includeCancelled,
     q: query.value || undefined,
   }
 }
 
+/** Las primeras páginas hasta tener `count` movimientos (la API da 100 como máximo cada vez). */
+async function fetchFirst(ws: string, count: number) {
+  let page = await listMovements(
+    ws,
+    params(0, count > 25 ? Math.min(count, 100) : undefined),
+    abort.signal,
+  )
+  const all = [...page.items]
+  while (page.items.length && all.length < Math.min(count, page.total)) {
+    page = await listMovements(
+      ws,
+      params(all.length, Math.min(count - all.length, 100)),
+      abort.signal,
+    )
+    all.push(...page.items)
+  }
+  return { ...page, items: all }
+}
+
 /** `silent`: actualización en segundo plano; si falla se conserva la lista que ya se ve. */
 async function load(silent = false) {
-  if (!workspace.value) return
+  const ws = workspace.value?.id
+  if (!ws) return
   const id = ++request
   loading.value = true
   loadingMore.value = false
+  stale.value ||= !silent
   if (!silent) error.value = ''
   try {
-    // Al actualizar se pide lo ya cargado (hasta 100) para que la lista no se acorte.
-    const limit = silent && items.value.length > 25 ? Math.min(items.value.length, 100) : undefined
-    const page = await listMovements(workspace.value.id, params(0, limit), abort.signal)
+    // Al actualizar se pide todo lo ya cargado, para que la lista no se acorte.
+    const page = await fetchFirst(ws, silent ? items.value.length : 0)
     if (id !== request) return
     items.value = page.items
     total.value = page.total
     summary.value = page.summary
     error.value = ''
+    stale.value = false
   } catch (cause) {
-    if (!abort.signal.aborted && id === request && !(silent && items.value.length))
-      error.value = cause instanceof Error ? cause.message : 'No pudimos cargar los movimientos.'
+    if (abort.signal.aborted || id !== request) return
+    if (silent && items.value.length && !stale.value) return
+    // Los de los filtros anteriores no responden a lo que se pidió: se quitan.
+    items.value = []
+    total.value = 0
+    summary.value = []
+    stale.value = false
+    error.value = cause instanceof Error ? cause.message : 'No pudimos cargar los movimientos.'
   } finally {
     if (id === request) loading.value = false
   }
 }
+async function loadMonth() {
+  const ws = workspace.value?.id
+  if (!ws) return
+  try {
+    month.value = await listMovements(
+      ws,
+      { limit: 1, from: dateBoundary(apiDate(monthStart())), includeCancelled: false },
+      abort.signal,
+    )
+  } catch {
+    /* La franja del mes es un añadido: sin ella la lista sigue funcionando. */
+  }
+}
 async function loadMore() {
-  if (!workspace.value || loading.value || loadingMore.value || items.value.length >= total.value)
-    return
+  const ws = workspace.value?.id
+  if (!ws || loading.value || loadingMore.value || items.value.length >= total.value) return
   const id = request
   loadingMore.value = true
   try {
-    const page = await listMovements(workspace.value.id, params(items.value.length), abort.signal)
+    const page = await listMovements(ws, params(items.value.length), abort.signal)
     if (id !== request) return
     items.value = [...items.value, ...page.items]
     // Una página vacía con un total mayor es una carrera: se deja de pedir.
@@ -150,11 +176,12 @@ async function loadMore() {
 }
 
 async function loadLookups() {
-  if (!workspace.value) return
+  const ws = workspace.value?.id
+  if (!ws) return
   try {
     const [a, c] = await Promise.all([
-      listAccounts(workspace.value.id, abort.signal, 'all'),
-      listCategories(workspace.value.id, abort.signal, 'all'),
+      listAccounts(ws, abort.signal, 'all'),
+      listCategories(ws, abort.signal, 'all'),
     ])
     accounts.value = a
     categories.value = c
@@ -163,14 +190,10 @@ async function loadLookups() {
   }
 }
 
-function setKind(value: string) {
-  kind.value = value
-  void load()
-}
-function onSearch() {
+watch(queryDraft, () => {
   clearTimeout(timer)
   timer = setTimeout(applySearch, 350)
-}
+})
 function applySearch() {
   clearTimeout(timer)
   const next = queryDraft.value.trim()
@@ -179,103 +202,81 @@ function applySearch() {
   void load()
 }
 function clearSearch() {
-  clearTimeout(timer)
   queryDraft.value = ''
-  query.value = ''
-  void load()
+  applySearch()
 }
-function applyFilters(values: FilterValues) {
+
+// ------------------------------------------------------------------ los filtros y la dirección
+/** Los filtros van en la dirección (volver atrás y recargar los conservan); lo buscado, no. */
+const toQuery = (values: MovementFilterValues) => {
+  const { includeCancelled, ...rest } = values
+  return Object.fromEntries(
+    Object.entries({ ...rest, cancelled: includeCancelled ? '1' : '' }).filter(([, v]) => v),
+  )
+}
+function fromQuery(): MovementFilterValues {
+  const text = (key: string) => {
+    const value = route.query[key]
+    return typeof value === 'string' ? value : ''
+  }
+  const day = (key: string) => (/^\d{4}-\d{2}-\d{2}$/.test(text(key)) ? text(key) : '')
+  return {
+    kind: ['expense', 'income', 'transfer'].includes(text('kind')) ? text('kind') : '',
+    accountId: text('accountId'),
+    categoryId: text('categoryId'),
+    from: day('from'),
+    to: day('to'),
+    includeCancelled: text('cancelled') === '1',
+  }
+}
+const same = (a: MovementFilterValues, b: MovementFilterValues) =>
+  JSON.stringify(toQuery(a)) === JSON.stringify(toQuery(b))
+
+function applyFilters(values: MovementFilterValues) {
+  if (same(values, filters.value)) return
   filters.value = values
   void load()
+  void router.replace({ query: toQuery(values) })
 }
 function clearAll() {
   clearTimeout(timer)
   queryDraft.value = ''
+  const searched = !!query.value
   query.value = ''
-  kind.value = ''
-  filters.value = { accountId: '', categoryId: '', from: '', to: '', includeCancelled: false }
-  void load()
+  if (filtered.value) applyFilters({ ...noFilters })
+  else if (searched) void load()
 }
-
-function correct(movement: Movement) {
-  detail.value = null
-  ui.openMovementSheet(movement)
-}
-async function cancel(movement: Movement) {
-  if (busy.value) return
-  const ok = await confirm({
-    title: 'Anular movimiento',
-    message:
-      'Se revertirá su efecto en los saldos. El registro permanecerá en el historial y podrás restaurarlo.',
-    confirmLabel: 'Anular',
-    tone: 'danger',
+const onlyMonth = () =>
+  applyFilters({
+    ...noFilters,
+    from: apiDate(monthStart()),
+    to: apiDate(new Date()),
   })
-  if (!ok) return
-  busy.value = true
-  try {
-    await cancelMovement(workspace.value!.id, movement.id, abort.signal)
-    detail.value = null
-    toasts.info('Movimiento anulado.', {
-      actionLabel: 'Deshacer',
-      onAction: () => void restore(movement),
-    })
-  } catch (cause) {
-    toasts.error(cause instanceof Error ? cause.message : 'No pudimos anular el movimiento.')
-  } finally {
-    busy.value = false
-    ui.notifyChanged()
-  }
-}
-async function restore(movement: Movement) {
-  if (busy.value) return
-  busy.value = true
-  try {
-    await restoreMovement(workspace.value!.id, movement.id, abort.signal)
-    detail.value = null
-    toasts.info('Movimiento restaurado.')
-  } catch (cause) {
-    toasts.error(
-      cause instanceof Error
-        ? cause.message
-        : 'No pudimos restaurar el movimiento. Revisa la lista antes de reintentar.',
-    )
-  } finally {
-    busy.value = false
-    ui.notifyChanged()
-  }
-}
-
-/** Filtros que llegan en la dirección (por ejemplo, al tocar una categoría en Estadísticas). */
-function applyPreset() {
-  const q = route.query
-  const text = (key: string) => (typeof q[key] === 'string' ? (q[key] as string) : '')
-  if (!['kind', 'accountId', 'categoryId', 'from', 'to'].some((key) => text(key))) return false
-  kind.value = ['expense', 'income', 'transfer'].includes(text('kind')) ? text('kind') : ''
-  filters.value = {
-    accountId: text('accountId'),
-    categoryId: text('categoryId'),
-    from: text('from'),
-    to: text('to'),
-    includeCancelled: false,
-  }
-  return true
+/** Desde el recibo: solo los movimientos de esa cuenta o categoría. */
+function onReceiptFilter(filter: ReceiptFilter) {
+  detail.value = null
+  clearTimeout(timer)
+  queryDraft.value = ''
+  query.value = ''
+  applyFilters({ ...noFilters, ...filter })
 }
 
 const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | undefined
-onMounted(async () => {
-  applyPreset()
+watch(sentinel, (element) => {
+  observer?.disconnect()
+  if (!element || typeof IntersectionObserver === 'undefined') return
+  observer = new IntersectionObserver(
+    (entries) => entries.some((entry) => entry.isIntersecting) && void loadMore(),
+    { rootMargin: '600px' },
+  )
+  observer.observe(element)
+})
+onMounted(() => {
+  filters.value = fromQuery()
   void loadLookups()
-  await load()
-  if (typeof IntersectionObserver !== 'undefined' && sentinel.value) {
-    observer = new IntersectionObserver(
-      (entries) => entries[0]?.isIntersecting && void loadMore(),
-      {
-        rootMargin: '400px',
-      },
-    )
-    observer.observe(sentinel.value)
-  }
+  void loadMonth()
+  void load()
 })
 onUnmounted(() => {
   abort.abort()
@@ -286,193 +287,166 @@ watch(
   () => ui.dataVersion,
   () => {
     void load(true)
+    void loadMonth()
     void loadLookups()
   },
 )
 watch(
   () => route.query,
   () => {
-    if (applyPreset()) void load()
+    const next = fromQuery()
+    if (same(next, filters.value)) return
+    filters.value = next
+    void load()
   },
 )
 </script>
 
 <template>
-  <section class="page">
+  <section class="page movements">
     <header class="page-head">
       <h1>Movimientos</h1>
+      <HideBalancesButton />
     </header>
 
-    <div class="search-field wide">
-      <Search :size="18" aria-hidden="true" />
-      <label class="visually-hidden" for="movement-search">Buscar movimientos</label>
-      <input
-        id="movement-search"
-        v-model="queryDraft"
-        type="search"
-        placeholder="Buscar por nota, categoría o cuenta"
-        autocomplete="off"
-        @input="onSearch"
-        @keydown.enter.prevent="applySearch"
-      />
-      <button
-        v-if="queryDraft"
-        type="button"
-        class="icon-button small"
-        aria-label="Borrar búsqueda"
-        @click="clearSearch"
-      >
-        <X :size="16" aria-hidden="true" />
-      </button>
-    </div>
-
-    <div class="chip-row filter-row" role="group" aria-label="Filtros">
-      <button
-        type="button"
-        class="chip"
-        :class="{ 'is-selected': activeFilters > 0 }"
-        @click="filtersOpen = true"
-      >
-        {{ activeFilters ? `Filtros · ${activeFilters}` : 'Filtros' }}
-      </button>
-      <button
-        v-for="option in kinds"
-        :key="option[0]"
-        type="button"
-        class="chip"
-        :class="{ 'is-selected': kind === option[0] }"
-        :aria-pressed="kind === option[0]"
-        @click="setKind(option[0])"
-      >
-        {{ option[1] }}
-      </button>
-    </div>
-
-    <div v-if="balances.length" class="totals" aria-label="Saldo de cuentas">
-      <p v-for="row in balances" :key="row.currency" class="tabular">
-        <span>{{ balanceTitle }} · {{ row.currency }}</span>
-        <strong>{{ hidden ? '••••' : formatAmount(row.amount, row.currency) }}</strong>
-      </p>
-    </div>
-
-    <div v-if="summary.length" class="totals">
-      <p v-for="row in summary" :key="row.currency">
-        <span class="is-income tabular"
-          >Ingresos {{ formatAmount(row.income_minor, row.currency) }}</span
-        >
-        <span class="tabular">Gastos {{ formatAmount(row.expense_minor, row.currency) }}</span>
-      </p>
-      <p class="muted small">
-        Totales de movimientos activos filtrados; excluyen apertura y transferencias.
-      </p>
-    </div>
-
-    <div v-if="error" class="notice-error" role="alert">
-      <p>{{ error }}</p>
-      <button type="button" class="btn btn-outline btn-small" @click="load()">Reintentar</button>
-    </div>
-
-    <div
-      v-if="loading && !items.length"
-      class="skeleton-list"
-      role="status"
-      aria-label="Cargando movimientos"
-    >
-      <div v-for="n in 6" :key="n" class="skeleton-row" aria-hidden="true">
-        <span class="skeleton" style="width: 40px; height: 40px" />
-        <span class="skeleton-lines">
-          <span class="skeleton" :style="{ width: `${120 + (n % 3) * 40}px`, height: '14px' }" />
-          <span class="skeleton" :style="{ width: `${80 + (n % 2) * 40}px`, height: '10px' }" />
-        </span>
-        <span class="skeleton" style="width: 70px; height: 14px" />
-      </div>
-    </div>
-
-    <template v-else>
-      <EmptyState
-        v-if="!items.length && !error && query && !activeFilters && !kind"
-        compact
-        :title="`No encontramos movimientos con «${query}».`"
-        message="Prueba con otra palabra: se busca en la nota, la categoría y la cuenta."
-      >
-        <button type="button" class="btn btn-outline" @click="clearSearch">Borrar búsqueda</button>
-      </EmptyState>
-      <EmptyState
-        v-else-if="!items.length && !error && filtering"
-        compact
-        title="No hay movimientos para estos filtros."
-        message="Prueba con otro tipo, cuenta o rango de fechas."
-      >
-        <button type="button" class="btn btn-outline" @click="clearAll">Limpiar filtros</button>
-      </EmptyState>
-      <EmptyState
-        v-else-if="!items.length && !error"
-        title="Aún no hay movimientos"
-        :message="
-          canWrite
-            ? 'Registra tu primer gasto o ingreso. Aquí aparecerán agrupados por día.'
-            : 'Cuando alguien registre movimientos en este espacio, aparecerán aquí agrupados por día.'
-        "
-      >
-        <button
-          v-if="canWrite"
-          type="button"
-          class="btn btn-primary"
-          @click="ui.openMovementSheet()"
-        >
-          Registrar mi primer movimiento
-        </button>
-      </EmptyState>
-
-      <div v-for="group in groups" :key="group.day.getTime()" class="day-group">
-        <h2 class="day-head">
-          <span>{{ dayLabel(group.day) }}</span>
-          <span class="tabular muted">{{ formatNet(group.net) }}</span>
-        </h2>
-        <ul class="movement-list">
-          <li v-for="movement in group.items" :key="movement.id">
-            <MovementRow
-              :movement="movement"
-              :category="movement.category_id ? categoryById.get(movement.category_id) : undefined"
-              @open="detail = movement"
-            />
-          </li>
-        </ul>
-      </div>
-
-      <div ref="sentinel" class="list-foot">
-        <button
-          v-if="items.length < total"
-          type="button"
-          class="btn btn-outline"
-          :disabled="loadingMore"
-          @click="loadMore"
-        >
-          {{ loadingMore ? 'Cargando…' : `Cargar más (${total - items.length})` }}
-        </button>
-        <p v-else-if="items.length" class="muted small">
-          {{ total === 1 ? 'Un movimiento en total' : `${total} movimientos en total` }}
-        </p>
-      </div>
-    </template>
-
-    <MovementFilters
-      v-model:open="filtersOpen"
+    <FilterBar
+      v-model:search="queryDraft"
+      :model-value="filters"
       :accounts="accounts"
       :categories="categories"
-      :values="filters"
-      @apply="applyFilters"
+      @update:model-value="applyFilters"
+      @submit="applySearch"
+      @clear-search="clearSearch"
     />
+
+    <div class="movements-grid">
+      <aside class="movements-side">
+        <MovementTotals
+          v-if="filtering && !error"
+          :class="{ 'is-stale': stale }"
+          :count="total"
+          :summary="summary"
+          :currency="workspace?.base_currency ?? ''"
+          :hidden="totalsHidden"
+          @clear="clearAll"
+        />
+        <MovementTotals
+          v-else-if="!filtering && month && (items.length || loading)"
+          :title="capitalized(monthName(monthStart()))"
+          :count="month.total"
+          :summary="month.summary"
+          :currency="workspace?.base_currency ?? ''"
+          :hidden="totalsHidden"
+          @month="onlyMonth"
+        />
+      </aside>
+
+      <div class="movements-list">
+        <div v-if="error" class="notice-error" role="alert">
+          <p>{{ error }}</p>
+          <button type="button" class="btn btn-outline btn-small" @click="load()">
+            Reintentar
+          </button>
+        </div>
+
+        <div
+          v-if="loading && !items.length"
+          class="skeleton-list"
+          role="status"
+          aria-label="Cargando movimientos"
+        >
+          <div v-for="n in 6" :key="n" class="skeleton-row" aria-hidden="true">
+            <span class="skeleton" style="width: 40px; height: 40px" />
+            <span class="skeleton-lines">
+              <span
+                class="skeleton"
+                :style="{ width: `${120 + (n % 3) * 40}px`, height: '14px' }"
+              />
+              <span class="skeleton" :style="{ width: `${80 + (n % 2) * 40}px`, height: '10px' }" />
+            </span>
+            <span class="skeleton" style="width: 70px; height: 14px" />
+          </div>
+        </div>
+
+        <template v-else>
+          <EmptyState
+            v-if="!items.length && !error && query && !filtered"
+            compact
+            :title="`No encontramos movimientos con «${query}».`"
+            message="Prueba con otra palabra: se busca en la nota, la categoría y la cuenta."
+          >
+            <button type="button" class="btn btn-outline" @click="clearSearch">
+              Borrar búsqueda
+            </button>
+          </EmptyState>
+          <EmptyState
+            v-else-if="!items.length && !error && filtering"
+            compact
+            title="No hay movimientos para estos filtros."
+            message="Prueba con otro tipo, cuenta o rango de fechas."
+          >
+            <button type="button" class="btn btn-outline" @click="clearAll">Quitar filtros</button>
+          </EmptyState>
+          <EmptyState
+            v-else-if="!items.length && !error"
+            title="Aún no hay movimientos"
+            :message="
+              canWrite
+                ? 'Registra tu primer gasto o ingreso. Aquí aparecerán agrupados por día.'
+                : 'Cuando alguien registre movimientos en este espacio, aparecerán aquí agrupados por día.'
+            "
+          >
+            <button
+              v-if="canWrite"
+              type="button"
+              class="btn btn-primary"
+              @click="ui.openMovementSheet()"
+            >
+              Registrar mi primer movimiento
+            </button>
+          </EmptyState>
+
+          <div class="day-stack" :class="{ 'is-stale': stale }" :aria-busy="stale">
+            <DayCard
+              v-for="(group, index) in groups"
+              :key="group.day.getTime()"
+              :group="group"
+              :complete="index < groups.length - 1 || items.length >= total"
+              :categories="categoryById"
+              :accounts="accountById"
+              @open="(movement) => (detail = movement)"
+            />
+          </div>
+
+          <div ref="sentinel" class="list-foot">
+            <button
+              v-if="items.length < total"
+              type="button"
+              class="btn btn-outline"
+              :disabled="loadingMore"
+              @click="loadMore"
+            >
+              {{ loadingMore ? 'Cargando…' : `Cargar más (${total - items.length})` }}
+            </button>
+            <p v-else-if="items.length > 5" class="muted small">No hay más movimientos.</p>
+          </div>
+        </template>
+      </div>
+    </div>
+
     <MovementDetail
       :movement="detail"
       :category="detail?.category_id ? categoryById.get(detail.category_id) : undefined"
+      :accounts="accountById"
       :can-write="canWrite"
       :workspace-id="workspace?.id ?? ''"
       :busy="busy"
       @close="detail = null"
       @correct="detail && correct(detail)"
+      @repeat="detail && repeat(detail)"
       @cancel="detail && cancel(detail)"
       @restore="detail && restore(detail)"
+      @filter="onReceiptFilter"
     />
   </section>
 </template>

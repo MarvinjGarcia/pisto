@@ -1,6 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { Movement } from '../lib/transactions'
+import type { Movement, MovementKind } from '../lib/transactions'
+
+/** Con qué empieza la hoja de registro cuando se abre desde un atajo («Transferir», «Pagar»). */
+export interface MovementPreset {
+  kind: MovementKind
+  accountId?: string
+  destinationId?: string
+}
 
 const sidebarKey = 'pisto.sidebar'
 const readSidebar = () => {
@@ -23,6 +30,9 @@ export const useUiStore = defineStore('ui', () => {
   const moreOpen = ref(false)
   const sheetOpen = ref(false)
   const sheetMovement = ref<Movement | null>(null)
+  const sheetTemplate = ref<Movement | null>(null)
+  const sheetPreset = ref<MovementPreset | null>(null)
+  const batchOpen = ref(false)
   const dataVersion = ref(0)
   const profileVersion = ref(0)
 
@@ -37,7 +47,20 @@ export const useUiStore = defineStore('ui', () => {
 
   /** Abre el panel de registro: sin argumento crea un movimiento; con uno, lo corrige. */
   function openMovementSheet(movement: Movement | null = null) {
-    sheetMovement.value = movement
+    show(movement, null, null)
+  }
+  /** Uno nuevo con los datos de otro (y la fecha de hoy): el otro no se toca. */
+  function repeatMovement(movement: Movement) {
+    show(null, movement, null)
+  }
+  /** Uno nuevo que ya sabe de qué cuenta sale o a cuál va. */
+  function startMovement(preset: MovementPreset) {
+    show(null, null, preset)
+  }
+  function show(edited: Movement | null, template: Movement | null, preset: MovementPreset | null) {
+    sheetMovement.value = edited
+    sheetTemplate.value = template
+    sheetPreset.value = preset
     sheetOpen.value = true
   }
   function closeMovementSheet() {
@@ -60,10 +83,15 @@ export const useUiStore = defineStore('ui', () => {
     moreOpen,
     sheetOpen,
     sheetMovement,
+    sheetTemplate,
+    sheetPreset,
+    batchOpen,
     dataVersion,
     profileVersion,
     toggleSidebar,
     openMovementSheet,
+    repeatMovement,
+    startMovement,
     closeMovementSheet,
     notifyChanged,
     notifyProfileChanged,

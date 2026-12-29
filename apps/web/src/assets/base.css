@@ -120,14 +120,6 @@ button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.secondary-button {
-  background: transparent;
-  color: var(--color-action-text);
-  border-color: var(--color-border);
-}
-.secondary-button:hover:not(:disabled) {
-  background: var(--color-active);
-}
 
 /* Botones de la interfaz nueva: se usan con la clase `btn` y una variante. */
 .btn {
@@ -229,6 +221,15 @@ button:disabled {
   display: block;
   height: var(--logo-height, 28px);
   width: auto;
+  /* El accesorio de temporada sobresale de las letras. */
+  overflow: visible;
+}
+/* El kit pide al menos 32 px para que el accesorio se entienda. */
+.pisto-logo.is-dressed {
+  height: 32px;
+}
+.logo-season {
+  animation: fade-in var(--motion-slow) var(--ease-standard);
 }
 
 /* ------------------------------------------------------------------ movimiento */
