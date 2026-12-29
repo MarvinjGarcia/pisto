@@ -10,7 +10,7 @@ marca foco y selección, el ingreso va en verde, el gasto en tinta y el rojo sol
 
 | Ruta | Pantalla | Notas |
 | --- | --- | --- |
-| `/` | Landing (`views/HomeView.vue`) | Portada con la Billetera, el teléfono que anota un café en cuatro toques y la moneda mordida; tira de categorías, cuatro funciones con su pantalla al lado (Movimientos, Por confirmar, cuentas, Estadísticas), «también trae», cierre en banda de tinta y pie. Con sesión ofrece «Abrir Pisto». Ver «Landing». |
+| `/` | Landing (`views/HomeView.vue`) | Portada con la app móvil en un teléfono que anota un café y la moneda mordida; tira de categorías, cuatro funciones con su pantalla al lado (Movimientos, Por confirmar, cuentas, Estadísticas), «también trae», cierre en banda de tinta y pie. Con sesión ofrece «Abrir Pisto». Ver «Landing». |
 | `/login` | Acceso (`views/LoginView.vue`) | Tres modos: iniciar sesión, crear cuenta y recuperar contraseña (`?modo=registro` / `?modo=recuperar`). |
 | `/restablecer` | Contraseña nueva (`views/ResetPasswordView.vue`) | Destino del correo de recuperación; sin sesión temporal muestra «Este enlace ya no sirve». |
 | `/dashboard` | Billetera | Total por moneda, lo que queda del mes, las cuentas como tarjetas (`WalletStack`) y los últimos movimientos de la que va delante; saldo en 30 días. En escritorio, la billetera a un lado y los movimientos al otro. |
@@ -137,30 +137,34 @@ importados por módulos.
 
 ## Landing
 
-Todo lo que parece captura son los componentes de la propia web con datos inventados que cuadran entre
-sí (`components/landing/sample.ts`): si una pantalla cambia, su muestra cambia con ella. `HeroArt` reúne
-`WalletMock` (la Billetera, con `WalletStack`) y `PhoneMock` (la hoja de Registrar a 360 px, reducida con
-`transform`): el teléfono anota un café en cuatro toques (4, 5, Café, Guardar) y el importe cae sobre su
-tarjeta; pasa una vez, y sin movimiento o en pantallas de menos de 701 px (donde no hay teléfono) se ve
-todo ya puesto. Luego, `MovementsShot`, `NoticesShot`, `AccountsShot` y `StatsShot`, dentro de
-`SampleFrame`, que las deja quietas hasta que se ven, y `CategoryStrip`. Solo se copian a mano los
-filtros, la fecha y la nota: los de verdad arrastrarían los menús. Son decorativas (`aria-hidden` +
-`inert`): el texto de la página cuenta lo mismo y nada de ellas entra en el orden de tabulación. Los
-números de iconos y colores salen de sus catálogos; lo demás que se afirma tiene que existir en la web.
-Cada sección ocupa todo el ancho con su propio fondo (`--band` en `public.css`), y el cambio de una a otra
-es un corte recto, sin esquinas ni sombra: papel, gris cálido, verde y azul de cuenta, ámbar, blanco, papel
-y tinta. Dos seguidas nunca llevan el mismo; las de color de cuenta llevan de fondo el dibujo de su tarjeta.
-El dibujo de fondo queda del lado de la muestra y se borra antes de llegar al texto.
+El teléfono de la portada (`HeroPhone`) enseña la app móvil de verdad: ocho capturas en WebP (cuatro
+momentos, en claro y en oscuro; `public/phone`) que toma `node tools/landing-phone.mjs`. El script
+corre `apps/mobile/tool/landing/landing_captures_test.dart`, que monta la app con datos inventados, anota un
+café y la fotografía. **Hay que volver a correrlo cuando cambien la Billetera o Registrar en la app**; el mes que
+se lee es el del día en que se tomaron. En la página, el marco, la hora y los iconos de estado son CSS y SVG, y no
+cambian con el tema: es un aparato. Al verse toca Registrar, sube la hoja, elige Café, guarda y la Billetera ya lo
+cuenta; pasa una vez. Sin movimiento solo se baja la última imagen (≈ 60 KB; las cuatro de un modo, ≈ 200 KB, y no
+cuentan para el presupuesto, que mide JS y CSS).
 
-En las muestras nada sale a medias: los filtros que no caben enteros no se ven, el teléfono enseña dos cuentas
-enteras. En la portada, el teléfono (derecho, con su rótulo encima) y la billetera son dos columnas que acaban
-a la misma altura, y la moneda mordida va pegada a la pregunta del título, no suelta. Los textos cuentan lo que hace la app con las palabras de quien la
-usa («el vuelto», «se te juntaron»), sin lemas ni adjetivos, y cada dato se comprueba en el código.
+Las demás muestras son los componentes de la propia web con datos inventados que cuadran entre sí y con el
+teléfono (`components/landing/sample.ts`): si una pantalla cambia, su muestra cambia con ella. Son
+`MovementsShot`, `NoticesShot`, `AccountsShot` y `StatsShot`, dentro de `SampleFrame`, que las deja quietas hasta
+que se ven (`composables/useSeen.ts`), y `CategoryStrip`. Solo se copian a mano los filtros: los de verdad
+arrastrarían los menús. Todo es decorativo (`aria-hidden` + `inert`): el texto de la página cuenta lo mismo y nada
+de ello entra en el orden de tabulación. Los números de iconos y colores salen de sus catálogos; lo demás que se
+afirma tiene que existir en la web.
+
+Cada sección ocupa todo el ancho y se alternan dos fondos sin color, arena (`is-sand`) y blanco, con un corte
+recto, sin esquinas ni sombra; el cierre va en tinta. El color lo ponen las muestras (tarjetas de cuenta e iconos
+de categoría): con fondos verdes, azules o ámbar competían. Sobre el blanco, las tarjetas de las muestras son de
+papel; sobre la arena, blancas. Nada sale a medias: los filtros que no caben enteros no se ven.
+
+La moneda mordida va pegada a la pregunta del título. Los textos cuentan lo que hace la app con las palabras de
+quien la usa («el vuelto», «se te juntaron»), sin lemas ni adjetivos, y cada dato se comprueba en el código.
 `BiteCoin` es la ilustración de marca: la moneda con una mordida, como la «o» del logotipo, dibujada con
-los colores del tema (en la banda de cierre se invierte). Las notas «a mano» usan Caveat 600 reducida
+los colores del tema (en la banda de cierre se invierte). El rótulo «a mano» usa Caveat 600 reducida
 al latín español (≈16 KB, `assets/fonts/caveat-600-subset.woff2`, licencia OFL en `CAVEAT-OFL.txt`); es
-la única fuente aparte de Gabarito y solo se descarga en la landing. Ninguna imagen es un archivo: todo
-es SVG/CSS, así que respeta el tema claro/oscuro y no pesa en la red. Para regenerar capturas de la
+la única fuente aparte de Gabarito y solo se descarga en la landing. Para regenerar capturas de la
 landing: `node tools/ux-audit/web/landing.mjs <etiqueta>`.
 
 ## Piezas reutilizables
@@ -190,6 +194,11 @@ valida los contrastes). **No ejecutar Prettier sobre el archivo generado** (est�
 que la app. El logotipo es `PistoLogo.vue` (`currentColor`; trazos generados por `npm run brand`); con
 `seasonal` viste la p con el accesorio de la temporada, que se descarga solo si hay una puesta
 (`brandSeasons.generated.ts`) y necesita 32 px de alto.
+
+`MarvsSignature.vue` es la firma de quien hizo la app («Desarrollado por» y *marvs*). Al pie de
+Configuración va completa, con Bony (`full`, 200 px); al pie de la pantalla de carga, solo el nombre y pequeño (80 px);
+en ningún otro sitio. Usa los archivos originales (`public/marvs`, que copia `npm run brand`) como imagen, sin
+recolorear; las reglas de su manual y los anchos están en `design/brand/marvs`.
 
 Las secciones y las listas son **tarjetas**: `surface` sobre el papel, sin contorno y con radio 20
 (`.card`, `.movement-list`, `.account-list`, `.day-group`). Una lista es una sola tarjeta con una línea
@@ -230,8 +239,8 @@ comandos y la cabecera pública (`ThemeControl`).
 
 Presupuesto medido con `npm run bundle:check` (parte de `npm run check`, después de `build`; mide los
 archivos de `apps/web/dist` con gzip): **carga inicial ≤ 170 KB** (HTML, JS precargado y CSS de la
-primera pantalla) y **total ≤ 300 KB**. Medido el 2026-12-29: inicial ≈ 143 KB, total ≈ 299.9 KB en
-63 archivos: no queda margen, lo próximo que se añada tendrá que recortar algo. Una pantalla de dentro baja ≈ 171–174 KB en unos 23 archivos, contando la carga inicial; la landing,
+primera pantalla) y **total ≤ 300 KB**. Medido el 2026-12-29: inicial ≈ 142 KB, total ≈ 299.8 KB en
+65 archivos: no queda margen, lo próximo que se añada tendrá que recortar algo. Una pantalla de dentro baja ≈ 171–174 KB en unos 23 archivos, contando la carga inicial; la landing,
 144 KB. `vite.config.ts` junta los iconos y lo que usan cuatro pantallas o más: sin eso eran 104 archivos y el
 total no cabía. También quita al compilar las claves internas de los iconos (`plainIcons`, casi 3 KB). Si se toca esa regla, medir también lo que baja cada pantalla, no solo el total. Si se supera el
 presupuesto, el script indica qué ajustar (¿una librería nueva, un icono de más?).

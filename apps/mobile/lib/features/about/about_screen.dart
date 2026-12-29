@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/brand/marvs_signature.dart';
 import '../../core/brand/pisto_logo.dart';
 import '../../core/brand/tagline.dart';
 import '../../core/motion/motion.dart';
@@ -11,7 +12,7 @@ import '../settings/settings_section.dart';
 
 /// «Acerca de Pisto»: el icono de la app, el logotipo, el lema y la versión
 /// instalada (útil para saber qué compilación hay en el teléfono); qué guarda
-/// la app y con qué está hecha. No muestra ni guarda datos financieros.
+/// la app, con qué está hecha y la firma de quien la hizo. No muestra ni guarda datos financieros.
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key, this.version});
 
@@ -119,29 +120,7 @@ class AboutScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 36),
-        Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: scheme.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  'Hecho por Marvin García',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                ),
-              ),
-            ],
-          ),
-        ),
+        const Center(child: MarvsSignature(full: true)),
       ],
     );
   }

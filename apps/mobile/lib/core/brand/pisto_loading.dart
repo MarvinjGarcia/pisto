@@ -14,6 +14,7 @@ import '../widgets/pisto_loader.dart';
 import '../widgets/pisto_nav_bar.dart' show navTone;
 import '../widgets/waking.dart';
 import 'junta_pisto.dart';
+import 'marvs_signature.dart';
 import 'pisto_logo.dart';
 
 /// Entrada de la marca. No es un temporizador: si los datos llegan antes, el
@@ -903,6 +904,30 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
               ),
             ),
           ),
+          // La firma de quien hizo la app, como un sello al pie. En la espera
+          // larga se quita: ahí van la mascota y los botones.
+          if (cards)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom:
+                  PeekingCards.heightFor(20) +
+                  28 -
+                  MediaQuery.paddingOf(this.context).bottom,
+              child: ExcludeSemantics(
+                child: AnimatedOpacity(
+                  opacity: long ? 0 : 1,
+                  duration: motionDuration(context, PistoMotion.standard),
+                  child: fading(
+                    const AfterIntro(
+                      from: .1,
+                      to: .34,
+                      child: Center(child: MarvsSignature()),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           // Las tarjetas de la billetera asoman desde abajo: lo que viene es
           // Inicio. Solo si sobra alto para no tapar el mensaje.
           if (cards)
@@ -1180,7 +1205,15 @@ class _PeekingCardsState extends State<PeekingCards>
 /// su sitio. Al abrir, el círculo de la entrada pasa justo por encima y taparía
 /// el texto. Con «reducir animaciones» se ve desde el principio.
 class AfterIntro extends StatelessWidget {
-  const AfterIntro({super.key, required this.child});
+  const AfterIntro({
+    super.key,
+    this.from = .38,
+    this.to = .6,
+    required this.child,
+  });
+
+  /// El tramo de la entrada (0 a 1) en que aparece.
+  final double from, to;
   final Widget child;
 
   @override
@@ -1190,7 +1223,7 @@ class AfterIntro extends StatelessWidget {
     builder: (context, done, child) => Opacity(
       opacity: reduceMotion(context)
           ? 1
-          : const Interval(.38, .6, curve: Curves.easeOut).transform(done),
+          : Interval(from, to, curve: Curves.easeOut).transform(done),
       child: child,
     ),
   );

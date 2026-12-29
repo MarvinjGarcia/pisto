@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/core/brand/marvs_signature.dart';
 import 'package:money_manager/features/about/about_screen.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -23,8 +24,8 @@ void main() {
     expect(find.text('Tu pisto, en orden'), findsOneWidget);
     expect(find.text('Versión 9.9.9 (7)'), findsOneWidget);
     // Lo de abajo puede quedar fuera de una pantalla baja: se baja hasta ello.
-    await tester.scrollUntilVisible(find.text('Hecho por Marvin García'), 200);
-    expect(find.text('Hecho por Marvin García'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Desarrollado por'), 200);
+    expect(find.byType(MarvsSignature), findsOneWidget);
     // Lo que de verdad guarda el teléfono, y cuándo se borra.
     expect(find.textContaining('guarda una copia cifrada'), findsOneWidget);
     expect(find.textContaining('se borra al cerrar sesión'), findsOneWidget);

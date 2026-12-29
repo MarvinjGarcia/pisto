@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { KeyRound, LogOut, MonitorSmartphone, UserRound } from '@lucide/vue'
+import MarvsSignature from '../../../components/MarvsSignature.vue'
 import ActionRow from '../../../components/ui/ActionRow.vue'
 import { useHideBalances } from '../../../composables/useHideBalances'
 import { useAuthStore } from '../../../stores/auth'
@@ -152,8 +153,8 @@ watch(() => route.hash, jump)
       </div>
       <AppearanceCard id="apariencia" />
     </div>
-    <footer class="settings-credit muted" aria-label="Acerca de Pisto">
-      Hecho por Marvin García
+    <footer class="settings-credit" aria-label="Acerca de Pisto">
+      <MarvsSignature full />
     </footer>
 
     <ProfileSheet
@@ -199,9 +200,7 @@ watch(() => route.hash, jump)
   font-weight: 800;
 }
 .settings-credit {
-  padding-block: 0.5rem;
-  text-align: center;
-  font-size: 0.75rem;
+  padding-block: 1.5rem 1rem;
 }
 #apariencia {
   scroll-margin-top: 1rem;

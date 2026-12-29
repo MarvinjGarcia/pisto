@@ -77,9 +77,14 @@ describe('Configuración', () => {
     await render()
     expect(wrapper!.get('.profile-head').text()).toContain('test@example.com')
     expect(row('Nombre y zona horaria').text()).toContain('New York')
-    expect(wrapper!.get('[aria-label="Acerca de Pisto"]').text()).toContain(
-      'Hecho por Marvin García',
-    )
+    const credit = wrapper!.get('[aria-label="Acerca de Pisto"]')
+    expect(credit.text()).toBe('Desarrollado por')
+    expect(credit.get('img').attributes('alt')).toBe('marvs software')
+    expect(credit.get('img').attributes('src')).toBe('/marvs/principal-claro.svg')
+    // Completa, con Bony; sobre el tema oscuro va su otro archivo.
+    useThemeStore().dark = true
+    await flushPromises()
+    expect(credit.get('img').attributes('src')).toBe('/marvs/principal-oscuro.svg')
   })
 
   it('saves the profile, shows it at once and regroups the days if the zone changed', async () => {

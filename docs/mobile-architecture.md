@@ -15,7 +15,7 @@ Guías aparte: [arranque](mobile-startup.md), [bloqueo de la app](mobile-biometr
 | `core/auth` | Sesión de Supabase guardada con `flutter_secure_storage`, bloqueo con huella, protección de espacios y la tapa de «recientes». Cerrar sesión es local: no cierra la de la web. |
 | `core/api` | HTTP con el token, tiempo máximo y errores sin detalles privados (`api_client.dart`); la espera del servidor (`server_warmup.dart`) y la copia de lo último visto (`response_snapshot.dart`). |
 | `core/theme` | El tema se arma en `pisto_theme.dart` desde `tokens.g.dart`, que se genera de `design/tokens.json`. `PistoColors` da los colores con significado (ingreso, gasto, saldo negativo). |
-| `core/brand`, `core/mascot` | Logotipo en vector (`PistoLogo`, generado con `npm run brand`), la carga del arranque, la escena de temporada y la mascota. |
+| `core/brand`, `core/mascot` | Logotipo en vector (`PistoLogo`, generado con `npm run brand`), la carga del arranque, la escena de temporada y la mascota. `MarvsSignature` es la firma de quien hizo la app: completa y con Bony al final de Acerca de Pisto; solo el nombre, pequeño, al pie de la pantalla de arranque, de donde se quita en la espera larga (`design/brand/marvs`). |
 | `core/motion` | El movimiento de la app (ver «Movimiento»). |
 | `core/charts` | La dona y la línea de Estadísticas, y sus formatos. |
 | `core/widgets` | Piezas comunes: la barra inferior, `EmptyState`, `PickerField`, `HintBanner`, `Pressable`, `MoneyText`. |
