@@ -8,6 +8,7 @@ import '../../core/widgets/row_card.dart';
 import '../../core/widgets/whole_words.dart';
 import '../workspaces/space_style.dart';
 import 'group_title.dart';
+import '../../core/widgets/pressable.dart';
 
 /// «Espacios con su propio bloqueo»: cada uno con su candado, abierto o cerrado.
 /// Piden confirmar quién eres al entrar, aunque la app ya esté abierta. Cambiar
@@ -102,44 +103,48 @@ class _SpaceRow extends StatelessWidget {
       value: state,
       excludeSemantics: true,
       onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              if (tile case final tile?) ...[tile, const SizedBox(width: 12)],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    WholeWords(
-                      name,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+      child: Sinks(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                if (tile case final tile?) ...[tile, const SizedBox(width: 12)],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      WholeWords(
+                        name,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    GroupNote(state),
-                  ],
+                      GroupNote(state),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: locked
-                      ? PistoColors.of(context).income
-                      : scheme.surfaceContainerHighest,
-                  shape: BoxShape.circle,
+                const SizedBox(width: 12),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: locked
+                        ? PistoColors.of(context).income
+                        : scheme.surfaceContainerHighest,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    locked ? LucideIcons.lock : LucideIcons.lockOpen,
+                    size: 18,
+                    color: locked
+                        ? cardColor(context)
+                        : scheme.onSurfaceVariant,
+                  ),
                 ),
-                child: Icon(
-                  locked ? LucideIcons.lock : LucideIcons.lockOpen,
-                  size: 18,
-                  color: locked ? cardColor(context) : scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

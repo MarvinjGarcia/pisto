@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/money_format.dart';
 import '../../core/motion/motion.dart';
+import '../../core/motion/staggered_entry.dart';
 import '../../core/theme/semantic_colors.dart';
 import 'statistics_period.dart';
 import 'statistics_repository.dart';
@@ -14,7 +15,10 @@ ValueKey<String> periodBarKey(DateTime start) =>
 /// mira va en tinta, las demás en beige. Las flechas pasan al anterior o al
 /// siguiente. Mientras no llegan los importes se ven las etiquetas con un asomo
 /// de barra, y ya se pueden tocar.
-class PeriodBars extends StatelessWidget {
+///
+/// Cuando llegan los importes, las barras suben una tras otra desde ese asomo.
+/// Después, al cambiar de selección o de cifras, se mueven todas a la vez.
+class PeriodBars extends StatefulWidget {
   const PeriodBars({
     super.key,
     required this.span,
@@ -42,18 +46,109 @@ class PeriodBars extends StatelessWidget {
   final ValueChanged<DateTime> onSelected;
   final bool hidden;
 
+  /// Lo que espera cada barra a la anterior para empezar a subir.
+  static const riseStep = Duration(milliseconds: 70);
+
+  @override
+  State<PeriodBars> createState() => _PeriodBarsState();
+}
+
+class _PeriodBarsState extends State<PeriodBars>
+    with SingleTickerProviderStateMixin {
   /// Alto de la barra más alta.
   static const _tallest = 62.0;
 
   /// Lo más atrás que se llega con la flecha.
   static final _oldest = DateTime(2000);
 
+  /// El reloj de la entrada: mientras corre, cada barra recibe su altura cuando
+  /// le toca y sube con su propia animación. Parado (lo normal), no hace nada.
+  late final AnimationController _rise = AnimationController(
+    vsync: this,
+    value: 1,
+  );
+  bool _started = false;
+
+  /// Lo que dura la entrada entera: el turno de la última más su subida.
+  Duration get _riseTime =>
+      PeriodBars.riseStep * (widget.starts.length - 1).clamp(0, 12) +
+      PistoMotion.standard;
+
+  /// Empieza la entrada. Con «reducir animaciones» las barras ya están arriba.
+  void _enter() {
+    if (reduceMotion(context)) {
+      _rise.value = 1;
+      return;
+    }
+    // Si nacen tapadas (bajo la carta del cambio de espacio), esperan abajo y
+    // suben al destaparse.
+    _held = true;
+    _rise.duration = _riseTime;
+    EntryCurtain.whenLifted(() {
+      if (!mounted) return;
+      _held = false;
+      _rise.forward(from: 0);
+    });
+  }
+
+  /// La entrada espera a que se destape la pantalla.
+  bool _held = false;
+
+  /// ¿Ya le tocó a la barra [index]? Sin entrada en marcha, a todas.
+  bool _risen(int index) {
+    if (_held) return false;
+    if (!_rise.isAnimating) return true;
+    final elapsed = _rise.value * _riseTime.inMilliseconds;
+    return elapsed > PeriodBars.riseStep.inMilliseconds * index;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_started) {
+      _started = true;
+      if (widget.amounts != null) _enter();
+    } else if (reduceMotion(context)) {
+      _held = false;
+      _rise.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(PeriodBars old) {
+    super.didUpdateWidget(old);
+    // Llegaron los importes de unas barras que estaban en su asomo.
+    if (old.amounts == null && widget.amounts != null) _enter();
+  }
+
+  @override
+  void dispose() {
+    _rise.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _rise,
+    builder: (context, _) => _bars(context),
+  );
+
+  Widget _bars(BuildContext context) {
+    final PeriodBars(
+      :span,
+      :starts,
+      :selected,
+      :current,
+      :currency,
+      :now,
+      :onSelected,
+      :hidden,
+    ) = widget;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = PistoColors.of(context);
-    final amounts = this.amounts;
+    final amounts = widget.amounts;
+    final entering = _rise.isAnimating;
     final top = (amounts ?? const <BigInt>[]).fold(
       BigInt.zero,
       (max, amount) => amount > max ? amount : max,
@@ -113,13 +208,15 @@ class PeriodBars extends StatelessWidget {
                         child: AnimatedContainer(
                           duration: motionDuration(
                             context,
-                            const Duration(milliseconds: 380),
+                            entering
+                                ? PistoMotion.standard
+                                : const Duration(milliseconds: 520),
                           ),
                           curve: Curves.easeOutCubic,
                           width: double.infinity,
                           // Un periodo sin nada deja un asomo de barra: está,
-                          // solo que en cero.
-                          height: amounts == null
+                          // solo que en cero. Y la que aún espera su turno.
+                          height: amounts == null || !_risen(index)
                               ? 6
                               : (_tallest *
                                         chartRatio('${amounts[index]}', top))

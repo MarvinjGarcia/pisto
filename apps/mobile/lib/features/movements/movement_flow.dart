@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/motion/staggered_entry.dart';
+
 const movementFlowScreenKey = ValueKey<String>('movement-flow-screen');
 
 /// El marco de la hoja para registrar: una fila arriba con el título (o, al
@@ -55,6 +57,24 @@ class _MovementFlowState extends State<MovementFlow> {
   // con estas claves los campos se mudan sin perder el foco ni lo escrito.
   final _pinnedKey = GlobalKey(), _contentKey = GlobalKey();
 
+  /// Solo al abrirse llegan por partes (el importe, lo de en medio, el teclado
+  /// y los botones). Lo que se monte después, como el teclado al cerrar la
+  /// nota, aparece ya en su sitio.
+  bool _arrived = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _arrived = true);
+  }
+
+  Widget _part(int order, Widget child) => StaggeredEntry(
+    index: order,
+    enabled: !_arrived,
+    step: const Duration(milliseconds: 70),
+    child: child,
+  );
+
   /// Lo que ocupan, a tamaño normal, lo fijo y lo de en medio (entero y en su
   /// versión corta, con los márgenes).
   static const _fixed = 130.0, _full = 268.0, _short = 186.0;
@@ -62,15 +82,20 @@ class _MovementFlowState extends State<MovementFlow> {
   static const _side = 20.0;
 
   Widget _body(BuildContext context, BoxConstraints box) {
-    Widget content(bool compact) =>
-        KeyedSubtree(key: _contentKey, child: widget.content(compact));
+    Widget content(bool compact) => KeyedSubtree(
+      key: _contentKey,
+      child: _part(3, widget.content(compact)),
+    );
     if (widget.pinned == null) {
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(_side, 12, _side, 16),
         child: content(false),
       );
     }
-    final pinned = KeyedSubtree(key: _pinnedKey, child: widget.pinned!);
+    final pinned = KeyedSubtree(
+      key: _pinnedKey,
+      child: _part(2, widget.pinned!),
+    );
     final keypad = widget.keypad;
     final fits =
         MediaQuery.textScalerOf(context).scale(1) <= 1.3 &&
@@ -109,8 +134,14 @@ class _MovementFlowState extends State<MovementFlow> {
         if (keypad != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: keypad(
-              ((left - (compact ? _short : _full)) / 4).clamp(_minKey, _maxKey),
+            child: _part(
+              4,
+              keypad(
+                ((left - (compact ? _short : _full)) / 4).clamp(
+                  _minKey,
+                  _maxKey,
+                ),
+              ),
             ),
           ),
       ],
@@ -155,7 +186,7 @@ class _MovementFlowState extends State<MovementFlow> {
                 Expanded(child: LayoutBuilder(builder: _body)),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-                  child: widget.actions,
+                  child: _part(5, widget.actions),
                 ),
               ],
             ),

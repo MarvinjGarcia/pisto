@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/auth/workspace_protection.dart';
 import 'finance_repository.dart';
 import 'space_style.dart';
+import '../../core/widgets/pressable.dart';
 
 String workspaceRole(String role) =>
     const {
@@ -127,63 +128,66 @@ class _SpaceRow extends StatelessWidget {
             child: Semantics(
               button: true,
               selected: active,
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(14),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 60),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      children: [
-                        SpaceTile(look),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                space.name,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: active
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
+              child: Sinks(
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(14),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 60),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        children: [
+                          SpaceTile(look),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  space.name,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    fontWeight: active
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              Text.rich(
-                                TextSpan(
-                                  children: [
-                                    if (protected)
-                                      WidgetSpan(
-                                        alignment: PlaceholderAlignment.middle,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(
-                                            right: 4,
-                                          ),
-                                          child: Icon(
-                                            LucideIcons.lock,
-                                            size: 12,
-                                            color: soft,
+                                Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      if (protected)
+                                        WidgetSpan(
+                                          alignment:
+                                              PlaceholderAlignment.middle,
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 4,
+                                            ),
+                                            child: Icon(
+                                              LucideIcons.lock,
+                                              size: 12,
+                                              color: soft,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    TextSpan(text: detail),
-                                  ],
+                                      TextSpan(text: detail),
+                                    ],
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: soft,
+                                  ),
                                 ),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: soft,
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        if (active) ...[
-                          const SizedBox(width: 8),
-                          const ExcludeSemantics(
-                            child: Icon(LucideIcons.check, size: 20),
-                          ),
+                          if (active) ...[
+                            const SizedBox(width: 8),
+                            const ExcludeSemantics(
+                              child: Icon(LucideIcons.check, size: 20),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

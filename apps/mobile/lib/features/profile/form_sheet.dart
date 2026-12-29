@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/discard_confirmation.dart';
+import '../../core/motion/sheets.dart';
 
 /// Abre una hoja con un formulario corto. No se cierra deslizando: ese gesto se
 /// salta la pregunta de [FormSheet] y perdería lo escrito.
 Future<T?> showFormSheet<T>(BuildContext context, Widget child) =>
-    showModalBottomSheet<T>(
+    showPistoSheet<T>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

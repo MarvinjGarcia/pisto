@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'pressable.dart';
+
 /// El color de una tarjeta blanca sobre el fondo de la app.
 Color cardColor(BuildContext context) {
   final theme = Theme.of(context);
@@ -102,39 +104,45 @@ class CardRow extends StatelessWidget {
       child: Semantics(
         button: true,
         enabled: onTap != null,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 20, color: scheme.onSurface),
-                    const SizedBox(width: 14),
-                  ],
-                  if (large || detail == null)
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [name, ?detail],
+        child: Sinks(
+          scale: .97,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 20, color: scheme.onSurface),
+                      const SizedBox(width: 14),
+                    ],
+                    if (large || detail == null)
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [name, ?detail],
+                        ),
+                      )
+                    else ...[
+                      name,
+                      const SizedBox(width: 16),
+                      Expanded(child: detail),
+                    ],
+                    if (chevron) ...[
+                      const SizedBox(width: 6),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 18,
+                        color: scheme.onSurfaceVariant,
                       ),
-                    )
-                  else ...[
-                    name,
-                    const SizedBox(width: 16),
-                    Expanded(child: detail),
+                    ],
                   ],
-                  if (chevron) ...[
-                    const SizedBox(width: 6),
-                    Icon(
-                      LucideIcons.chevronRight,
-                      size: 18,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),

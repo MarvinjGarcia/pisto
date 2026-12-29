@@ -4,7 +4,7 @@ import 'biometric_lock.dart';
 import 'phone_unlock.dart';
 import 'session_controller.dart';
 import '../brand/pisto_loading.dart';
-import '../motion/motion.dart';
+import 'lock_cover.dart';
 
 /// Above the Navigator so sheets, routes, back navigation and deep links cannot
 /// expose financial UI while locked. Offstage preserves unsaved form state.
@@ -224,9 +224,11 @@ class _BiometricGateState extends State<BiometricGate>
                 ),
               ),
             ),
-            if (blocked)
-              Positioned.fill(
-                child: Scaffold(
+            // Al desbloquear se desvanece sobre la app, sin corte.
+            Positioned.fill(
+              child: LockCover(
+                locked: blocked,
+                builder: (context) => Scaffold(
                   body: SafeArea(
                     child: Center(
                       child: SingleChildScrollView(
@@ -236,7 +238,7 @@ class _BiometricGateState extends State<BiometricGate>
                           children: [
                             const PistoBrandIntro(loading: false),
                             const SizedBox(height: 20),
-                            _AfterIntro(
+                            AfterIntro(
                               child: _confirming
                                   ? _signOutQuestion(context)
                                   : _unlock(context),
@@ -248,28 +250,10 @@ class _BiometricGateState extends State<BiometricGate>
                   ),
                 ),
               ),
+            ),
           ],
         );
       },
-    ),
-  );
-}
-
-/// Lo que va bajo el logotipo: espera a que este llegue a su sitio. Al abrir, el
-/// círculo de la entrada pasa justo por encima y taparía el texto.
-class _AfterIntro extends StatelessWidget {
-  const _AfterIntro({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: PistoBrandIntro.progress,
-    child: child,
-    builder: (context, done, child) => Opacity(
-      opacity: reduceMotion(context)
-          ? 1
-          : const Interval(.38, .6, curve: Curves.easeOut).transform(done),
-      child: child,
     ),
   );
 }

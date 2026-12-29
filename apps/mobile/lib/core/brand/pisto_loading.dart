@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../api/server_warmup.dart';
 import '../mascot/mascot.dart';
+import '../motion/flight.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.g.dart';
 import '../widgets/pisto_loader.dart';
@@ -59,6 +60,13 @@ class PistoBrandIntro extends StatefulWidget {
   static void resetEntry() {
     _entryDone = 0;
     shown = false;
+  }
+
+  /// Tras iniciar sesión: la app se abre de nuevo, con su entrada completa.
+  static void restart() {
+    _entryDone = 0;
+    shown = false;
+    PeekingCards._done = 0;
   }
 
   @override
@@ -840,7 +848,9 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                         height: 56 - (short ? 10 * open : 0),
                       ),
                       SizedBox(height: 36 - (short ? 12 * open : 0)),
-                      status!,
+                      // Al abrir, el círculo de la entrada pasa justo por
+                      // encima: el texto espera a que el logotipo esté armado.
+                      AfterIntro(child: status!),
                     ],
                   ),
                 ),
@@ -940,8 +950,12 @@ class PeekingCards extends StatefulWidget {
     this.rider,
   });
 
-  /// Al salir hacia Inicio suben hacia donde estará la billetera y se apagan.
+  /// Al salir hacia Inicio vuelan hasta la billetera ([walletAnchor]),
+  /// encogiéndose a su ancho, y se funden con las tarjetas de verdad.
   final Animation<double>? exit;
+
+  /// La marca (`FlightAnchor`) que pone Inicio en su billetera.
+  static const walletAnchor = 'wallet-deck';
 
   /// 0: pequeñas, como al abrir la app; 1: del tamaño de las de Inicio.
   final double open;
@@ -1069,16 +1083,44 @@ class _PeekingCardsState extends State<PeekingCards>
           : AnimatedBuilder(
               animation: exit,
               builder: (context, child) {
-                final up = const Interval(
+                final wallet = FlightAnchor.rectOf(PeekingCards.walletAnchor);
+                final box = this.context.findRenderObject();
+                if (wallet == null ||
+                    box is! RenderBox ||
+                    !box.attached ||
+                    !box.hasSize) {
+                  // Sin billetera a la vista (Inicio aún sin cuentas): suben
+                  // y se apagan.
+                  final up = const Interval(
+                    0,
+                    .8,
+                    curve: Curves.easeInCubic,
+                  ).transform(exit.value);
+                  return Transform.translate(
+                    offset: Offset(0, -up * 260),
+                    child: Opacity(
+                      opacity: 1 - const Interval(.2, .7).transform(exit.value),
+                      child: child,
+                    ),
+                  );
+                }
+                final from = box.localToGlobal(Offset.zero) & box.size;
+                final t = const Interval(
                   0,
                   .8,
-                  curve: Curves.easeInCubic,
+                  curve: Curves.easeInOutCubic,
                 ).transform(exit.value);
                 return Transform.translate(
-                  offset: Offset(0, -up * 260),
-                  child: Opacity(
-                    opacity: 1 - const Interval(.2, .7).transform(exit.value),
-                    child: child,
+                  offset: (wallet.topCenter - from.topCenter) * t,
+                  child: Transform.scale(
+                    scale: lerpDouble(1, wallet.width / from.width, t)!,
+                    alignment: Alignment.topCenter,
+                    child: Opacity(
+                      // Llegan enteras y se funden con las de verdad.
+                      opacity:
+                          1 - const Interval(.55, .9).transform(exit.value),
+                      child: child,
+                    ),
                   ),
                 );
               },
@@ -1086,4 +1128,24 @@ class _PeekingCardsState extends State<PeekingCards>
             ),
     );
   }
+}
+
+/// Lo que va bajo el logotipo de [PistoBrandIntro]: espera a que este llegue a
+/// su sitio. Al abrir, el círculo de la entrada pasa justo por encima y taparía
+/// el texto. Con «reducir animaciones» se ve desde el principio.
+class AfterIntro extends StatelessWidget {
+  const AfterIntro({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: PistoBrandIntro.progress,
+    child: child,
+    builder: (context, done, child) => Opacity(
+      opacity: reduceMotion(context)
+          ? 1
+          : const Interval(.38, .6, curve: Curves.easeOut).transform(done),
+      child: child,
+    ),
+  );
 }

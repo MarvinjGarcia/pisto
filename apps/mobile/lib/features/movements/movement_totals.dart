@@ -4,6 +4,7 @@ import '../../core/format.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Cuánto suman los movimientos: los del mes, con la lista entera a la vista, o
 /// los que cumplen los filtros puestos. Salen de los totales del servidor, no de
@@ -116,7 +117,10 @@ class MovementTotals extends StatelessWidget {
         : Semantics(
             button: true,
             hint: 'Ver solo estos movimientos',
-            child: InkWell(onTap: tap, child: child),
+            child: Sinks(
+              scale: .97,
+              child: InkWell(onTap: tap, child: child),
+            ),
           );
     // Aparte del resto de la cabecera: si no, el lector de pantalla junta los
     // importes con el campo de búsqueda.
@@ -146,7 +150,10 @@ class MovementTotals extends StatelessWidget {
                     Semantics(
                       container: true,
                       button: true,
-                      child: InkWell(onTap: clear, child: heading),
+                      child: Sinks(
+                        scale: .97,
+                        child: InkWell(onTap: clear, child: heading),
+                      ),
                     ),
                   if (flows.isNotEmpty)
                     Padding(

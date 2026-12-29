@@ -4,7 +4,6 @@ import 'dart:ui' show Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/api/response_snapshot.dart';
-import 'package:money_manager/core/charts/pace_chart.dart';
 import 'package:money_manager/core/motion/skeleton.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
@@ -12,6 +11,7 @@ import 'package:money_manager/core/theme/semantic_colors.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/movements/movements_preset.dart';
 import 'package:money_manager/features/statistics/category_notes_sheet.dart';
+import 'package:money_manager/core/charts/pace_chart.dart';
 import 'package:money_manager/features/statistics/period_bars.dart';
 import 'package:money_manager/features/statistics/ranked_row.dart';
 import 'package:money_manager/features/statistics/statistics_screen.dart';
@@ -641,7 +641,8 @@ void main() {
       final gate = Completer<void>();
       server.waiting = (f) => f.containsKey('accountId') ? gate.future : null;
       await tester.tap(bar(november));
-      for (var i = 0; i < 4; i++) {
+      // Lo que tarda la cifra en contar hasta la del nuevo periodo.
+      for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.text('Noviembre'), findsOneWidget);

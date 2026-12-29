@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'category.dart';
 import 'category_palette.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Los colores de la paleta como círculos tocables. Si el color actual no está
 /// en la paleta (una categoría importada, por ejemplo) se ofrece primero como
@@ -43,34 +44,36 @@ class CategorySwatches extends StatelessWidget {
             button: true,
             selected: color.hex == value,
             label: 'Color ${color.name}',
-            child: InkResponse(
-              radius: 24,
-              onTap: enabled ? () => onSelected(color.hex) : null,
-              child: SizedBox(
-                width: cell ?? 44,
-                height: 44,
-                child: Center(
-                  child: ExcludeSemantics(
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: categoryColor(color.hex),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: color.hex == value
-                              ? theme.colorScheme.onSurface
-                              : Colors.transparent,
-                          width: 2.5,
+            child: Sinks(
+              child: InkResponse(
+                radius: 24,
+                onTap: enabled ? () => onSelected(color.hex) : null,
+                child: SizedBox(
+                  width: cell ?? 44,
+                  height: 44,
+                  child: Center(
+                    child: ExcludeSemantics(
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: categoryColor(color.hex),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: color.hex == value
+                                ? theme.colorScheme.onSurface
+                                : Colors.transparent,
+                            width: 2.5,
+                          ),
                         ),
+                        child: color.hex == value
+                            ? const Icon(
+                                LucideIcons.check,
+                                size: 18,
+                                color: Colors.white,
+                              )
+                            : null,
                       ),
-                      child: color.hex == value
-                          ? const Icon(
-                              LucideIcons.check,
-                              size: 18,
-                              color: Colors.white,
-                            )
-                          : null,
                     ),
                   ),
                 ),

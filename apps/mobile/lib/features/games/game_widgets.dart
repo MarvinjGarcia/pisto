@@ -1,41 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/server_warmup.dart';
-import '../../core/mascot/mascot.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/theme/tokens.g.dart';
 import '../../core/widgets/waking.dart';
-import 'games_store.dart';
-
-/// m:ss
-String formatClock(int seconds) =>
-    '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-
-/// El reloj de una partida: corre solo mientras se juega y puede empezar con
-/// el tiempo que ya se llevaba.
-class GameClock {
-  GameClock([this._base = Duration.zero]);
-  Duration _base;
-  final _watch = Stopwatch();
-
-  Duration get elapsed => _base + _watch.elapsed;
-  int get seconds => elapsed.inSeconds;
-  bool get running => _watch.isRunning;
-
-  void start() => _watch.start();
-  void stop() => _watch.stop();
-  void reset() {
-    _watch
-      ..stop()
-      ..reset();
-    _base = Duration.zero;
-  }
-}
+import 'game_clock.dart';
+import '../../core/widgets/pressable.dart';
 
 /// El reloj en una píldora blanca; se actualiza cada segundo.
 class GameClockPill extends StatefulWidget {
@@ -125,6 +101,107 @@ class GameCard extends StatelessWidget {
   );
 }
 
+/// La tinta que mejor se lee sobre [fill]: en oscuro el verde y el rojo son
+/// claros, y el blanco no se distinguía encima.
+Color inkOn(BuildContext context, Color fill) {
+  final scheme = Theme.of(context).colorScheme;
+  double contrast(Color ink) {
+    final a = ink.computeLuminance(), b = fill.computeLuminance();
+    return (math.max(a, b) + .05) / (math.min(a, b) + .05);
+  }
+
+  return [
+    Colors.white,
+    scheme.surface,
+    scheme.onSurface,
+  ].reduce((a, b) => contrast(b) > contrast(a) ? b : a);
+}
+
+/// Qué clase de frase va bajo el tablero.
+enum GameTone { help, error, hint }
+
+/// La frase bajo el tablero: cómo se juega, qué está mal o qué dice la pista.
+/// Reserva el alto de dos renglones para que los botones no se muevan al cambiar.
+class GameMessage extends StatelessWidget {
+  const GameMessage(
+    this.text, {
+    super.key,
+    this.tone = GameTone.help,
+    this.compact = false,
+  });
+  final String text;
+  final GameTone tone;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final negative = PistoColors.of(context).negative;
+    final (Color ink, Color? fill, IconData? icon) = switch (tone) {
+      GameTone.help => (scheme.onSurfaceVariant, null, null),
+      GameTone.error => (
+        negative,
+        negative.withValues(alpha: .1),
+        LucideIcons.circleAlert,
+      ),
+      GameTone.hint => (
+        scheme.onSurface,
+        scheme.primary.withValues(alpha: .22),
+        LucideIcons.lightbulb,
+      ),
+    };
+    final style = theme.textTheme.labelLarge?.copyWith(
+      color: ink,
+      height: 1.3,
+      fontWeight: tone == GameTone.help ? FontWeight.w600 : FontWeight.w700,
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: compact ? 48 : 56),
+      child: Center(
+        child: AnimatedSwitcher(
+          duration: motionDuration(context, PistoMotion.fast),
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween(
+                begin: const Offset(0, .2),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: Semantics(
+            // La cuenta de casillas cambia a cada paso: sin fundido.
+            key: ValueKey(tone == GameTone.help ? tone : (tone, text)),
+            liveRegion: tone != GameTone.help,
+            child: fill == null
+                ? Text(text, textAlign: TextAlign.center, style: style)
+                : Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: fill,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 18, color: ink),
+                        const SizedBox(width: 9),
+                        Flexible(child: Text(text, style: style)),
+                      ],
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// «Deshacer» o «Pista»: botón blanco con icono, del mismo ancho que su par.
 class GameToolButton extends StatelessWidget {
   const GameToolButton({
@@ -142,221 +219,62 @@ class GameToolButton extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final enabled = onPressed != null;
-    return Material(
-      color: gameCardColor(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: scheme.outlineVariant),
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        child: _surface(context, theme, scheme, enabled),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed == null
-            ? null
-            : () {
-                Haptics.selection();
-                onPressed!();
-              },
-        child: AnimatedOpacity(
-          opacity: enabled ? 1 : .4,
-          duration: motionDuration(context, PistoMotion.fast),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 18, color: scheme.onSurface),
-                    const SizedBox(width: 8),
-                    Text(
-                      label,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
+    );
+  }
+
+  Widget _surface(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme scheme,
+    bool enabled,
+  ) {
+    return Sinks(
+      child: Material(
+        color: gameCardColor(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed == null
+              ? null
+              : () {
+                  Haptics.selection();
+                  onPressed!();
+                },
+          child: AnimatedOpacity(
+            opacity: enabled ? 1 : .4,
+            duration: motionDuration(context, PistoMotion.fast),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 18, color: scheme.onSurface),
+                      const SizedBox(width: 8),
+                      Text(
+                        label,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Lo que se ve al resolver: la mascota celebra, el tiempo, la racha y la
-/// semana, y jugar otra (libre) o volver.
-class PuzzleResultView extends StatelessWidget {
-  const PuzzleResultView({
-    super.key,
-    required this.win,
-    required this.onAgain,
-    required this.onExit,
-    this.exitLabel = 'Volver',
-  });
-  final PuzzleWin win;
-  final VoidCallback onAgain, onExit;
-  final String exitLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final muted = scheme.onSurfaceVariant;
-    final record = win.hints == 0 && win.previousBest != null && win.record;
-    // Con pistas no cuenta como mejor tiempo.
-    final best = win.hints == 0 && win.record ? win.seconds : win.previousBest;
-    Widget enter(int index, Widget child) =>
-        GameRise(index: index, child: child);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-      child: Semantics(
-        liveRegion: true,
-        child: Column(
-          children: [
-            const PistoMascot(pose: MascotPose.celebrate, size: 168),
-            enter(
-              0,
-              Text(
-                win.game.cheer,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -.5,
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            enter(
-              1,
-              Text.rich(
-                TextSpan(
-                  text: win.daily
-                      ? 'Resolviste la partida del día en '
-                      : 'Partida libre resuelta en ',
-                  children: [
-                    TextSpan(
-                      text: formatClock(win.seconds),
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const TextSpan(text: '.'),
-                  ],
-                ),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge?.copyWith(color: muted),
-              ),
-            ),
-            if (record) ...[
-              const SizedBox(height: 10),
-              enter(
-                2,
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    borderRadius: BorderRadius.circular(PistoTokens.radiusPill),
-                  ),
-                  child: Text(
-                    '¡Nuevo récord!',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: scheme.onPrimary,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                for (final (i, (value, label, flame)) in [
-                  (
-                    '${win.streak}',
-                    win.streak == 1 ? 'día' : 'días seguidos',
-                    true,
-                  ),
-                  (
-                    best == null ? '—' : formatClock(best),
-                    'tu mejor tiempo',
-                    false,
-                  ),
-                  ('${win.hints}', win.hints == 1 ? 'pista' : 'pistas', false),
-                ].indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: enter(
-                      3 + i,
-                      GameCard(
-                        radius: 18,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 14,
-                          horizontal: 6,
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (flame) ...[
-                                  Icon(
-                                    LucideIcons.flame,
-                                    size: 18,
-                                    color: scheme.primary,
-                                  ),
-                                  const SizedBox(width: 3),
-                                ],
-                                Text(
-                                  value,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              label,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: muted,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 18),
-            WeekDots(week: win.week),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: onAgain,
-                child: const Text('Jugar otra (libre)'),
-              ),
-            ),
-            const SizedBox(height: 4),
-            TextButton(onPressed: onExit, child: Text(exitLabel)),
-            if (win.daily)
-              Text(
-                'Mañana hay una nueva.',
-                style: theme.textTheme.bodySmall?.copyWith(color: muted),
-              ),
-          ],
         ),
       ),
     );
@@ -395,15 +313,22 @@ class GameRise extends StatelessWidget {
 /// Los siete días de esta semana (de lunes a domingo); los jugados se
 /// encienden uno tras otro y hoy lleva un aro.
 class WeekDots extends StatelessWidget {
-  const WeekDots({super.key, required this.week, this.size = 36});
+  const WeekDots({
+    super.key,
+    required this.week,
+    required this.today,
+    this.size = 36,
+  });
   final List<bool> week;
+
+  /// Qué día es hoy (0 = lunes).
+  final int today;
   final double size;
 
   static const _days = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
   @override
   Widget build(BuildContext context) {
-    final today = DateTime.now().weekday - 1;
     return Semantics(
       label: 'Esta semana: ${week.where((d) => d).length} de 7 días',
       excludeSemantics: true,

@@ -14,6 +14,7 @@ import '../profile/form_sheet.dart';
 import 'finance_repository.dart';
 import 'space_style.dart';
 import 'workspace_repository.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Cómo quedó un espacio. [protect]: es nuevo y se pidió protegerlo; se hace al
 /// entrar en él, para no pedir la huella dos veces.
@@ -234,31 +235,33 @@ class _SpaceFormState extends State<SpaceForm> {
           children: [
             Tooltip(
               message: 'Cambiar icono',
-              child: InkWell(
-                onTap: _locked ? null : _pickIcon,
-                borderRadius: BorderRadius.circular(18),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    SpaceTile(_look, size: 56),
-                    // Se ve que el icono se puede cambiar.
-                    Positioned(
-                      right: -4,
-                      bottom: -4,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surface,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          LucideIcons.pencil,
-                          size: 12,
-                          color: theme.colorScheme.onSurface,
+              child: Sinks(
+                child: InkWell(
+                  onTap: _locked ? null : _pickIcon,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      SpaceTile(_look, size: 56),
+                      // Se ve que el icono se puede cambiar.
+                      Positioned(
+                        right: -4,
+                        bottom: -4,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            LucideIcons.pencil,
+                            size: 12,
+                            color: theme.colorScheme.onSurface,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

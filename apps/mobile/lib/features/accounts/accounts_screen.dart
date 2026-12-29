@@ -23,6 +23,8 @@ import 'account_form.dart';
 import 'account_front_card.dart';
 import 'account_mini_card.dart';
 import 'account_style.dart';
+import '../../core/widgets/pressable.dart';
+import '../../core/motion/staggered_entry.dart';
 
 /// Todas las cuentas del espacio a la vez: el total que suman, las que van aparte
 /// y, al final, las archivadas. Las tarjetas grandes son de la Billetera; aquí
@@ -52,6 +54,9 @@ class AccountsScreen extends StatefulWidget {
 }
 
 class _AccountsScreenState extends State<AccountsScreen> {
+  /// La primera vez que hay datos, las partes de la lista llegan una tras otra.
+  final _arrival = FirstArrival();
+
   late final CatalogController<Account> _catalog;
   bool _editing = false;
 
@@ -187,7 +192,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
-          children: [
+          children: _arrival.wrap(ready, [
             ScreenTitle(
               'Cuentas',
               subtitle:
@@ -217,7 +222,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
               )
             else
               ..._accounts(all),
-          ],
+          ]),
         ),
       );
     },
@@ -416,42 +421,45 @@ class _AccountRow extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         button: true,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  Opacity(
-                    opacity: account.archived ? .5 : 1,
-                    child: AccountThumb(account),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          account.name,
-                          maxLines: large ? 3 : 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        // «Efectivo» en una cuenta «Efectivo» no añade nada.
-                        if (kind.toLowerCase() !=
-                            account.name.trim().toLowerCase())
-                          Text(kind, style: muted),
-                        if (large) balance,
-                      ],
+        child: Sinks(
+          scale: .97,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 60),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Opacity(
+                      opacity: account.archived ? .5 : 1,
+                      child: AccountThumb(account),
                     ),
-                  ),
-                  if (!large) ...[const SizedBox(width: 12), balance],
-                ],
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            account.name,
+                            maxLines: large ? 3 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          // «Efectivo» en una cuenta «Efectivo» no añade nada.
+                          if (kind.toLowerCase() !=
+                              account.name.trim().toLowerCase())
+                            Text(kind, style: muted),
+                          if (large) balance,
+                        ],
+                      ),
+                    ),
+                    if (!large) ...[const SizedBox(width: 12), balance],
+                  ],
+                ),
               ),
             ),
           ),
@@ -489,29 +497,32 @@ class _ArchivedLine extends StatelessWidget {
     return Semantics(
       button: true,
       expanded: open,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            children: [
-              Icon(LucideIcons.archive, size: 17, color: color),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  adding.isEmpty
-                      ? name
-                      : '$name, aún ${count == 1 ? 'suma' : 'suman'} $sum',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: color),
+      child: Sinks(
+        scale: .97,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Icon(LucideIcons.archive, size: 17, color: color),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    adding.isEmpty
+                        ? name
+                        : '$name, aún ${count == 1 ? 'suma' : 'suman'} $sum',
+                    style: theme.textTheme.bodyMedium?.copyWith(color: color),
+                  ),
                 ),
-              ),
-              AnimatedRotation(
-                turns: open ? .5 : 0,
-                duration: motionDuration(context, PistoMotion.standard),
-                child: Icon(LucideIcons.chevronDown, size: 18, color: color),
-              ),
-            ],
+                AnimatedRotation(
+                  turns: open ? .5 : 0,
+                  duration: motionDuration(context, PistoMotion.standard),
+                  child: Icon(LucideIcons.chevronDown, size: 18, color: color),
+                ),
+              ],
+            ),
           ),
         ),
       ),

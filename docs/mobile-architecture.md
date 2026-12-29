@@ -157,18 +157,60 @@ La sesión persistida y el tema son locales a cada instalación. No es modo offl
 Toda animación propia **respeta «reducir animaciones»** (en Android, «Quitar animaciones»): se
 calcula con `motionDuration(context, …)` o se comprueba `reduceMotion(context)`
 (`MediaQuery.disableAnimationsOf`), y sin movimiento queda el estado final. Duraciones y curva salen
-de `design/tokens.json` (`PistoMotion`). Piezas en `lib/core/motion`:
+de `design/tokens.json` (`PistoMotion`).
+
+**Dos curvas, según cuánto se mueve la cosa.** `PistoMotion.curve` (140–240 ms) es para cambios
+pequeños en su sitio: un filtro, un segmento, una tecla. Hace cuatro quintos del camino en la
+primera décima de segundo, así que **no sirve para recorridos largos**: se ven como un salto y no se
+notan. Lo que cruza la pantalla —cambiar de pestaña, abrir una pantalla o una hoja, una tarjeta que
+crece— usa `PistoMotion.travel` (`travelDuration`, 460 ms; de vuelta `travelBack`, 380 ms): arranca
+suave, corre y frena largo, y a un tercio del tiempo va por la mitad. Lo que llega a su sitio (filas,
+secciones) usa `PistoMotion.arrive` (420 ms). `PistoMotion.travelled(animation)` aplica `travel`
+también de vuelta, con el mismo perfil. Las pruebas comprueban que a media animación el recorrido
+siga a la vista, no solo que empiece y termine.
+
+Piezas en `lib/core/motion`:
 
 | Pieza | Para qué |
 | --- | --- |
-| `StaggeredEntry` | Entrada escalonada (fundido + 14 px) de la primera carga de listas y secciones; el retraso va dentro de la curva, sin temporizadores. No se repite al actualizar ni al desplazar. |
+| `StaggeredEntry` | Entrada escalonada (fundido y subida de 28 px en 420 ms, 60 ms entre una y la siguiente) de la primera carga de listas y secciones; el retraso va dentro de la curva, sin temporizadores. No se repite al actualizar ni al desplazar. |
 | `CountUp` | La cifra grande de Inicio «cuenta» al aparecer o al cambiar de moneda. Solo visual: usa `BigInt` exacto (nunca `double`), termina en el valor exacto y el lector de pantalla oye siempre el valor final. No cuenta si los saldos están ocultos. |
 | `ContentTransition` / `ContentResize` | Transiciones de 200 ms entre pasos, filtros y vistas del Home, y expansión de grupos y tabla. Mantienen una sola vista activa, preservan foco/estado y omiten movimiento cuando se solicita reducir animaciones. Al retroceder un paso se invierte el desplazamiento. La selección de categoría usa una escala suave de 180 ms. |
 | `Skeleton` / `SkeletonPage` | Esqueletos con la forma de Inicio, Estadísticas y Movimientos; un solo anuncio accesible en vez de decenas de bloques. |
 | `Haptics` | `saved` (media) al guardar, `cancelled` (fuerte) al anular, `selection`. Nunca falla. |
 | `showCelebration` | Tarjeta breve con el isotipo al guardar el **primer movimiento** del espacio (las aperturas de saldo no cuentan; si no se pudo leer el historial no se asume que esté vacío). No bloquea toques; se va sola. |
-| `PistoPageTransitionsBuilder` | Eje compartido horizontal para Cuentas, Categorías, Mi perfil… (paquete `animations`). |
-| `TabFade` | Fundido corto al cambiar de pestaña. |
+| `PistoPageTransitionsBuilder` | Cómo se abre una pantalla: la nueva **cruza toda la pantalla** desde la derecha (460 ms) y cubre a la de atrás, que se aparta un 28 % hacia la izquierda y se oscurece un 10 % **sin apagarse**, así nunca queda un instante vacío. Al volver, lo mismo al revés (380 ms). Vale para todas las plataformas. |
+| `GrowPageRoute` / `pistoPageRoute` | Una tarjeta grande **crece hasta ser su pantalla** (520 ms) y al volver se encoge hacia ella (400 ms). Al nacer se funde con la tarjeta de verdad, para que no se vea una tarjeta en blanco. Quien navega llama a `pistoPageRoute(builder)`: si el toque dejó un origen (`PressOrigin`), la ruta crece desde ese rectángulo; si no, es una ruta normal. |
+| `TabSwitcher` | Cambio de pestaña (420 ms), como páginas una al lado de otra: la elegida entra desde su lado cruzando toda la pantalla y la anterior sale por el otro, pegadas (sin fundidos: es lo que menos cuesta pintar). Las demás pestañas quedan montadas pero apagadas (`Offstage` + `TickerMode`), así conservan su estado y no gastan cuadros. |
+| `showPistoSheet` / `SheetBackdrop` | Toda hoja se abre con `showPistoSheet` (nunca `showModalBottomSheet` directo): sube en 500 ms con `travel` y, mientras, la app **retrocede** detrás (escala 0.92 y esquinas redondeadas) siguiendo `SheetDepth`. |
+| `playSpaceDeck` / `SpaceDeckStage` | Cambio de espacio, **la baraja** (≈ 1,6 s): lo que hay en pantalla se encoge hasta ser una carta (escala 0.8) y cae al mazo de abajo tomando el color de su espacio; por detrás asoman las de otros espacios. Del mazo salta, con impulso, la carta del espacio elegido, con su color, su icono y su nombre. Con la pantalla ya en el mazo (520 ms) se cambia de espacio por debajo; la carta espera en el centro lo que tarde el cambio (también mientras el teléfono pide la huella), crece hasta llenar la pantalla (380 ms) y se retira (320 ms) sobre el espacio nuevo. Si no se pudo entrar, vuelve al mazo y la pantalla de antes sube a su sitio. `SpaceDeckStage` va alrededor del navegador (`app.dart`): lo que se hace carta es todo lo que se ve, también la hoja que se está cerrando; sin baraja en marcha no pinta nada, y empezar o acabar una no vuelve a montar nada de la app. Sustituye al aviso «Ahora estás en…», que solo queda con «reducir animaciones». El lector de pantalla oye el nombre **cuando ya se entró**: si el espacio tiene protección y no se pasa, no se anuncia. |
+| `FirstArrival` | La lista de una pantalla llega por partes la primera vez que hay datos, y nunca más: recargar no vuelve a montar las filas ni las anima, y las que se construyen después al desplazar aparecen en su sitio (`StaggeredEntry.enabledWhen` se pregunta al montar). |
+| `EntryCurtain` (`staggered_entry.dart`) | Mientras la carta del cambio de espacio tapa la pantalla, lo que nace debajo **espera para entrar** (`EntryCurtain.whenLifted`): las filas de `StaggeredEntry`, la línea de `PaceChart` y las barras de `PeriodBars`. Así el contenido del espacio nuevo llega a la vista, fila por fila, cuando la carta se retira, y no a escondidas. La baraja lo destapa siempre, también si falla el cambio o la app se va a mitad. Una animación de entrada nueva que pueda nacer bajo la carta debe arrancar con `whenLifted`. |
+
+Fuera de esa carpeta:
+
+| Pieza | Para qué |
+| --- | --- |
+| `Sinks` / `Pressable` (`core/widgets/pressable.dart`) | Lo que se toca **se hunde** (0.94; las filas 0.97) en 110 ms y al soltarlo vuelve con un rebote a la vista. Un toque corto también se ve: termina de hundirse antes de soltarse. `Sinks` no captura el toque: escucha el puntero y suelta si el dedo se desplaza, para no pelear con las listas. Con `grows: true` anota en `PressOrigin` el rectángulo tocado (vale 2 s) para `pistoPageRoute`. |
+| `LockCover` (`core/auth/lock_cover.dart`) | Al desbloquear, la pantalla de bloqueo se funde y se agranda (440 ms) sobre la app, como si se abriera, en vez de cortarse. La usan la biometría y la protección de espacio. |
+| `PaceChart` (`core/charts/pace_chart.dart`) | La línea de Estadísticas **se dibuja** de izquierda a derecha (900 ms) y al final aparece el punto de hoy. Solo se repite cuando cambian los datos. |
+| `PeriodBars`, `StatTrio` (`features/statistics`) | Las barras suben una tras otra (70 ms entre cada una) y las tres cifras cuentan (900 ms) al cambiar de periodo. |
+
+**Regla de toques**: todo `InkWell` o `InkResponse` va dentro de un `Sinks` (salvo la barra de
+pestañas y los segmentos, que ya tienen su propia respuesta). `test/motion_rule_test.dart` lo
+comprueba, igual que comprueba que todo archivo que anima consulte `motionDuration` o
+`reduceMotion`.
+
+**Inicio**: cuando llegan los datos, el esqueleto no se corta: se funde sobre el contenido que
+entra. Si en la espera se vio la tarjeta «Pisto se está despertando», no hay fundido (la tarjeta se
+vería doble).
+
+**Registrar**: la hoja llega por partes —importe, formulario, teclado, botones—, 70 ms entre cada
+una, solo al abrirse. Se puede teclear mientras llegan. Si había un aviso en pantalla (por ejemplo
+el de cambio de espacio), se retira al abrirla para no tapar la última fila del teclado.
+
+**Título de la pestaña**: cambia «rodando» (el que se va sale antes de que entre el nuevo), así
+nunca se ven dos títulos encimados.
 
 **Rendimiento**: no se puede medir en el emulador de escritorio (los tiempos de ráster no son los de
 un teléfono). Para medirlo: `flutter run --profile` en un teléfono físico, abrir DevTools →
@@ -639,6 +681,41 @@ leer. Con los espacios, solo se recarga todo si el activo desapareció.
 lista en pantalla la cambia al llegar la nueva, sin esqueleto y conservando el desplazamiento.
 
 Falta, porque necesita la API: borrar la cuenta de usuario.
+
+## Juegos
+
+`features/games/`. Dos rompecabezas con partida del día (Equilibrio y La ruta del pisto) y Junta pisto, que va aparte
+(`features/junta_pisto/`). Todo queda en el teléfono; el servidor no sabe nada de los juegos.
+
+**La portada** (`games_screen.dart`): la racha, «Las de hoy» con su tablero de verdad en pequeño (`daily_tile.dart`),
+Junta pisto y «Tus marcas», que solo sale cuando hay alguna.
+
+**Cada partida es una sesión** (`puzzle_sessions.dart`): tablero, reloj y de qué día es. Hay una del día y una libre
+por juego, y son las mismas en Más y en la espera del arranque.
+
+- Se guardan en cada jugada, con sus «Deshacer» y sus pistas. La del día se descarta al cambiar de día.
+- Al leer lo guardado, lo que ya se esté jugando manda. Una partida dañada se ignora y se empieza otra.
+- El reloj se detiene al salir de la pantalla o de la app.
+
+**La victoria se anota en cuanto se resuelve** (`puzzle_play.dart`), no al terminar la celebración: salir a media ola, o
+que el servidor despierte en ese momento, no la pierde. Cuenta para el día de la partida, no para el de ahora.
+
+**La racha y las marcas** (`games_store.dart`). Se guardan los últimos sesenta días y, si la racha es más larga, todos
+los suyos. Una partida con pistas cuenta como resuelta, pero no como mejor tiempo. Cada nivel tiene el suyo.
+
+**Las pistas dicen por qué.** En Equilibrio, la regla y las monedas en que se apoya (`EquilibrioPuzzle.next`); primero
+corrige lo que esté mal. En La ruta respetan tu trazo si todavía se puede terminar (`RutaPuzzle.finish`), y si no,
+quitan solo lo necesario. Todos los tableros de Equilibrio se resuelven deduciendo, también los difíciles.
+
+**Los avisos.** Equilibrio espera a que se deje de tocar para marcar un error, porque para llegar a «gasto» se pasa por
+«ingreso». La ruta explica cada casilla que se niega; arrastrando, solo las monedas. Con un lector de pantalla cada
+casilla de los dos tableros se oye y se toca.
+
+**Junta pisto** guarda el récord aunque se salga a media ronda. Las reglas dibujan lo que cae con el mismo pincel del
+juego (`JuntaItemMark`), así que en Navidad enseñan la esfera.
+
+Pruebas: `flutter test test/puzzles_test.dart test/game_sessions_test.dart test/games_test.dart
+test/junta_pisto_test.dart`.
 
 ## Espacios
 

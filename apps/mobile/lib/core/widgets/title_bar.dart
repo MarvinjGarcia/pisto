@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../motion/motion.dart';
+import '../motion/sheets.dart';
 
 /// Marca un subárbol cuyo título ya está en la barra superior (las pestañas
 /// principales: «Movimientos», «Estadísticas», «Más»). Dentro de él,
@@ -148,6 +149,11 @@ class _PistoPageState extends State<PistoPage> {
   @override
   Widget build(BuildContext context) {
     final paper = Theme.of(context).scaffoldBackgroundColor;
+    // Si se abre una hoja encima, la página entera se aleja con ella.
+    return SheetBackdrop(child: _page(paper));
+  }
+
+  Widget _page(Color paper) {
     return Scaffold(
       body: SafeArea(
         child: Stack(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/tinted_dot.dart';
 import 'category_icon_picker.dart';
 import 'category_icons.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Unos pocos iconos a la vista, los que van con el elegido, y «Más» para el
 /// catálogo entero. Tocar uno no mueve los demás.
@@ -97,28 +98,30 @@ class _IconChoicesState extends State<IconChoices> {
               label: 'Icono ${categoryIconFor(id).label}',
               excludeSemantics: true,
               onTap: widget.enabled ? () => widget.onSelected(id) : null,
-              child: InkResponse(
-                key: ValueKey('icon-$id'),
-                radius: 26,
-                onTap: widget.enabled ? () => widget.onSelected(id) : null,
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  margin: const EdgeInsets.only(right: 4),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: id == widget.selected
-                          ? scheme.onSurface
-                          : Colors.transparent,
-                      width: 2,
+              child: Sinks(
+                child: InkResponse(
+                  key: ValueKey('icon-$id'),
+                  radius: 26,
+                  onTap: widget.enabled ? () => widget.onSelected(id) : null,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    margin: const EdgeInsets.only(right: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: id == widget.selected
+                            ? scheme.onSurface
+                            : Colors.transparent,
+                        width: 2,
+                      ),
                     ),
-                  ),
-                  child: TintedDot(
-                    color: widget.color,
-                    icon: categoryIconFor(id).icon,
-                    size: 40,
+                    child: TintedDot(
+                      color: widget.color,
+                      icon: categoryIconFor(id).icon,
+                      size: 40,
+                    ),
                   ),
                 ),
               ),

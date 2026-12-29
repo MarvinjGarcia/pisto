@@ -27,6 +27,8 @@ import '../workspaces/finance_repository.dart';
 import 'account_color_picker.dart';
 import 'account_style.dart';
 import 'account_wallet.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Abre la hoja de crear o editar una cuenta. Devuelve true si se guardó, false
 /// si no se intentó y null si no se sabe (no llegó la respuesta).
@@ -38,7 +40,7 @@ Future<bool?> showAccountEditor(
   UsageStore? usage,
 }) async {
   var attempted = false;
-  final saved = await showModalBottomSheet<bool>(
+  final saved = await showPistoSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -996,24 +998,26 @@ class _AccountFormState extends State<AccountForm> {
     selected: selected,
     label: 'Fondo $name',
     excludeSemantics: true,
-    child: InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: _locked ? null : () => setState(() => _cardDesign = design),
-      child: Column(
-        children: [
-          AccountCardSwatch(
-            color: accountDisplayColor(_kind, _color),
-            design: design,
-            selected: selected,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            name,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+    child: Sinks(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: _locked ? null : () => setState(() => _cardDesign = design),
+        child: Column(
+          children: [
+            AccountCardSwatch(
+              color: accountDisplayColor(_kind, _color),
+              design: design,
+              selected: selected,
             ),
-          ),
-        ],
+            const SizedBox(height: 4),
+            Text(
+              name,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

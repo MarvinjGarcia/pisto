@@ -7,6 +7,7 @@ import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/biometric_lock.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/auth/workspace_protection.dart';
+import 'package:money_manager/core/motion/space_deck.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/core/usage_store.dart';
@@ -461,6 +462,52 @@ void main() {
         expect(find.byType(HomeScreen), findsNothing);
         await press(tester, 'Desbloquear espacio');
         expect(find.byType(HomeScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'a protected space is asked for with its card out and only announced once inside',
+      (tester) async {
+        prefs.values[('user', 'two')] = true;
+        await render(tester);
+        String shown() => tester
+            .widget<HomeScreen>(find.byType(HomeScreen, skipOffstage: false))
+            .workspace
+            .id;
+        bool dealing() => tester
+            .state<SpaceDeckStageState>(find.byType(SpaceDeckStage))
+            .dealing;
+        var answer = device.pending = Completer<bool>();
+        await openWorkspacePicker(tester);
+        await press(tester, 'Respaldo');
+        // La carta espera en el centro mientras el teléfono pregunta; aún no
+        // se está dentro.
+        expect(dealing(), isTrue);
+        expect(find.bySemanticsLabel('Ahora estás en Respaldo'), findsNothing);
+        expect(shown(), 'one');
+        answer.complete(false);
+        await tester.pumpAndSettle();
+        expect(dealing(), isFalse);
+        expect(find.textContaining('Ahora estás en'), findsNothing);
+        expect(shown(), 'one');
+        expect(find.byType(HomeScreen).hitTestable(), findsOneWidget);
+
+        answer = device.pending = Completer<bool>();
+        await openWorkspacePicker(tester);
+        await press(tester, 'Respaldo');
+        expect(find.bySemanticsLabel('Ahora estás en Respaldo'), findsNothing);
+        answer.complete(true);
+        await tester.pump();
+        await tester.pump();
+        expect(shown(), 'two');
+        expect(
+          find.bySemanticsLabel('Ahora estás en Respaldo'),
+          findsOneWidget,
+        );
+        await tester.pumpAndSettle();
+        expect(dealing(), isFalse);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(find.text('Espacio protegido'), findsNothing);
       },
     );
 

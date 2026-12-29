@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/amount_input.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
+import '../../core/widgets/pressable.dart';
 
 /// La tecla de borrar del [AmountKeypad].
 const amountKeypadDelete = 'del';
@@ -119,46 +120,48 @@ class _KeyState extends State<_Key> {
           : widget.value == '.'
           ? 'Punto decimal'
           : widget.value,
-      child: Material(
-        key: amountKeypadKey(widget.value),
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onKey == null
-              ? null
-              : () {
-                  Haptics.selection();
-                  onKey(widget.value);
-                },
-          onLongPress: onKey == null || !delete
-              ? null
-              : () {
-                  Haptics.selection();
-                  onKey(amountKeypadClear);
-                },
-          onHighlightChanged: (down) => setState(() => _down = down),
-          child: SizedBox(
-            height: widget.height,
-            child: AnimatedScale(
-              scale: _down ? .82 : 1,
-              duration: motionDuration(context, PistoMotion.fast),
-              curve: PistoMotion.curve,
-              child: Center(
-                child: ExcludeSemantics(
-                  child: delete
-                      ? Icon(
-                          LucideIcons.delete,
-                          size: 24,
-                          color: scheme.onSurface,
-                        )
-                      : Text(
-                          widget.value,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontSize: 25,
-                            height: 1.1,
-                            fontWeight: FontWeight.w700,
+      child: Sinks(
+        child: Material(
+          key: amountKeypadKey(widget.value),
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onKey == null
+                ? null
+                : () {
+                    Haptics.selection();
+                    onKey(widget.value);
+                  },
+            onLongPress: onKey == null || !delete
+                ? null
+                : () {
+                    Haptics.selection();
+                    onKey(amountKeypadClear);
+                  },
+            onHighlightChanged: (down) => setState(() => _down = down),
+            child: SizedBox(
+              height: widget.height,
+              child: AnimatedScale(
+                scale: _down ? .82 : 1,
+                duration: motionDuration(context, PistoMotion.fast),
+                curve: PistoMotion.curve,
+                child: Center(
+                  child: ExcludeSemantics(
+                    child: delete
+                        ? Icon(
+                            LucideIcons.delete,
+                            size: 24,
+                            color: scheme.onSurface,
+                          )
+                        : Text(
+                            widget.value,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontSize: 25,
+                              height: 1.1,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
               ),
             ),

@@ -19,11 +19,14 @@ import '../../core/brand/pisto_loading.dart';
 import '../../core/motion/motion.dart';
 import '../../core/motion/celebration.dart';
 import '../../core/motion/page_transitions.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/motion/space_deck.dart';
 import '../../core/shortcuts/app_shortcuts.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/usage_store.dart';
 import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/pisto_nav_bar.dart';
+import '../../core/widgets/pressable.dart';
 import '../../core/widgets/title_bar.dart';
 import '../../core/widgets/waking.dart';
 import '../about/about_screen.dart';
@@ -39,6 +42,7 @@ import '../games/games_screen.dart';
 import '../games/games_store.dart';
 import '../movements/batch/batch_add_sheet.dart';
 import '../games/puzzle_screen.dart';
+import '../games/puzzle_sessions.dart';
 import '../games/waiting_games.dart';
 import '../inbox/inbox_repository.dart';
 import '../inbox/pending_screen.dart';
@@ -260,6 +264,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _load();
     _loadProfile();
     GamesStore.instance.load();
+    PuzzleSessions.instance.load();
     AboutScreen.installedVersion().then((version) {
       if (mounted && version != null) setState(() => _version = version);
     });
@@ -269,22 +274,23 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   bool _seasonGreetQueued = false;
 
   /// Al llegar una temporada (la del calendario), la mascota la anuncia una vez
-  /// al año, cuando ya se fue la cortina del arranque.
+  /// al año, cuando la cortina del arranque ya se fue del todo: antes taparía
+  /// la billetera justo mientras llega.
   void _greetSeasonLater() {
     if (!mounted) return;
-    if (!BootCurtain.holding.value) {
+    if (!BootCurtain.showing.value) {
       _greetSeason();
       return;
     }
     void listener() {
-      if (BootCurtain.holding.value) return;
-      BootCurtain.holding.removeListener(listener);
+      if (BootCurtain.showing.value) return;
+      BootCurtain.showing.removeListener(listener);
       _curtainListener = null;
       _greetSeason();
     }
 
     _curtainListener = listener;
-    BootCurtain.holding.addListener(listener);
+    BootCurtain.showing.addListener(listener);
   }
 
   Future<void> _greetSeason() async {
@@ -320,7 +326,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   @override
   void dispose() {
     if (_curtainListener case final listener?) {
-      BootCurtain.holding.removeListener(listener);
+      BootCurtain.showing.removeListener(listener);
     }
     _connectionNotice?.cancel();
     _warmup.removeListener(_serverChanged);
@@ -367,14 +373,27 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   bool _canChooseSpace() => mounted && !Navigator.of(context).canPop();
 
+  /// Si el último cambio de espacio ya lo contó la baraja (y no hace falta
+  /// el aviso de abajo).
+  bool _dealt = false;
+
   Future<void> _switchSpace(String workspace, {bool home = false}) async {
     if (_switching || !_spaces.any((s) => s.id == workspace)) return;
     if (!_canChooseSpace()) return;
     if (workspace == _selected && _canAccess) return;
     _switching = true;
-    setState(() => _loading = true);
-    widget.protection?.coverTransition(true);
-    try {
+    _dealt = false;
+    // Desde un espacio a la vista, el cambio ocurre mientras se reparte la
+    // baraja. Si no hay nada que repartir (se viene del candado) o con las
+    // animaciones reducidas, bajo la pantalla de espera, como siempre.
+    final wave = _canAccess && _error == null && !reduceMotion(context);
+    if (!wave) {
+      setState(() => _loading = true);
+      widget.protection?.coverTransition(true);
+    }
+
+    // Devuelve si se llegó: entrar a uno protegido puede fallar.
+    Future<bool> change() async {
       if (widget.protection != null &&
           !await widget.protection!.enter(workspace)) {
         if (mounted && widget.protection!.message != null) {
@@ -382,11 +401,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             context,
           ).showSnackBar(SnackBar(content: Text(widget.protection!.message!)));
         }
-        return;
+        return false;
       }
-      if (!mounted) return;
+      if (!mounted) return false;
       await _loadPrivacy(workspace);
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _selected = workspace;
         if (home) _tab = _Tab.home;
@@ -396,9 +415,41 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       unawaited(_readLastBackup());
       final user = widget.auth.userId;
       if (user != null) await _selection.save(user, workspace);
+      return true;
+    }
+
+    try {
+      if (wave) {
+        final target = _spaces.firstWhere((s) => s.id == workspace);
+        final look = _styles.look(target.id, target.name);
+        Color colorOf(Workspace space) =>
+            categoryColor(_styles.look(space.id, space.name).color);
+        final dealt = await playSpaceDeck(
+          context,
+          color: categoryColor(look.color),
+          name: target.name,
+          icon: SpaceTile(look, size: 64),
+          // Delante, la carta del espacio que se deja; detrás, las de otros.
+          deck: [
+            for (final space in _spaces)
+              if (space.id == _selected) colorOf(space),
+            for (final space
+                in _spaces
+                    .where(
+                      (space) => space.id != _selected && space.id != workspace,
+                    )
+                    .take(2))
+              colorOf(space),
+          ],
+          onCovered: change,
+        );
+        _dealt = dealt && _selected == workspace;
+      } else {
+        await change();
+      }
     } finally {
       _switching = false;
-      widget.protection?.coverTransition(false);
+      if (!wave) widget.protection?.coverTransition(false);
       if (mounted) {
         setState(() => _loading = false);
         _syncShortcuts();
@@ -406,6 +457,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         _announceJunta();
       }
     }
+  }
+
+  /// Tras cambiar de espacio: si la baraja ya lo dijo, nada; si no, el aviso.
+  void _sayArrived() {
+    if (!_dealt) _say('Ahora estás en ${_workspace?.name}');
   }
 
   void _serverChanged() {
@@ -860,8 +916,9 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         changed = true;
       }
     });
+    // Desde una tarjeta grande (Cuentas, Categorías), la pantalla nace de ella.
     await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => PistoPage(child: child)));
+        .push(pistoPageRoute<void>((_) => PistoPage(child: child)));
     closed = true;
     if (changed) _dataChanged();
   }
@@ -968,7 +1025,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       if (!mounted) return;
       await _switchSpace(imported.workspace, home: true);
       if (mounted && _selected == imported.workspace && _canAccess) {
-        _say('Ahora estás en ${_workspace?.name}');
+        _sayArrived();
       }
       return;
     }
@@ -1027,7 +1084,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     unawaited(_refreshSpaces());
     SpaceSaved? created;
     var unsure = false;
-    final chosen = await showModalBottomSheet<String>(
+    final chosen = await showPistoSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -1053,9 +1110,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     if (created case final space?) return _enterCreated(space);
     if (chosen == _selected && _canAccess) return;
     await _switchSpace(chosen);
-    if (mounted && _selected == chosen && _canAccess) {
-      _say('Ahora estás en ${_workspace?.name}');
-    }
+    if (mounted && _selected == chosen && _canAccess) _sayArrived();
   }
 
   Future<SpaceSaved?> _spaceForm({Workspace? space, VoidCallback? onUnsure}) =>
@@ -1135,6 +1190,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     if (repository == null || _adding || !_canAccess) return;
     _adding = true;
     setState(() {}); // el «+» se vuelve «×» mientras la hoja está abierta
+    // Un aviso que siguiera abajo taparía la última fila del teclado.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     var first = false;
     var batch = false;
     SavedMovement? saved;
@@ -1259,7 +1316,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   /// La hoja de cuenta, desde el avatar de las demás pestañas.
   Future<void> _openAccount() async {
     if (_profile.value == null) unawaited(_loadProfile());
-    final choice = await showModalBottomSheet<ProfileChoice>(
+    final choice = await showPistoSheet<ProfileChoice>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -1472,27 +1529,19 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     };
   }
 
-  /// Las pestañas ya vistas siguen vivas pero ocultas (sin pintar ni animar).
-  Widget _body(Workspace workspace) => TabFade(
-    tabKey: _tab,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        for (final tab in _tabs)
-          if (_opened.contains(tab))
-            Offstage(
-              key: ValueKey(tab),
-              offstage: tab != _tab,
-              child: TickerMode(
-                enabled: tab == _tab,
-                // Fuera de Inicio el nombre del módulo va en la barra superior.
-                child: tab == _Tab.home
-                    ? _page(tab, workspace)
-                    : ScreenTitleHost(child: _page(tab, workspace)),
-              ),
-            ),
-      ],
-    ),
+  /// Las pestañas ya vistas siguen vivas pero ocultas (sin pintar ni animar);
+  /// la que se elige entra desde su lado de la barra.
+  Widget _body(Workspace workspace) => TabSwitcher<_Tab>(
+    current: _tab,
+    order: _tabs,
+    pages: {
+      for (final tab in _tabs)
+        if (_opened.contains(tab))
+          // Fuera de Inicio el nombre del módulo va en la barra superior.
+          tab: tab == _Tab.home
+              ? _page(tab, workspace)
+              : ScreenTitleHost(child: _page(tab, workspace)),
+    },
   );
 
   bool _onScroll(ScrollNotification notification) {
@@ -1571,6 +1620,18 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       workspace != null && widget.protection?.isProtected(workspace.id) == true;
 
   Widget _shell(
+    BuildContext context,
+    Workspace? workspace,
+    List<_Tab> tabs,
+    bool showBar,
+    bool showFab,
+  ) {
+    return SheetBackdrop(
+      child: _scaffold(context, workspace, tabs, showBar, showFab),
+    );
+  }
+
+  Widget _scaffold(
     BuildContext context,
     Workspace? workspace,
     List<_Tab> tabs,
@@ -1762,43 +1823,45 @@ class _SpacePill extends StatelessWidget {
         label:
             'Espacio actual: $name${protected ? ', protegido' : ''}. Cambiar espacio',
         excludeSemantics: true,
-        child: Material(
-          color: scheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(999),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: 44,
-                // Un nombre largo se recorta antes de tapar el título.
-                maxWidth: MediaQuery.sizeOf(context).width * .55,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(9, 6, 12, 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SpaceTile(look, size: 26),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        name,
-                        key: const ValueKey('active-workspace-pill'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+        child: Sinks(
+          child: Material(
+            color: scheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(999),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: 44,
+                  // Un nombre largo se recorta antes de tapar el título.
+                  maxWidth: MediaQuery.sizeOf(context).width * .55,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 6, 12, 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SpaceTile(look, size: 26),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          name,
+                          key: const ValueKey('active-workspace-pill'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                    if (protected) ...[
+                      if (protected) ...[
+                        const SizedBox(width: 6),
+                        const Icon(LucideIcons.lock, size: 14),
+                      ],
                       const SizedBox(width: 6),
-                      const Icon(LucideIcons.lock, size: 14),
+                      const Icon(LucideIcons.chevronDown, size: 17),
                     ],
-                    const SizedBox(width: 6),
-                    const Icon(LucideIcons.chevronDown, size: 17),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1841,9 +1904,11 @@ class _TabTitle extends StatelessWidget {
     final name = workspaceName;
     final heading = title;
     final titles = AnimatedSwitcher(
-      duration: motionDuration(context, PistoMotion.standard),
-      switchInCurve: PistoMotion.curve,
-      switchOutCurve: Curves.easeIn,
+      duration: motionDuration(context, TabSwitcher.duration),
+      // Por turnos: el que se va termina de irse antes de que llegue el otro,
+      // así nunca se leen dos títulos encimados.
+      switchInCurve: const Interval(.42, 1, curve: PistoMotion.curve),
+      switchOutCurve: const Interval(.58, 1, curve: Curves.easeOut),
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.centerLeft,
         children: [...previous, ?current],
@@ -1851,8 +1916,9 @@ class _TabTitle extends StatelessWidget {
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
         child: SlideTransition(
+          // El que se va sube; el que llega viene de abajo.
           position: Tween(
-            begin: const Offset(0, .25),
+            begin: Offset(0, child.key == ValueKey(tab) ? .7 : -.7),
             end: Offset.zero,
           ).animate(animation),
           child: child,
@@ -1929,13 +1995,15 @@ class _TabTitle extends StatelessWidget {
       ),
     );
     // Todo el título, no solo la línea pequeña: se acierta con el pulgar.
-    return name == null
-        ? titles
-        : GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onSpace,
-            excludeFromSemantics: true,
-            child: titles,
-          );
+    // Siempre con la misma forma, también donde no se nombra el espacio (Más):
+    // si no, el título se montaría de nuevo y cambiaría de golpe.
+    return GestureDetector(
+      behavior: name == null
+          ? HitTestBehavior.deferToChild
+          : HitTestBehavior.opaque,
+      onTap: name == null ? null : onSpace,
+      excludeFromSemantics: true,
+      child: titles,
+    );
   }
 }

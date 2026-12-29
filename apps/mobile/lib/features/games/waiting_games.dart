@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -8,19 +6,20 @@ import '../../core/brand/pisto_loading.dart';
 import '../../core/mascot/mascot.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
-import 'equilibrio/equilibrio_puzzle.dart';
-import 'equilibrio/equilibrio_view.dart';
+import 'game_clock.dart';
 import 'game_widgets.dart';
 import 'games_store.dart';
-import 'ruta/ruta_puzzle.dart';
-import 'ruta/ruta_view.dart';
+import 'puzzle.dart';
+import 'puzzle_play.dart';
+import 'puzzle_sessions.dart';
 
 /// Qué se juega en la espera del arranque.
 enum _Pick { junta, ruta, equilibrio }
 
 /// Los tres juegos en la espera larga del arranque: arriba se elige, abajo se
 /// juega. Junta pisto es el de siempre; los otros dos son las partidas del
-/// día, las mismas que en Más → Juegos, y quedan donde se dejaron.
+/// día, las mismas que en Más → Juegos, y quedan donde se dejaron. Con la del
+/// día ya resuelta, se juega la libre.
 class WaitingGames extends StatefulWidget {
   const WaitingGames({super.key, required this.closing, this.now});
 
@@ -38,10 +37,6 @@ class WaitingGames extends StatefulWidget {
   /// El rompecabezas del día que se empezó en la espera sin terminar.
   static PuzzleGame? _touched;
 
-  /// Con la del día ya resuelta, se juegan libres.
-  static EquilibrioBoard? _freeEquilibrio;
-  static RutaBoard? _freeRuta;
-
   /// Al entrar a la app: si quedó una partida a medias en la espera, cuál
   /// (una sola vez).
   static PuzzleGame? takeUnfinished() {
@@ -54,24 +49,18 @@ class WaitingGames extends StatefulWidget {
   static void reset() {
     _pick = _Pick.junta;
     _touched = null;
-    _freeEquilibrio = null;
-    _freeRuta = null;
   }
 
   @override
   State<WaitingGames> createState() => _WaitingGamesState();
 }
 
-class _WaitingGamesState extends State<WaitingGames> {
-  final _equilibrioKey = GlobalKey<EquilibrioBoardViewState>();
-  final _rutaKey = GlobalKey<RutaBoardViewState>();
-  GameClock? _clock;
-  PuzzleGame? _clockFor;
-  PuzzleWin? _win;
+class _WaitingGamesState extends State<WaitingGames>
+    with PuzzlePlay<WaitingGames> {
+  @override
+  DateTime get now => widget.now?.call() ?? DateTime.now();
 
-  DateTime get _now => widget.now?.call() ?? DateTime.now();
-
-  PuzzleGame? get _game => switch (WaitingGames._pick) {
+  static PuzzleGame? get _game => switch (WaitingGames._pick) {
     _Pick.junta => null,
     _Pick.ruta => PuzzleGame.ruta,
     _Pick.equilibrio => PuzzleGame.equilibrio,
@@ -80,77 +69,46 @@ class _WaitingGamesState extends State<WaitingGames> {
   @override
   void initState() {
     super.initState();
-    GamesStore.instance.load();
+    take(_next());
+    Future.wait([GamesStore.instance.load(), sessions.load()]).then((_) {
+      if (!mounted || (session?.board.moved ?? false)) return;
+      final next = _next();
+      if (!identical(next, session)) setState(() => take(next));
+    });
   }
 
-  @override
-  void dispose() {
-    _keepClock();
-    super.dispose();
-  }
-
-  void _keepClock() {
-    final game = _clockFor, clock = _clock;
-    if (game != null && clock != null && _win == null && _isDaily(game)) {
-      clock.stop();
-      PuzzleSessions.keepElapsed(game, clock.elapsed);
+  /// La partida del juego elegido: la de hoy o, si ya está resuelta, una libre.
+  PuzzleSession? _next() {
+    final game = _game;
+    if (game == null) return null;
+    if (GamesStore.instance.solvedToday(game, now) == null) {
+      return sessions.daily(game, now);
     }
+    return sessions.free(game) ?? sessions.startFree(game);
   }
 
   void _choose(_Pick pick) {
     if (pick == WaitingGames._pick) return;
     Haptics.selection();
-    _keepClock();
     setState(() {
       WaitingGames._pick = pick;
-      _win = null;
-      _clock = null;
-      _clockFor = null;
+      take(_next());
     });
   }
 
-  GameClock _clockOf(PuzzleGame game, bool moved) {
-    if (_clockFor != game || _clock == null) {
-      _clockFor = game;
-      _clock = GameClock(
-        _isDaily(game) ? PuzzleSessions.elapsed(game) : Duration.zero,
-      );
-      if (moved) _clock!.start();
+  @override
+  void changed() {
+    final session = this.session!;
+    if (session.daily && session.unfinished) {
+      WaitingGames._touched = session.game;
     }
-    return _clock!;
+    super.changed();
   }
 
-  bool _isDaily(PuzzleGame game) =>
-      GamesStore.instance.solvedToday(game, _now) == null;
-
-  void _changed(PuzzleGame game, bool moved) {
-    if (moved) {
-      if (_isDaily(game)) WaitingGames._touched = game;
-      final clock = _clockOf(game, moved);
-      if (!clock.running) clock.start();
-    }
-    setState(() {});
-  }
-
-  Future<void> _solved(PuzzleGame game, int hints) async {
-    final clock = _clockOf(game, true)..stop();
-    final daily = _isDaily(game);
-    if (daily) {
-      PuzzleSessions.finish(game);
-    } else {
-      WaitingGames._freeEquilibrio = null;
-      WaitingGames._freeRuta = null;
-    }
-    if (WaitingGames._touched == game) WaitingGames._touched = null;
-    final now = _now;
-    final win = await GamesStore.instance.recordWin(
-      game,
-      daily: daily,
-      seconds: clock.seconds < 1 ? 1 : clock.seconds,
-      hints: hints,
-      now: now,
-    );
-    if (mounted) setState(() => _win = win);
+  @override
+  void won() {
+    if (WaitingGames._touched == session!.game) WaitingGames._touched = null;
+    super.won();
   }
 
   @override
@@ -206,7 +164,7 @@ class _WaitingGamesState extends State<WaitingGames> {
               ),
             ),
             child: KeyedSubtree(
-              key: ValueKey('${WaitingGames._pick}-${_win != null}'),
+              key: ValueKey((WaitingGames._pick, win != null)),
               child: _body(context),
             ),
           ),
@@ -216,59 +174,14 @@ class _WaitingGamesState extends State<WaitingGames> {
   }
 
   Widget _body(BuildContext context) {
-    final game = _game;
-    if (game == null) return JuntaPistoGame(closing: widget.closing);
-    if (_win case final win?) {
+    final session = this.session;
+    if (session == null) return JuntaPistoGame(closing: widget.closing);
+    if (win case final win?) {
       return _MiniResult(
         win: win,
-        onAgain: () => setState(() {
-          _win = null;
-          _clock = null;
-          _clockFor = null;
-        }),
+        onAgain: () => setState(() => take(_next())),
       );
     }
-    final now = _now;
-    final daily = _isDaily(game);
-    final (Widget board, bool moved, bool canUndo) = switch (game) {
-      PuzzleGame.equilibrio => () {
-        final b = daily
-            ? PuzzleSessions.equilibrio(now)
-            : WaitingGames._freeEquilibrio ??= EquilibrioBoard(
-                EquilibrioPuzzle.generate(math.Random()),
-              );
-        return (
-          EquilibrioBoardView(
-            key: _equilibrioKey,
-            board: b,
-            compact: true,
-            onChanged: () => _changed(game, b.moved),
-            onSolved: () => _solved(game, b.hints),
-          ),
-          b.moved,
-          b.canUndo,
-        );
-      }(),
-      PuzzleGame.ruta => () {
-        final b = daily
-            ? PuzzleSessions.ruta(now)
-            : WaitingGames._freeRuta ??= RutaBoard(
-                RutaPuzzle.generate(math.Random()),
-              );
-        return (
-          RutaBoardView(
-            key: _rutaKey,
-            board: b,
-            compact: true,
-            onChanged: () => _changed(game, b.moved),
-            onSolved: () => _solved(game, b.hints),
-          ),
-          b.moved,
-          b.path.isNotEmpty,
-        );
-      }(),
-    };
-    final clock = _clockOf(game, moved);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
       child: Center(
@@ -276,20 +189,15 @@ class _WaitingGamesState extends State<WaitingGames> {
           constraints: const BoxConstraints(maxWidth: 420),
           child: Column(
             children: [
-              board,
-              const SizedBox(height: 10),
+              buildBoard(compact: true),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
                     child: GameToolButton(
                       icon: LucideIcons.undo2,
                       label: 'Deshacer',
-                      onPressed: canUndo
-                          ? () {
-                              _equilibrioKey.currentState?.undo();
-                              _rutaKey.currentState?.undo();
-                            }
-                          : null,
+                      onPressed: session.board.canUndo ? undo : null,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -297,14 +205,11 @@ class _WaitingGamesState extends State<WaitingGames> {
                     child: GameToolButton(
                       icon: LucideIcons.lightbulb,
                       label: 'Pista',
-                      onPressed: () {
-                        _equilibrioKey.currentState?.hint();
-                        _rutaKey.currentState?.hint();
-                      },
+                      onPressed: hint,
                     ),
                   ),
                   const SizedBox(width: 8),
-                  GameClockPill(clock: clock),
+                  GameClockPill(clock: session.clock),
                 ],
               ),
             ],
@@ -399,14 +304,14 @@ class _MiniResult extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'En ${formatClock(win.seconds)}'
+                    'En ${formatClock(win.seconds)}, ${describeHints(win.hints)}'
                     '${win.streak > 0 ? ' · racha de ${win.streak} ${win.streak == 1 ? 'día' : 'días'}' : ''}',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  WeekDots(week: win.week, size: 30),
+                  WeekDots(week: win.week, today: win.today, size: 30),
                   const SizedBox(height: 14),
                   OutlinedButton(
                     onPressed: onAgain,

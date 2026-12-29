@@ -370,7 +370,8 @@ void main() {
       tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
       'restored',
     );
-    expect(find.text('Ahora estás en Casa'), findsOneWidget);
+    // Lo dijo la baraja del cambio de espacio: abajo no queda ningún aviso.
+    expect(find.byType(SnackBar), findsNothing);
     await tester.pumpWidget(const SizedBox());
     session.dispose();
     theme.dispose();

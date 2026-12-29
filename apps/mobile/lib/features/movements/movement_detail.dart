@@ -18,6 +18,8 @@ import '../workspaces/finance_repository.dart';
 import 'movement_groups.dart' show isBalanceAdjustment;
 import 'movement_repository.dart';
 import 'movement_row.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Abre el recibo de un movimiento. Lo usan Movimientos e Inicio: qué pasa al
 /// corregir, anular, restaurar o ver los cambios lo decide quien lo abre (cada
@@ -63,7 +65,7 @@ Future<void> showMovementDetail(
   }
   // El saldo inicial no se corrige aquí: se ajusta desde la cuenta.
   final editable = canWrite && movement.kind != 'opening_balance';
-  return showModalBottomSheet<void>(
+  return showPistoSheet<void>(
     sheetAnimationStyle: AnimationStyle(
       duration: motionDuration(context, const Duration(milliseconds: 200)),
       reverseDuration: motionDuration(
@@ -306,12 +308,14 @@ class _Receipt extends StatelessWidget {
       return Semantics(
         button: true,
         hint: 'Ver solo sus movimientos',
-        child: InkWell(
-          key: ValueKey('receipt:$label'),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: row,
+        child: Sinks(
+          child: InkWell(
+            key: ValueKey('receipt:$label'),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: row,
+            ),
           ),
         ),
       );

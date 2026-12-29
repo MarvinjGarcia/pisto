@@ -22,6 +22,7 @@ import '../workspaces/finance_repository.dart';
 import 'account_form.dart';
 import 'account_front_card.dart';
 import 'account_style.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Una cuenta por dentro: su tarjeta en grande, qué parte de tu dinero es,
 /// accesos para registrar o editarla, lo que entró y salió este mes y sus últimos
@@ -598,14 +599,16 @@ class _Action extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: large
-              ? Row(mainAxisSize: MainAxisSize.min, children: children)
-              : Column(children: children),
+      child: Sinks(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: large
+                ? Row(mainAxisSize: MainAxisSize.min, children: children)
+                : Column(children: children),
+          ),
         ),
       ),
     );

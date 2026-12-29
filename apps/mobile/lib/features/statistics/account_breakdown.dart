@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/charts/chart_format.dart';
 import '../../core/money_format.dart';
 import '../../core/motion/skeleton.dart';
+import '../../core/motion/staggered_entry.dart';
 import '../../core/widgets/tinted_dot.dart';
 import '../accounts/account_style.dart';
 import '../workspaces/finance_repository.dart';
@@ -104,6 +105,11 @@ class AccountBreakdown extends StatefulWidget {
 }
 
 class _AccountBreakdownState extends State<AccountBreakdown> {
+  /// Las cuentas ya se dibujaron con lo de este periodo. Al llegar (la primera
+  /// vez, o tras la espera de otro periodo) entran una tras otra; si luego
+  /// cambian de sitio o de cifra, ya no.
+  bool _listed = false;
+
   List<Account> get _accounts => [
     for (final a in widget.accounts)
       if (a.currency == widget.currency) a,
@@ -155,6 +161,7 @@ class _AccountBreakdownState extends State<AccountBreakdown> {
     final theme = Theme.of(context);
     final store = widget.store;
     if (!store.has(_period)) {
+      _listed = false;
       if (!store.failed) return const _Waiting();
       return Row(
         children: [
@@ -197,35 +204,47 @@ class _AccountBreakdownState extends State<AccountBreakdown> {
     final shares = wholePercents(amounts);
     String money(BigInt value) =>
         widget.hidden ? '••••' : formatAmount(value, widget.currency);
+    final entering = !_listed;
+    _listed = true;
     return Column(
       children: [
         for (final (index, (account, amount)) in rows.indexed)
-          RankedRow(
-            leading: AccountDot(
-              kind: account.kind,
-              icon: account.icon,
-              color: account.color,
+          StaggeredEntry(
+            index: index,
+            enabled: entering,
+            child: RankedRow(
+              leading: AccountDot(
+                kind: account.kind,
+                icon: account.icon,
+                color: account.color,
+              ),
+              name: account.archived
+                  ? '${account.name} (archivada)'
+                  : account.name,
+              amount: money(amount),
+              share: formatShare(shares[index], amount),
+              ratio: chartRatio('$amount', whole),
+              color: TintedDot.accent(
+                accountDisplayColor(account.kind, account.color),
+                theme.brightness,
+              ),
+              onTap: widget.onOpen == null
+                  ? null
+                  : () => widget.onOpen!(account),
             ),
-            name: account.archived
-                ? '${account.name} (archivada)'
-                : account.name,
-            amount: money(amount),
-            share: formatShare(shares[index], amount),
-            ratio: chartRatio('$amount', whole),
-            color: TintedDot.accent(
-              accountDisplayColor(account.kind, account.color),
-              theme.brightness,
-            ),
-            onTap: widget.onOpen == null ? null : () => widget.onOpen!(account),
           ),
         if (rest > BigInt.zero)
-          RankedRow(
-            leading: const AccountDot(kind: 'other'),
-            name: 'Otras cuentas',
-            amount: money(rest),
-            share: formatShare(shares.last, rest),
-            ratio: chartRatio('$rest', whole),
-            color: theme.colorScheme.outline,
+          StaggeredEntry(
+            index: rows.length,
+            enabled: entering,
+            child: RankedRow(
+              leading: const AccountDot(kind: 'other'),
+              name: 'Otras cuentas',
+              amount: money(rest),
+              share: formatShare(shares.last, rest),
+              ratio: chartRatio('$rest', whole),
+              color: theme.colorScheme.outline,
+            ),
           ),
       ],
     );

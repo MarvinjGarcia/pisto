@@ -24,6 +24,8 @@ import '../movement_repository.dart';
 import '../movement_row.dart';
 import 'batch_parser.dart';
 import 'category_guess.dart';
+import '../../../core/motion/sheets.dart';
+import '../../../core/widgets/pressable.dart';
 
 /// Abre «Anotar varios» a pantalla completa. Devuelve cuántos movimientos se
 /// guardaron (0 si ninguno).
@@ -35,7 +37,7 @@ Future<int> showBatchAdd(
   UsageStore? usage,
   DateTime Function()? now,
 }) async {
-  final saved = await showModalBottomSheet<int>(
+  final saved = await showPistoSheet<int>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -437,7 +439,7 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
       for (final m in _history)
         if (m.data['category_id'] case final String id) id,
     };
-    final result = await showModalBottomSheet<_EditResult>(
+    final result = await showPistoSheet<_EditResult>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1038,111 +1040,113 @@ class _ItemRow extends StatelessWidget {
           '$title, $amount, ${missing ? 'sin categoría' : category!.name}'
           '${item.saved ? ', guardado' : ''}',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          child: Row(
-            children: [
-              AnimatedSwitcher(
-                duration: motionDuration(context, PistoMotion.standard),
-                transitionBuilder: (child, animation) => ScaleTransition(
-                  scale: CurvedAnimation(
-                    parent: animation,
-                    curve: PistoMotion.spring,
+      child: Sinks(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            child: Row(
+              children: [
+                AnimatedSwitcher(
+                  duration: motionDuration(context, PistoMotion.standard),
+                  transitionBuilder: (child, animation) => ScaleTransition(
+                    scale: CurvedAnimation(
+                      parent: animation,
+                      curve: PistoMotion.spring,
+                    ),
+                    child: child,
                   ),
-                  child: child,
-                ),
-                child: item.saved
-                    ? Container(
-                        key: const ValueKey('saved'),
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: colors.income,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          LucideIcons.check,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      )
-                    : saving
-                    ? SizedBox(
-                        key: const ValueKey('saving'),
-                        width: 40,
-                        height: 40,
-                        child: Center(
-                          child: PistoLoader(
-                            size: 16,
-                            color: scheme.onSurface,
-                            label: 'Guardando',
+                  child: item.saved
+                      ? Container(
+                          key: const ValueKey('saved'),
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: colors.income,
+                            shape: BoxShape.circle,
                           ),
-                        ),
-                      )
-                    : missing
-                    ? Container(
-                        key: const ValueKey('missing'),
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
+                          child: const Icon(
+                            LucideIcons.check,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        )
+                      : saving
+                      ? SizedBox(
+                          key: const ValueKey('saving'),
+                          width: 40,
+                          height: 40,
+                          child: Center(
+                            child: PistoLoader(
+                              size: 16,
+                              color: scheme.onSurface,
+                              label: 'Guardando',
+                            ),
+                          ),
+                        )
+                      : missing
+                      ? Container(
+                          key: const ValueKey('missing'),
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: colors.actionText,
+                              width: 2,
+                            ),
+                          ),
+                          child: Icon(
+                            LucideIcons.shapes,
+                            size: 18,
                             color: colors.actionText,
-                            width: 2,
                           ),
+                        )
+                      : CategoryDot(
+                          key: ValueKey(category!.id),
+                          category: movementCategoryPresentation(category!),
                         ),
-                        child: Icon(
-                          LucideIcons.shapes,
-                          size: 18,
-                          color: colors.actionText,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                      )
-                    : CategoryDot(
-                        key: ValueKey(category!.id),
-                        category: movementCategoryPresentation(category!),
                       ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      Text(
+                        missing
+                            ? 'Elige la categoría'
+                            : '${category!.name}${item.guessed ? ' ✦' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: missing
+                              ? colors.actionText
+                              : scheme.onSurfaceVariant,
+                          fontWeight: missing ? FontWeight.w700 : null,
+                        ),
                       ),
-                    ),
-                    Text(
-                      missing
-                          ? 'Elige la categoría'
-                          : '${category!.name}${item.guessed ? ' ✦' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: missing
-                            ? colors.actionText
-                            : scheme.onSurfaceVariant,
-                        fontWeight: missing ? FontWeight.w700 : null,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                amount,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: income ? colors.income : scheme.onSurface,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 8),
+                Text(
+                  amount,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: income ? colors.income : scheme.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -21,6 +21,10 @@ import 'movements_test.dart' show FakeMovements;
 import 'statistics_test.dart' show FakeStatistics;
 import 'widget_test.dart' show FakeAuth, FakeFinance;
 
+import 'package:money_manager/core/motion/page_transitions.dart';
+import 'package:money_manager/core/widgets/pressable.dart';
+import 'package:money_manager/core/widgets/title_bar.dart';
+
 class ViewerFinance extends FakeFinance {
   @override
   Future<List<Workspace>> workspaces() async => const [
@@ -240,6 +244,40 @@ void main() {
     expect(find.text('Categorías'), findsOneWidget);
   });
 
+  testWidgets('Cuentas and Categorías grow from their card; the rest slide', (
+    tester,
+  ) async {
+    await render(tester);
+    await tester.tap(tab('Más'));
+    await tester.pumpAndSettle();
+    for (final (module, grows) in [
+      ('Cuentas', true),
+      ('Categorías', true),
+      ('Apariencia', false),
+    ]) {
+      await tester.ensureVisible(find.text(module));
+      await tester.pumpAndSettle();
+      final card = find.ancestor(
+        of: find.text(module),
+        matching: find.byType(Pressable),
+      );
+      final from = grows ? tester.getRect(card.first) : null;
+      await tester.tap(find.text(module));
+      await tester.pump();
+      await tester.pump();
+      final route = ModalRoute.of(tester.element(find.byType(PistoPage).last));
+      expect(route is GrowPageRoute, grows, reason: module);
+      if (route is GrowPageRoute) {
+        expect(route.origin, from, reason: module);
+        expect(route.radius, 20);
+      }
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(PistoPage), findsNothing);
+    }
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'Más keeps an opaque $brightness background during navigation',
@@ -254,30 +292,40 @@ void main() {
         final background = pistoTheme(brightness).scaffoldBackgroundColor;
 
         Future<void> checkFrames(String direction) async {
-          for (var frame = 0; frame < 8; frame++) {
+          for (var frame = 0; frame < 13; frame++) {
             await tester.pump(const Duration(milliseconds: 40));
             final boundary =
                 captureKey.currentContext!.findRenderObject()
                     as RenderRepaintBoundary;
-            final pixel = await tester.runAsync(() async {
+            final pixels = await tester.runAsync(() async {
               final image = await boundary.toImage(pixelRatio: 1);
               final bytes = (await image.toByteData(
                 format: ui.ImageByteFormat.rawRgba,
               ))!;
               // Borde vacío: detecta incluso un fondo transparente que en el
-              // dispositivo deja ver el blanco de la superficie nativa.
-              final offset = (200 * image.width) * 4;
-              final color = Color.fromARGB(
-                bytes.getUint8(offset + 3),
-                bytes.getUint8(offset),
-                bytes.getUint8(offset + 1),
-                bytes.getUint8(offset + 2),
-              );
+              // dispositivo deja ver el blanco de la superficie nativa. Arriba
+              // del todo, donde ninguna de las dos pantallas pinta nada aunque
+              // se deslicen de lado. A la derecha, por donde entra la nueva:
+              // el color es exacto. A la izquierda queda la de debajo, que se
+              // oscurece un poco mientras la tapan: ahí solo se exige opaca.
+              Color at(int x) {
+                final offset = (2 * image.width + x) * 4;
+                return Color.fromARGB(
+                  bytes.getUint8(offset + 3),
+                  bytes.getUint8(offset),
+                  bytes.getUint8(offset + 1),
+                  bytes.getUint8(offset + 2),
+                );
+              }
+
+              final colors = (at(image.width - 1), at(0));
               image.dispose();
-              return color;
+              return colors;
             });
             final reason = '$direction, frame $frame';
-            expect(pixel!.a, 1, reason: reason);
+            final (pixel, left) = pixels!;
+            expect(pixel.a, 1, reason: reason);
+            expect(left.a, 1, reason: reason);
             // El fundido puede redondear cada canal un nivel de 8 bits.
             for (final (actual, expected) in [
               (pixel.r, background.r),

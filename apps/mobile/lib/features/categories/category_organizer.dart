@@ -12,6 +12,7 @@ import 'category_palette.dart';
 import 'category_style_editor.dart';
 import 'category_suggestions.dart';
 import '../../core/widgets/pisto_loader.dart';
+import '../../core/widgets/pressable.dart';
 
 class _Row {
   _Row(this.category, this.suggestion)
@@ -202,57 +203,63 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
         button: true,
         label:
             '${row.category.name}, ${row.failed ? 'no se pudo guardar. Toca para reintentar.' : '${row.decided ? info.label : 'sin icono'}. Toca para cambiar.'}',
-        child: InkWell(
-          onTap: _applying ? null : () => row.failed ? _apply(row) : _edit(row),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                Checkbox(
-                  value: row.selected,
-                  onChanged: _applying || !row.decided
-                      ? null
-                      : (value) =>
-                            setState(() => row.selected = value ?? false),
-                ),
-                TintedDot(
-                  color: categoryColor(row.color),
-                  icon: row.decided ? info.icon : null,
-                  initial: String.fromCharCode(row.category.name.runes.first)
-                      .toUpperCase(),
-                  size: 40,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.category.name,
-                        maxLines: large ? null : 2,
-                        overflow: large ? null : TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                      Text(
-                        row.failed
-                            ? 'No se pudo guardar. Toca para reintentar.'
-                            : row.decided
-                            ? '${info.label} · ${paletteName(row.color)} · ${row.category.kind == 'income' ? 'ingreso' : 'gasto'}'
-                            : 'Toca para elegir icono y color',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: row.failed
-                              ? theme.colorScheme.error
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+        child: Sinks(
+          child: InkWell(
+            onTap: _applying
+                ? null
+                : () => row.failed ? _apply(row) : _edit(row),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: row.selected,
+                    onChanged: _applying || !row.decided
+                        ? null
+                        : (value) =>
+                              setState(() => row.selected = value ?? false),
                   ),
-                ),
-                Icon(
-                  row.failed ? LucideIcons.rotateCw : LucideIcons.chevronRight,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ],
+                  TintedDot(
+                    color: categoryColor(row.color),
+                    icon: row.decided ? info.icon : null,
+                    initial: String.fromCharCode(row.category.name.runes.first)
+                        .toUpperCase(),
+                    size: 40,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row.category.name,
+                          maxLines: large ? null : 2,
+                          overflow: large ? null : TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                        Text(
+                          row.failed
+                              ? 'No se pudo guardar. Toca para reintentar.'
+                              : row.decided
+                              ? '${info.label} · ${paletteName(row.color)} · ${row.category.kind == 'income' ? 'ingreso' : 'gasto'}'
+                              : 'Toca para elegir icono y color',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: row.failed
+                                ? theme.colorScheme.error
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    row.failed
+                        ? LucideIcons.rotateCw
+                        : LucideIcons.chevronRight,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

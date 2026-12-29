@@ -10,6 +10,8 @@ import '../categories/category_dot.dart';
 import '../categories/category_icons.dart';
 import '../categories/category_suggestions.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Visual sections reuse the existing icon catalog; they do not change the
 /// user's categories or create a new hierarchy in the database.
@@ -144,52 +146,54 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
               Semantics(
                 button: true,
                 expanded: expanded == group.key,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-                  onTap: () => setState(
-                    () => _openGroup = expanded == group.key ? '' : group.key,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 12,
-                      horizontal: 4,
+                child: Sinks(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
+                    onTap: () => setState(
+                      () => _openGroup = expanded == group.key ? '' : group.key,
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          categoryIconCatalog
-                              .firstWhere((icon) => icon.group == group.key)
-                              .icon,
-                          size: 22,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            group.key == 'General'
-                                ? 'Otras categorías'
-                                : group.key,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontWeight: expanded == group.key
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${group.value.length}',
-                          style: theme.textTheme.bodySmall?.copyWith(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            categoryIconCatalog
+                                .firstWhere((icon) => icon.group == group.key)
+                                .icon,
+                            size: 22,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          expanded == group.key
-                              ? LucideIcons.chevronUp
-                              : LucideIcons.chevronDown,
-                          size: 20,
-                        ),
-                      ],
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              group.key == 'General'
+                                  ? 'Otras categorías'
+                                  : group.key,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: expanded == group.key
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${group.value.length}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            expanded == group.key
+                                ? LucideIcons.chevronUp
+                                : LucideIcons.chevronDown,
+                            size: 20,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -240,77 +244,79 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
                 selected: widget.selected == category.id,
                 label: category.name,
                 excludeSemantics: true,
-                child: Material(
-                  color: widget.selected == category.id
-                      ? theme.colorScheme.surfaceContainerHighest
-                      : Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
-                    side: widget.selected == category.id
-                        ? BorderSide(
-                            color: theme.colorScheme.onSurface,
-                            width: 1.5,
-                          )
-                        : BorderSide.none,
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: ValueKey('movement-category-${category.id}'),
-                    onTap: widget.onSelected == null
-                        ? null
-                        : () {
-                            FocusScope.of(context).unfocus();
-                            widget.onSelected!(category.id);
-                          },
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 14, 8, 12),
-                      child: Column(
-                        children: [
-                          Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              AnimatedScale(
-                                scale: widget.selected == category.id
-                                    ? 1.06
-                                    : 1,
-                                duration: motionDuration(
-                                  context,
-                                  const Duration(milliseconds: 180),
+                child: Sinks(
+                  child: Material(
+                    color: widget.selected == category.id
+                        ? theme.colorScheme.surfaceContainerHighest
+                        : Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
+                      side: widget.selected == category.id
+                          ? BorderSide(
+                              color: theme.colorScheme.onSurface,
+                              width: 1.5,
+                            )
+                          : BorderSide.none,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: ValueKey('movement-category-${category.id}'),
+                      onTap: widget.onSelected == null
+                          ? null
+                          : () {
+                              FocusScope.of(context).unfocus();
+                              widget.onSelected!(category.id);
+                            },
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 14, 8, 12),
+                        child: Column(
+                          children: [
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                AnimatedScale(
+                                  scale: widget.selected == category.id
+                                      ? 1.06
+                                      : 1,
+                                  duration: motionDuration(
+                                    context,
+                                    const Duration(milliseconds: 180),
+                                  ),
+                                  curve: PistoMotion.curve,
+                                  child: CategoryDot(
+                                    category: category,
+                                    size: 56,
+                                  ),
                                 ),
-                                curve: PistoMotion.curve,
-                                child: CategoryDot(
-                                  category: category,
-                                  size: 56,
-                                ),
-                              ),
-                              if (widget.selected == category.id)
-                                Positioned(
-                                  right: -5,
-                                  bottom: -3,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: theme.colorScheme.onSurface,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(3),
-                                      child: Icon(
-                                        LucideIcons.check,
-                                        size: 14,
-                                        color: theme.colorScheme.surface,
+                                if (widget.selected == category.id)
+                                  Positioned(
+                                    right: -5,
+                                    bottom: -3,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.onSurface,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(3),
+                                        child: Icon(
+                                          LucideIcons.check,
+                                          size: 14,
+                                          color: theme.colorScheme.surface,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            category.name,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.labelMedium,
-                          ),
-                        ],
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              category.name,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelMedium,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -334,7 +340,7 @@ Future<String?> showCategoryPicker(
   Future<String?> Function(String name)? onCreate,
 }) {
   FocusScope.of(context).unfocus();
-  return showModalBottomSheet<String>(
+  return showPistoSheet<String>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,

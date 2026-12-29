@@ -14,6 +14,7 @@ import '../settings/settings_repository.dart';
 import 'form_sheet.dart';
 import 'name_sheet.dart';
 import 'password_sheet.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Inicial en mayúscula para el avatar; «P» si no hay texto.
 String avatarInitial(String? text) {
@@ -269,32 +270,34 @@ class AvatarButton extends StatelessWidget {
     final pencil = size * .3;
     return Tooltip(
       message: 'Cambiar avatar',
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: () => showAvatarPicker(context, initial: initial),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            PistoAvatar(initial: initial, size: size),
-            Positioned(
-              right: -2,
-              bottom: -2,
-              child: Container(
-                width: pencil.clamp(22, 30),
-                height: pencil.clamp(22, 30),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: cardColor(context),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: scheme.outlineVariant),
-                ),
-                child: Icon(
-                  LucideIcons.pencil,
-                  size: pencil.clamp(22, 30) * .5,
+      child: Sinks(
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => showAvatarPicker(context, initial: initial),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              PistoAvatar(initial: initial, size: size),
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  width: pencil.clamp(22, 30),
+                  height: pencil.clamp(22, 30),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: cardColor(context),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: Icon(
+                    LucideIcons.pencil,
+                    size: pencil.clamp(22, 30) * .5,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

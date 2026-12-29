@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/motion/motion.dart';
 import '../../core/motion/skeleton.dart';
+import '../../core/widgets/pressable.dart';
 import '../../core/widgets/row_card.dart';
 import '../accounts/account_mini_card.dart';
 import '../accounts/account_style.dart';
@@ -161,6 +161,9 @@ class _Tile extends StatelessWidget {
       child: Semantics(
         button: true,
         child: Pressable(
+          // La pantalla que abre nace de esta tarjeta.
+          grows: true,
+          radius: 20,
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.all(14),
@@ -354,37 +357,4 @@ class _EmptyArt extends StatelessWidget {
       child: Center(child: Icon(icon, color: scheme.onSurfaceVariant)),
     );
   }
-}
-
-/// Se hunde un poco al tocarlo y vuelve con un resorte: el gesto de algo que
-/// se puede apretar.
-class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.child, required this.onTap});
-  final Widget child;
-  final VoidCallback onTap;
-
-  @override
-  State<Pressable> createState() => _PressableState();
-}
-
-class _PressableState extends State<Pressable> {
-  bool _down = false;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTapDown: (_) => setState(() => _down = true),
-    onTapCancel: () => setState(() => _down = false),
-    onTapUp: (_) => setState(() => _down = false),
-    onTap: widget.onTap,
-    child: AnimatedScale(
-      scale: _down ? .97 : 1,
-      duration: motionDuration(
-        context,
-        _down ? PistoMotion.fast : PistoMotion.springDuration,
-      ),
-      curve: _down ? PistoMotion.curve : PistoMotion.spring,
-      child: widget.child,
-    ),
-  );
 }

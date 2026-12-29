@@ -27,6 +27,9 @@ import 'features/statistics/statistics_repository.dart';
 import 'features/settings/settings_repository.dart';
 import 'features/backups/backup_repository.dart';
 import 'features/backups/backup_files.dart';
+import 'core/brand/boot_curtain.dart';
+import 'core/brand/pisto_loading.dart';
+import 'core/motion/space_deck.dart';
 
 class MoneyManagerApp extends StatefulWidget {
   const MoneyManagerApp({
@@ -101,7 +104,34 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
     _syncBiometricUser();
   }
 
+  /// De quién es la app que se ve. Al iniciar sesión va un paso por detrás de
+  /// la sesión: el formulario se desvanece antes de dar paso a la entrada.
+  late String? _shown = widget.session.userId;
+  bool _leavingLogin = false;
+
+  void _followSession() {
+    final user = widget.session.userId;
+    if (_shown == null && user != null && !widget.session.recovering) {
+      _leavingLogin = true;
+    } else {
+      _shown = user;
+      _leavingLogin = false;
+    }
+  }
+
+  void _loginLeft() {
+    if (!mounted || !_leavingLogin) return;
+    // La app se abre como recién lanzada: con su entrada y su cortina.
+    PistoBrandIntro.restart();
+    BootCurtain.again();
+    setState(() {
+      _shown = widget.session.userId;
+      _leavingLogin = false;
+    });
+  }
+
   void _syncBiometricUser() {
+    _followSession();
     final lock = widget.biometricLock;
     if (lock != null && lock.user != widget.session.userId) {
       lock.bind(widget.session.userId);
@@ -122,7 +152,7 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([widget.session, widget.theme]),
     builder: (context, _) => MaterialApp(
-      key: ValueKey('session:${widget.session.userId}'),
+      key: ValueKey('session:$_shown'),
       debugShowCheckedModeBanner: false,
       title: 'Pisto',
       locale: const Locale(appLocale),
@@ -155,17 +185,19 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
           controller: _privacy,
           child: _coverRecents(
             widget.biometricLock == null
-                ? _protectWorkspaces(child!)
+                ? _protectWorkspaces(SpaceDeckStage(child: child!))
                 : BiometricGate(
                     lock: widget.biometricLock!,
                     session: widget.session,
-                    child: _protectWorkspaces(child!),
+                    child: _protectWorkspaces(SpaceDeckStage(child: child!)),
                   ),
           ),
         ),
       ),
-      home: widget.session.userId == null
+      home: _shown == null
           ? LoginScreen(
+              leaving: _leavingLogin,
+              onLeft: _loginLeft,
               auth: widget.session.gateway,
               onAuthenticated: () => widget.biometricLock?.bind(
                 widget.session.gateway.userId,
@@ -181,7 +213,7 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
               onDone: widget.session.finishRecovery,
             )
           : WorkspaceShell(
-              key: ValueKey(widget.session.userId),
+              key: ValueKey(_shown),
               repository: widget.repository,
               auth: widget.session.gateway,
               theme: widget.theme,

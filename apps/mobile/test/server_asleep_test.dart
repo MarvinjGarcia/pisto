@@ -328,7 +328,7 @@ void main() {
       await games(tester);
       expect(find.byType(GamesScreen), findsOneWidget);
       // Elige un juego; el aviso del servidor sigue arriba.
-      await tester.tap(find.text('La ruta del pisto'));
+      await tester.tap(find.text('La ruta'));
       await games(tester);
       expect(find.byType(PuzzleScreen), findsOneWidget);
       expect(

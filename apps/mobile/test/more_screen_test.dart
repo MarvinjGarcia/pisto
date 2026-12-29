@@ -14,6 +14,7 @@ import 'package:money_manager/features/categories/category_dot.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:money_manager/features/workspaces/more_screen.dart';
 import 'package:money_manager/features/workspaces/more_tiles.dart';
+import 'package:money_manager/core/widgets/pressable.dart';
 
 Account _account(String id, String color, {bool archived = false}) => Account(
   id: id,
@@ -54,6 +55,38 @@ Future<void> loadFonts({bool icons = false}) async {
         rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
       ))
       .load();
+}
+
+/// Ningún texto se recorta: ni con puntos suspensivos ni partido a media
+/// palabra.
+void expectWholeTexts(WidgetTester tester, String reason) {
+  for (final element in find.byType(RichText).evaluate()) {
+    final paragraph = element.renderObject! as RenderParagraph;
+    final text = paragraph.text.toPlainText();
+    expect(
+      paragraph.didExceedMaxLines,
+      isFalse,
+      reason: '$reason: «$text» se corta',
+    );
+    // Un correo largo no tiene espacios: baja de línea donde quepa.
+    if (text.contains('@')) continue;
+    final longest = text
+        .split(RegExp(r'\s+'))
+        .map((word) {
+          final painter = TextPainter(
+            text: TextSpan(text: word, style: paragraph.text.style),
+            textDirection: TextDirection.ltr,
+            textScaler: paragraph.textScaler,
+          )..layout();
+          return painter.width;
+        })
+        .reduce((a, b) => a > b ? a : b);
+    expect(
+      longest,
+      lessThanOrEqualTo(paragraph.size.width + .5),
+      reason: '$reason: «$text» se parte a media palabra',
+    );
+  }
 }
 
 void main() {
@@ -433,38 +466,6 @@ void main() {
     semantics.dispose();
   });
 
-  /// Ningún texto se recorta: ni con puntos suspensivos ni partido a media
-  /// palabra.
-  void expectWholeTexts(WidgetTester tester, String reason) {
-    for (final element in find.byType(RichText).evaluate()) {
-      final paragraph = element.renderObject! as RenderParagraph;
-      final text = paragraph.text.toPlainText();
-      expect(
-        paragraph.didExceedMaxLines,
-        isFalse,
-        reason: '$reason: «$text» se corta',
-      );
-      // Un correo largo no tiene espacios: baja de línea donde quepa.
-      if (text.contains('@')) continue;
-      final longest = text
-          .split(RegExp(r'\s+'))
-          .map((word) {
-            final painter = TextPainter(
-              text: TextSpan(text: word, style: paragraph.text.style),
-              textDirection: TextDirection.ltr,
-              textScaler: paragraph.textScaler,
-            )..layout();
-            return painter.width;
-          })
-          .reduce((a, b) => a > b ? a : b);
-      expect(
-        longest,
-        lessThanOrEqualTo(paragraph.size.width + .5),
-        reason: '$reason: «$text» se parte a media palabra',
-      );
-    }
-  }
-
   group('with the real font', () {
     setUpAll(loadFonts);
     for (final width in [320.0, 360.0, 412.0]) {
@@ -528,17 +529,43 @@ void main() {
     });
   }
 
+  testWidgets('only the two big cards are where their screen grows from', (
+    tester,
+  ) async {
+    PressOrigin.forget();
+    addTearDown(PressOrigin.forget);
+    await render(tester, screen());
+    for (final (name, tile) in [
+      ('Cuentas', find.byType(AccountsTile)),
+      ('Categorías', find.byType(CategoriesTile)),
+    ]) {
+      final card = tester.getRect(
+        find.descendant(of: tile, matching: find.byType(Pressable)),
+      );
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+      expect(PressOrigin.take(), (card, 20.0), reason: name);
+    }
+    // Una fila de la lista no: su pantalla entra de lado.
+    await tester.tap(find.text('Apariencia'));
+    await tester.pumpAndSettle();
+    expect(PressOrigin.take(), isNull);
+    await tester.tap(find.text('Mario López'));
+    await tester.pumpAndSettle();
+    expect(PressOrigin.take(), isNull);
+  });
+
   testWidgets('a tile sinks a little while pressed', (tester) async {
     await render(tester, screen());
-    final tile = find.descendant(
-      of: find.byType(AccountsTile),
-      matching: find.byType(AnimatedScale),
-    );
+    // Lo que se ve: el rótulo de la tarjeta se achica con ella.
+    double shown() => tester.getRect(find.text('Cuentas')).width;
+    final rest = shown();
     final gesture = await tester.press(find.text('Cuentas'));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    expect(tester.widget<AnimatedScale>(tile).scale, lessThan(1));
+    expect(shown(), closeTo(rest * .94, .01));
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(tester.widget<AnimatedScale>(tile).scale, 1);
+    expect(shown(), rest);
   });
 }

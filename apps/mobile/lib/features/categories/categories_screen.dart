@@ -28,6 +28,8 @@ import 'category_form.dart';
 import 'category_month.dart';
 import 'category_organizer.dart';
 import 'category_suggestions.dart';
+import '../../core/widgets/pressable.dart';
+import '../../core/motion/staggered_entry.dart';
 
 /// En qué se va el dinero y de dónde viene: las categorías de gastos o de ingresos
 /// con lo que lleva cada una este mes, de más a menos. Tocar una la abre
@@ -67,6 +69,9 @@ class CategoriesScreen extends StatefulWidget {
 }
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
+  /// La primera vez que hay datos, las partes de la lista llegan una tras otra.
+  final _arrival = FirstArrival();
+
   /// Lo que se espera a las cifras del mes con las categorías ya aquí: enseñarlas
   /// antes las cambiaría de sitio bajo el dedo.
   static const _patience = Duration(seconds: 3);
@@ -280,7 +285,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
-            children: [
+            children: _arrival.wrap(ready, [
               ScreenTitle(
                 'Categorías',
                 subtitle: canWrite ? null : 'Solo lectura',
@@ -325,7 +330,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                 ..._results(all)
               else
                 ..._list(all),
-            ],
+            ]),
           ),
         );
       },
@@ -585,41 +590,44 @@ class _CategoryRow extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         button: onTap != null,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-              child: Row(
-                children: [
-                  Opacity(
-                    opacity: category?.archived ?? false ? .5 : 1,
-                    child: CategoryDot(category: category),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          category?.name ?? 'Sin categoría',
-                          maxLines: large ? null : 2,
-                          overflow: large ? null : TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (detail.isNotEmpty) Text(detail, style: muted),
-                        if (large) ?amount,
-                      ],
+        child: Sinks(
+          scale: .97,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 60),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                child: Row(
+                  children: [
+                    Opacity(
+                      opacity: category?.archived ?? false ? .5 : 1,
+                      child: CategoryDot(category: category),
                     ),
-                  ),
-                  if (!large && amount != null) ...[
                     const SizedBox(width: 12),
-                    amount,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            category?.name ?? 'Sin categoría',
+                            maxLines: large ? null : 2,
+                            overflow: large ? null : TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (detail.isNotEmpty) Text(detail, style: muted),
+                          if (large) ?amount,
+                        ],
+                      ),
+                    ),
+                    if (!large && amount != null) ...[
+                      const SizedBox(width: 12),
+                      amount,
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -647,28 +655,31 @@ class _ArchivedLine extends StatelessWidget {
     return Semantics(
       button: true,
       expanded: open,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            children: [
-              Icon(LucideIcons.archive, size: 17, color: color),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  count == 1 ? '1 archivada' : '$count archivadas',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: color),
+      child: Sinks(
+        scale: .97,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                Icon(LucideIcons.archive, size: 17, color: color),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    count == 1 ? '1 archivada' : '$count archivadas',
+                    style: theme.textTheme.bodyMedium?.copyWith(color: color),
+                  ),
                 ),
-              ),
-              AnimatedRotation(
-                turns: open ? .5 : 0,
-                duration: motionDuration(context, PistoMotion.standard),
-                child: Icon(LucideIcons.chevronDown, size: 18, color: color),
-              ),
-            ],
+                AnimatedRotation(
+                  turns: open ? .5 : 0,
+                  duration: motionDuration(context, PistoMotion.standard),
+                  child: Icon(LucideIcons.chevronDown, size: 18, color: color),
+                ),
+              ],
+            ),
           ),
         ),
       ),

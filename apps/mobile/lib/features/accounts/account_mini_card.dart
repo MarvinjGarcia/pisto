@@ -6,6 +6,7 @@ import '../../core/privacy.dart';
 import '../../core/theme/tokens.g.dart';
 import '../workspaces/finance_repository.dart';
 import 'account_style.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Los colores con que se pinta la tarjeta de una cuenta: su color (o un
 /// degradado hacia más oscuro) y la tinta que mejor contrasta encima.
@@ -105,53 +106,55 @@ class AccountMiniCard extends StatelessWidget {
             width: 2.5,
           ),
         ),
-        child: Material(
-          color: paint.base,
-          clipBehavior: Clip.antiAlias,
-          borderRadius: BorderRadius.circular(13),
-          child: InkWell(
-            onTap: onTap,
-            child: Ink(
-              decoration: BoxDecoration(
-                // Siempre con degradado, como en el diseño: la tarjetita se
-                // lee como un objeto aunque la cuenta use color liso.
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    paint.base,
-                    paint.gradient
-                        ? paint.end
-                        : Color.lerp(paint.base, Colors.black, .22)!,
-                  ],
+        child: Sinks(
+          child: Material(
+            color: paint.base,
+            clipBehavior: Clip.antiAlias,
+            borderRadius: BorderRadius.circular(13),
+            child: InkWell(
+              onTap: onTap,
+              child: Ink(
+                decoration: BoxDecoration(
+                  // Siempre con degradado, como en el diseño: la tarjetita se
+                  // lee como un objeto aunque la cuenta use color liso.
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      paint.base,
+                      paint.gradient
+                          ? paint.end
+                          : Color.lerp(paint.base, Colors.black, .22)!,
+                    ],
+                  ),
                 ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      account.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (preview case final preview?)
-                      _Preview(preview, ink: ink)
-                    else
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
                       Text(
-                        balance,
+                        account.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _figure(ink.withValues(alpha: .9)),
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                  ],
+                      if (preview case final preview?)
+                        _Preview(preview, ink: ink)
+                      else
+                        Text(
+                          balance,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _figure(ink.withValues(alpha: .9)),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -6,6 +6,7 @@ import '../../core/widgets/tinted_dot.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import 'movement_category_picker.dart';
+import '../../core/widgets/pressable.dart';
 
 const movementCategoryAllKey = ValueKey<String>('movement-category-all');
 const movementCategoryNewKey = ValueKey<String>('movement-category-new');
@@ -201,68 +202,70 @@ class _Tile extends StatelessWidget {
           '${semanticLabel ?? label}${suggested ? ', sugerida por Pisto' : ''}',
       excludeSemantics: true,
       onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: height),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(3, 2, 3, 2),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    AnimatedContainer(
-                      duration: motionDuration(context, PistoMotion.fast),
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(dot * .36 + 4),
-                        border: Border.all(
-                          color: selected
-                              ? scheme.onSurface
-                              : Colors.transparent,
-                          width: 2.5,
-                        ),
-                      ),
-                      child: child,
-                    ),
-                    if (suggested)
-                      Positioned(
-                        right: -4,
-                        top: -4,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            color: scheme.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            LucideIcons.sparkles,
-                            size: 11,
-                            color: scheme.onPrimary,
+      child: Sinks(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: height),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(3, 2, 3, 2),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      AnimatedContainer(
+                        duration: motionDuration(context, PistoMotion.fast),
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(dot * .36 + 4),
+                          border: Border.all(
+                            color: selected
+                                ? scheme.onSurface
+                                : Colors.transparent,
+                            width: 2.5,
                           ),
                         ),
+                        child: child,
                       ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                // Una palabra larga («Suscripciones») se encoge un poco en vez
-                // de partirse; varias palabras bajan de renglón.
-                label.contains(' ')
-                    ? Text(
-                        label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: style,
-                      )
-                    : FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(label, maxLines: 1, style: style),
-                      ),
-              ],
+                      if (suggested)
+                        Positioned(
+                          right: -4,
+                          top: -4,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              LucideIcons.sparkles,
+                              size: 11,
+                              color: scheme.onPrimary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  // Una palabra larga («Suscripciones») se encoge un poco en vez
+                  // de partirse; varias palabras bajan de renglón.
+                  label.contains(' ')
+                      ? Text(
+                          label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: style,
+                        )
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(label, maxLines: 1, style: style),
+                        ),
+                ],
+              ),
             ),
           ),
         ),

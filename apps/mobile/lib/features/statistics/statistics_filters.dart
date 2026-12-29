@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../workspaces/finance_repository.dart';
 import 'statistics_period.dart';
+import '../../core/motion/sheets.dart';
 
 /// Los filtros de Estadísticas: fechas sin pestaña (30 o 90 días, otro rango), la
 /// cuenta y la moneda. Un toque lo aplica y cierra: devuelve lo que hay que
@@ -18,7 +19,7 @@ Future<VoidCallback?> showStatisticsFilters(
   required VoidCallback onRange,
   required ValueChanged<String?> onAccount,
   required ValueChanged<String> onCurrency,
-}) => showModalBottomSheet<VoidCallback>(
+}) => showPistoSheet<VoidCallback>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,

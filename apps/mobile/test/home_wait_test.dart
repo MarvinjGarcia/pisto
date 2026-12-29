@@ -22,6 +22,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'widget_test.dart' show FakeAuth;
 
+import 'package:money_manager/core/motion/skeleton.dart';
+
 const _workspace = Workspace(
   id: 'w1',
   name: 'Casa',
@@ -487,6 +489,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getSize(_card).height, 0);
       expect(find.textContaining('3,000.00'), findsWidgets);
+    });
+
+    testWidgets('data arriving under the card never shows two of them', (
+      tester,
+    ) async {
+      await render(tester);
+      ServerWarmup.instance.markSleeping();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      // Sin copia: el esqueleto, con la tarjeta de espera arriba.
+      expect(find.byType(Skeleton), findsWidgets);
+      expect(find.text(WakingText.asleep), findsOneWidget);
+      ServerWarmup.instance.markAwake();
+      answer(250000);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        // El contenido releva al esqueleto sin fundirlo encima: la tarjeta
+        // sigue en él y no puede estar dos veces.
+        expect(_card, findsOneWidget);
+        if (find.textContaining('2,500.00').evaluate().isNotEmpty) {
+          expect(find.byType(Skeleton), findsNothing);
+        }
+      }
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2,500.00'), findsWidgets);
     });
 
     testWidgets('while the server sleeps the card tells it over the copy', (

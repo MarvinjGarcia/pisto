@@ -11,6 +11,7 @@ import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/row_card.dart';
 import '../../core/widgets/whole_words.dart';
 import 'group_title.dart';
+import '../../core/widgets/pressable.dart';
 
 /// «Qué se ve sin querer»: Pisto en las apps recientes, los saldos y el importe de
 /// cada movimiento. Cada opción es una pantallita que enseña lo que se ve ahora;
@@ -171,45 +172,47 @@ class _Option extends StatelessWidget {
       value: state,
       excludeSemantics: true,
       onTap: tap,
-      child: Material(
-        color: cardColor(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: hidden ? scheme.onSurface : scheme.outlineVariant,
-            width: hidden ? 2 : 1,
+      child: Sinks(
+        child: Material(
+          color: cardColor(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(
+              color: hidden ? scheme.onSurface : scheme.outlineVariant,
+              width: hidden ? 2 : 1,
+            ),
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: tap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-            child: large
-                ? Row(
-                    children: [
-                      drawing,
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            WholeWords(label, style: name),
-                            Text(state, style: detail),
-                          ],
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: tap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+              child: large
+                  ? Row(
+                      children: [
+                        drawing,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              WholeWords(label, style: name),
+                              Text(state, style: detail),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      drawing,
-                      const SizedBox(height: 8),
-                      _OneLine(label, style: name),
-                      _OneLine(state, style: detail),
-                    ],
-                  ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        drawing,
+                        const SizedBox(height: 8),
+                        _OneLine(label, style: name),
+                        _OneLine(state, style: detail),
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

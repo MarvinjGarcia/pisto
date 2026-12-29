@@ -324,7 +324,8 @@ void main() {
     expect(first.dx, lessThan(tester.getTopLeft(tile('fast')).dx));
     repository.gate!.complete();
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(tile('fuel')), first);
+    // No cambia de lugar en la fila (de alto sí: la hoja aún estaba llegando).
+    expect(tester.getTopLeft(tile('fuel')).dx, first.dx);
     // La próxima vez sale con lo que se aprendió ahora.
     expect(await usage.topCategories('ws'), ['fast']);
   });

@@ -26,6 +26,7 @@ import 'stat_trio.dart';
 import 'statistics_filters.dart';
 import 'statistics_period.dart';
 import 'statistics_repository.dart';
+import '../../core/widgets/pressable.dart';
 
 class StatisticsScreen extends StatefulWidget {
   const StatisticsScreen({
@@ -945,31 +946,34 @@ class _BreakdownTabs extends StatelessWidget {
             child: Semantics(
               button: true,
               selected: account == byAccount,
-              child: InkWell(
-                onTap: () => onChanged!(account),
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Container(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: account == byAccount
-                              ? scheme.onSurface
-                              : Colors.transparent,
-                          width: 2,
+              child: Sinks(
+                scale: .97,
+                child: InkWell(
+                  onTap: () => onChanged!(account),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Container(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: account == byAccount
+                                ? scheme.onSurface
+                                : Colors.transparent,
+                            width: 2,
+                          ),
                         ),
                       ),
-                    ),
-                    child: Text(
-                      label,
-                      style: account == byAccount
-                          ? style
-                          : style?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSurfaceVariant,
-                            ),
+                      child: Text(
+                        label,
+                        style: account == byAccount
+                            ? style
+                            : style?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                      ),
                     ),
                   ),
                 ),
@@ -1042,37 +1046,40 @@ class _PeriodSwitch extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   selected: segment == selected,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      onTap: () => onSelected(segment),
-                      borderRadius: BorderRadius.circular(12),
-                      child: AnimatedContainer(
-                        duration: motionDuration(context, PistoMotion.fast),
-                        curve: PistoMotion.curve,
-                        constraints: const BoxConstraints(minHeight: 34),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: segment == selected
-                              ? scheme.onSurface
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            label,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              fontSize: 13,
-                              fontWeight: segment == selected
-                                  ? FontWeight.w800
-                                  : FontWeight.w700,
-                              color: segment == selected
-                                  ? scheme.surface
-                                  : scheme.onSurfaceVariant,
+                  child: Sinks(
+                    scale: .97,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: () => onSelected(segment),
+                        borderRadius: BorderRadius.circular(12),
+                        child: AnimatedContainer(
+                          duration: motionDuration(context, PistoMotion.fast),
+                          curve: PistoMotion.curve,
+                          constraints: const BoxConstraints(minHeight: 34),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: segment == selected
+                                ? scheme.onSurface
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              label,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontSize: 13,
+                                fontWeight: segment == selected
+                                    ? FontWeight.w800
+                                    : FontWeight.w700,
+                                color: segment == selected
+                                    ? scheme.surface
+                                    : scheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ),
@@ -1104,30 +1111,36 @@ class _FilterButton extends StatelessWidget {
       child: MergeSemantics(
         child: Semantics(
           button: true,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+          child: Sinks(
+            scale: .97,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 4,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    LucideIcons.slidersHorizontal,
-                    size: 18,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Icon(
+                      LucideIcons.slidersHorizontal,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Un renglón del desglose: su ficha, el nombre y el importe; debajo, una barra
 /// que es su parte del total (39 % ocupa el 39 % de la pista) y, en pequeño, el
@@ -50,85 +51,90 @@ class RankedRow extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         button: onTap != null,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 7),
-            child: Row(
-              children: [
-                leading,
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _Ends(
-                        start: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: base?.copyWith(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        end: Text(
-                          amount,
-                          maxLines: 1,
-                          style: base?.copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      // Crece desde cero al aparecer, una sola vez.
-                      ExcludeSemantics(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(3),
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(
-                              begin: reduceMotion(context) ? ratio : 0,
-                              end: ratio,
+        child: Sinks(
+          scale: .97,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(
+                children: [
+                  leading,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _Ends(
+                          start: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: base?.copyWith(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
                             ),
-                            duration: motionDuration(
-                              context,
-                              const Duration(milliseconds: 700),
+                          ),
+                          end: Text(
+                            amount,
+                            maxLines: 1,
+                            style: base?.copyWith(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
-                            curve: Curves.easeOutCubic,
-                            builder: (context, value, _) =>
-                                LinearProgressIndicator(
-                                  value: value,
-                                  minHeight: 5,
-                                  color: color,
-                                  backgroundColor: PistoColors.of(context)
-                                      .surfaceMuted,
-                                ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 3),
-                      _Ends(
-                        start: Text(share, maxLines: 1, style: small),
-                        end: Text(
-                          change ?? '',
-                          semanticsLabel: changeHint,
-                          maxLines: 1,
-                          style: strongChange
-                              ? small?.copyWith(
-                                  color: scheme.onSurface,
-                                  fontWeight: FontWeight.w800,
-                                )
-                              : small,
+                        const SizedBox(height: 5),
+                        // Crece desde cero al aparecer, una sola vez.
+                        ExcludeSemantics(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(3),
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween(
+                                begin: reduceMotion(context) ? ratio : 0,
+                                end: ratio,
+                              ),
+                              duration: motionDuration(
+                                context,
+                                const Duration(milliseconds: 700),
+                              ),
+                              curve: Curves.easeOutCubic,
+                              builder: (context, value, _) =>
+                                  LinearProgressIndicator(
+                                    value: value,
+                                    minHeight: 5,
+                                    color: color,
+                                    backgroundColor: PistoColors.of(context)
+                                        .surfaceMuted,
+                                  ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 3),
+                        _Ends(
+                          start: Text(share, maxLines: 1, style: small),
+                          end: Text(
+                            change ?? '',
+                            semanticsLabel: changeHint,
+                            maxLines: 1,
+                            style: strongChange
+                                ? small?.copyWith(
+                                    color: scheme.onSurface,
+                                    fontWeight: FontWeight.w800,
+                                  )
+                                : small,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

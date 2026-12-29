@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/avatar/avatar.dart';
 import '../../core/motion/motion.dart';
 import '../../core/widgets/pisto_nav_bar.dart';
+import '../../core/widgets/pressable.dart';
 import '../../core/widgets/row_card.dart';
 import '../../core/widgets/screen_title.dart';
 import '../categories/category.dart';
@@ -304,35 +305,37 @@ class _NoticesStrip extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         button: true,
-        child: Material(
-          // Opaco: la escena de la temporada asoma por detrás.
-          color: Color.alphaBlend(
-            _amber.withValues(alpha: dark ? .2 : .22),
-            theme.scaffoldBackgroundColor,
-          ),
-          borderRadius: BorderRadius.circular(16),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
-              child: Row(
-                children: [
-                  Icon(LucideIcons.mailCheck, size: 20, color: ink),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      count == 1
-                          ? '1 aviso del banco por confirmar'
-                          : '$count avisos del banco por confirmar',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: ink,
-                        fontWeight: FontWeight.w700,
+        child: Sinks(
+          child: Material(
+            // Opaco: la escena de la temporada asoma por detrás.
+            color: Color.alphaBlend(
+              _amber.withValues(alpha: dark ? .2 : .22),
+              theme.scaffoldBackgroundColor,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.mailCheck, size: 20, color: ink),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        count == 1
+                            ? '1 aviso del banco por confirmar'
+                            : '$count avisos del banco por confirmar',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: ink,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                  Icon(LucideIcons.chevronRight, size: 18, color: ink),
-                ],
+                    Icon(LucideIcons.chevronRight, size: 18, color: ink),
+                  ],
+                ),
               ),
             ),
           ),

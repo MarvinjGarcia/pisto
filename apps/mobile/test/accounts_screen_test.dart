@@ -14,6 +14,8 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'catalog_test.dart' show CatalogFake, viewer, workspace;
 import 'more_screen_test.dart' show loadFonts;
 
+import 'package:money_manager/core/motion/staggered_entry.dart';
+
 const _offline = ApiException('Sin conexión.', status: 503);
 
 class _Finance extends CatalogFake {
@@ -104,6 +106,119 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('the list arrives part by part the first time, and only then', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Finder parts() => find.descendant(
+      of: find.byType(AccountsScreen),
+      matching: find.byType(StaggeredEntry),
+    );
+    // Lo que entra animado lleva su fundido; lo que no, va tal cual.
+    Finder moving() =>
+        find.descendant(of: parts(), matching: find.byType(Opacity));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pistoTheme(Brightness.light),
+        home: PrivacyScope(
+          controller: privacy,
+          child: Scaffold(
+            body: AccountsScreen(
+              repository: finance,
+              workspace: workspace,
+              usage: usage,
+            ),
+          ),
+        ),
+      ),
+    );
+    // Mientras carga, nada se anima: es el esqueleto.
+    expect(parts(), findsWidgets);
+    expect(moving(), findsNothing);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Efectivo'), findsOneWidget);
+    final arriving = tester.widgetList<StaggeredEntry>(parts()).toList();
+    expect(arriving.length, greaterThan(2));
+    expect(
+      [for (final part in arriving) part.index],
+      [for (var i = 0; i < arriving.length; i++) i],
+    );
+    double shown(int index) => tester
+        .widget<Opacity>(
+          find
+              .descendant(of: parts().at(index), matching: find.byType(Opacity))
+              .first,
+        )
+        .opacity;
+    // De camino: la primera va por delante de la última.
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(shown(0), greaterThan(shown(arriving.length - 1)));
+    await tester.pumpAndSettle();
+    expect(shown(arriving.length - 1), 1);
+
+    // Recargar no las vuelve a montar ni a animar.
+    final row = tester.state(
+      find.ancestor(
+        of: find.text('Efectivo'),
+        matching: find.byType(StaggeredEntry),
+      ),
+    );
+    await tester.drag(find.text('Efectivo'), const Offset(0, 400));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.hasRunningAnimations || finance.loads > 1, isTrue);
+    await tester.pumpAndSettle();
+    expect(finance.loads, greaterThan(1));
+    expect(
+      tester.state(
+        find.ancestor(
+          of: find.text('Efectivo'),
+          matching: find.byType(StaggeredEntry),
+        ),
+      ),
+      same(row),
+    );
+    expect(shown(0), 1);
+  });
+
+  testWidgets('with reduced motion the list is simply there', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: pistoTheme(Brightness.light),
+        home: PrivacyScope(
+          controller: privacy,
+          child: Scaffold(
+            body: AccountsScreen(
+              repository: finance,
+              workspace: workspace,
+              usage: usage,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Efectivo'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<FadeTransition>(
+            find.ancestor(
+              of: find.text('Efectivo'),
+              matching: find.byType(FadeTransition),
+            ),
+          )
+          .every((fade) => fade.opacity.value == 1),
+      isTrue,
+    );
+  });
 
   double top(WidgetTester tester, String text) =>
       tester.getTopLeft(find.text(text)).dy;

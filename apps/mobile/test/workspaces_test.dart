@@ -33,6 +33,10 @@ import 'more_screen_test.dart' show loadFonts;
 import 'movements_test.dart' show FakeMovements;
 import 'widget_test.dart' show FakeAuth, FakeFinance;
 
+import 'package:money_manager/core/motion/space_deck.dart';
+import 'package:money_manager/core/motion/page_transitions.dart';
+import 'package:money_manager/features/movements/movement_flow.dart';
+
 class Spaces extends FakeFinance implements WorkspaceRepository {
   final values = <Workspace>[
     const Workspace(
@@ -328,6 +332,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    bool dealing(WidgetTester tester) =>
+        tester.state<SpaceDeckStageState>(find.byType(SpaceDeckStage)).dealing;
     String active(WidgetTester tester) => tester
         .widget<HomeScreen>(find.byType(HomeScreen, skipOffstage: false))
         .workspace
@@ -445,11 +451,173 @@ void main() {
       await tester.tap(find.text('Movimientos').first);
       await tester.pumpAndSettle();
       await tester.tap(inSheet('Compartido'));
+      await tester.pump();
+      // La baraja lo cuenta: mientras la pantalla cae al mazo sigue siendo la
+      // de antes, y se cambia por debajo cuando ya no se ve.
+      await tester.pump(SpaceDeck.landsAfter ~/ 2);
+      expect(dealing(tester), isTrue);
+      expect(tester.widget<Text>(label).data, 'Personal', reason: 'aún no');
+      await tester.pump(SpaceDeck.landsAfter);
+      await tester.pump();
+      expect(tester.widget<Text>(label).data, 'Compartido');
+      expect(
+        find.bySemanticsLabel('Ahora estás en Compartido'),
+        findsNothing,
+        reason: 'la carta aún va hacia el centro',
+      );
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(
+        find.bySemanticsLabel('Ahora estás en Compartido'),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle();
+      expect(dealing(tester), isFalse);
+      // Ya lo dijo la baraja: abajo no queda ningún aviso.
+      expect(find.byType(SnackBar), findsNothing);
+      expect(tester.widget<Text>(label).data, 'Compartido');
+      expect(find.byType(HomeScreen).hitTestable(), findsNothing);
+      expect(find.text('Movimientos').hitTestable(), findsWidgets);
+    });
+
+    testWidgets('with reduced motion a notice says it instead of the deck', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await render(tester);
+      await tester.tap(find.byKey(const ValueKey('active-workspace-label')));
+      await tester.pumpAndSettle();
+      await tester.tap(inSheet('Compartido'));
+      await tester.pump();
+      expect(dealing(tester), isFalse);
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(label).data, 'Compartido');
       expect(find.text('Ahora estás en Compartido'), findsOneWidget);
-      expect(find.byType(HomeScreen).hitTestable(), findsNothing);
-      expect(find.text('Movimientos').hitTestable(), findsWidgets);
+    });
+
+    testWidgets(
+      'the deck deals the space being left and the card of the one chosen',
+      (tester) async {
+        await render(tester);
+        await openSheet(tester);
+        // Los colores de cada espacio, como se ven en la lista.
+        Color colorIn(String row) => tileColor(
+          tester,
+          find.ancestor(of: inSheet(row), matching: find.byType(InkWell)).first,
+        );
+        final leaving = colorIn('Personal'), chosen = colorIn('Compartido');
+        expect(leaving, isNot(chosen));
+        await tester.tap(inSheet('Compartido'));
+        await tester.pump();
+        for (var frame = 0; frame < 45; frame++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        final screen = tester.getSize(find.byType(SpaceDeckStage));
+        Finder card(Color color) => find.byWidgetPredicate((widget) {
+          if (widget is! DecoratedBox) return false;
+          final decoration = widget.decoration;
+          return decoration is BoxDecoration &&
+              decoration.color == color &&
+              decoration.boxShadow != null;
+        });
+        // En el mazo, delante, la carta del espacio que se deja.
+        expect(tester.getRect(card(leaving)), SpaceDeck.front(screen));
+        // Y en el centro, la del elegido, con su icono y su nombre.
+        final hero = card(chosen);
+        expect(
+          tester.getRect(hero).center.dx,
+          moreOrLessEquals(screen.width / 2, epsilon: 1),
+        );
+        expect(
+          tester.getRect(hero).center.dy,
+          moreOrLessEquals(SpaceDeck.hero(screen).center.dy, epsilon: 1),
+        );
+        expect(
+          find.descendant(of: hero, matching: find.text('Compartido')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: hero, matching: find.byType(SpaceTile)),
+          findsOneWidget,
+        );
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets('the title rolls: one leaves before the next arrives', (
+      tester,
+    ) async {
+      await render(tester);
+      await tester.tap(tab('Movimientos'));
+      await tester.pumpAndSettle();
+      final titles = find
+          .descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(AnimatedSwitcher),
+          )
+          .first;
+      // Cuánto se ve un título y hacia dónde está desplazado (0 si no está).
+      (double, double) state(String title) {
+        final text = find.descendant(of: titles, matching: find.text(title));
+        if (text.evaluate().isEmpty) return (0, 0);
+        final fade = tester.widget<FadeTransition>(
+          find.ancestor(of: text, matching: find.byType(FadeTransition)).first,
+        );
+        final slide = tester.widget<SlideTransition>(
+          find.ancestor(of: text, matching: find.byType(SlideTransition)).first,
+        );
+        return (fade.opacity.value, slide.position.value.dy);
+      }
+
+      await tester.tap(tab('Más'));
+      await tester.pump();
+      var left = false, arrived = false;
+      for (var ms = 0; ms <= TabSwitcher.duration.inMilliseconds; ms += 20) {
+        final (old, up) = state('Movimientos');
+        final (next, down) = state('Más');
+        expect(old == 0 || next == 0, isTrue, reason: 'encimados a los $ms ms');
+        if (old > 0 && old < 1) {
+          left = true;
+          expect(up, lessThan(0), reason: 'el que se va sube');
+        }
+        if (next > 0 && next < 1) {
+          arrived = true;
+          expect(down, greaterThan(0), reason: 'el que llega viene de abajo');
+        }
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(left && arrived, isTrue);
+      await tester.pumpAndSettle();
+      expect(state('Más'), (1.0, 0.0));
+      expect(state('Movimientos'), (0.0, 0.0));
+    });
+
+    testWidgets('a notice still up gives way to the register sheet', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await render(tester);
+      await openSheet(tester);
+      await tester.tap(inSheet('Compartido'));
+      await tester.pumpAndSettle();
+      await openSheet(tester);
+      await tester.tap(inSheet('Personal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ahora estás en Personal'), findsOneWidget);
+      // Taparía la última fila del teclado justo al ir a registrar.
+      await tester.tap(find.byTooltip('Registrar movimiento'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MovementFlow), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
     });
 
     testWidgets('only currencies that can hold an account are offered', (

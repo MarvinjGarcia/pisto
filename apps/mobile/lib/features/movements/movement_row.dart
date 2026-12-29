@@ -14,6 +14,7 @@ import '../categories/category_presentation.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/pressable.dart';
 
 /// La categoría de un ingreso o gasto tal como se dibuja: la guardada, con icono
 /// y color propuestos por nombre si le faltan. Transferencias y saldos
@@ -292,61 +293,64 @@ class AdjustmentsRow extends StatelessWidget {
     return Semantics(
       button: true,
       expanded: open,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
-          child: Row(
-            children: [
-              const _SymbolBox(LucideIcons.scale),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Ajustes de saldo',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
+      child: Sinks(
+        scale: .97,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
+            child: Row(
+              children: [
+                const _SymbolBox(LucideIcons.scale),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Ajustes de saldo',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    Text(
-                      group.caption,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 12.5,
-                        color: theme.colorScheme.onSurfaceVariant,
+                      Text(
+                        group.caption,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              // Pegado a la derecha, como los demás importes.
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    net,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 10),
+                // Pegado a la derecha, como los demás importes.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      net,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Icon(
-                open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                size: 18,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 6),
+                Icon(
+                  open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -481,52 +485,55 @@ class MovementRow extends StatelessWidget {
           ),
       ],
     );
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
-        child: Row(
-          children: [
-            Opacity(
-              opacity: movement.cancelled ? .5 : 1,
-              child: flightId == null
-                  ? leading
-                  : FlightAnchor(id: flightId!, child: leading),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    movementTitle(movement),
-                    maxLines: large ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      decoration: movement.cancelled
-                          ? TextDecoration.lineThrough
-                          : null,
-                      color: movement.cancelled ? muted : null,
-                    ),
-                  ),
-                  if (subtitle.isNotEmpty)
+    return Sinks(
+      scale: .97,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
+          child: Row(
+            children: [
+              Opacity(
+                opacity: movement.cancelled ? .5 : 1,
+                child: flightId == null
+                    ? leading
+                    : FlightAnchor(id: flightId!, child: leading),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      subtitle,
+                      movementTitle(movement),
                       maxLines: large ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 12.5,
-                        color: muted,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        decoration: movement.cancelled
+                            ? TextDecoration.lineThrough
+                            : null,
+                        color: movement.cancelled ? muted : null,
                       ),
                     ),
-                  if (large) figures,
-                ],
+                    if (subtitle.isNotEmpty)
+                      Text(
+                        subtitle,
+                        maxLines: large ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12.5,
+                          color: muted,
+                        ),
+                      ),
+                    if (large) figures,
+                  ],
+                ),
               ),
-            ),
-            if (!large) ...[const SizedBox(width: 10), figures],
-          ],
+              if (!large) ...[const SizedBox(width: 10), figures],
+            ],
+          ),
         ),
       ),
     );

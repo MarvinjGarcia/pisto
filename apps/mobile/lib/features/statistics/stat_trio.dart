@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../core/money_format.dart';
+import '../../core/motion/count_up.dart';
+import '../../core/motion/motion.dart';
 import '../../core/theme/semantic_colors.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Lo que se está mirando: gastos o ingresos. El neto solo se muestra.
 enum StatMetric { expense, income, net }
@@ -67,8 +70,10 @@ class StatTrio extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              hidden ? '••••' : formatAmount(value, currency),
+            child: _Figure(
+              value: value,
+              currency: currency,
+              hidden: hidden,
               style: base?.copyWith(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
@@ -84,12 +89,15 @@ class StatTrio extends StatelessWidget {
               child: Semantics(
                 button: true,
                 selected: chosen,
-                child: InkWell(
-                  onTap: () => onSelected(metric),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: content,
+                child: Sinks(
+                  scale: .97,
+                  child: InkWell(
+                    onTap: () => onSelected(metric),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: content,
+                    ),
                   ),
                 ),
               ),
@@ -135,6 +143,81 @@ class StatTrio extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// La cifra de una columna, que «cuenta»: desde cero la primera vez que se ve y,
+/// cuando cambia (otro periodo, otra cuenta), desde lo que se veía hasta lo
+/// nuevo. Con otra moneda salta: no es el mismo número que cambió.
+///
+/// Es lo mismo que hace `MoneyText`, pero con la letra del trío (símbolo y
+/// centavos del mismo tamaño que la cifra: a 16 no caben a la mitad). La cuenta
+/// es la de [CountUp.fraction]: aritmética exacta con `BigInt`, y el último
+/// cuadro es exactamente [value]. Los lectores de pantalla solo oyen el valor
+/// final. Oculta, o con «reducir animaciones», no cuenta.
+class _Figure extends StatefulWidget {
+  const _Figure({
+    required this.value,
+    required this.currency,
+    required this.hidden,
+    required this.style,
+  });
+  final BigInt value;
+  final String currency;
+  final bool hidden;
+  final TextStyle? style;
+
+  @override
+  State<_Figure> createState() => _FigureState();
+}
+
+class _FigureState extends State<_Figure> {
+  /// De dónde sale la cuenta (de cero la primera vez; oculta, de ninguna parte)
+  /// y lo que se ve en este cuadro.
+  late BigInt _from = widget.hidden ? widget.value : BigInt.zero;
+  late BigInt _shown = _from;
+  int _serial = 0;
+
+  @override
+  void didUpdateWidget(_Figure old) {
+    super.didUpdateWidget(old);
+    if (old.currency != widget.currency || widget.hidden) {
+      // Otra moneda no es «el mismo número que cambió», y lo oculto no se ve
+      // cambiar: salta.
+      _from = _shown = widget.value;
+      _serial++;
+    } else if (old.value != widget.value) {
+      // Si cambia a media cuenta, sigue desde donde iba.
+      _from = _shown;
+      _serial++;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.hidden) return Text('••••', style: widget.style);
+    final target = widget.value;
+    Widget figure(BigInt shown) {
+      _shown = shown;
+      return Text(formatAmount(shown, widget.currency), style: widget.style);
+    }
+
+    return Semantics(
+      label: formatAmount(target, widget.currency),
+      excludeSemantics: true,
+      child: _from == target || reduceMotion(context)
+          ? figure(target)
+          : TweenAnimationBuilder<double>(
+              key: ValueKey(_serial),
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              // Ya llegó: lo que venga después parte de aquí.
+              onEnd: () => _from = widget.value,
+              builder: (context, t, _) =>
+                  figure(_from + CountUp.fraction(target - _from, t)),
+            ),
     );
   }
 }

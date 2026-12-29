@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/mascot/mascot.dart';
 import '../../core/motion/haptics.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Clave de cada opción del selector (para las pruebas). `null` es «Ninguna».
 ValueKey<String> mascotOptionKey(MascotKind? kind) =>
@@ -85,57 +86,59 @@ class _Option extends StatelessWidget {
       label: 'Mascota $label',
       excludeSemantics: true,
       onTap: onTap,
-      child: Material(
-        color: scheme.surfaceContainerLowest,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: selected ? scheme.onSurface : scheme.outlineVariant,
-            width: selected ? 2 : 1,
+      child: Sinks(
+        child: Material(
+          color: scheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(
+              color: selected ? scheme.onSurface : scheme.outlineVariant,
+              width: selected ? 2 : 1,
+            ),
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
-            child: Column(
-              children: [
-                SizedBox.square(
-                  dimension: 60,
-                  child: kind == null
-                      ? Icon(
-                          LucideIcons.ban,
-                          size: 30,
-                          color: scheme.onSurfaceVariant,
-                        )
-                      : PistoMascot(
-                          // Al elegirla vuelve a montarse y saluda.
-                          key: ValueKey('${kind!.name}-$selected'),
-                          kind: kind,
-                          pose: MascotPose.hello,
-                          size: 60,
-                          animate: selected,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
+              child: Column(
+                children: [
+                  SizedBox.square(
+                    dimension: 60,
+                    child: kind == null
+                        ? Icon(
+                            LucideIcons.ban,
+                            size: 30,
+                            color: scheme.onSurfaceVariant,
+                          )
+                        : PistoMascot(
+                            // Al elegirla vuelve a montarse y saluda.
+                            key: ValueKey('${kind!.name}-$selected'),
+                            kind: kind,
+                            pose: MascotPose.hello,
+                            size: 60,
+                            animate: selected,
+                          ),
+                  ),
+                  const SizedBox(height: 6),
+                  // Con letra grande se encoge, entero; todas igual de altas.
+                  SizedBox(
+                    height: MediaQuery.textScalerOf(context).scale(18),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
                         ),
-                ),
-                const SizedBox(height: 6),
-                // Con letra grande se encoge, entero; todas igual de altas.
-                SizedBox(
-                  height: MediaQuery.textScalerOf(context).scale(18),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w800
-                            : FontWeight.w600,
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

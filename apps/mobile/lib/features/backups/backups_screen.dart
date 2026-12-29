@@ -17,6 +17,7 @@ import 'backup_widgets.dart';
 import 'import_backup_screen.dart';
 import 'last_backup.dart';
 import 'movements_sheet.dart';
+import '../../core/widgets/pressable.dart';
 
 /// «Respaldos»: arriba, cuándo se guardó la última copia y el botón para guardar
 /// otra; debajo, llevarse los movimientos a Excel y traer un respaldo, que tiene su
@@ -364,50 +365,52 @@ class _ActionRow extends StatelessWidget {
           child: Semantics(
             button: true,
             enabled: onTap != null,
-            child: InkWell(
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    Icon(icon, size: 20, color: scheme.onSurface),
-                    // A la misma distancia que la fila que se despliega.
-                    const SizedBox(width: 20),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          WholeWords(
-                            title,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
+            child: Sinks(
+              child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 20, color: scheme.onSurface),
+                      // A la misma distancia que la fila que se despliega.
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            WholeWords(
+                              title,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
-                          Text(
-                            busy ? 'Preparando la hoja…' : hint,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                            Text(
+                              busy ? 'Preparando la hoja…' : hint,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (busy)
-                      const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    else
-                      Icon(
-                        LucideIcons.chevronRight,
-                        size: 18,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                  ],
+                      const SizedBox(width: 8),
+                      if (busy)
+                        const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        Icon(
+                          LucideIcons.chevronRight,
+                          size: 18,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

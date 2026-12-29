@@ -10,6 +10,7 @@ import '../../core/widgets/pill_segments.dart';
 import '../../core/widgets/row_card.dart';
 import '../../core/widgets/whole_words.dart';
 import 'group_title.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Los colores de la app: el tema con su modo, y la temporada.
 class AppearanceControls extends StatelessWidget {
@@ -267,55 +268,57 @@ class _SeasonTile extends StatelessWidget {
       value: detail,
       excludeSemantics: true,
       onTap: onTap,
-      child: Material(
-        color: cardColor(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: selected ? scheme.onSurface : scheme.outlineVariant,
-            width: selected ? 2 : 1,
+      child: Sinks(
+        child: Material(
+          color: cardColor(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: selected ? scheme.onSurface : scheme.outlineVariant,
+              width: selected ? 2 : 1,
+            ),
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(11),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(icon, size: 18, color: onColor),
                   ),
-                  child: Icon(icon, size: 18, color: onColor),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      WholeWords(
-                        label,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: selected
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                        ),
-                      ),
-                      if (detail case final detail?)
-                        Text(
-                          detail,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        WholeWords(
+                          label,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: selected
+                                ? FontWeight.w800
+                                : FontWeight.w600,
                           ),
                         ),
-                    ],
+                        if (detail case final detail?)
+                          Text(
+                            detail,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

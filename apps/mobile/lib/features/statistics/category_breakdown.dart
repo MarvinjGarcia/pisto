@@ -4,6 +4,7 @@ import '../../core/charts/chart_colors.dart';
 import '../../core/charts/chart_format.dart';
 import '../../core/charts/donut.dart';
 import '../../core/money_format.dart';
+import '../../core/motion/staggered_entry.dart';
 import '../../core/widgets/tinted_dot.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
@@ -11,6 +12,7 @@ import '../categories/category_presentation.dart';
 import 'ranked_row.dart';
 import 'statistics_repository.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Reparto por categoría.
 ///
@@ -72,6 +74,11 @@ class CategoryBreakdown extends StatefulWidget {
 
 class _CategoryBreakdownState extends State<CategoryBreakdown> {
   int? _selected;
+
+  /// La lista ya se dibujó una vez. Solo esa primera vez los renglones llegan
+  /// uno tras otro; los que nacen después (otro periodo, «Ver todo») aparecen
+  /// sin más, para que la lista no parpadee.
+  bool _listed = false;
 
   @override
   void didUpdateWidget(covariant CategoryBreakdown old) {
@@ -261,54 +268,65 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
     final shown = rows.take(widget.limit ?? rows.length).length;
     final rest = rows.skip(shown);
     final restTotal = rest.fold(BigInt.zero, (sum, row) => sum + row.amount);
+    final entering = !_listed;
+    _listed = true;
     return [
       for (final (index, row) in rows.take(shown).indexed)
         () {
           final color = _rowColor(row, index, theme.brightness);
           final change = _change(row);
-          return RankedRow(
+          return StaggeredEntry(
             key: ValueKey('${widget.kind}-${row.id ?? row.name}'),
-            leading: CategoryDot(category: _present(row), size: 40),
-            name: row.name,
-            amount: _money(row.amount),
-            share: formatShare(shares[index], row.amount),
-            ratio: chartRatio('${row.amount}', _total),
-            color: color,
-            change: change?.text,
-            changeHint: change?.hint,
-            strongChange: change?.strong ?? false,
-            onTap: row.id == null
-                ? null
-                : widget.onDetail != null
-                ? () => widget.onDetail!(row, color)
-                : widget.onSelect != null
-                ? () => widget.onSelect!(row)
-                : null,
+            index: index,
+            enabled: entering,
+            child: RankedRow(
+              leading: CategoryDot(category: _present(row), size: 40),
+              name: row.name,
+              amount: _money(row.amount),
+              share: formatShare(shares[index], row.amount),
+              ratio: chartRatio('${row.amount}', _total),
+              color: color,
+              change: change?.text,
+              changeHint: change?.hint,
+              strongChange: change?.strong ?? false,
+              onTap: row.id == null
+                  ? null
+                  : widget.onDetail != null
+                  ? () => widget.onDetail!(row, color)
+                  : widget.onSelect != null
+                  ? () => widget.onSelect!(row)
+                  : null,
+            ),
           );
         }(),
       if (widget.onToggle != null && (rest.isNotEmpty || widget.limit == null))
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                rest.isEmpty
-                    ? ''
-                    : '${rest.length == 1 ? 'Otra' : 'Otras ${rest.length}'} · ${_money(restTotal)}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurfaceVariant,
+        StaggeredEntry(
+          key: const ValueKey('breakdown-more'),
+          index: shown,
+          enabled: entering,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  rest.isEmpty
+                      ? ''
+                      : '${rest.length == 1 ? 'Otra' : 'Otras ${rest.length}'} · ${_money(restTotal)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-            TextButton(
-              onPressed: widget.onToggle,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.only(left: 16),
+              TextButton(
+                onPressed: widget.onToggle,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.only(left: 16),
+                ),
+                child: Text(rest.isEmpty ? 'Ver menos' : 'Ver todo'),
               ),
-              child: Text(rest.isEmpty ? 'Ver menos' : 'Ver todo'),
-            ),
-          ],
+            ],
+          ),
         ),
     ];
   }
@@ -329,41 +347,44 @@ class _LegendRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 36),
-        child: Row(
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: highlighted ? FontWeight.w700 : null,
+    return Sinks(
+      scale: .97,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 36),
+          child: Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              percent,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: highlighted ? FontWeight.w700 : null,
+                  ),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Text(
+                percent,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

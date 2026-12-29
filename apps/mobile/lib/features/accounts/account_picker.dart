@@ -4,6 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../workspaces/finance_repository.dart';
 import 'account_style.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
 const accountPickerSheetKey = ValueKey<String>('account-picker-sheet');
 
@@ -17,7 +19,7 @@ Future<String?> showAccountPicker(
   required String title,
   required List<Account> accounts,
   required String? selected,
-}) => showModalBottomSheet<String>(
+}) => showPistoSheet<String>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
@@ -85,75 +87,82 @@ class _AccountPickerSheet extends StatelessWidget {
                 return Semantics(
                   selected: chosen,
                   button: true,
-                  child: Material(
-                    key: accountPickerOptionKey(account.id),
-                    // Filas planas: solo la elegida lleva un fondo tonal y una
-                    // palomita de tinta, la misma selección del resto de la app.
-                    color: chosen
-                        ? theme.colorScheme.surfaceContainerHighest
-                        : Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => Navigator.pop(context, account.id),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 11,
+                  child: Sinks(
+                    child: Material(
+                      key: accountPickerOptionKey(account.id),
+                      // Filas planas: solo la elegida lleva un fondo tonal y una
+                      // palomita de tinta, la misma selección del resto de la app.
+                      color: chosen
+                          ? theme.colorScheme.surfaceContainerHighest
+                          : Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          PistoTokens.radiusLg,
                         ),
-                        child: Row(
-                          children: [
-                            AccountDot(
-                              kind: account.kind,
-                              icon: account.icon,
-                              color: account.color,
-                              size: 42,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    account.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    [
-                                      style.label,
-                                      account.currency,
-                                      if (account.archived) 'Archivada',
-                                    ].join(' · '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => Navigator.pop(context, account.id),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
+                          child: Row(
+                            children: [
+                              AccountDot(
+                                kind: account.kind,
+                                icon: account.icon,
+                                color: account.color,
+                                size: 42,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      account.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleSmall,
                                     ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      [
+                                        style.label,
+                                        account.currency,
+                                        if (account.archived) 'Archivada',
+                                      ].join(' · '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              if (chosen)
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.onSurface,
+                                    shape: BoxShape.circle,
                                   ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            if (chosen)
-                              Container(
-                                width: 28,
-                                height: 28,
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.onSurface,
-                                  shape: BoxShape.circle,
+                                  child: Icon(
+                                    LucideIcons.check,
+                                    size: 18,
+                                    color: theme.colorScheme.surface,
+                                  ),
                                 ),
-                                child: Icon(
-                                  LucideIcons.check,
-                                  size: 18,
-                                  color: theme.colorScheme.surface,
-                                ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

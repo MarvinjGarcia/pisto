@@ -6,6 +6,7 @@ import 'category_icons.dart';
 import 'category_palette.dart';
 import 'category_swatches.dart';
 import 'icon_choices.dart';
+import '../../core/motion/sheets.dart';
 
 typedef CategoryStyle = ({String icon, String color});
 
@@ -17,7 +18,7 @@ Future<CategoryStyle?> showCategoryStyleEditor(
   required String icon,
   required String color,
   required String kind,
-}) => showModalBottomSheet<CategoryStyle>(
+}) => showPistoSheet<CategoryStyle>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,

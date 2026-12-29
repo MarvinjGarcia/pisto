@@ -30,6 +30,33 @@ abstract final class PistoMotion {
 
   /// Lo que tarda [spring] en asentarse.
   static const springDuration = Duration(milliseconds: 520);
+
+  /// Para lo que **cruza la pantalla** —cambiar de pestaña, abrir una pantalla
+  /// o una hoja, una tarjeta que crece—: arranca suave, corre y frena largo,
+  /// así el recorrido se ve entero. Con [curve], que hace cuatro quintos del
+  /// camino en la primera décima de segundo, un recorrido largo parece un
+  /// salto y no se nota.
+  static const travel = Cubic(.35, 0, .1, 1);
+
+  /// Lo que dura un recorrido con [travel]; de vuelta, [travelBack].
+  static const travelDuration = Duration(milliseconds: 460);
+  static const travelBack = Duration(milliseconds: 380);
+
+  /// [travel] aplicada a [animation], también cuando va de vuelta (al cerrar,
+  /// el mismo perfil: arranca suave y frena al llegar).
+  static double travelled(Animation<double> animation) =>
+      animation.status == AnimationStatus.reverse
+      ? 1 - travel.transform(1 - animation.value)
+      : travel.transform(animation.value);
+
+  /// Para lo que **llega a su sitio** (una fila, una sección, una parte de una
+  /// hoja): frena sin prisa. Dura [arriveDuration].
+  static const arrive = Curves.easeOutCubic;
+  static const arriveDuration = Duration(milliseconds: 420);
+
+  /// Resorte con rebote a la vista (≈ 16 %): para lo que se suelta después de
+  /// apretarlo.
+  static const bounce = SpringCurve(damping: .5, cycles: 1.4);
 }
 
 /// Curva de un resorte subamortiguado: arranca rápido, se pasa un poco

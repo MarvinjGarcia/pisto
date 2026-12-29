@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/theme/tokens.g.dart';
 import '../../core/widgets/money_text.dart';
+import '../../core/widgets/pressable.dart';
 
 /// El saldo total, lo primero y lo más grande de Inicio. Va directo sobre el
 /// papel, sin tarjeta ni gráfica propia: lo que viene debajo (el mes) ya cuenta
@@ -64,29 +65,31 @@ class HomeBalance extends StatelessWidget {
                 child: Semantics(
                   button: onOpenAccounts != null,
                   hint: onOpenAccounts == null ? null : 'Abre Cuentas',
-                  child: InkWell(
-                    onTap: onOpenAccounts,
-                    borderRadius: radius,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Con la letra muy grande el rótulo baja de renglón en
-                          // lugar de empujar el selector de moneda y el ojo.
-                          Flexible(
-                            child: Text(
-                              'Tienes en total',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: soft,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                  child: Sinks(
+                    child: InkWell(
+                      onTap: onOpenAccounts,
+                      borderRadius: radius,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Con la letra muy grande el rótulo baja de renglón en
+                            // lugar de empujar el selector de moneda y el ojo.
+                            Flexible(
+                              child: Text(
+                                'Tienes en total',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: soft,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -102,24 +105,26 @@ class HomeBalance extends StatelessWidget {
               ),
           ],
         ),
-        InkWell(
-          onTap: onOpenAccounts,
-          borderRadius: radius,
-          // Al aparecer la cifra cuenta desde cero; si luego cambia (un
-          // movimiento nuevo), rueda del saldo anterior al nuevo.
-          child: MoneyText(
-            total,
-            currency,
-            key: ValueKey('home-count:$currency'),
-            size: _size,
-            weight: _weight,
-            color: foreground,
-            softColor: soft,
-            negativeColor: colors.negative,
-            hidden: hidden,
-            countOnAppear: true,
-            semanticsPrefix: 'Saldo total',
-            spacedSymbol: true,
+        Sinks(
+          child: InkWell(
+            onTap: onOpenAccounts,
+            borderRadius: radius,
+            // Al aparecer la cifra cuenta desde cero; si luego cambia (un
+            // movimiento nuevo), rueda del saldo anterior al nuevo.
+            child: MoneyText(
+              total,
+              currency,
+              key: ValueKey('home-count:$currency'),
+              size: _size,
+              weight: _weight,
+              color: foreground,
+              softColor: soft,
+              negativeColor: colors.negative,
+              hidden: hidden,
+              countOnAppear: true,
+              semanticsPrefix: 'Saldo total',
+              spacedSymbol: true,
+            ),
           ),
         ),
       ],

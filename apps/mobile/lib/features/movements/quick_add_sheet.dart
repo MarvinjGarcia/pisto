@@ -30,6 +30,8 @@ import 'movement_repository.dart';
 import 'movement_saved.dart';
 import 'movement_type_selector.dart';
 import 'note_suggestions.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Abre la hoja para registrar. Devuelve `true` si se guardó algo.
 ///
@@ -54,7 +56,7 @@ Future<bool?> showQuickAdd(
   VoidCallback? onFirstMovement,
   ValueChanged<SavedMovement>? onSaved,
   VoidCallback? onBatch,
-}) => showModalBottomSheet<bool>(
+}) => showPistoSheet<bool>(
   context: context,
   isScrollControlled: true,
   // Una hoja alta sobre la app, con la app atenuada detrás: se ve de dónde se
@@ -1571,40 +1573,42 @@ class _DetailPill extends StatelessWidget {
             Flexible(
               child: Semantics(
                 button: true,
-                child: InkWell(
-                  onTap: onTap,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      12,
-                      10,
-                      clear == null ? 14 : 4,
-                      10,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(icon, size: quiet ? 15 : 17, color: ink),
-                        SizedBox(width: quiet ? 5 : 7),
-                        Flexible(
-                          child: Text(
-                            label,
-                            semanticsLabel: semanticLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: ink,
+                child: Sinks(
+                  child: InkWell(
+                    onTap: onTap,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        12,
+                        10,
+                        clear == null ? 14 : 4,
+                        10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: quiet ? 15 : 17, color: ink),
+                          SizedBox(width: quiet ? 5 : 7),
+                          Flexible(
+                            child: Text(
+                              label,
+                              semanticsLabel: semanticLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: ink,
+                              ),
                             ),
                           ),
-                        ),
-                        if (menu) ...[
-                          const SizedBox(width: 5),
-                          Icon(
-                            LucideIcons.chevronDown,
-                            size: 15,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          if (menu) ...[
+                            const SizedBox(width: 5),
+                            Icon(
+                              LucideIcons.chevronDown,
+                              size: 15,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -1613,14 +1617,16 @@ class _DetailPill extends StatelessWidget {
             if (clear != null)
               Tooltip(
                 message: 'Quitar nota',
-                child: InkWell(
-                  onTap: clear,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 12, 12, 12),
-                    child: Icon(
-                      LucideIcons.x,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
+                child: Sinks(
+                  child: InkWell(
+                    onTap: clear,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 12, 12, 12),
+                      child: Icon(
+                        LucideIcons.x,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),

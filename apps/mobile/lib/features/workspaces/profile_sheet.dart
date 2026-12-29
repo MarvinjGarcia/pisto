@@ -7,6 +7,7 @@ import '../profile/profile_screen.dart';
 import '../settings/settings_repository.dart';
 import 'finance_repository.dart';
 import 'space_style.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Lo que se eligió en [ProfileSheet]: se hace al cerrarse.
 enum ProfileChoice { profile, space, signOut }
@@ -129,34 +130,36 @@ class _Person extends StatelessWidget {
           child: Semantics(
             button: true,
             hint: 'Abrir mi perfil',
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => Navigator.pop(context, ProfileChoice.profile),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: theme.textTheme.titleMedium,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (email != null && title != email)
+            child: Sinks(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => Navigator.pop(context, ProfileChoice.profile),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              email!,
-                              style: theme.textTheme.bodySmall,
+                              title,
+                              style: theme.textTheme.titleMedium,
                               overflow: TextOverflow.ellipsis,
                             ),
-                        ],
+                            if (email != null && title != email)
+                              Text(
+                                email!,
+                                style: theme.textTheme.bodySmall,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Icon(LucideIcons.chevronRight),
-                  ],
+                      const SizedBox(width: 8),
+                      const Icon(LucideIcons.chevronRight),
+                    ],
+                  ),
                 ),
               ),
             ),
