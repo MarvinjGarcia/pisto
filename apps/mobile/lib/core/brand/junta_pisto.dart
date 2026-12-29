@@ -526,7 +526,7 @@ class _JuntaPistoGameState extends State<JuntaPistoGame>
         : model.doubled
         ? 'Esquiva las facturas o pierdes la racha'
         : model.sawReceipt
-        ? 'Esquiva las facturas: restan'
+        ? 'Esquiva las facturas, que restan'
         : 'Junta $_streakGoal seguidas y valen doble';
     return timed ? 'Quedan $_left s · $tip' : tip;
   }
@@ -572,7 +572,7 @@ class _JuntaPistoGameState extends State<JuntaPistoGame>
       container: true,
       label: widget.round != null
           ? 'Mueve la alcancía para juntar monedas.'
-          : 'Juego opcional mientras Pisto despierta: mueve la alcancía '
+          : 'Juego opcional mientras Pisto despierta. Mueve la alcancía '
                 'para juntar monedas.',
       child: Column(
         children: [

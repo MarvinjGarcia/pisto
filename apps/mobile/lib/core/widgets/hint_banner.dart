@@ -13,7 +13,7 @@ class HintBanner extends StatelessWidget {
     required this.title,
     required this.message,
     required this.onTap,
-    this.icon = LucideIcons.sparkles,
+    this.icon = LucideIcons.lightbulb,
     this.onDismiss,
     this.dismissLabel = 'Quitar aviso',
   });

@@ -51,21 +51,6 @@ String formatDateTime(DateTime date) {
   return DateFormat('d MMM y, h:mm a', appLocale).format(date);
 }
 
-/// «may 2026» a partir de un mes `YYYY-MM` de la API; si no se reconoce, lo
-/// devuelve tal cual.
-String formatMonth(String month) {
-  _ensure();
-  final parsed = DateTime.tryParse('$month-01');
-  return parsed == null ? month : DateFormat('MMM y', appLocale).format(parsed);
-}
-
-/// «1 may 2026» a partir de una fecha `YYYY-MM-DD` de la API; si no se
-/// reconoce, la devuelve tal cual.
-String formatApiDay(String day) {
-  final parsed = DateTime.tryParse(day);
-  return parsed == null ? day : formatDay(parsed);
-}
-
 /// «oct» (mes abreviado, sin año).
 String formatMonthShort(DateTime date) {
   _ensure();

@@ -306,7 +306,7 @@ void main() {
     expect(await privacy.sameIn('a', ['two']), isFalse);
     await tester.tap(find.text(all));
     await tester.pumpAndSettle();
-    expect(find.text('Listo: igual en tus 3 espacios.'), findsOneWidget);
+    expect(find.text('Quedó igual en tus 3 espacios.'), findsOneWidget);
     expect(find.text(all), findsNothing);
     for (final space in ['two', 'three']) {
       await privacy.useWorkspace('a', space);
@@ -407,7 +407,7 @@ void main() {
     await tester.tap(find.text('Cerrar en los demás'));
     await tester.pumpAndSettle();
     expect(find.textContaining('No pudimos cerrar'), findsOneWidget);
-    expect(find.textContaining('Listo'), findsNothing);
+    expect(find.textContaining('solo está abierta'), findsNothing);
     auth.failOthers = false;
     await tester.tap(row);
     await tester.pumpAndSettle();
@@ -415,7 +415,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(auth.othersClosed, 1);
     expect(auth.userId, 'a', reason: 'aquí se sigue dentro');
-    expect(find.textContaining('solo sigue abierta aquí'), findsOneWidget);
+    expect(
+      find.text('Tu cuenta ya solo está abierta en este teléfono.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('at 200 % on a narrow phone nothing splits or overflows', (

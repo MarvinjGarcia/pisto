@@ -346,8 +346,8 @@ class RutaBoard extends PuzzleBoard {
       keep == 0 && removed == 0
           ? 'Se empieza en la moneda 1.'
           : removed == 0
-          ? 'Vas bien: sigue por aquí.'
-          : 'Por ahí ya no se podía terminar: quité '
+          ? 'Vas bien, sigue por aquí.'
+          : 'Por ahí ya no se podía terminar, así que quité '
                 '${removed == 1 ? '1 casilla' : '$removed casillas'}.',
     );
   }

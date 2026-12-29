@@ -23,15 +23,4 @@ void main() {
     expect(text, startsWith('9 oct 2026, 5:05'));
     expect(text, isNot(contains('2026-10-09')));
   });
-
-  test('formatMonth turns a YYYY-MM month into a short Spanish month', () {
-    expect(formatMonth('2026-05'), 'may 2026');
-    expect(formatMonth('2026-12'), 'dic 2026');
-  });
-
-  test('formatApiDay formats YYYY-MM-DD and keeps unknown input untouched', () {
-    expect(formatApiDay('2025-05-01'), '1 may 2025');
-    expect(formatApiDay('no-es-fecha'), 'no-es-fecha');
-    expect(formatMonth('desconocido'), 'desconocido');
-  });
 }

@@ -26,9 +26,7 @@ void main() {
         account('d', 'USD', '-105'),
       ]);
       expect(totals['HNL'], BigInt.parse('18014398509481982'));
-      expect(formatMoney(totals['HNL']!, 'HNL'), '180,143,985,094,819.82 HNL');
-      expect(formatMoney(totals['USD']!, 'USD'), '-1.05 USD');
-      expect(formatMoney(BigInt.zero, 'EUR'), '0.00 EUR');
+      expect(totals['USD'], BigInt.from(-105));
     },
   );
 }

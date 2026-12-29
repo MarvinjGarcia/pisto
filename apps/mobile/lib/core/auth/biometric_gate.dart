@@ -98,7 +98,7 @@ class _BiometricGateState extends State<BiometricGate>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('No pudimos cerrar sesión. Intenta nuevamente.'),
+            content: Text('No pudimos cerrar sesión. Inténtalo de nuevo.'),
           ),
         );
       }
@@ -177,7 +177,7 @@ class _BiometricGateState extends State<BiometricGate>
       const SizedBox(height: 12),
       const Text(
         'Entrarás otra vez con tu correo y tu contraseña. El bloqueo quedará '
-        'apagado: puedes activarlo de nuevo en Más → Seguridad.',
+        'apagado y puedes activarlo de nuevo en Más → Seguridad.',
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 20),
@@ -196,9 +196,9 @@ class _BiometricGateState extends State<BiometricGate>
     LockIssue.unavailable =>
       'Este teléfono ya no tiene ${PhoneUnlock.neither}. Actívalo en sus '
           'ajustes o vuelve a iniciar sesión.',
-    LockIssue.rejected => 'No se confirmó tu identidad. Inténtalo otra vez.',
+    LockIssue.rejected => 'No se confirmó tu identidad. Inténtalo de nuevo.',
     LockIssue.tooMany =>
-      'Demasiados intentos. Espera un momento y vuelve a probar.',
+      'Demasiados intentos. Espera un momento e inténtalo de nuevo.',
     LockIssue.failed =>
       'No pudimos verificar tu identidad. Reintenta o vuelve a iniciar sesión.',
     LockIssue.unreadable =>

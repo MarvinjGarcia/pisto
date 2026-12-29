@@ -114,7 +114,7 @@ class SeasonPicker extends StatelessWidget {
     'patrio' => LucideIcons.flag,
     'navidad' => LucideIcons.treePine,
     'verano' => LucideIcons.sun,
-    _ => LucideIcons.sparkles,
+    _ => LucideIcons.partyPopper,
   };
 
   /// Qué hace «Automática»: si está puesta, qué toca hoy y hasta cuándo.

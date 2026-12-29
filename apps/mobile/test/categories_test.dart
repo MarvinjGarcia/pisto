@@ -549,7 +549,7 @@ void main() {
       server.saveErrors.addAll([offline, offline]);
       await tester.tap(find.text('Aplicar 2 cambios'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('No se pudo guardar'), findsNWidgets(2));
+      expect(find.textContaining('No pudimos guardarlo'), findsNWidgets(2));
       await tap(tester, find.text('Gasolina'));
       expect(find.byType(IconChoices), findsNothing);
       expect(server.writes, hasLength(3));

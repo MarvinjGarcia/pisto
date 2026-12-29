@@ -31,11 +31,11 @@ class ShieldCard extends StatelessWidget {
       'Este teléfono no tiene ${PhoneUnlock.neither}. Actívalo en sus ajustes '
           'y vuelve aquí.',
     LockIssue.rejected =>
-      'No se confirmó tu identidad: el bloqueo sigue como estaba.',
+      'No se confirmó tu identidad. El bloqueo sigue como estaba.',
     LockIssue.tooMany =>
-      'Demasiados intentos. Espera un momento y vuelve a probar.',
+      'Demasiados intentos. Espera un momento e inténtalo de nuevo.',
     LockIssue.failed || LockIssue.unreadable =>
-      'No pudimos cambiar el bloqueo. Inténtalo otra vez.',
+      'No pudimos cambiar el bloqueo. Inténtalo de nuevo.',
   };
 
   static (String, String) _away(int minutes) => switch (minutes) {

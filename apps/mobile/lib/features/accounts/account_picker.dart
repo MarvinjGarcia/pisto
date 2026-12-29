@@ -54,7 +54,7 @@ class _AccountPickerSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+            padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
             child: Row(
               children: [
                 Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
@@ -64,15 +64,6 @@ class _AccountPickerSheet extends StatelessWidget {
                   icon: const Icon(LucideIcons.x),
                 ),
               ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: Text(
-              'El icono y el color dependen del tipo configurado en cada cuenta.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
             ),
           ),
           Expanded(

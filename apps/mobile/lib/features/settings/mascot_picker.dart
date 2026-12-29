@@ -50,7 +50,7 @@ class MascotPicker extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               current == null
-                  ? 'Sin mascota: los avisos quedan solo con texto.'
+                  ? 'Sin mascota, los avisos quedan solo con texto.'
                   : '${current.label}: ${current.description}. Aparece cuando '
                         'no hay datos, si algo falla y al celebrar.',
               style: theme.textTheme.bodySmall?.copyWith(

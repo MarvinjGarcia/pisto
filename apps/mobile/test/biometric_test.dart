@@ -166,7 +166,7 @@ void main() {
     expect(prefs.values['user'], true);
     expect(auth.userId, 'user');
     expect(
-      find.text('No pudimos cerrar sesión. Intenta nuevamente.'),
+      find.text('No pudimos cerrar sesión. Inténtalo de nuevo.'),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox());

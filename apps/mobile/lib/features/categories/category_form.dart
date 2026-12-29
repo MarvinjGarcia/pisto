@@ -196,8 +196,8 @@ class _CategoryFormState extends State<CategoryForm> {
         _error = rejected
             ? (cause as ApiException).message
             : creating
-            ? 'No sabemos si llegó a crearse. Reintenta: con los mismos datos no se duplica.'
-            : 'No pudimos confirmarlo. Revisa tu conexión e inténtalo otra vez.';
+            ? 'No sabemos si llegó a crearse. Si reintentas con los mismos datos, no se duplica.'
+            : 'No pudimos confirmarlo. Revisa tu conexión e inténtalo de nuevo.';
       });
     } finally {
       if (mounted) setState(() => _busy = false);

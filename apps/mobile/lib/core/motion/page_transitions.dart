@@ -191,8 +191,8 @@ class _Grow extends StatelessWidget {
 /// **entra desde su lado** (la derecha si está más a la derecha en la barra)
 /// cruzando toda la pantalla mientras la anterior sale por el otro. Van pegadas,
 /// así que nunca hay un cuadro en blanco ni dos contenidos encimados. Las demás
-/// siguen vivas pero ocultas, sin pintar ni animar. Con «reducir animaciones»
-/// se cambia sin más.
+/// siguen vivas pero ocultas, sin pintar ni animar, y tampoco se rehacen: se
+/// ponen al día al volver a verlas. Con «reducir animaciones» se cambia sin más.
 class TabSwitcher<T extends Object> extends StatefulWidget {
   const TabSwitcher({
     super.key,
@@ -227,6 +227,19 @@ class _TabSwitcherState<T extends Object> extends State<TabSwitcher<T>>
   T? _from;
   double _side = 1;
 
+  /// Cada pestaña tal como se dibujó la última vez que se vio.
+  final _kept = <T, Widget>{};
+
+  /// Una pestaña oculta se queda como estaba: rehacerla cada vez que cambia
+  /// algo fuera cuesta lo mismo que una visible y no se ve. Con otra clave (otro
+  /// espacio, otro filtro) sí se cambia, porque es otra pantalla.
+  Widget _pageFor(T tab, Widget page) {
+    final visible = tab == widget.current || tab == _from;
+    final kept = _kept[tab];
+    if (!visible && kept != null && Widget.canUpdate(kept, page)) return kept;
+    return _kept[tab] = page;
+  }
+
   @override
   void didUpdateWidget(covariant TabSwitcher<T> old) {
     super.didUpdateWidget(old);
@@ -253,13 +266,16 @@ class _TabSwitcherState<T extends Object> extends State<TabSwitcher<T>>
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      for (final MapEntry(key: tab, value: page) in widget.pages.entries)
-        _layer(tab, page),
-    ],
-  );
+  Widget build(BuildContext context) {
+    _kept.removeWhere((tab, _) => !widget.pages.containsKey(tab));
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final MapEntry(key: tab, value: page) in widget.pages.entries)
+          _layer(tab, _pageFor(tab, page)),
+      ],
+    );
+  }
 
   Widget _layer(T tab, Widget page) {
     final entering = tab == widget.current;

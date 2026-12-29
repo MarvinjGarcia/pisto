@@ -1,8 +1,4 @@
-import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
@@ -15,6 +11,8 @@ import 'package:money_manager/features/movements/quick_add_sheet.dart';
 import 'amount_helpers.dart';
 import 'movement_flow_test.dart' show FlowFinance;
 import 'movements_test.dart' show FakeMovements, space;
+
+import 'capture_helpers.dart';
 
 int _serial = 0;
 
@@ -211,23 +209,9 @@ void main() {
       if (fill) await fillMovement(tester, amount: '25');
     }
 
-    /// Con `--dart-define=NOTE_CAPTURES=<carpeta>` guarda la imagen para
-    /// revisarla; sin él no hace nada.
-    Future<void> capture(WidgetTester tester, String name) async {
-      const directory = String.fromEnvironment('NOTE_CAPTURES');
-      if (directory.isEmpty) return;
-      await tester.runAsync(() async {
-        final boundary = tester.renderObject<RenderRepaintBoundary>(
-          find.byKey(canvas),
-        );
-        final image = await boundary.toImage();
-        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        await Directory(directory).create(recursive: true);
-        await File('$directory/$name.png')
-            .writeAsBytes(bytes!.buffer.asUint8List());
-        image.dispose();
-      });
-    }
+    /// Con `--dart-define=PISTO_CAPTURES=<carpeta>` guarda la imagen para mirarla.
+    Future<void> capture(WidgetTester tester, String name) =>
+        saveCapture(tester, find.byKey(canvas), 'notas-sugeridas/$name');
 
     /// Una nota que se ofrece bajo el importe.
     Finder chip(String label) => find.byKey(noteSuggestionKey(label));

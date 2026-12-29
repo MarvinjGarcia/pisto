@@ -165,6 +165,31 @@ void main() {
       wait.dispose();
     });
 
+    testWidgets('a wait told on the whole screen is not told again', (
+      tester,
+    ) async {
+      final warmup = ServerWarmup();
+      final wait = HomeWait(warmup)..covered(true);
+      addTearDown(wait.dispose);
+      warmup.markSleeping();
+      expect(wait.stage, WaitStage.none);
+      expect(wait.shown, isFalse);
+      // Se pidió ver lo guardado: ahora la cuenta la tarjeta.
+      wait.covered(false);
+      expect(wait.stage, WaitStage.asleep);
+      expect(wait.shown, isTrue);
+
+      // Tapada otra vez y el servidor contesta: no queda bostezo que enseñar.
+      wait.covered(true);
+      expect(wait.stage, WaitStage.none);
+      warmup.markAwake();
+      wait.covered(false);
+      expect(wait.stage, WaitStage.none);
+      await tester.pump(const Duration(seconds: 5));
+      expect(wait.stage, WaitStage.none);
+      expect(wait.shown, isFalse);
+    });
+
     testWidgets('an error of its own leaves no room for the card', (
       tester,
     ) async {

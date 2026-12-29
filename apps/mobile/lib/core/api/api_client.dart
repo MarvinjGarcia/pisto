@@ -131,37 +131,37 @@ class ApiClient {
       }
       if (response.statusCode == 401) {
         throw const ApiException(
-          'Tu sesión no es válida. Cierra sesión y vuelve a ingresar.',
+          'Tu sesión ya no es válida. Cierra sesión y vuelve a entrar.',
           status: 401,
         );
       }
       if (response.statusCode == 403) {
         throw const ApiException(
-          'No tienes permiso para esta operación.',
+          'No tienes permiso para hacer esto.',
           status: 403,
         );
       }
       if (response.statusCode == 404) {
         throw const ApiException(
-          'No encontramos el registro o espacio solicitado.',
+          'No encontramos lo que buscabas. Puede que ya no exista.',
           status: 404,
         );
       }
       if (response.statusCode == 400) {
         throw const ApiException(
-          'Revisa los datos y el formato de los campos.',
+          'Algún dato no se aceptó. Revísalos e inténtalo de nuevo.',
           status: 400,
         );
       }
       if (response.statusCode == 409) {
         throw const ApiException(
-          'El registro cambió o el intento entra en conflicto. Actualiza la lista antes de continuar.',
+          'Esto cambió mientras lo editabas. Actualiza la lista antes de seguir.',
           status: 409,
         );
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ApiException(
-          'No pudimos completar la operación. Intenta nuevamente.',
+          'No pudimos hacerlo. Inténtalo de nuevo.',
           status: response.statusCode,
         );
       }
@@ -173,14 +173,14 @@ class ApiClient {
     } on TimeoutException {
       throw ApiException(
         method.toUpperCase() == 'GET'
-            ? 'No pudimos conectar con el servidor. Revisa tu conexión e inténtalo nuevamente.'
-            : 'No pudimos confirmar la operación. Revisa la lista antes de intentar guardar nuevamente.',
+            ? 'No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.'
+            : 'No sabemos si se guardó. Revisa la lista antes de guardar otra vez.',
       );
     } catch (_) {
       throw ApiException(
         method.toUpperCase() == 'GET'
-            ? 'No pudimos conectar con el servidor. Revisa tu conexión e inténtalo nuevamente.'
-            : 'No pudimos confirmar la operación. Revisa la lista antes de intentar guardar nuevamente.',
+            ? 'No pudimos conectar. Revisa tu conexión e inténtalo de nuevo.'
+            : 'No sabemos si se guardó. Revisa la lista antes de guardar otra vez.',
       );
     } finally {
       if (read) _releaseRead();

@@ -418,8 +418,8 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
       setState(() {
         _error = error is ApiException
             ? '${error.message.trim().replaceFirst(RegExp(r'[.\s]*$'), '')}. '
-                  'Lo guardado se queda; reintenta lo que falta.'
-            : 'No pudimos guardar todos. Lo guardado se queda; reintenta lo que falta.';
+                  'Lo guardado se queda. Reintenta lo que falta.'
+            : 'No pudimos guardar todos. Lo guardado se queda. Reintenta lo que falta.';
       });
     } finally {
       if (mounted) {
@@ -555,7 +555,7 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Escribe uno por línea: el importe y en qué fue. Pisto entiende la '
+          'Escribe uno por línea, con el importe y en qué fue. Pisto entiende la '
           'fecha y sugiere la categoría.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: scheme.onSurfaceVariant,
@@ -671,7 +671,7 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
           child: Text(
             key: ValueKey(missing),
             missing == 0
-                ? 'Toca uno para corregirlo. Las categorías con ✦ las sugirió Pisto.'
+                ? 'Toca uno para corregirlo.'
                 : 'Falta la categoría de $missing. Toca para elegirla.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: missing == 0
@@ -910,7 +910,7 @@ class _Tips extends StatelessWidget {
     final tips = [
       ('85 uber', 'importe y en qué fue'),
       ('ayer 800 gasolina', 'hoy, ayer, antier, «12/12» o «12 dic»'),
-      ('lunes', 'sola en su línea: las de abajo son de ese día'),
+      ('lunes', 'sola en su línea, y las de abajo son de ese día'),
       ('+12000 sueldo', 'con «+» es un ingreso'),
     ];
     return Column(
@@ -1123,7 +1123,7 @@ class _ItemRow extends StatelessWidget {
                       Text(
                         missing
                             ? 'Elige la categoría'
-                            : '${category!.name}${item.guessed ? ' ✦' : ''}',
+                            : '${category!.name}${item.guessed ? ' · sugerida' : ''}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(

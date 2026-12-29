@@ -155,7 +155,7 @@ class _SpaceFormState extends State<SpaceForm> {
         _unsure =
             !rejected ||
             (_unsure && ![400, 422].contains((cause as ApiException).status));
-        _error = rejected ? _text(cause, 'No pudimos crear el espacio.') : 'No sabemos si llegó a crearse. Reintenta: con los mismos datos no se duplica.';
+        _error = rejected ? _text(cause, 'No pudimos crear el espacio.') : 'No sabemos si llegó a crearse. Si reintentas con los mismos datos, no se duplica.';
       });
       return null;
     }
@@ -171,7 +171,7 @@ class _SpaceFormState extends State<SpaceForm> {
       if (_protect != _protected) {
         setState(
           () => _protectError =
-              protection.message ?? 'No se confirmó. Inténtalo otra vez.',
+              protection.message ?? 'No se confirmó. Inténtalo de nuevo.',
         );
         return null;
       }
@@ -345,9 +345,9 @@ class _SpaceFormState extends State<SpaceForm> {
   /// otra, se ve la suya y se dice qué pasa con ella.
   List<Widget> _money(ThemeData theme, TextStyle? muted) {
     final note = !accountCurrencies.contains(_currency)
-        ? 'Todavía no se pueden crear cuentas en $_currency. Mejor una de las otras.'
+        ? 'Aún no se pueden crear cuentas en $_currency. Mejor una de las otras.'
         : !_creating && _currency != _firstCurrency
-        ? 'Tus saldos no se convierten: cada cuenta sigue en su moneda.'
+        ? 'Tus saldos no se convierten. Cada cuenta sigue en su moneda.'
         : null;
     return [
       Text(

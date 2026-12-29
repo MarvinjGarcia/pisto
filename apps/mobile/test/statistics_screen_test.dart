@@ -137,7 +137,16 @@ void main() {
       expect(chart.previous![27], BigInt.from(15000));
       expect(chart.previous!.last, BigInt.from(105000));
       expect(chart.length, 31);
-      expect(find.text('línea punteada: noviembre'), findsOneWidget);
+      // Bajo la gráfica, una muestra de la línea punteada y de quién es.
+      final legend = find.text('noviembre');
+      expect(legend, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.ancestor(of: legend, matching: find.byType(Row)).first,
+          matching: find.byType(CustomPaint),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a past month goes whole against whole', (tester) async {

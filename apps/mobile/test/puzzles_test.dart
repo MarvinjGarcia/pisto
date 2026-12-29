@@ -105,7 +105,7 @@ void main() {
 
       expect(next({7: i, 8: i}), [
         6,
-        'En la fila 2 hay dos ingresos juntos: al lado va un gasto.',
+        'En la fila 2 hay dos ingresos juntos, así que al lado va un gasto.',
         {7, 8},
       ]);
       expect(next({2: e, 14: e}), [
@@ -115,7 +115,10 @@ void main() {
       ]);
       final [cell, message, _] = next({0: i, 1: e, 2: e, 3: i, 4: e});
       expect(cell, 5);
-      expect(message, 'La fila 1 ya tiene sus 3 gastos: aquí va un ingreso.');
+      expect(
+        message,
+        'La fila 1 ya tiene sus 3 gastos, así que aquí va un ingreso.',
+      );
       expect(EquilibrioPuzzle.next(row({})), isNull);
     });
 
@@ -320,7 +323,7 @@ void main() {
         if (alive) {
           kept++;
           expect(hint.removed, 0, reason: '$seed');
-          expect(hint.message, 'Vas bien: sigue por aquí.');
+          expect(hint.message, 'Vas bien, sigue por aquí.');
         } else {
           cut++;
           expect(hint.removed, greaterThan(0), reason: '$seed');

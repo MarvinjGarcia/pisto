@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../api/server_warmup.dart';
 import '../mascot/mascot.dart';
 import '../motion/flight.dart';
+import '../motion/haptics.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.g.dart';
 import '../widgets/pisto_loader.dart';
@@ -483,11 +484,25 @@ class PistoLoadingView extends StatefulWidget {
     this.exit,
     this.logoTarget,
     this.game,
+    this.onPlay,
+    this.onPeek,
+    this.returning = false,
   });
   final bool slow;
 
   /// Lo que se juega en la espera larga; por omisión, «Junta pisto».
   final WaitingGame? game;
+
+  /// Con la app ya abierta detrás ([BootCurtain]): «Jugar mientras» abre los
+  /// juegos de la app en vez de ponerlos aquí, y se ofrecen siempre.
+  final VoidCallback? onPlay;
+
+  /// «Ver lo guardado»: deja la espera para ver lo último que llegó.
+  final VoidCallback? onPeek;
+
+  /// La app ya se estaba usando cuando el servidor se durmió: al despertar no
+  /// se abre la billetera, se sigue donde se iba.
+  final bool returning;
 
   /// La salida hacia Inicio, en la cortina del arranque ([BootCurtain]): el
   /// logotipo sube a su sitio, el mensaje se apaga y las tarjetas suben.
@@ -572,7 +587,7 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
     // La cortina ya tiene los datos detrás.
     _Stage.almost => (
       widget.exit == null ? WakingText.awake : '¡Listo!',
-      'Abriendo tu billetera…',
+      widget.returning ? WakingText.awake : 'Abriendo tu billetera…',
     ),
   };
 
@@ -603,6 +618,8 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
   /// Se pidió jugar aquí, o ya se jugaba en la pantalla de espera anterior. Si
   /// el servidor contesta sigue hasta que la pantalla se descarte.
   bool _showGame(BuildContext context, BoxConstraints box) {
+    // Con la app detrás se juega en los juegos de siempre, no aquí.
+    if (widget.onPlay != null) return false;
     if (!_canPlay(context, box)) return false;
     if (!_waiting && _stage != _Stage.almost) return false;
     return _wantsGame ||
@@ -811,14 +828,43 @@ class _PistoLoadingViewState extends State<PistoLoadingView> {
                   width: 220,
                   child: WaitBar(value: _progress, color: _tone(theme)),
                 ),
-              if (_waiting && _canPlay(context, box)) ...[
-                const SizedBox(height: 14),
-                PlayWhileWaiting(
-                  large: true,
-                  label: 'Jugar mientras',
-                  onPressed: () => setState(() => _wantsGame = true),
+              // Con la app detrás, al contestar los botones se apagan pero
+              // conservan su sitio: el «¡Listo!» no da un salto.
+              if (widget.onPlay != null || _waiting)
+                Visibility(
+                  visible: _waiting,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.onPlay != null || _canPlay(context, box)) ...[
+                        const SizedBox(height: 14),
+                        PlayWhileWaiting(
+                          large: true,
+                          label: 'Jugar mientras',
+                          onPressed:
+                              widget.onPlay ??
+                              () => setState(() => _wantsGame = true),
+                        ),
+                      ],
+                      if (widget.onPeek != null) ...[
+                        const SizedBox(height: 2),
+                        TextButton(
+                          onPressed: () {
+                            Haptics.selection();
+                            widget.onPeek!();
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          child: const Text('Ver lo guardado'),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ],
             ],
           ],
         ),

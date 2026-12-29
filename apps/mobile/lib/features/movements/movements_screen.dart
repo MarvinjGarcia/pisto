@@ -817,7 +817,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
               ? EmptyState(
                   compact: true,
                   title: 'No encontramos movimientos con «${_filters.query}».',
-                  message: 'Prueba con otra palabra: se busca en la nota, la categoría y la cuenta.',
+                  message: 'Prueba con otra palabra. Se busca en la nota, la categoría y la cuenta.',
                   actionLabel: 'Borrar búsqueda',
                   onAction: _clearSearch,
                 )
@@ -833,8 +833,8 @@ class _MovementsScreenState extends State<MovementsScreen> {
                   mascot: MascotPose.hello,
                   title: 'Aún no hay movimientos',
                   message: widget.workspace.canWrite
-                      ? 'Registra tu primer gasto o ingreso con el botón «+». Aquí aparecerán agrupados por día.'
-                      : 'Cuando alguien registre movimientos en este espacio, aparecerán aquí agrupados por día.',
+                      ? 'Registra tu primer gasto o ingreso con el botón «+».'
+                      : 'Cuando alguien registre movimientos en este espacio, aparecerán aquí.',
                 ),
       ],
     );

@@ -117,7 +117,7 @@ Future<bool> confirmCancelMovement(BuildContext context) async =>
       builder: (context) => AlertDialog(
         title: const Text('Anular movimiento'),
         content: const Text(
-          'Se revertirá su efecto en los saldos. El registro permanecerá en el historial. ¿Continuar?',
+          'Los saldos vuelven a como estaban antes. El movimiento se queda en el historial.',
         ),
         actions: [
           TextButton(
@@ -153,7 +153,7 @@ String movementErrorText(Object error) => error is ApiException
 /// Por qué no se pudo restaurar un movimiento anulado.
 String restoreFailure(Object error) =>
     error is ApiException && error.status == 400
-    ? 'No se pudo restaurar: la cuenta del movimiento está archivada. Restáurala desde Cuentas.'
+    ? 'No pudimos restaurarlo porque su cuenta está archivada. Restáurala desde Cuentas.'
     : 'No pudimos deshacer la anulación. Revisa la lista antes de reintentar.';
 
 /// Las correcciones y anulaciones de un movimiento.

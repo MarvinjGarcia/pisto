@@ -382,7 +382,7 @@ class _AccountFormState extends State<AccountForm> {
         _original = fresh;
         _error = _hidden
             ? 'El saldo cambió mientras editabas. Revísalo y guarda otra vez.'
-            : 'El saldo cambió mientras editabas: ahora es ${formatAmount(fresh.balance, _currency)}. Revisa el ajuste y guarda otra vez.';
+            : 'El saldo cambió mientras editabas y ahora es ${formatAmount(fresh.balance, _currency)}. Revisa el ajuste y guarda otra vez.';
       }
     });
   }
@@ -607,13 +607,6 @@ class _AccountFormState extends State<AccountForm> {
                                     color: theme.colorScheme.error,
                                   ),
                                 ),
-                              ),
-                            ),
-                          if (_attempt != null && !_busy)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 12),
-                              child: Text(
-                                'El reintento conserva los mismos datos.',
                               ),
                             ),
                         ],
@@ -850,7 +843,7 @@ class _AccountFormState extends State<AccountForm> {
                 // Oculto y vacío es «déjalo como está».
                 validator: (value) =>
                     !_creating && !_hidden && (value ?? '').isEmpty
-                    ? 'Escribe cuánto hay; si no hay nada, 0.'
+                    ? 'Escribe cuánto hay. Si no hay nada, pon 0.'
                     : null,
               ),
             ),

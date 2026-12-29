@@ -71,7 +71,7 @@ class HomeWait extends ChangeNotifier {
   bool get onScreen => _shown && _inSight;
 
   bool _atTop = true, _inSight = true;
-  bool _loading = false, _failed = false, _blocked = false;
+  bool _loading = false, _failed = false, _blocked = false, _covered = false;
 
   /// Lo último falló, pero el servidor sí contestó: no es la conexión.
   bool get answered => _answered && !warmup.sleeping;
@@ -118,6 +118,20 @@ class HomeWait extends ChangeNotifier {
     _sync();
   }
 
+  /// La espera se está contando a pantalla completa, encima de Inicio: la
+  /// tarjeta no la repite. Al descubrirse con el servidor aún dormido (se pidió
+  /// ver lo guardado) la cuenta ella; si ya contestó, no hay nada que contar.
+  void covered(bool on) {
+    if (_covered == on) return;
+    _covered = on;
+    if (!on) {
+      _patienceTimer?.cancel();
+      _patienceTimer = null;
+      _impatient = false;
+    }
+    _sync();
+  }
+
   /// Cuánto se bajó por la lista de Inicio.
   void scrolled(double offset) {
     final top = offset < 24, seen = offset < 120;
@@ -135,7 +149,7 @@ class HomeWait extends ChangeNotifier {
   }
 
   WaitStage _next() {
-    if (_blocked) return WaitStage.none;
+    if (_blocked || _covered) return WaitStage.none;
     if (_retrying && !(_stage == WaitStage.looking && _due)) {
       return WaitStage.looking;
     }

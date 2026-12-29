@@ -1,8 +1,4 @@
-import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
@@ -14,6 +10,8 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'movements_test.dart' show FakeMovements, record;
 import 'widget_test.dart' show FakeFinance;
+
+import 'capture_helpers.dart';
 
 /// Vista previa de Movimientos con datos variados. Con
 /// `--dart-define=MOVEMENTS_CAPTURES=<carpeta>` guarda las imágenes para
@@ -154,21 +152,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> capture(WidgetTester tester, String name) async {
-    const directory = String.fromEnvironment('MOVEMENTS_CAPTURES');
-    if (directory.isEmpty) return;
-    await tester.runAsync(() async {
-      final boundary = tester.renderObject<RenderRepaintBoundary>(
-        find.byKey(canvas),
-      );
-      final image = await boundary.toImage();
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      await Directory(directory).create(recursive: true);
-      await File('$directory/$name.png')
-          .writeAsBytes(bytes!.buffer.asUint8List());
-      image.dispose();
-    });
-  }
+  /// Con `--dart-define=PISTO_CAPTURES=<carpeta>` guarda la imagen para mirarla.
+  Future<void> capture(WidgetTester tester, String name) =>
+      saveCapture(tester, find.byKey(canvas), 'movimientos/$name');
 
   for (final brightness in Brightness.values) {
     testWidgets('movements list, detail and filters in ${brightness.name}', (

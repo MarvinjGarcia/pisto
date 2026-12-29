@@ -83,7 +83,6 @@ class AboutScreen extends StatelessWidget {
         SettingsSection(
           icon: LucideIcons.shield,
           title: 'Tus datos',
-          subtitle: 'Qué guarda Pisto y dónde.',
           child: const Column(
             children: [
               _Fact(
@@ -103,7 +102,7 @@ class AboutScreen extends StatelessWidget {
           ),
         ),
         SettingsSection(
-          icon: LucideIcons.sparkles,
+          icon: LucideIcons.package,
           title: 'Hecho con',
           child: const Column(
             children: [

@@ -149,6 +149,15 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   final _homeLogoKey = GlobalKey(debugLabel: 'home-logo');
   bool _curtainChecked = false, _curtain = false;
 
+  /// La espera a pantalla completa cuando el servidor se duerme con la app ya
+  /// abierta. Al abrirla, esa espera la cuenta la cortina del arranque.
+  bool _wakeCover = false;
+
+  /// Se pidió ver lo guardado, o no hay conexión: hasta que el servidor
+  /// conteste, la espera se cuenta en la tarjeta de Inicio y no a pantalla
+  /// completa. Sin conexión no hay cuánto esperar, y lo guardado sirve más.
+  bool _waitDismissed = false;
+
   /// Los espacios, para la app y para la hoja «Tus espacios» mientras está abierta.
   final _spaceList = ValueNotifier<List<Workspace>>(const []);
   List<Workspace> get _spaces => _spaceList.value;
@@ -180,11 +189,14 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   _Tab _tab = _Tab.home;
 
   /// Pestañas cuyo contenido está desplazado (la barra muestra su línea fina).
-  final Set<_Tab> _scrolled = {};
+  ///
+  /// Esto y [_compactBar] cambian al desplazar, así que van aparte del estado:
+  /// solo se enteran las dos barras, y las pestañas no se rehacen.
+  final _scrolled = ValueNotifier<Set<_Tab>>(const {});
 
   /// Se bajó por la lista: la barra de abajo se encoge para dejar leer. [_drift]
   /// es lo recorrido desde el último cambio de sentido.
-  bool _compactBar = false;
+  final _compactBar = ValueNotifier<bool>(false);
   double _drift = 0;
 
   /// El color de la cuenta que va delante en la billetera: lo toma la barra.
@@ -243,6 +255,37 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   /// ve, pero no se abren otros módulos ni se registra (todo esperaría).
   bool get _asleep => _warmup.sleeping;
 
+  /// El servidor aún no contesta y la espera va a pantalla completa. Cuenta
+  /// también el margen del arranque, para que la cortina no se abra un momento
+  /// antes de saber que duerme.
+  bool get _silent =>
+      !_warmup.awake &&
+      !_warmup.offline &&
+      !_waitDismissed &&
+      (_warmup.sleeping || _warmup.started);
+
+  /// Pone la espera a pantalla completa si toca y le avisa a la tarjeta de
+  /// Inicio, para que no la cuente también.
+  void _syncCover() {
+    final silent = _silent;
+    final ready = !_loading && _error == null && _workspace != null;
+    if (_curtain) {
+      // En el arranque la cuenta la cortina: no hace falta otra al irse.
+      _wakeCover = false;
+    } else if (silent && _asleep && ready && _curtainChecked) {
+      _wakeCover = true;
+    }
+    _covered = silent && (_curtain || _wakeCover);
+    _wait.covered(_covered);
+  }
+
+  /// La espera se está contando a pantalla completa: ni la tarjeta de Inicio
+  /// ni la píldora de la barra la repiten por detrás.
+  bool _covered = false;
+
+  /// «Ver lo guardado», en la espera a pantalla completa.
+  void _peekSaved() => setState(() => _waitDismissed = true);
+
   DateTime get _now => widget.clock?.call() ?? DateTime.now();
 
   @override
@@ -257,6 +300,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     widget.protection?.onSelect = _switchSpace;
     widget.protection?.canSelect = _canChooseSpace;
     _warmup.addListener(_serverChanged);
+    _waitDismissed = _warmup.offline;
     _wait.addListener(_waitChanged);
     // Puede que ya durmiera antes de entrar (el bloqueo, el login).
     _waitOnScreen = _wait.onScreen;
@@ -344,6 +388,8 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _spaceList.dispose();
     _profile.dispose();
     _lastBackup.dispose();
+    _scrolled.dispose();
+    _compactBar.dispose();
     super.dispose();
   }
 
@@ -466,6 +512,15 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   void _serverChanged() {
     if (!mounted) return;
+    // Sin conexión la espera pasa a la tarjeta y ahí se queda, para que la
+    // pantalla completa no vaya y venga con una red que falla a ratos. La
+    // próxima vez que duerma vuelve a contarse en grande.
+    if (_warmup.offline) {
+      _waitDismissed = true;
+    } else if (_warmup.awake) {
+      _waitDismissed = false;
+    }
+    _syncCover();
     setState(() {});
     if (_asleep) {
       _slept = true;
@@ -644,7 +699,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
           content: Text(
-            'Este espacio es de solo lectura: no puedes registrar movimientos.',
+            'Este espacio es de solo lectura. No puedes registrar movimientos.',
           ),
         ),
       );
@@ -768,7 +823,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('No pudimos cerrar sesión. Intenta nuevamente.'),
+            content: Text('No pudimos cerrar sesión. Inténtalo de nuevo.'),
           ),
         );
       }
@@ -899,7 +954,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   /// La barra vuelve a su tamaño: se ve otra pantalla, o se sube por la lista.
   void _expandBar() {
-    _compactBar = false;
+    _compactBar.value = false;
     _drift = 0;
   }
 
@@ -1547,8 +1602,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   bool _onScroll(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
     final scrolled = scrolledPast(notification, 4);
-    if (scrolled != _scrolled.contains(_tab)) {
-      setState(() => scrolled ? _scrolled.add(_tab) : _scrolled.remove(_tab));
+    if (scrolled != _scrolled.value.contains(_tab)) {
+      final tabs = {..._scrolled.value};
+      scrolled ? tabs.add(_tab) : tabs.remove(_tab);
+      _scrolled.value = tabs;
     }
     if (notification is ScrollUpdateNotification) {
       _followScroll(notification.scrollDelta ?? 0, notification.metrics.pixels);
@@ -1562,8 +1619,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     if (delta == 0 || reduceMotion(context)) return;
     _drift = delta.sign == _drift.sign ? _drift + delta : delta;
     if (_drift.abs() < 12) return;
-    final compact = _drift > 0 && position > 36;
-    if (compact != _compactBar) setState(() => _compactBar = compact);
+    _compactBar.value = _drift > 0 && position > 36;
   }
 
   @override
@@ -1587,16 +1643,42 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     final showFab = showBar && widget.movements != null && workspace.canWrite;
     if (!_curtainChecked) {
       _curtainChecked = true;
-      _curtain = BootCurtain.claim(context);
+      _curtain = BootCurtain.claim(context, waiting: _silent);
     }
+    // Mientras el servidor no contesta, la espera va a pantalla completa: la
+    // cuenta la cortina del arranque o, con la app ya abierta, una igual.
+    _syncCover();
+    final silent = _silent;
+    final covered = _covered;
     // Siempre un Stack, con o sin cortina: al quitarla, Inicio no se reconstruye.
     return Stack(
       children: [
-        _shell(context, workspace, tabs, showBar, showFab),
+        // Lo de detrás no se ve: el lector de pantalla tampoco lo lee.
+        ExcludeSemantics(
+          excluding: covered,
+          child: _shell(context, workspace, tabs, showBar, showFab),
+        ),
+        if (!_curtain && _wakeCover)
+          Positioned.fill(
+            child: BootCurtain(
+              key: const ValueKey('wake-cover'),
+              logoTarget: _homeLogoKey,
+              warmup: _warmup,
+              waiting: silent,
+              returning: true,
+              onPlay: _playWhileWaiting,
+              onPeek: _peekSaved,
+              onDone: () => setState(() => _wakeCover = false),
+            ),
+          ),
         if (_curtain)
           Positioned.fill(
             child: BootCurtain(
               logoTarget: _homeLogoKey,
+              warmup: _warmup,
+              waiting: silent,
+              onPlay: _playWhileWaiting,
+              onPeek: _peekSaved,
               onDone: () => setState(() => _curtain = false),
             ),
           ),
@@ -1657,7 +1739,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           title: _TabTitle(
             // Solo mientras la cortina la busca: el cambio de pestaña deja
             // dos títulos a la vez y la clave no puede repetirse.
-            logoKey: _curtain ? _homeLogoKey : null,
+            logoKey: _curtain || _wakeCover ? _homeLogoKey : null,
             tab: _tab,
             title: _tab == _Tab.home ? null : _item(_tab).label,
             // El espacio se nombra solo si hay varios.
@@ -1676,7 +1758,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                   ),
             onSpace: _openSpaces,
           ),
-          bottom: TitleBarEdge(visible: _scrolled.contains(_tab)),
+          bottom: _ScrolledEdge(scrolled: _scrolled, tab: _tab),
           actions: [
             // En Inicio, el ojo para ocultar los saldos, en un círculo blanco
             // junto a la inicial, como en el diseño.
@@ -1769,33 +1851,54 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                 ),
         ),
         bottomNavigationBar: showBar
-            ? PistoNavBar(
-                items: tabs.map(_item).toList(),
-                index: tabs.indexOf(_tab),
-                onCreate: showFab && workspace != null
-                    ? () => _create(workspace)
-                    : null,
-                account: _frontAccount,
-                compact: _compactBar,
-                creating: _adding,
-                waiting: _asleep,
-                pending: switch (_queued?.tab) {
-                  final tab? => tabs.indexOf(tab),
-                  null => null,
-                },
-                pendingCreate: _createQueued,
-                note: _barNote,
-                notePose: _warmup.offline
-                    ? MascotPose.offline
-                    : MascotPose.sleep,
-                onPlay: _playWhileWaiting,
-                onDrop: _queuedText == null ? null : _dropQueued,
-                onSelected: (index) => _go(tabs[index]),
+            ? ValueListenableBuilder<bool>(
+                valueListenable: _compactBar,
+                builder: (context, compact, _) => PistoNavBar(
+                  items: tabs.map(_item).toList(),
+                  index: tabs.indexOf(_tab),
+                  onCreate: showFab && workspace != null
+                      ? () => _create(workspace)
+                      : null,
+                  account: _frontAccount,
+                  compact: compact,
+                  creating: _adding,
+                  waiting: _asleep,
+                  pending: switch (_queued?.tab) {
+                    final tab? => tabs.indexOf(tab),
+                    null => null,
+                  },
+                  pendingCreate: _createQueued,
+                  note: _covered ? null : _barNote,
+                  notePose: _warmup.offline
+                      ? MascotPose.offline
+                      : MascotPose.sleep,
+                  onPlay: _playWhileWaiting,
+                  onDrop: _queuedText == null ? null : _dropQueued,
+                  onSelected: (index) => _go(tabs[index]),
+                ),
               )
             : null,
       ),
     );
   }
+}
+
+/// La línea fina bajo la barra de arriba, para la pestaña que se ve. Escucha
+/// ella sola: al desplazar no hace falta rehacer nada más.
+class _ScrolledEdge extends StatelessWidget implements PreferredSizeWidget {
+  const _ScrolledEdge({required this.scrolled, required this.tab});
+  final ValueNotifier<Set<_Tab>> scrolled;
+  final _Tab tab;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(1);
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Set<_Tab>>(
+    valueListenable: scrolled,
+    builder: (context, scrolled, _) =>
+        TitleBarEdge(visible: scrolled.contains(tab)),
+  );
 }
 
 /// El espacio en que estás, en la barra de Más: tocarlo ofrece los demás.

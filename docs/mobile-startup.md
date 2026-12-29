@@ -38,9 +38,17 @@ letra muy grande quedan solo la mascota pequeña, el texto y la barra.
 
 La espera no dispara solicitudes adicionales. Los errores conservan el botón
 Reintentar, y si los espacios no habían cargado se vuelven a pedir solos cuando el
-servidor contesta. Quien ya abrió la app antes no pasa por aquí: ve su Inicio
-guardado con la tarjeta de espera arriba (ver «La espera del servidor» en
-`mobile-architecture.md`). La biometría sigue por encima del navegador y nunca se
+servidor contesta.
+
+Quien ya abrió la app antes tiene su Inicio guardado, pero ve la misma espera: la
+cortina del arranque (`BootCurtain`) no se abre mientras el servidor no conteste.
+Ahí «Jugar mientras» abre los juegos de siempre (Más → Juegos), que avisan cuando
+Pisto despierta, y «Ver lo guardado» abre la cortina sobre lo último que llegó,
+con la espera en una tarjeta arriba. Al contestar dice «¡Listo!» un momento y se
+abre sobre Inicio. Sin conexión no se detiene: se entra directo a lo guardado
+(ver «La espera del servidor» en `mobile-architecture.md`).
+
+La biometría sigue por encima del navegador y nunca se
 revela contenido financiero antes de desbloquear. Su pantalla usa la misma marca
 pero sin pulso de carga; los controles de desbloqueo están disponibles sin espera.
 
@@ -48,7 +56,7 @@ Colores y tipografía salen del tema existente; el logo reutiliza sus trazos
 vectoriales. «Quitar animaciones» del sistema elimina entrada, pulso y fundido.
 
 Pruebas: `flutter test test/startup_test.dart test/startup_wait_test.dart
-test/entry_motion_test.dart test/lock_cover_test.dart`. Para
+test/entry_motion_test.dart test/server_asleep_test.dart test/lock_cover_test.dart`. Para
 verlo sin esperar a un servidor dormido, la app de muestra
 (`tools/ux-audit/mobile/build.mjs`) acepta en la dirección `?in=1&asleep=60000`
 (duerme 60 s; con 0, sin conexión), `&usual=25` (lo que «suele» tardar) y

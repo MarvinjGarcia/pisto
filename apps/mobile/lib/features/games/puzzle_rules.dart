@@ -38,7 +38,7 @@ class _PuzzleRulesState extends State<PuzzleRules> {
         ),
         (
           _Glyph.ring(scheme.onSurface),
-          'Las monedas con borde vienen dadas: esas no cambian.',
+          'Las monedas con borde vienen dadas y no cambian.',
         ),
       ],
       PuzzleGame.ruta => [

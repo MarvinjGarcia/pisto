@@ -104,11 +104,3 @@ const timezoneCatalog = <TimezoneInfo>[
   TimezoneInfo('Pacific/Fiji', 'Fiyi'),
   TimezoneInfo('UTC', 'Tiempo universal coordinado'),
 ];
-
-/// País o región de una zona; la propia zona si no está en el catálogo.
-String timezonePlace(String id) {
-  for (final zone in timezoneCatalog) {
-    if (zone.id == id) return zone.place;
-  }
-  return id;
-}

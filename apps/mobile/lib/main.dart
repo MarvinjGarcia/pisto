@@ -132,7 +132,7 @@ Future<void> main() async {
   } catch (_) {
     runApp(
       const StartupScreen(
-        message: 'No pudimos iniciar la app. Revisa la configuración y el almacenamiento del dispositivo, y vuelve a abrirla.',
+        message: 'No pudimos iniciar la app. Revisa el almacenamiento del teléfono y vuelve a abrirla.',
       ),
     );
   }

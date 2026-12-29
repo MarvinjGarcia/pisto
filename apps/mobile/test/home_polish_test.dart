@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/charts/chart_colors.dart';
-import 'package:money_manager/core/charts/daily_bars.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/theme/tokens.g.dart';
@@ -222,7 +221,6 @@ void main() {
       expect(find.text('Ver análisis'), findsNothing);
       expect(find.text('Cuentas'), findsNothing);
       expect(find.byType(CategoryBreakdown), findsNothing);
-      expect(find.byType(DailyBars), findsNothing);
     });
   });
 

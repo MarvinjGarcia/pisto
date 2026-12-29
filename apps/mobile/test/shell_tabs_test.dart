@@ -355,7 +355,7 @@ void main() {
       expect(find.byKey(movementFlowScreenKey), findsNothing);
       expect(
         find.text(
-          'Este espacio es de solo lectura: no puedes registrar movimientos.',
+          'Este espacio es de solo lectura. No puedes registrar movimientos.',
         ),
         findsOneWidget,
       );

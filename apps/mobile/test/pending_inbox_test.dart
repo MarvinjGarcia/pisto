@@ -134,7 +134,7 @@ void main() {
     expect(find.text('Por confirmar'), findsOneWidget);
     expect(find.text('Gasolina Puma'), findsOneWidget);
     expect(find.textContaining('BAC ••1234'), findsNWidgets(2));
-    expect(find.textContaining('Gasolina ✦'), findsOneWidget);
+    expect(find.textContaining('Gasolina · sugerida'), findsOneWidget);
     expect(find.textContaining('¿Ya lo anotaste?'), findsOneWidget);
 
     await tester.tap(find.text('Confirmar 1 listo'));
