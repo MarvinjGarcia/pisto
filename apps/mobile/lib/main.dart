@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,6 +12,8 @@ import 'core/mascot/mascot_store.dart';
 import 'core/auth/session_controller.dart';
 import 'core/auth/secure_session_storage.dart';
 import 'core/auth/biometric_lock.dart';
+import 'core/auth/phone_unlock.dart';
+import 'core/auth/recents_cover.dart';
 import 'core/auth/workspace_protection.dart';
 import 'core/api/api_client.dart';
 import 'core/api/response_snapshot.dart';
@@ -98,16 +102,21 @@ Future<void> main() async {
       preferences: const SecureBiometricPreferences(),
     );
     await biometricLock.bind(auth.userId);
+    final protection = WorkspaceProtection(
+      biometricLock: biometricLock,
+      gateway: WorkspaceDeviceAuthentication(),
+      preferences: const SecureWorkspaceProtectionPreferences(),
+    );
+    final recents = RecentsCover(lock: biometricLock, protection: protection);
+    unawaited(recents.load());
+    unawaited(PhoneUnlock.load());
     runApp(
       MoneyManagerApp(
         session: SessionController(auth),
         snapshot: snapshot,
         biometricLock: biometricLock,
-        workspaceProtection: WorkspaceProtection(
-          biometricLock: biometricLock,
-          gateway: WorkspaceDeviceAuthentication(),
-          preferences: const SecureWorkspaceProtectionPreferences(),
-        ),
+        workspaceProtection: protection,
+        recents: recents,
         repository: ApiFinanceRepository(api),
         movements: ApiMovementRepository(api),
         inbox: ApiInboxRepository(api),

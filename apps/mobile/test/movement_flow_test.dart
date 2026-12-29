@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
-import 'package:money_manager/features/movements/movement_category_picker.dart';
+import 'package:money_manager/features/movements/category_tiles.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 import 'package:money_manager/features/accounts/account_mini_card.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
@@ -195,7 +195,7 @@ void main() {
       ui.Tristate.isTrue,
     );
     await pickDay(tester, 'Ayer');
-    await tester.tap(find.text('Añadir nota'));
+    await tester.tap(find.byKey(movementNoteKey));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Nota'), 'Almuerzo');
     await tester.pump();
@@ -243,7 +243,7 @@ void main() {
     'transfer cannot proceed without another account in that currency',
     (tester) async {
       await open(tester);
-      await tester.tap(find.text('Transferencia'));
+      await tester.tap(find.text('Transferir'));
       await tester.pump();
       await typeAmount(tester, '20');
       await tester.tap(find.byKey(accountMiniCardKey('usd')));
@@ -266,11 +266,11 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tester.tap(find.text('Transferencia'));
+    await tester.tap(find.text('Transferir'));
     await tester.pumpAndSettle();
     await typeAmount(tester, '20');
     final destinations = find.byKey(const ValueKey('transfer-destinations'));
-    expect(find.text('¿A qué cuenta va?'), findsOneWidget);
+    expect(find.text('Va a'), findsOneWidget);
     // Ninguna hoja más encima de la de Registrar.
     expect(find.byType(BottomSheet), findsOneWidget);
     final bank = find.descendant(

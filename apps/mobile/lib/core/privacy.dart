@@ -13,7 +13,7 @@ const maskedAmount = '••••';
 ///
 /// - [hideTotals]: los **saldos y totales** — el saldo total y el de cada
 ///   cuenta, ingresos, gastos y neto del mes, las cifras de Estadísticas y los
-///   totales de una búsqueda de Movimientos. Es lo que alterna el ojo de Inicio.
+///   totales de una búsqueda de Movimientos. Es lo que alterna el ojo de la Billetera.
 /// - [hideAmounts]: los **importes de cada movimiento** — filas, detalle,
 ///   revisiones y el neto de cada día. Va aparte porque sin importes la lista
 ///   pierde casi todo su uso; es para cuando la pantalla se va a ver de lado.
@@ -86,6 +86,37 @@ class PrivacyController extends ChangeNotifier {
   }
 
   void toggleTotals() => setHideTotals(!_hideTotals);
+
+  Future<(bool, bool)> _saved(String scope) async {
+    final store = _store;
+    if (store == null) return _memory[scope] ?? (false, false);
+    return (
+      await store.hideBalances(scope: scope),
+      await store.hideAmounts(scope: scope),
+    );
+  }
+
+  /// ¿En todos los espacios [workspaces] de [user] se oculta lo mismo que en este?
+  Future<bool> sameIn(String user, Iterable<String> workspaces) async {
+    for (final workspace in workspaces) {
+      final scope = scopeKey(user, workspace);
+      if (scope == _scope) continue;
+      if (await _saved(scope) != (_hideTotals, _hideAmounts)) return false;
+    }
+    return true;
+  }
+
+  /// Oculta en los espacios [workspaces] de [user] lo mismo que en este.
+  Future<void> useIn(String user, Iterable<String> workspaces) async {
+    final totals = _hideTotals, amounts = _hideAmounts;
+    for (final workspace in workspaces) {
+      final scope = scopeKey(user, workspace);
+      if (scope == _scope) continue;
+      _memory[scope] = (totals, amounts);
+      await _store?.saveHideBalances(totals, scope: scope);
+      await _store?.saveHideAmounts(amounts, scope: scope);
+    }
+  }
 
   @override
   void dispose() {

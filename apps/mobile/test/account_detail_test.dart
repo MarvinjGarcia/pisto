@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/privacy.dart';
+import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/accounts/account_front_card.dart';
 import 'package:money_manager/features/accounts/account_detail_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'home_test.dart' show HomeFinance, account, owner;
+import 'more_screen_test.dart' show loadFonts;
 import 'movements_test.dart' show FakeMovements;
 
 void main() {
@@ -26,12 +29,14 @@ void main() {
     Workspace workspace = owner,
     Account? shown,
     bool analysis = false,
+    double width = 420,
   }) async {
-    tester.view.physicalSize = const Size(420, 2400);
+    tester.view.physicalSize = Size(width, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        theme: pistoTheme(Brightness.light),
         builder: (context, child) =>
             PrivacyScope(controller: privacy, child: child!),
         home: Scaffold(
@@ -174,5 +179,72 @@ void main() {
   ) async {
     await render(tester, shown: account('usd', 'Dólares', 'USD', 120000));
     expect(find.text('Transferir'), findsNothing);
+  });
+
+  testWidgets('a movement opens its receipt here, without leaving', (
+    tester,
+  ) async {
+    await render(tester);
+    await tester.tap(find.text('Almuerzo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Repetir'), findsOneWidget);
+    expect(opened, isEmpty);
+    await tester.tap(find.text('Anular'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anular').last);
+    await tester.pumpAndSettle();
+    expect(movements.cancellations, 1);
+    await tester.tap(find.text('Deshacer'));
+    await tester.pumpAndSettle();
+    expect(movements.restores, 1);
+  });
+
+  testWidgets('the card says what kind of account it is', (tester) async {
+    await render(
+      tester,
+      shown: account('new', 'Elga', 'HNL', 5000, kind: 'cooperative'),
+    );
+    expect(find.textContaining('Cooperativa'), findsOneWidget);
+  });
+
+  testWidgets('large text cuts neither the name nor the actions', (
+    tester,
+  ) async {
+    await tester.runAsync(loadFonts);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (width, scale) in [(320.0, 1.3), (390.0, 2.0), (320.0, 2.0)]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await render(
+        tester,
+        shown: account(
+          'long',
+          'BAC ahorro 0045821',
+          'HNL',
+          250000,
+          kind: 'bank',
+        ),
+        analysis: true,
+        width: width,
+      );
+      for (final text in [
+        'BAC ahorro 0045821',
+        'Banco · 96 % de todo tu dinero',
+        'Registrar',
+        'Transferir',
+        'Editar',
+        'Análisis',
+      ]) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.text(text), matching: find.byType(RichText)),
+        );
+        expect(
+          paragraph.didExceedMaxLines,
+          isFalse,
+          reason: '$text a $width ×$scale',
+        );
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

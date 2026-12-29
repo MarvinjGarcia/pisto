@@ -8,16 +8,23 @@ import '../../core/money_format.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/motion/staggered_entry.dart';
-import '../../core/theme/semantic_colors.dart';
+import '../../core/widgets/row_card.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../core/widgets/title_bar.dart';
 import '../junta_pisto/junta_pisto_screen.dart';
+import '../settings/group_title.dart';
+import 'daily_tile.dart';
+import 'game_clock.dart';
 import 'game_widgets.dart';
 import 'games_store.dart';
 import 'puzzle_screen.dart';
+import 'puzzle_sessions.dart';
+import '../../core/widgets/pressable.dart';
+import '../../core/motion/page_transitions.dart';
 
 /// «Juegos», desde «Más» o mientras el servidor despierta: la racha de la
-/// semana, las dos partidas del día y Junta pisto.
+/// semana, las dos partidas de hoy con su tablero como está, Junta pisto y tus
+/// marcas.
 class GamesScreen extends StatefulWidget {
   const GamesScreen({super.key, this.warmup, this.now});
   final ServerWarmup? warmup;
@@ -36,17 +43,20 @@ class _GamesScreenState extends State<GamesScreen> {
   @override
   void initState() {
     super.initState();
-    _store.load();
-    JuntaPistoModel.load().then((_) {
+    Future.wait([
+      _store.load(),
+      PuzzleSessions.instance.load(),
+      JuntaPistoModel.load(),
+    ]).then((_) {
       if (mounted) setState(() {});
     });
   }
 
   Future<void> _open(Widget screen) async {
     Haptics.selection();
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => PistoPage(child: screen)));
+    // La partida nace de la tarjeta que se tocó.
+    await Navigator.of(context)
+        .push(pistoPageRoute<void>((_) => PistoPage(child: screen)));
     if (mounted) setState(() {});
   }
 
@@ -56,46 +66,59 @@ class _GamesScreenState extends State<GamesScreen> {
       listenable: _store,
       builder: (context, _) {
         final now = _now;
-        final streak = _store.streak(now);
-        final cards = <Widget>[
-          _StreakCard(
-            streak: streak,
-            week: _store.week(now),
-            playedToday: PuzzleGame.values.any(
-              (g) => _store.solvedToday(g, now) != null,
-            ),
-          ),
+        final tiles = [
           for (final game in PuzzleGame.values)
-            _GameCard(
-              title: game.title,
-              tagline: game.tagline,
-              art: switch (game) {
-                PuzzleGame.equilibrio => const _EquilibrioArt(),
-                PuzzleGame.ruta => const _RutaArt(),
-              },
-              status: switch (_store.solvedToday(game, now)) {
-                final seconds? => (
-                  'Resuelta hoy en ${formatClock(seconds)}',
-                  true,
+            DailyTile(
+              session: PuzzleSessions.instance.daily(game, now),
+              seconds: _store.solvedToday(game, now),
+              hints: _store.hintsToday(game, now),
+              onTap: () => _open(
+                PuzzleScreen(
+                  game: game,
+                  warmup: widget.warmup,
+                  now: widget.now,
                 ),
-                null => ('Partida del día', false),
-              },
-              onTap: () =>
-                  _open(PuzzleScreen(game: game, warmup: widget.warmup)),
-            ),
-          _GameCard(
-            title: 'Junta pisto',
-            tagline: 'Atrapa monedas y billetes en 60 segundos',
-            art: const _JuntaArt(),
-            status: switch (JuntaPistoModel.record) {
-              final record? when record > 0 => (
-                'Récord: ${formatAmount(BigInt.from(record), JuntaPistoModel.currency)}',
-                false,
               ),
-              _ => ('Contrarreloj', false),
-            },
-            onTap: () => _open(JuntaPistoScreen(warmup: widget.warmup)),
+            ),
+        ];
+        final best = [for (final g in PuzzleGame.values) (g, _store.best(g))];
+        final sections = <(double, Widget)>[
+          (
+            0,
+            _StreakCard(
+              streak: _store.streak(now),
+              week: _store.week(now),
+              today: now.weekday - 1,
+              missing: [
+                for (final game in PuzzleGame.values)
+                  if (_store.solvedToday(game, now) == null) game,
+              ],
+            ),
           ),
+          (22, const GroupTitle('Las de hoy')),
+          (0, _Pair(tiles)),
+          (
+            12,
+            _JuntaCard(
+              onTap: () => _open(JuntaPistoScreen(warmup: widget.warmup)),
+            ),
+          ),
+          if (_store.bestStreak > 0 || best.any((b) => b.$2 != null)) ...[
+            (22, const GroupTitle('Tus marcas')),
+            (
+              0,
+              _Marks([
+                (
+                  _store.bestStreak == 1
+                      ? '1 día'
+                      : '${_store.bestStreak} días',
+                  'Mejor racha',
+                ),
+                for (final (game, seconds) in best)
+                  (seconds == null ? '—' : formatClock(seconds), game.short),
+              ]),
+            ),
+          ],
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,10 +139,10 @@ class _GamesScreenState extends State<GamesScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
                 children: [
-                  for (final (i, card) in cards.indexed)
+                  for (final (i, (gap, child)) in sections.indexed)
                     Padding(
-                      padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
-                      child: StaggeredEntry(index: i, child: card),
+                      padding: EdgeInsets.only(top: gap),
+                      child: StaggeredEntry(index: i, child: child),
                     ),
                 ],
               ),
@@ -131,29 +154,65 @@ class _GamesScreenState extends State<GamesScreen> {
   }
 }
 
+/// Las dos de hoy, lado a lado y del mismo alto; con letra grande, una debajo
+/// de la otra.
+class _Pair extends StatelessWidget {
+  const _Pair(this.tiles);
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) => largeText(context)
+      ? Column(
+          children: [
+            for (final (i, tile) in tiles.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+                child: tile,
+              ),
+          ],
+        )
+      : IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, tile) in tiles.indexed) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: tile),
+              ],
+            ],
+          ),
+        );
+}
+
 class _StreakCard extends StatelessWidget {
   const _StreakCard({
     required this.streak,
     required this.week,
-    required this.playedToday,
+    required this.today,
+    required this.missing,
   });
-  final int streak;
+  final int streak, today;
   final List<bool> week;
-  final bool playedToday;
+
+  /// Las de hoy que aún no se resuelven.
+  final List<PuzzleGame> missing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final counts = missing.length < PuzzleGame.values.length;
     final title = streak == 0
         ? 'Empieza tu racha'
         : streak == 1
         ? '1 día de racha'
         : '$streak días seguidos';
-    final detail = playedToday
-        ? '¡Hoy ya jugaste! Vuelve mañana para seguir.'
+    final detail = missing.isEmpty
+        ? '¡Las dos de hoy, resueltas! Mañana hay nuevas.'
+        : counts
+        ? 'Hoy ya cuenta. Te falta ${missing.single.short}.'
         : streak == 0
-        ? 'Resuelve una partida del día para encenderla.'
+        ? 'Resuelve una partida de hoy para encenderla.'
         : 'Resuelve una de hoy para no perderla.';
     return GameCard(
       padding: const EdgeInsets.fromLTRB(8, 12, 16, 16),
@@ -162,7 +221,7 @@ class _StreakCard extends StatelessWidget {
           Row(
             children: [
               PistoMascot(
-                pose: playedToday ? MascotPose.celebrate : MascotPose.think,
+                pose: counts ? MascotPose.celebrate : MascotPose.think,
                 size: 76,
               ),
               const SizedBox(width: 6),
@@ -203,256 +262,141 @@ class _StreakCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          WeekDots(week: week, size: 32),
+          WeekDots(week: week, today: today, size: 32),
         ],
       ),
     );
   }
 }
 
-class _GameCard extends StatelessWidget {
-  const _GameCard({
-    required this.title,
-    required this.tagline,
-    required this.art,
-    required this.status,
-    required this.onTap,
-  });
-  final String title, tagline;
-  final Widget art;
-  final (String, bool) status;
+/// Junta pisto, en una fila: no tiene partida del día.
+class _JuntaCard extends StatelessWidget {
+  const _JuntaCard({required this.onTap});
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final colors = PistoColors.of(context);
-    final (label, done) = status;
-    return Material(
-      color: gameCardColor(context),
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: .7),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                alignment: Alignment.center,
-                child: art,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final record = JuntaPistoModel.record;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: Sinks(
+          child: Material(
+            color: gameCardColor(context),
+            borderRadius: BorderRadius.circular(24),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                child: Row(
                   children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest.withValues(
+                          alpha: .7,
+                        ),
+                        borderRadius: BorderRadius.circular(18),
                       ),
+                      alignment: Alignment.center,
+                      child: const _JuntaArt(),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      tagline,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        if (done) ...[
-                          Icon(
-                            LucideIcons.circleCheck,
-                            size: 15,
-                            color: colors.income,
-                          ),
-                          const SizedBox(width: 4),
-                        ],
-                        Flexible(
-                          child: Text(
-                            label,
-                            style: theme.textTheme.labelMedium?.copyWith(
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Junta pisto',
+                            style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w800,
-                              color: done ? colors.income : scheme.onSurface,
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 2),
+                          Text(
+                            record != null && record > 0
+                                ? 'Récord: ${formatAmount(BigInt.from(record), JuntaPistoModel.currency)}'
+                                : 'Atrapa monedas en 60 segundos',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      LucideIcons.chevronRight,
+                      size: 20,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ],
                 ),
               ),
-              Icon(
-                LucideIcons.chevronRight,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Un Equilibrio en miniatura: 3 × 3 monedas que se voltean de vez en cuando.
-class _EquilibrioArt extends StatefulWidget {
-  const _EquilibrioArt();
-
-  @override
-  State<_EquilibrioArt> createState() => _EquilibrioArtState();
-}
-
-class _EquilibrioArtState extends State<_EquilibrioArt>
-    with SingleTickerProviderStateMixin {
-  late final _spin = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3200),
-  );
-
-  static const _pattern = [
-    true,
-    false,
-    true,
-    false,
-    true,
-    false,
-    true,
-    true,
-    false,
-  ];
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (reduceMotion(context)) {
-      _spin.stop();
-    } else if (!_spin.isAnimating) {
-      _spin.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _spin.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = PistoColors.of(context);
-    return AnimatedBuilder(
-      animation: _spin,
-      builder: (context, _) => Wrap(
-        spacing: 4,
-        runSpacing: 4,
-        children: [
-          for (var i = 0; i < 9; i++)
-            Builder(
-              builder: (context) {
-                // La moneda del centro gira; las demás quietas.
-                final t = i == 4 ? _spin.value : 0.0;
-                final flip = t > .6 && t < .9 ? (t - .6) / .3 : 0.0;
-                final income = flip > .5 ? !_pattern[i] : _pattern[i];
-                return Transform(
-                  alignment: Alignment.center,
-                  transform: Matrix4.identity()..rotateY(flip * 3.14159),
-                  child: Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: income ? colors.income : colors.negative,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                );
-              },
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
 }
 
-/// La ruta en miniatura: un trazo dorado con tres monedas.
-class _RutaArt extends StatelessWidget {
-  const _RutaArt();
+/// La mejor racha y el mejor tiempo de cada juego, en una tarjeta. Con letra
+/// grande, uno por renglón.
+class _Marks extends StatelessWidget {
+  const _Marks(this.marks);
+  final List<(String value, String label)> marks;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return CustomPaint(
-      size: const Size(52, 52),
-      painter: _RutaArtPainter(
-        scheme.primary,
-        scheme.onSurface,
-        scheme.surface,
-      ),
-    );
-  }
-}
-
-class _RutaArtPainter extends CustomPainter {
-  _RutaArtPainter(this.gold, this.ink, this.paper);
-  final Color gold, ink, paper;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 3;
-    Offset c(int col, int row) => Offset(col * s + s / 2, row * s + s / 2);
-    final points = [
-      c(0, 0),
-      c(1, 0),
-      c(2, 0),
-      c(2, 1),
-      c(1, 1),
-      c(0, 1),
-      c(0, 2),
-      c(1, 2),
-      c(2, 2),
-    ];
-    final path = Path()..moveTo(points.first.dx, points.first.dy);
-    for (final p in points.skip(1)) {
-      path.lineTo(p.dx, p.dy);
-    }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = gold
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    for (final (i, at) in [(1, points[0]), (2, points[4]), (3, points[8])]) {
-      canvas.drawCircle(at, 7, Paint()..color = ink);
-      final text = TextPainter(
-        text: TextSpan(
-          text: '$i',
-          style: TextStyle(
-            color: paper,
-            fontSize: 9,
-            fontWeight: FontWeight.w800,
-          ),
+    final theme = Theme.of(context);
+    final large = largeText(context);
+    Widget mark(String value, String label) {
+      final number = Text(
+        value,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w800,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      text.paint(canvas, at - Offset(text.width / 2, text.height / 2));
+      );
+      final name = Text(
+        label,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+        ),
+      );
+      return MergeSemantics(
+        child: large
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(child: name),
+                    const SizedBox(width: 12),
+                    number,
+                  ],
+                ),
+              )
+            : Column(children: [number, const SizedBox(height: 1), name]),
+      );
     }
-  }
 
-  @override
-  bool shouldRepaint(_RutaArtPainter old) => old.gold != gold || old.ink != ink;
+    return GameCard(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      child: large
+          ? Column(children: [for (final (v, l) in marks) mark(v, l)])
+          : Row(
+              children: [
+                for (final (v, l) in marks) Expanded(child: mark(v, l)),
+              ],
+            ),
+    );
+  }
 }
 
 /// Junta pisto en miniatura: la alcancía con una moneda que cae.
@@ -503,15 +447,7 @@ class _JuntaArtState extends State<_JuntaArt>
               if (!gone)
                 Positioned(
                   top: 2 + 22 * t,
-                  child: Container(
-                    width: 14,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: scheme.onSurface, width: 1.5),
-                    ),
-                  ),
+                  child: const JuntaItemMark(JuntaItemKind.coin, scale: .62),
                 ),
               Transform.scale(
                 scale: gone

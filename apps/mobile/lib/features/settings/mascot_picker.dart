@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/mascot/mascot.dart';
+import '../../core/motion/haptics.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Clave de cada opción del selector (para las pruebas). `null` es «Ninguna».
 ValueKey<String> mascotOptionKey(MascotKind? kind) =>
@@ -37,7 +39,7 @@ class MascotPicker extends StatelessWidget {
                       selected: current == kind,
                       onTap: () {
                         if (current == kind) return;
-                        HapticFeedback.selectionClick();
+                        Haptics.selection();
                         source.choose(kind);
                       },
                     ),
@@ -83,49 +85,60 @@ class _Option extends StatelessWidget {
       selected: selected,
       label: 'Mascota $label',
       excludeSemantics: true,
-      child: Material(
-        color: scheme.surfaceContainerLowest,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: selected ? scheme.onSurface : scheme.outlineVariant,
-            width: selected ? 2 : 1,
+      onTap: onTap,
+      child: Sinks(
+        child: Material(
+          color: scheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(
+              color: selected ? scheme.onSurface : scheme.outlineVariant,
+              width: selected ? 2 : 1,
+            ),
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
-            child: Column(
-              children: [
-                SizedBox.square(
-                  dimension: 60,
-                  child: kind == null
-                      ? Icon(
-                          Icons.block_rounded,
-                          size: 30,
-                          color: scheme.onSurfaceVariant,
-                        )
-                      : PistoMascot(
-                          // Al elegirla vuelve a montarse y saluda.
-                          key: ValueKey('${kind!.name}-$selected'),
-                          kind: kind,
-                          pose: MascotPose.hello,
-                          size: 60,
-                          animate: selected,
-                        ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
+              child: Column(
+                children: [
+                  SizedBox.square(
+                    dimension: 60,
+                    child: kind == null
+                        ? Icon(
+                            LucideIcons.ban,
+                            size: 30,
+                            color: scheme.onSurfaceVariant,
+                          )
+                        : PistoMascot(
+                            // Al elegirla vuelve a montarse y saluda.
+                            key: ValueKey('${kind!.name}-$selected'),
+                            kind: kind,
+                            pose: MascotPose.hello,
+                            size: 60,
+                            animate: selected,
+                          ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  // Con letra grande se encoge, entero; todas igual de altas.
+                  SizedBox(
+                    height: MediaQuery.textScalerOf(context).scale(18),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

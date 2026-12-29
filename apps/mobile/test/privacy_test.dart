@@ -88,6 +88,32 @@ void main() {
       expect([reopened.hideTotals, reopened.hideAmounts], [true, true]);
     });
 
+    test('the same choice can be saved in every space', () async {
+      final store = MemoryUsageStore();
+      final privacy = PrivacyController(store);
+      const spaces = ['one', 'two', 'three'];
+      await privacy.useWorkspace('alice', 'one');
+      expect(await privacy.sameIn('alice', spaces), isTrue);
+      privacy.setHideAmounts(true);
+      expect(await privacy.sameIn('alice', spaces), isFalse);
+      await privacy.useIn('alice', spaces);
+      expect(await privacy.sameIn('alice', spaces), isTrue);
+      privacy.dispose();
+      final reopened = PrivacyController(store);
+      for (final space in spaces) {
+        await reopened.useWorkspace('alice', space);
+        expect(
+          [reopened.hideTotals, reopened.hideAmounts],
+          [false, true],
+          reason: space,
+        );
+      }
+      // Lo de otra persona en este teléfono no se toca.
+      await reopened.useWorkspace('bob', 'two');
+      expect(reopened.hideAmounts, isFalse);
+      reopened.dispose();
+    });
+
     test('masks totals and amounts independently', () {
       final privacy = PrivacyController();
       final value = BigInt.from(125000);
@@ -222,7 +248,7 @@ void main() {
     });
 
     testWidgets(
-      'the Inicio eye and the Configuración switch are the same setting',
+      'the Inicio eye and the Seguridad switch are the same setting',
       (tester) async {
         await render(tester);
         await tester.tap(find.byTooltip('Ocultar saldos'));
@@ -236,14 +262,12 @@ void main() {
         );
 
         await go(tester, 'Más');
-        await tester.tap(find.text('Apariencia'));
+        await tester.tap(find.text('Seguridad'));
         await tester.pumpAndSettle();
-        expect(find.text('Privacidad'), findsOneWidget);
-        final totals = find.widgetWithText(
-          SwitchListTile,
-          'Ocultar saldos y totales',
-        );
-        expect(tester.widget<SwitchListTile>(totals).value, isTrue);
+        // Desde Más también llega la cuenta: se puede cambiar la contraseña.
+        expect(find.text('Cambiar contraseña'), findsOneWidget);
+        final totals = find.text('Saldos');
+        expect(find.text('Ocultos'), findsOneWidget);
         await tester.tap(totals);
         await tester.pumpAndSettle();
         expect(privacy.hideTotals, isFalse);
@@ -254,11 +278,8 @@ void main() {
           isFalse,
         );
 
-        final amounts = find.widgetWithText(
-          SwitchListTile,
-          'Ocultar importes de movimientos',
-        );
-        expect(tester.widget<SwitchListTile>(amounts).value, isFalse);
+        final amounts = find.text('Importes');
+        expect(find.text('Ocultos'), findsNothing);
         await tester.tap(amounts);
         await tester.pumpAndSettle();
         expect(privacy.hideAmounts, isTrue);

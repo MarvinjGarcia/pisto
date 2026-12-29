@@ -1,21 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../core/privacy.dart';
+import '../../core/usage_store.dart';
 import '../../core/widgets/apply_bar.dart';
 import '../../core/widgets/error_panel.dart';
 import '../workspaces/finance_repository.dart';
 import 'account_style.dart';
 import '../../core/widgets/pisto_loader.dart';
-
-/// Etiquetas cortas para que las cuatro opciones quepan en una línea; «Otra»
-/// significa dejar la cuenta como está.
-const _shortLabels = {
-  'cash': 'Efectivo',
-  'bank': 'Banco',
-  'cooperative': 'Cooperativa',
-  'credit': 'Tarjeta',
-  'other': 'Otra',
-};
 
 class _Row {
   _Row(this.account, this.suggestion) : kind = suggestion ?? 'other';
@@ -27,15 +18,22 @@ class _Row {
 
 /// Asistente para decir de qué tipo es cada cuenta que sigue como «Otra»
 /// (las importadas, por ejemplo). Propone según el nombre; el usuario revisa y
-/// aplica. Nada se guarda hasta «Aplicar», y el saldo no cambia.
+/// aplica. Nada se guarda hasta «Aplicar», y el saldo no cambia. Las que se dejan
+/// como «Otra» al aplicar ya no se vuelven a ofrecer.
 class AccountClassifierScreen extends StatefulWidget {
   const AccountClassifierScreen({
     super.key,
     required this.workspace,
     required this.repository,
+    this.usage,
+    this.onAttempt,
   });
   final Workspace workspace;
   final FinanceRepository repository;
+  final UsageStore? usage;
+
+  /// Se va a guardar: desde aquí el servidor pudo cambiar aunque no conteste.
+  final VoidCallback? onAttempt;
   @override
   State<AccountClassifierScreen> createState() =>
       _AccountClassifierScreenState();
@@ -60,11 +58,14 @@ class _AccountClassifierScreenState extends State<AccountClassifierScreen> {
     });
     try {
       final all = await widget.repository.accounts(widget.workspace.id);
+      final settled = await widget.usage?.otherAccounts(widget.workspace.id);
       if (!mounted) return;
       setState(() {
         _rows = [
           for (final account in all)
-            if (!account.archived && account.kind == 'other')
+            if (!account.archived &&
+                account.kind == 'other' &&
+                settled?.contains(account.id) != true)
               _Row(account, suggestAccountKind(account.name)),
         ];
       });
@@ -84,7 +85,7 @@ class _AccountClassifierScreenState extends State<AccountClassifierScreen> {
   Future<void> _apply() async {
     if (_applying) return;
     final chosen = _rows.where((r) => r.kind != 'other').toList();
-    if (chosen.isEmpty) return;
+    if (chosen.isNotEmpty) widget.onAttempt?.call();
     setState(() {
       _applying = true;
       _done = 0;
@@ -126,143 +127,161 @@ class _AccountClassifierScreenState extends State<AccountClassifierScreen> {
             '$failures ${failures == 1 ? 'cuenta no se pudo actualizar' : 'cuentas no se pudieron actualizar'}. Revisa tu conexión y vuelve a aplicar.';
       }
     });
-    if (failures == 0) Navigator.pop(context, _applied);
+    if (failures > 0) return;
+    // Lo que queda se revisó y se dejó como «Otra» a propósito.
+    await widget.usage?.addOtherAccounts(
+      widget.workspace.id,
+      _rows.map((row) => row.account.id),
+    );
+    if (mounted) Navigator.pop(context, _applied);
+  }
+
+  /// «Atrás» cuenta lo que ya se aplicó, como «Ahora no».
+  void _leave() {
+    if (!_applying) Navigator.pop(context, _applied);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Clasificar cuentas')),
-      body: SafeArea(
-        child: _loading
-            ? const Center(child: PistoLoader())
-            : _error != null && _rows.isEmpty
-            ? Center(
-                child: ErrorPanel(message: _error!, retry: _load),
-              )
-            : _rows.isEmpty
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Todas tus cuentas ya tienen tipo. Puedes cambiarlo desde la lista.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge,
+    return PopScope<int>(
+      canPop: !_applying && _applied == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Clasificar cuentas')),
+        body: SafeArea(
+          child: _loading
+              ? const Center(child: PistoLoader())
+              : _error != null && _rows.isEmpty
+              ? Center(
+                  child: ErrorPanel(message: _error!, retry: _load),
+                )
+              : _rows.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Todas tus cuentas ya tienen tipo. Puedes cambiarlo al editar cada una.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge,
+                    ),
                   ),
-                ),
-              )
-            : Column(
-                children: [
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                      children: [
-                        Text(
-                          'Estas cuentas figuran como «Otra». Te proponemos un tipo según su nombre: ajústalo si hace falta y aplica. Los saldos no cambian.',
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        if (_error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                _error!,
-                                style: TextStyle(
-                                  color: theme.colorScheme.error,
+                )
+              : Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                        children: [
+                          Text(
+                            'Estas cuentas figuran como «Otra». Te proponemos un tipo según su nombre: ajústalo si hace falta y aplica. Los saldos no cambian.',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          if (_error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  _error!,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.error,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        for (final row in _rows) ...[
-                          const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              AccountDot(
-                                kind: row.kind,
-                                icon: row.account.icon,
-                                color: row.account.color,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      row.account.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodyLarge,
-                                    ),
-                                    Text(
-                                      row.failed
-                                          ? 'No se pudo guardar. Intenta de nuevo.'
-                                          : '${row.account.currency} · ${PrivacyScope.of(context).total(row.account.balance, row.account.currency)}',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: row.failed
-                                                ? theme.colorScheme.error
-                                                : theme
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
+                          for (final row in _rows) ...[
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                AccountDot(
+                                  kind: row.kind,
+                                  icon: row.account.icon,
+                                  color: row.account.color,
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              for (final entry in _shortLabels.entries)
-                                ChoiceChip(
-                                  label: Text(entry.value),
-                                  selected: row.kind == entry.key,
-                                  onSelected: _applying
-                                      ? null
-                                      : (_) => setState(() {
-                                          row.kind = entry.key;
-                                          row.failed = false;
-                                        }),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        row.account.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyLarge,
+                                      ),
+                                      Text(
+                                        row.failed
+                                            ? 'No se pudo guardar. Intenta de nuevo.'
+                                            : '${row.account.currency} · ${PrivacyScope.of(context).total(row.account.balance, row.account.currency)}',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: row.failed
+                                                  ? theme.colorScheme.error
+                                                  : theme
+                                                        .colorScheme
+                                                        .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (_applying)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          LinearProgressIndicator(
-                            value: _total == 0 ? null : _done / _total,
-                          ),
-                          const SizedBox(height: 4),
-                          Semantics(
-                            liveRegion: true,
-                            child: Text('Guardando $_done de $_total…'),
-                          ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                for (final entry in accountKindStyles.entries)
+                                  ChoiceChip(
+                                    label: Text(entry.value.short),
+                                    selected: row.kind == entry.key,
+                                    onSelected: _applying
+                                        ? null
+                                        : (_) => setState(() {
+                                            row.kind = entry.key;
+                                            row.failed = false;
+                                          }),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                  ApplyBar(
-                    onDismiss: _applying
-                        ? null
-                        : () => Navigator.pop(context, _applied),
-                    onApply: _applying || _pending == 0 ? null : _apply,
-                    applyLabel: _pending == 0
-                        ? 'Aplicar'
-                        : 'Aplicar $_pending ${_pending == 1 ? 'cambio' : 'cambios'}',
-                  ),
-                ],
-              ),
+                    if (_applying)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            LinearProgressIndicator(
+                              value: _total == 0 ? null : _done / _total,
+                            ),
+                            const SizedBox(height: 4),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text('Guardando $_done de $_total…'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ApplyBar(
+                      onDismiss: _applying ? null : _leave,
+                      onApply: _applying ? null : _apply,
+                      applyLabel: _pending == 0
+                          ? _rows.length == 1
+                                ? 'Dejarla como «Otra»'
+                                : 'Dejarlas como «Otra»'
+                          : 'Aplicar $_pending ${_pending == 1 ? 'cambio' : 'cambios'}',
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

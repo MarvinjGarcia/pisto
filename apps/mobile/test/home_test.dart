@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 // `fail` de flutter_test taparía el campo heredado de FakeFinance.
 import 'package:flutter_test/flutter_test.dart' hide fail;
+import 'package:money_manager/core/brand/boot_curtain.dart';
 import 'package:money_manager/core/motion/skeleton.dart';
+import 'package:money_manager/core/motion/staggered_entry.dart';
 import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/home/home_balance.dart';
@@ -544,6 +546,119 @@ void main() {
       handle.dispose();
     });
 
+    /// Cuánto deja ver el fundido con que el contenido releva al esqueleto.
+    double arrival(WidgetTester tester) => tester
+        .widget<FadeTransition>(find.byKey(const ValueKey('home-arrival')))
+        .opacity
+        .value;
+
+    /// Inicio esperando sus cuentas; al completarlas, cuadro a cuadro hasta que
+    /// el esqueleto se va (lo que nace en ese cuadro aún no se ha movido).
+    Future<void> arrive(WidgetTester tester, {bool still = false}) async {
+      final pending = Completer<List<Account>>();
+      await open(
+        tester,
+        finance: FakeFinance()..pending['one'] = pending,
+        still: still,
+      );
+      await tester.pump();
+      expect(find.byType(Skeleton), findsWidgets);
+      expect(find.byKey(const ValueKey('home-arrival')), findsNothing);
+      pending.complete([account('cash', 'Efectivo', 'HNL', 10000)]);
+      for (var i = 0; i < 8; i++) {
+        if (find.text('Tienes en total').evaluate().isNotEmpty) break;
+        await tester.pump();
+      }
+      expect(find.text('Tienes en total'), findsOneWidget);
+    }
+
+    /// El esqueleto que se apaga encima del contenido, si aún está.
+    final leaving = find.byKey(const ValueKey('home-skeleton-leaving'));
+
+    testWidgets('the content fades in over the paper when it takes over', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await arrive(tester);
+      expect(arrival(tester), 0, reason: 'no sustituye al esqueleto de golpe');
+      // El esqueleto sigue ahí, entero, y se va apagando: los dos se funden.
+      double skeleton() => tester.widget<FadeTransition>(leaving).opacity.value;
+      expect(skeleton(), 1);
+      expect(
+        find.descendant(of: leaving, matching: find.byType(Skeleton)),
+        findsWidgets,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(arrival(tester), inExclusiveRange(0, 1));
+      expect(skeleton(), closeTo(1 - arrival(tester), .0001));
+      // Mientras se va no estorba: ni se toca ni se lee.
+      expect(find.bySemanticsLabel('Cargando tu resumen…'), findsNothing);
+      expect(
+        tester
+            .widget<IgnorePointer>(
+              find
+                  .ancestor(of: leaving, matching: find.byType(IgnorePointer))
+                  .first,
+            )
+            .ignoring,
+        isTrue,
+      );
+      // A medio fundido el lector de pantalla ya lo tiene, y con la cifra final.
+      expect(
+        find.bySemanticsLabel(RegExp(r'Saldo total L 100\.00')),
+        findsOneWidget,
+      );
+      // Un solo contenido, con sus entradas escalonadas de siempre.
+      expect(find.byType(HomeBalance), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byType(HomeBalance),
+          matching: find.byType(StaggeredEntry),
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(arrival(tester), 1, reason: 'corto: 240 ms');
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(leaving, findsNothing);
+      expect(find.byType(Skeleton), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('L 100.00'), findsWidgets);
+      handle.dispose();
+    });
+
+    testWidgets('with reduced motion the content is simply there', (
+      tester,
+    ) async {
+      await arrive(tester, still: true);
+      expect(arrival(tester), 1);
+      expect(find.byType(Skeleton), findsNothing);
+      expect(find.text('L 100.00'), findsWidgets);
+    });
+
+    testWidgets(
+      'under the boot curtain it does not fade: the curtain reveals',
+      (tester) async {
+        BootCurtain.holding.value = true;
+        addTearDown(() => BootCurtain.holding.value = false);
+        await arrive(tester);
+        expect(arrival(tester), 1);
+        expect(find.byType(Skeleton), findsNothing);
+        // Lo que entra con movimiento sigue esperando a que se abra.
+        final total = find.descendant(
+          of: find.byType(HomeBalance),
+          matching: find.text('L 100.00'),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(total, findsNothing, reason: 'la cifra espera para contar');
+        BootCurtain.holding.value = false;
+        await tester.pumpAndSettle();
+        expect(arrival(tester), 1);
+        expect(total, findsOneWidget);
+      },
+    );
+
     testWidgets('the balance counts up, but is always announced complete', (
       tester,
     ) async {
@@ -619,6 +734,7 @@ void main() {
         reason: 'no vuelve a contar',
       );
       expect(find.byType(Skeleton), findsNothing);
+      expect(arrival(tester), 1, reason: 'ni vuelve a fundirse');
       await tester.pumpAndSettle();
     });
 

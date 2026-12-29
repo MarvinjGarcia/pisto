@@ -10,6 +10,7 @@ import '../workspaces/finance_repository.dart';
 import 'account_mini_card.dart';
 import 'account_style.dart';
 import 'account_wallet.dart';
+import '../../core/widgets/pressable.dart';
 
 const double accountCardRadius = 24;
 
@@ -50,6 +51,7 @@ class AccountFrontCard extends StatefulWidget {
     this.showCurrency = true,
     this.foot,
     this.height,
+    this.nameLines = 1,
   });
   final Account account;
   final VoidCallback? onTap, onNext, onPrevious;
@@ -71,6 +73,9 @@ class AccountFrontCard extends StatefulWidget {
   /// El alto de su contenido. Si el hueco es menor (mientras el mazo se abre o se
   /// cierra) la tarjeta se pliega: lo de abajo se tapa en vez de apretarse.
   final double? height;
+
+  /// En cuántos renglones pueden ir el nombre y el pie, si no caben en uno.
+  final int nameLines;
 
   @override
   State<AccountFrontCard> createState() => _AccountFrontCardState();
@@ -151,140 +156,142 @@ class _AccountFrontCardState extends State<AccountFrontCard>
             ),
           ],
         ),
-        child: Material(
-          color: base,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(accountCardRadius),
-          ),
-          child: InkWell(
-            excludeFromSemantics: true,
-            onTap: widget.onTap,
-            child: Ink(
-              decoration: BoxDecoration(
-                gradient: gradient
-                    ? LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [base, end],
-                      )
-                    : null,
-              ),
-              child: CustomPaint(
-                // El fondo que la persona eligió para esta cuenta.
-                painter: accountCardPatterned(account.cardDesign)
-                    ? AccountCardPattern(ink, account.cardDesign)
-                    : null,
-                foregroundPainter: _ShinePainter(_shine),
-                child: _fold(
-                  Padding(
-                    // Los atajos miden 48 para el dedo y menos a la vista: el
-                    // margen de arriba y de abajo ya cuenta con esa diferencia.
-                    padding: EdgeInsets.fromLTRB(
-                      18,
-                      9,
-                      18,
-                      widget.foot == null ? 16 : 8,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: ink.withValues(alpha: .18),
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                                child: Icon(
-                                  accountDisplayIcon(
-                                    account.kind,
-                                    account.icon,
+        child: Sinks(
+          child: Material(
+            color: base,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(accountCardRadius),
+            ),
+            child: InkWell(
+              excludeFromSemantics: true,
+              onTap: widget.onTap,
+              child: Ink(
+                decoration: BoxDecoration(
+                  gradient: gradient
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [base, end],
+                        )
+                      : null,
+                ),
+                child: CustomPaint(
+                  // El fondo que la persona eligió para esta cuenta.
+                  painter: accountCardPatterned(account.cardDesign)
+                      ? AccountCardPattern(ink, account.cardDesign)
+                      : null,
+                  foregroundPainter: _ShinePainter(_shine),
+                  child: _fold(
+                    Padding(
+                      // Los atajos miden 48 para el dedo y menos a la vista: el
+                      // margen de arriba y de abajo ya cuenta con esa diferencia.
+                      padding: EdgeInsets.fromLTRB(
+                        18,
+                        9,
+                        18,
+                        widget.foot == null ? 16 : 8,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: ink.withValues(alpha: .18),
+                                    borderRadius: BorderRadius.circular(11),
                                   ),
-                                  size: 18,
-                                  color: ink,
+                                  child: Icon(
+                                    accountDisplayIcon(
+                                      account.kind,
+                                      account.icon,
+                                    ),
+                                    size: 18,
+                                    color: ink,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: ExcludeSemantics(
-                                  child: Text(
-                                    account.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: ink,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: ExcludeSemantics(
+                                    child: Text(
+                                      account.name,
+                                      maxLines: widget.nameLines,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: ink,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              if (widget.counter != null)
-                                _Counter(
-                                  label: widget.counter!,
-                                  ink: ink,
-                                  onTap: widget.onCounter,
-                                )
-                              else if (widget.showCurrency)
-                                _CurrencyChip(account.currency, ink),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        ExcludeSemantics(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                label,
-                                style: TextStyle(
-                                  color: soft,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              MoneyText(
-                                amount,
-                                account.currency,
-                                size: 32,
-                                weight: FontWeight.w800,
-                                color: ink,
-                                softColor: soft,
-                                hidden: privacy.hideTotals,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (widget.footer != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            widget.footer!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: soft,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+                                const SizedBox(width: 8),
+                                if (widget.counter != null)
+                                  _Counter(
+                                    label: widget.counter!,
+                                    ink: ink,
+                                    onTap: widget.onCounter,
+                                  )
+                                else if (widget.showCurrency)
+                                  _CurrencyChip(account.currency, ink),
+                              ],
                             ),
                           ),
-                        ],
-                        if (widget.foot != null) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            height: 1,
-                            color: ink.withValues(alpha: .16),
+                          const Spacer(),
+                          ExcludeSemantics(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  label,
+                                  style: TextStyle(
+                                    color: soft,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                MoneyText(
+                                  amount,
+                                  account.currency,
+                                  size: 32,
+                                  weight: FontWeight.w800,
+                                  color: ink,
+                                  softColor: soft,
+                                  hidden: privacy.hideTotals,
+                                ),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 4),
-                          widget.foot!,
+                          if (widget.footer != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              widget.footer!,
+                              maxLines: widget.nameLines,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: soft,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          if (widget.foot != null) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              height: 1,
+                              color: ink.withValues(alpha: .16),
+                            ),
+                            const SizedBox(height: 4),
+                            widget.foot!,
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

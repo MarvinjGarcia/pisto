@@ -24,43 +24,43 @@
 - `lib/features/auth`: ingreso con correo/contraseña y botón de ojo.
 - `lib/features/workspaces`: modelos, repositorio y contenedor principal (`WorkspaceShell`). Barra
   inferior flotante (`core/widgets/pisto_nav_bar.dart`) con Billetera, Movimientos, «+» (Registrar),
-  Estadísticas y Más. «Más» (`more_screen.dart`) abre sus módulos a
-  pantalla completa, **agrupados** bajo un título discreto (frase corta, nunca etiquetas en
-  mayúsculas): «Tu dinero» (Cuentas, Categorías), «Espacios y respaldos» (Espacios, Exportar e
-  Importar respaldo; solo si están conectados) y «La app» (Configuración, Acerca de Pisto). Cada
-  `MoreEntry` lleva su `group`; se agrupan las entradas **consecutivas** (quien arma la lista
-  ordena) y la línea fina solo separa filas del mismo grupo. Un grupo sin entradas no pinta título.
-  La hoja de cuenta (avatar) ofrece espacio (si hay varios), tema y cerrar
-  sesión. Atrás vuelve a Inicio desde cualquier pestaña. «+» abre el alta rápida a pantalla completa
-  (`features/movements/quick_add_sheet.dart`). **El importe es un campo de texto que usa el teclado
-  numérico del dispositivo** (`TextInputType.numberWithOptions(decimal: true)`, `autofocus` al
-  crear), no un teclado dibujado por la app: así no se apilan dos teclados al buscar una categoría o
-  escribir una nota, y funcionan el pegado, la voz y el teclado que la persona ya usa. El filtro
+  Estadísticas y Más. «Más» se explica en «Más y Mi perfil». La hoja de cuenta (el avatar de las
+  demás pestañas) ofrece Mi perfil, espacio, tema y cerrar
+  sesión. Los espacios se explican en «Espacios». Atrás vuelve a Inicio desde cualquier pestaña. «+» abre la hoja de registrar
+  (`features/movements/quick_add_sheet.dart`), una sola vista que también sirve para repetir y para
+  corregir. **El importe es un campo de texto que escribe el teclado de la hoja** (`AmountKeypad`,
+  `TextInputType.none`): respeta el cursor y lo seleccionado, mantener «borrar» lo vacía y un teclado
+  físico sigue funcionando. El del dispositivo solo sale para la nota y las búsquedas. El filtro
   `core/amount_input.dart` admite `.` y `,` como decimal (se guarda con punto), máximo 9 cifras y 2
   decimales, y **rechaza en lugar de recortar** (un importe nunca cambia en silencio; lo ambiguo
-  pegado, como «12.345», se rechaza). Los botones «Continuar» y «Guardar» quedan fijos sobre el teclado y lo
-  rellenable se desplaza; elegir categoría, fecha o cuenta esconde el teclado, y «Guardar y añadir
-  otro» lo devuelve al importe. La última cuenta usada por espacio se recuerda con
-  `core/usage_store.dart` (`SharedPreferencesAsync`, solo un identificador, nunca importes).
-  **Creación por pasos**: tipo, cuenta e importe → categoría o destino → revisión, fecha y nota.
-  `movement_flow.dart` contiene el marco visual y el resumen; `quick_add_sheet.dart` conserva el
-  borrador, las validaciones y el intento de guardado. Atrás retrocede un paso sin perder datos.
-  El primer paso va directo al contenido, sin título ni explicación: el tipo son tres píldoras
-  (`movement_type_selector.dart`, la elegida en tinta; con letra grande pasan a la línea de abajo),
-  el importe es la cifra protagonista (64 px, sin subrayado, y se encoge a 52 y 40 solo cuando es
-  larga para no desplazarse dentro del campo) y la cuenta es una píldora con icono y nombre («Desde …»
-  en una transferencia). El nombre del espacio va discreto bajo el título; el número de paso lo dicen
-  las barras y, como etiqueta de accesibilidad, «Paso N de 3» (ya no se escribe como texto).
-  `movement_category_picker.dart` muestra casillas con iconos de 56 px (solo la elegida lleva marco),
-  hasta seis categorías usadas recientemente y el resto en grupos desplegables del catálogo de
-  iconos, cada uno una fila plana con una línea fina. Los grupos siguen plegados a propósito: hay
-  usuarios con decenas de categorías y una rejilla abierta sería interminable. La búsqueda
-  ignora tildes y encuentra categorías en grupos cerrados. Las categorías sin icono pueden usar
-  la sugerencia local existente para presentarse; esto no modifica los datos guardados. La edición
-  mantiene el formulario completo y los reintentos mantienen exactamente el mismo payload.
+  pegado, como «12.345», se rechaza).
+  **Una fila arriba**: el tipo (`movement_type_selector.dart`), «Anotar varios» como icono y la «×»; al
+  corregir, «Corregir gasto» y la «×». El botón de guardar **dice qué falta** («Elige una categoría») en
+  vez de quedarse apagado. Encima del importe hay un hueco fijo para el aviso de «Y otro» («Guardado ·
+  Gasto de…»), y la fecha y la nota empiezan siempre en el mismo sitio: nada se mueve al elegir.
+  **Categorías** (`category_tiles.dart`): nueve iconos en dos filas y «Todas» (o «Nueva», si ya se ven
+  todas); en un teléfono bajo, una fila que se desliza. El orden es por uso y no cambia con la hoja
+  abierta: se recuerda en el teléfono (`UsageStore.topCategories`, solo identificadores) y sale al
+  instante; la primera vez se espera el historial hasta 1.5 s. «Todas» abre
+  `movement_category_picker.dart`: las más usadas, el resto en grupos plegados y una búsqueda que ignora
+  tildes. Desde ahí se **crea una categoría** («Crear «veterinario»») con `showCategoryEditor`, sin
+  salir de la hoja ni perder lo escrito.
+  **Lo que Pisto propone**, sin pisar nunca lo que la persona eligió: la última cuenta; la que suele
+  usar con esa categoría (al menos 2 veces y más de la mitad, en la misma moneda); y la categoría que
+  parece por la nota (`CategoryGuess`: lo que fue la última vez o el catálogo de palabras), marcada con
+  ✦. **Adónde va una transferencia no se propone**: se elige, salvo que solo haya una posible.
+  **Lo que quedará**: la cuenta elegida enseña «Quedan L…», o «Faltan L…» si no alcanza (avisa, no
+  impide guardar); la que recibe, «Tendrá L…»; una de crédito, «Deberás L…». Al corregir se devuelve
+  antes el importe original. Con los saldos ocultos no se enseña.
+  **Carga**: las cuentas y categorías salen de la copia del teléfono (`fromSnapshot`) y se ponen al día
+  con el servidor; el historial no bloquea nada. Los reintentos mantienen exactamente el mismo payload y
+  el mismo identificador de operación.
+  **Aviso al guardar** (`movement_saved.dart`): qué se guardó y «Deshacer», que anula el movimiento
+  (`POST …/cancel`). Lo guardado con «Y otro» también se avisa, refresca y cuenta para la racha al cerrar; si
+  fueron varios, sin «Deshacer».
   **Notas sugeridas** (`note_suggestions.dart`): junto al botón de la nota, bajo el importe, se ofrecen
   las notas que ya se escribieron en esa categoría (en transferencias, las de otras transferencias) y se
-  ponen de un toque; al escribir la nota, o al corregir, salen encima como «Anotado antes». Es lo más cercano a una subcategoría sin cambiar el modelo: «Streaming» →
+  ponen de un toque; al escribir la nota salen debajo como «Anotado antes». Es lo más cercano a una subcategoría sin cambiar el modelo: «Streaming» →
   «Netflix», «Spotify»… porque así se anotaron. **Fuente**: el servidor, sobre todo el historial
   (`GET /workspaces/:id/transactions/note-suggestions?kind=&categoryId=`, solo lectura, sin
   migración; `ApiMovementRepository.noteSuggestions`). La hoja pregunta una vez por tipo y
@@ -68,23 +68,24 @@
   preguntar con lo recién anotado. **Respaldo**: mientras llega la respuesta, o si no llega (sin
   conexión, API antigua que responde 404), se calculan en el móvil con los últimos 100 movimientos que
   la hoja ya descarga para ordenar las categorías, así que siempre hay algo que ofrecer y al instante;
-  una respuesta del servidor, aunque venga vacía, manda sobre la local. Las dos fuentes aplican las
+  una respuesta del servidor, aunque venga vacía, manda sobre la local, pero las que ya se veían siguen en
+  su sitio y las nuevas van detrás. Las dos fuentes aplican las
   mismas reglas (`note_suggestions.dart` y `TransactionsService.noteSuggestions`, constante
   `MAX_SUGGESTED_NOTE_LENGTH`): solo notas de hasta 24 caracteres (una frase no se repite), sin
   anulados, «netflix» y «Netflix » cuentan como una (grafía más reciente), orden por veces usada y
   luego recencia, máximo 6, una sola línea desplazable. Un toque rellena la nota (se puede editar), otro sobre la misma la
   quita, y otra sugerencia la reemplaza. A medio escribir la fila se estrecha como un autocompletado
-  y desaparece si lo escrito no coincide con ninguna, así una nota propia nunca se pisa. Va ENCIMA de
-  la nota y no debajo: con el campo abierto o el teclado levantado, lo de abajo queda tapado por los
-  botones fijos. Solo en la creación; la hoja de corrección no la lleva. **Despliegue**: no hay
+  y desaparece si lo escrito no coincide con ninguna, así una nota propia nunca se pisa. Va DEBAJO de
+  la nota, igual que «Irá a Comida rápida ✦»: lo que aparece y desaparece mientras se escribe no mueve el
+  campo. **Despliegue**: no hay
   migración. Conviene desplegar la API antes que la app, aunque no es obligatorio: contra una API
   antigua la app sigue ofreciendo las sugerencias de los últimos 100 movimientos.
   **Pestañas vivas**: cada pestaña se construye la primera vez que se abre y después se mantiene
   (`Offstage` + `TickerMode`: oculta no se pinta ni anima), así que conserva posición, filtros y
   periodo al volver. Los datos se actualizan **en segundo plano** (sin vaciar la pantalla y
   conservando lo que había si falla) cuando: se toca la pestaña activa; algo pudo cambiar los datos
-  (se cerró el alta o un módulo de «Más»: la pestaña visible al momento, las demás al
-  mostrarse); o pasaron 5 minutos desde su última carga. Cada pantalla recibe un `Listenable refresh`.
+  (se cerró el alta, o un módulo de «Más» **que cambió algo**: la pestaña visible al momento, las
+  demás al mostrarse); o pasaron 5 minutos desde su última carga. Cada pantalla recibe un `Listenable refresh`.
   Elegir Movimientos a mano descarta el filtro con que se llegó desde una gráfica; cambiar de espacio
   descarta todas las pestañas ya vistas.
   **Acceso directo del icono** «Registrar gasto» (`core/shortcuts/app_shortcuts.dart`, plugin
@@ -129,17 +130,22 @@
   preferencias no se pueden leer. `MovementsScreen.usage` es opcional: sin él no hay pista.
 - `lib/features/about`: «Acerca de Pisto» (logotipo, lema, versión instalada con `package_info_plus`).
 - `lib/features/home`: Inicio (saldo, billetera de cuentas y últimos movimientos).
-- `lib/features/accounts`: alta, consulta, edición, archivado/restauración y formulario;
+- `lib/features/accounts`: la lista (`accounts_screen.dart`), la pantalla de una cuenta
+  (`account_detail_screen.dart`, la misma desde la Billetera), el formulario (`account_form.dart`),
   `account_style.dart` (icono y color por tipo, sugerencia de tipo por nombre) y el asistente
-  `account_classifier.dart`.
-- `lib/features/categories`: catálogo ingreso/gasto con 69 iconos (`category_icons.dart`), paleta
-  de 16 colores (`category_palette.dart`), sugerencias por nombre (`category_suggestions.dart`),
-  formulario, selector de iconos y asistente `category_organizer.dart`.
+  `account_classifier.dart`. Se explican en «Cuentas».
+- `lib/features/categories`: la lista (`categories_screen.dart`), la pantalla de una categoría
+  (`category_detail_screen.dart`), el formulario (`category_form.dart`), lo del mes
+  (`category_month.dart`), 69 iconos (`category_icons.dart`), la paleta de colores
+  (`category_palette.dart`), sugerencias por nombre (`category_suggestions.dart`) y el asistente
+  `category_organizer.dart`. Se explican en «Categorías».
 - `lib/core/motion`: el movimiento de la app (ver «Movimiento» abajo).
 - `lib/core/catalogs`: monedas (con nombre en español) y zonas horarias para los selectores.
 - `lib/core/widgets`: `EmptyState` (ilustración de monedas), `PickerField` y
   `showSearchablePicker` (listas con buscador), `HintBanner`, `ApplyBar`, `TintedDot`.
-- `lib/features/settings`: apariencia. Perfil/espacio completos se portarán después.
+- `lib/features/settings`: Apariencia (los temas como pantallitas, modo, temporada y mascota) y
+  Seguridad (ver [Bloqueo de la app](mobile-biometric-unlock.md)). Respaldos está en
+  `lib/features/backups` (ver [Respaldos móviles](mobile-backups.md)).
 
 El cambio de espacio o usuario desmonta la vista anterior. No se guardan
 movimientos ni saldos en el dispositivo ni se usa una clave administrativa.
@@ -151,18 +157,60 @@ La sesión persistida y el tema son locales a cada instalación. No es modo offl
 Toda animación propia **respeta «reducir animaciones»** (en Android, «Quitar animaciones»): se
 calcula con `motionDuration(context, …)` o se comprueba `reduceMotion(context)`
 (`MediaQuery.disableAnimationsOf`), y sin movimiento queda el estado final. Duraciones y curva salen
-de `design/tokens.json` (`PistoMotion`). Piezas en `lib/core/motion`:
+de `design/tokens.json` (`PistoMotion`).
+
+**Dos curvas, según cuánto se mueve la cosa.** `PistoMotion.curve` (140–240 ms) es para cambios
+pequeños en su sitio: un filtro, un segmento, una tecla. Hace cuatro quintos del camino en la
+primera décima de segundo, así que **no sirve para recorridos largos**: se ven como un salto y no se
+notan. Lo que cruza la pantalla —cambiar de pestaña, abrir una pantalla o una hoja, una tarjeta que
+crece— usa `PistoMotion.travel` (`travelDuration`, 460 ms; de vuelta `travelBack`, 380 ms): arranca
+suave, corre y frena largo, y a un tercio del tiempo va por la mitad. Lo que llega a su sitio (filas,
+secciones) usa `PistoMotion.arrive` (420 ms). `PistoMotion.travelled(animation)` aplica `travel`
+también de vuelta, con el mismo perfil. Las pruebas comprueban que a media animación el recorrido
+siga a la vista, no solo que empiece y termine.
+
+Piezas en `lib/core/motion`:
 
 | Pieza | Para qué |
 | --- | --- |
-| `StaggeredEntry` | Entrada escalonada (fundido + 14 px) de la primera carga de listas y secciones; el retraso va dentro de la curva, sin temporizadores. No se repite al actualizar ni al desplazar. |
+| `StaggeredEntry` | Entrada escalonada (fundido y subida de 28 px en 420 ms, 60 ms entre una y la siguiente) de la primera carga de listas y secciones; el retraso va dentro de la curva, sin temporizadores. No se repite al actualizar ni al desplazar. |
 | `CountUp` | La cifra grande de Inicio «cuenta» al aparecer o al cambiar de moneda. Solo visual: usa `BigInt` exacto (nunca `double`), termina en el valor exacto y el lector de pantalla oye siempre el valor final. No cuenta si los saldos están ocultos. |
 | `ContentTransition` / `ContentResize` | Transiciones de 200 ms entre pasos, filtros y vistas del Home, y expansión de grupos y tabla. Mantienen una sola vista activa, preservan foco/estado y omiten movimiento cuando se solicita reducir animaciones. Al retroceder un paso se invierte el desplazamiento. La selección de categoría usa una escala suave de 180 ms. |
 | `Skeleton` / `SkeletonPage` | Esqueletos con la forma de Inicio, Estadísticas y Movimientos; un solo anuncio accesible en vez de decenas de bloques. |
 | `Haptics` | `saved` (media) al guardar, `cancelled` (fuerte) al anular, `selection`. Nunca falla. |
 | `showCelebration` | Tarjeta breve con el isotipo al guardar el **primer movimiento** del espacio (las aperturas de saldo no cuentan; si no se pudo leer el historial no se asume que esté vacío). No bloquea toques; se va sola. |
-| `PistoPageTransitionsBuilder` | Eje compartido horizontal para Cuentas, Categorías, Configuración… (paquete `animations`). |
-| `TabFade` | Fundido corto al cambiar de pestaña. |
+| `PistoPageTransitionsBuilder` | Cómo se abre una pantalla: la nueva **cruza toda la pantalla** desde la derecha (460 ms) y cubre a la de atrás, que se aparta un 28 % hacia la izquierda y se oscurece un 10 % **sin apagarse**, así nunca queda un instante vacío. Al volver, lo mismo al revés (380 ms). Vale para todas las plataformas. |
+| `GrowPageRoute` / `pistoPageRoute` | Una tarjeta grande **crece hasta ser su pantalla** (520 ms) y al volver se encoge hacia ella (400 ms). Al nacer se funde con la tarjeta de verdad, para que no se vea una tarjeta en blanco. Quien navega llama a `pistoPageRoute(builder)`: si el toque dejó un origen (`PressOrigin`), la ruta crece desde ese rectángulo; si no, es una ruta normal. |
+| `TabSwitcher` | Cambio de pestaña (420 ms), como páginas una al lado de otra: la elegida entra desde su lado cruzando toda la pantalla y la anterior sale por el otro, pegadas (sin fundidos: es lo que menos cuesta pintar). Las demás pestañas quedan montadas pero apagadas (`Offstage` + `TickerMode`), así conservan su estado y no gastan cuadros. |
+| `showPistoSheet` / `SheetBackdrop` | Toda hoja se abre con `showPistoSheet` (nunca `showModalBottomSheet` directo): sube en 500 ms con `travel` y, mientras, la app **retrocede** detrás (escala 0.92 y esquinas redondeadas) siguiendo `SheetDepth`. |
+| `playSpaceDeck` / `SpaceDeckStage` | Cambio de espacio, **la baraja** (≈ 1,6 s): lo que hay en pantalla se encoge hasta ser una carta (escala 0.8) y cae al mazo de abajo tomando el color de su espacio; por detrás asoman las de otros espacios. Del mazo salta, con impulso, la carta del espacio elegido, con su color, su icono y su nombre. Con la pantalla ya en el mazo (520 ms) se cambia de espacio por debajo; la carta espera en el centro lo que tarde el cambio (también mientras el teléfono pide la huella), crece hasta llenar la pantalla (380 ms) y se retira (320 ms) sobre el espacio nuevo. Si no se pudo entrar, vuelve al mazo y la pantalla de antes sube a su sitio. `SpaceDeckStage` va alrededor del navegador (`app.dart`): lo que se hace carta es todo lo que se ve, también la hoja que se está cerrando; sin baraja en marcha no pinta nada, y empezar o acabar una no vuelve a montar nada de la app. Sustituye al aviso «Ahora estás en…», que solo queda con «reducir animaciones». El lector de pantalla oye el nombre **cuando ya se entró**: si el espacio tiene protección y no se pasa, no se anuncia. |
+| `FirstArrival` | La lista de una pantalla llega por partes la primera vez que hay datos, y nunca más: recargar no vuelve a montar las filas ni las anima, y las que se construyen después al desplazar aparecen en su sitio (`StaggeredEntry.enabledWhen` se pregunta al montar). |
+| `EntryCurtain` (`staggered_entry.dart`) | Mientras la carta del cambio de espacio tapa la pantalla, lo que nace debajo **espera para entrar** (`EntryCurtain.whenLifted`): las filas de `StaggeredEntry`, la línea de `PaceChart` y las barras de `PeriodBars`. Así el contenido del espacio nuevo llega a la vista, fila por fila, cuando la carta se retira, y no a escondidas. La baraja lo destapa siempre, también si falla el cambio o la app se va a mitad. Una animación de entrada nueva que pueda nacer bajo la carta debe arrancar con `whenLifted`. |
+
+Fuera de esa carpeta:
+
+| Pieza | Para qué |
+| --- | --- |
+| `Sinks` / `Pressable` (`core/widgets/pressable.dart`) | Lo que se toca **se hunde** (0.94; las filas 0.97) en 110 ms y al soltarlo vuelve con un rebote a la vista. Un toque corto también se ve: termina de hundirse antes de soltarse. `Sinks` no captura el toque: escucha el puntero y suelta si el dedo se desplaza, para no pelear con las listas. Con `grows: true` anota en `PressOrigin` el rectángulo tocado (vale 2 s) para `pistoPageRoute`. |
+| `LockCover` (`core/auth/lock_cover.dart`) | Al desbloquear, la pantalla de bloqueo se funde y se agranda (440 ms) sobre la app, como si se abriera, en vez de cortarse. La usan la biometría y la protección de espacio. |
+| `PaceChart` (`core/charts/pace_chart.dart`) | La línea de Estadísticas **se dibuja** de izquierda a derecha (900 ms) y al final aparece el punto de hoy. Solo se repite cuando cambian los datos. |
+| `PeriodBars`, `StatTrio` (`features/statistics`) | Las barras suben una tras otra (70 ms entre cada una) y las tres cifras cuentan (900 ms) al cambiar de periodo. |
+
+**Regla de toques**: todo `InkWell` o `InkResponse` va dentro de un `Sinks` (salvo la barra de
+pestañas y los segmentos, que ya tienen su propia respuesta). `test/motion_rule_test.dart` lo
+comprueba, igual que comprueba que todo archivo que anima consulte `motionDuration` o
+`reduceMotion`.
+
+**Inicio**: cuando llegan los datos, el esqueleto no se corta: se funde sobre el contenido que
+entra. Si en la espera se vio la tarjeta «Pisto se está despertando», no hay fundido (la tarjeta se
+vería doble).
+
+**Registrar**: la hoja llega por partes —importe, formulario, teclado, botones—, 70 ms entre cada
+una, solo al abrirse. Se puede teclear mientras llegan. Si había un aviso en pantalla (por ejemplo
+el de cambio de espacio), se retira al abrirla para no tapar la última fila del teclado.
+
+**Título de la pestaña**: cambia «rodando» (el que se va sale antes de que entre el nuevo), así
+nunca se ven dos títulos encimados.
 
 **Rendimiento**: no se puede medir en el emulador de escritorio (los tiempos de ráster no son los de
 un teléfono). Para medirlo: `flutter run --profile` en un teléfono físico, abrir DevTools →
@@ -186,12 +234,14 @@ interruptores. Los importes se dibujan siempre con `privacy.total(...)`, `privac
 
 | Preferencia | Qué oculta |
 | --- | --- |
-| **Ocultar saldos y totales** (el ojo de Inicio es el mismo interruptor) | Inicio entero (saldo, lo que queda del mes, cuentas, lo que entró y salió por la de delante, los importes de los últimos movimientos y lo que suma el aviso de «por confirmar»), saldo de cada cuenta en Cuentas (y «Saldo actual» al editar), cifras de Estadísticas (total, trío, lectura de la barra, tabla, desglose y el eje de la gráfica) y los totales de la búsqueda de Movimientos. |
-| **Ocultar importes de movimientos** | El importe de cada movimiento (listas, detalle y revisiones), el neto de cada día y también los totales de la búsqueda (delatan lo mismo). |
+| **Saldos y totales** (el ojo de la Billetera es el mismo interruptor) | Inicio entero (saldo, lo que queda del mes, cuentas, lo que entró y salió por la de delante, los importes de los últimos movimientos y lo que suma el aviso de «por confirmar»), saldo de cada cuenta en Cuentas (también al editarla: el campo sale vacío, y vacío no lo cambia), cifras de Estadísticas (total, trío, lectura de la barra, tabla, desglose y el eje de la gráfica) y los totales de la búsqueda de Movimientos. |
+| **Cada movimiento** | El importe de cada movimiento (listas, detalle y revisiones), el neto de cada día y también los totales de la búsqueda (delatan lo mismo). |
 
-La forma de las gráficas no se oculta (no dice cuánto es); sí su eje y sus textos. Configuración →
-**Privacidad** (`features/settings/privacy_section.dart`) ofrece los dos interruptores; también
-aparece en «Apariencia» cuando no hay repositorio de ajustes.
+La forma de las gráficas no se oculta (no dice cuánto es); sí su eje y sus textos. Se cambian en Más →
+Seguridad → **Qué se ve sin querer** (`features/settings/exposure_section.dart`), en las pantallitas «Saldos» e
+«Importes»; valen solo en el espacio abierto, salvo que se pida usar lo mismo en todos. Al importar un
+respaldo también se respetan: la revisión sale con «••••» y un «Mostrar» que vale solo ahí, porque sin ver
+los saldos no se pueden revisar.
 
 **Barra inferior.** Una isla que flota sobre el contenido (`core/widgets/pisto_nav_bar.dart`): 70 px de
 alto, radio 30, a 12 de los lados y a 18 del borde (o 6 por encima de la barra de gestos), con un ancho
@@ -278,9 +328,8 @@ de la barra inferior (30), las barras de 2–6 px, los `CircleAvatar`, la celebr
 cuadrado de radio proporcional (`CategoryDot`). Cifras: el tema activa cifras tabulares
 (`FontFeature.tabularFigures`) en cuerpo, títulos y etiquetas, para que los importes de una lista
 se alineen dígito a dígito; los titulares grandes quedan proporcionales. Cabecera: logo de 28 px
-y avatar, con el nombre del espacio activo debajo del logo (candado si está protegido), también
-cuando solo hay un espacio. En el perfil, «Cambiar espacio» abre la lista con el activo marcado,
-los candados y las opciones de crear y gestionar espacios, antes del tema y de cerrar sesión.
+y avatar. Con varios espacios (o uno protegido), debajo va el nombre del activo con un punto de su
+color; tocar el título abre «Tus espacios», igual que «Cambiar espacio» en la hoja de cuenta.
 Movimientos (`movements_screen.dart`): todo lo que acota la lista va en **una fila** que se desliza
 (`MovementFilterBar`): la lupa y los filtros Tipo, Fecha, Cuenta, Categoría y Anulados. La lupa abre
 debajo el campo de búsqueda, que solo ocupa sitio mientras se usa; cerrarla quita lo buscado. Un filtro
@@ -292,12 +341,13 @@ franjas con la misma forma (búsqueda, tipo, filtros y totales) que se llevaban 
 con relleno (Corregir o Restaurar); «Repetir» va al lado en tono neutro, y Anular (en rojo) y Cambios
 son botones de texto. Tocar ahí la categoría o la cuenta filtra la lista por ella.
 
-Estadísticas: se quitó la línea «↑ 3.1 % más · vs. 12 ago – 10 sept», porque el porcentaje ya está
-bajo cada cifra del selector; su frase completa vive en la ayuda de cada pestaña (`comparisons` de
-`StatTrio`). La leyenda «Gastos · 30 días» se conserva (nombra también la cuenta filtrada). El
-promedio es una línea de texto, sin caja. Cada categoría del ranking ocupa dos líneas (nombre e
-importe; barra con «reparto · variación» al final, con ancho mínimo fijo para que todas las barras
-terminen en el mismo punto y se comparen); con letra grande ese texto baja debajo de la barra.
+Estadísticas: las barras van arriba, sin tarjeta, y son la navegación (tocar «nov» cambia toda la
+pantalla). Debajo solo hay dos tarjetas: el resumen (Entró, Salió y Quedó, la diferencia en lempiras con
+el periodo anterior y la línea acumulada día a día, punteada la anterior) y el desglose («Por categoría»
+o «Por cuenta»). La diferencia se dice en dinero y con el nombre del periodo («L 1,920.00 menos que al 28
+de noviembre»), no en porcentaje con dos fechas. En el desglose cada fila lleva el color de su categoría
+o cuenta; el importe y la variación terminan donde termina la barra. Cuenta, moneda y otras fechas están
+en el botón de filtros, que muestra el periodo.
 
 **Campos de texto rellenos (globales, en `pisto_theme.dart`).** Un fondo tonal (`surfaceMuted`) de
 esquinas redondeadas y sin contorno; la etiqueta flota dentro de la caja y solo el foco (tinta) y el
@@ -307,26 +357,16 @@ centrado: el relleno por defecto reserva sitio para una etiqueta que ahí no exi
 llevan palomita (`chipTheme.showCheckmark: false`): la selección es la píldora de tinta. El texto de
 ayuda de `PickerField` admite hasta 3 líneas.
 
-Más, Cuentas, Categorías y Configuración: Más es una lista de filas planas con línea fina y sin título
-(la barra de abajo ya dice dónde estás). Cuentas y Categorías sustituyen la barra amarilla de ancho
+Cuentas y Categorías sustituyen la barra amarilla de ancho
 completo por un «+» redondo (`IconButton.filled`, tooltip «Nueva cuenta» / «Nueva categoría») junto
-al título; la nota sobre archivar vive en una «ⓘ» (`core/widgets/info_tip.dart`). Configuración
-separa sus bloques (perfil, espacio, apariencia, seguridad, privacidad) con una línea fina, usa
-títulos de sección discretos y sus botones «Guardar perfil» / «Guardar espacio» miden lo que su texto,
-a la derecha. Seguridad y Privacidad dibujan su propia línea de arriba para no dejar una línea suelta
-cuando no se muestran. Se mantienen los dos guardados independientes (perfil y espacio son llamadas
-distintas a la API y se pueden reintentar por separado).
+al título.
 
-Pantallas secundarias (revisadas una a una): **Espacios** sigue el mismo patrón que Cuentas y
-Categorías (título a la izquierda y «+» redondo con tooltip «Crear espacio»; cada espacio es una fila
-plana con línea fina, sin tarjeta con borde; el activo lleva una píldora de tinta «Espacio activo» y
-su icono en tinta; «Abrir espacio» y «Editar» son botones de texto, y con letra grande la píldora baja
-debajo del nombre). El **selector de cuenta del alta** usa filas planas, sin flecha en cada una, y
+Pantallas secundarias (revisadas una a una): **Espacios** es una hoja, no una pantalla (ver
+«Espacios»). El **selector de cuenta del alta** usa filas planas, sin flecha en cada una, y
 marca la elegida con un fondo tonal y una palomita de tinta (antes, tarjetas con borde y verde). La
 **selección en las listas** es en tinta sobre un fondo tonal en todo el tema
-(`listTileTheme.selectedColor` / `selectedTileColor`), como chips y barra inferior; así la hoja
-«Cambiar espacio» ya no marca el activo en amarillo. Se revisaron y **se dejaron como estaban**:
-formularios de cuenta y de categoría, asistentes de clasificar y organizar, buscador de zona horaria y
+(`listTileTheme.selectedColor` / `selectedTileColor`), como chips y barra inferior. Se revisaron y **se dejaron como estaban**:
+asistentes de clasificar y organizar, buscador de zona horaria y
 moneda, hoja de perfil, exportar e importar respaldo, «Acerca de», los avisos «sin tipo / sin icono»
 y las pantallas vacías de primer uso: ya encajaban con el estilo (una sola acción principal por
 pantalla, selección en tinta, sin cajas dentro de cajas).
@@ -337,23 +377,78 @@ globales.
 ## CRUD de cuentas y categorías
 
 La app utiliza los endpoints existentes POST/PATCH de la API y solicita las listas
-con `status=all`. Los filtros Activas/Archivadas/Todas no alteran la información
-histórica. Owner/admin/member pueden escribir; viewer y roles desconocidos no
+con `status=all`. Archivar no altera la información histórica. Owner/admin/member pueden escribir; viewer y roles desconocidos no
 tienen controles de escritura. La API y PostgreSQL siguen validando los permisos.
 
-La moneda y saldo inicial de las cuentas solo se establecen al crearlas. Editar
-envía nombre, tipo e inclusión en el total, nunca sobrescribe saldos. El saldo
-inicial acepta signos, punto/coma decimal y hasta dos decimales, sin separadores
-de miles; se convierte a unidades menores con BigInt y se verifica el límite.
+La moneda de una cuenta solo se elige al crearla, entre las que la API acepta (`accountCurrencies`: HNL, USD
+y EUR). El saldo se convierte a unidades menores con BigInt; al editarlo, la API anota la diferencia como un
+ajuste (ver «Cuentas»).
+
 Las categorías mantienen su tipo ingreso/gasto al editar. Sus iconos son identificadores de
 lucide (los de la web) con un glifo Material equivalente en la app; la lista permitida vive en
 `apps/api/src/categories/icon-catalog.ts` y un test móvil exige que ambas coincidan. Para
 **añadir un icono**: agregarlo a esa lista de la API, a `categoryIconCatalog` (con etiqueta,
 grupo, glifo y sinónimos) y, si la web debe dibujarlo, a `CategoryIcon.vue`; no hace falta migración.
 
+### Categorías
+
+**La lista.** «Gastos» e «Ingresos» llevan el total del mes. Cada fila dice cuánto y cuántos movimientos,
+de mayor a menor; las que no se usaron van aparte y las archivadas, plegadas en una línea. Las cifras son las de
+`/statistics` del mes hasta hoy, así que coinciden con Estadísticas. La lista espera hasta 3 s a que
+lleguen, porque ordenarla después la movería bajo el dedo; si fallan, va por nombre y lo dice. Otra
+moneda no se suma: «más $20.00». La lupa sale con más de 8 y busca en los dos tipos y en las archivadas.
+
+**Una por dentro.** Lo del mes frente al anterior a estas alturas, en qué se fue (las notas), los últimos
+cinco movimientos con su recibo, editar y archivar. Archivar no pregunta: se deshace desde el aviso, también
+después de salir. El recibo y sus acciones son el mixin `MovementActions`, el mismo de una cuenta.
+
+**El formulario.** Avisa si el nombre ya existe en ese tipo; si está archivada, ofrece restaurarla. Sin
+cambios no escribe. Si al **editar** falla, los campos siguen abiertos: repetir un PATCH no duplica. Si al
+**crear** no llega respuesta, se bloquean y solo se repite lo mismo con su `operationId`; de esa duda solo saca
+un 400 o un 422. Quien sale con la duda provoca una lectura nueva, también desde Registrar.
+
+**Lo que se sabe se ve al momento.** `CatalogController.put` cambia la fila con la respuesta del servidor y
+descarta las lecturas pedidas antes; la lista se vuelve a pedir en silencio.
+
+**Sin icono propio.** El aviso se puede quitar. Las que se dejan así se recuerdan por espacio en
+`UsageStore.plainCategories` (solo en ese teléfono) y el aviso vuelve únicamente por otras nuevas.
+
+**Letra grande.** Desde 1,2× (`largeText`) el importe baja bajo el nombre, también en `MovementRow`, que usan
+todas las listas de movimientos. `WholeWords` encoge un título lo justo para no partir una palabra.
+
 Los asistentes «Organizar categorías» y «Clasificar cuentas» proponen según el nombre pero no
 guardan nada hasta «Aplicar»; guardan una a una (idempotente, con el mismo PATCH que el formulario),
-informan los fallos sin detalles internos y se pueden repetir. Las cuentas solo cambian de tipo.
+informan los fallos sin detalles internos y se pueden repetir. Las cuentas solo cambian de tipo. Salir de
+«Organizar categorías» mientras guarda termina la que va y dice cuántas quedaron.
+
+`CatalogController` (cuentas y categorías) nunca quita la lista que ya se ve: `error` solo existe si no hay nada
+que enseñar; lo que falle después (ponerla al día, archivar) queda en `failure` y se dice en un aviso.
+
+### Cuentas
+
+**La lista** enseña todas las cuentas a la vez, en el orden de la Billetera: una fila con la tarjeta en
+miniatura (`AccountThumb`), el nombre, el tipo y el saldo; una deuda se dice («Debes»), no se escribe con signo.
+Arriba, «Tu total» en la moneda del espacio, con cuánto se tiene y cuánto se debe, y las demás monedas aparte.
+Dos grupos: las que suman a tu total y las que van aparte. Las archivadas son una línea al final que se abre, y
+solo si hay; dice cuánto suman todavía, para que el total cuadre.
+
+**Una cuenta** tiene una sola pantalla (`_accountPage` del shell): registrar, transferir, editar, análisis, lo que
+entró y salió en el mes, sus movimientos (tocar uno abre su recibo ahí mismo) y, al final, «Archivar cuenta».
+Archivar avisa de que el saldo seguirá contando, si es el caso, y deja «Deshacer» seis segundos. Archivada, solo
+ofrece «Restaurar cuenta».
+
+**El formulario** se ve en la tarjeta de arriba mientras se escribe; su botón «Diseño» lleva al icono, el color y
+el fondo. El saldo se escribe sin signo con `AmountKeypad` y el signo lo dice la pregunta: en una tarjeta de
+crédito es «¿Cuánto debes hoy?» y se guarda en negativo; el botón de debajo le da la vuelta. En una cuenta que ya
+tiene saldo, cambiar el tipo no le cambia el signo. Al editarlo se dice de cuánto será el ajuste antes de guardar.
+
+- Cerrar con algo escrito (×, Cancelar, Atrás o arrastrando) pregunta; mientras guarda, no se cierra.
+- Si el saldo cambió en el servidor (409), se lee el nuevo, se conserva lo escrito y el siguiente intento va con
+  otra operación: repetir el mismo fallaría siempre. Sin conexión para leerlo, «Guardar» vuelve a leerlo.
+- «Otra» elegido a propósito (en el formulario o al aplicar el asistente) se recuerda en este dispositivo
+  (`UsageStore.otherAccounts`, `pisto.otherAccounts.<espacio>`) y ya no sale en «cuentas sin tipo».
+
+Falta, porque necesita la API: ordenar las cuentas y borrarlas.
 
 **Restablecer contraseña**: el acceso envía el correo con `resetPasswordForEmail` y responde igual
 exista o no la cuenta. El enlace vuelve a la app por `pisto://auth-callback` (filtro de intención en
@@ -454,10 +549,11 @@ Movimientos está separado en repositorio/contratos, alta rápida (`quick_add_sh
 corrección (la misma hoja) y pantalla de historial. El alta es una sola vista (`movement_flow.dart`):
 fijos arriba, el tipo, el importe (con comas de miles, `GroupedAmountFormatter`) y los botones de fecha
 y nota; en medio, cuenta y categoría; abajo, el teclado entero y «Y otro» / «Guardar». El alto de las
-teclas se ajusta a la pantalla (40–54 px); en una muy baja o con letra grande (más de 1.3) todo se
+teclas se ajusta a la pantalla (42–58 px); en una muy baja o con letra grande (más de 1.3) todo se
 desliza junto. Al escribir la nota, el teclado del dispositivo ocupa el sitio del de la hoja. Cerrar,
-volver o pasar a «Varios» con algo escrito pregunta antes; tras una respuesta incierta no, porque
-quizá ya se guardó. «Repetir» abre esta hoja con los datos de un movimiento (`template`) y fecha de
+volver o pasar a «Varios» con algo escrito pregunta antes; tras una respuesta incierta también, y dice
+que se busque en Movimientos antes de registrarlo otra vez. En «Varios», volver al texto tras guardar una
+parte quita los renglones ya guardados y conserva la operación de los que quedaron en duda. «Repetir» abre esta hoja con los datos de un movimiento (`template`) y fecha de
 hoy: es uno nuevo y se confirma al guardar.
 
 La lista agrupa por día (`movement_groups.dart`) con neto diario por moneda, que no se enseña en un día
@@ -482,12 +578,25 @@ la creación conserva UUID y payload al reintentar respuestas inciertas.
 La corrección conserva el tipo, el saldo inicial no se modifica desde este módulo
 y viewer solo puede consultar. El cierre/caducidad de sesión elimina sus diálogos.
 
-Estadísticas tiene repositorio con modelos tipados (`BigInt`), pantalla y widgets de
-gráfica separados (`core/charts` para lo genérico; `flow_bars`, `category_breakdown` y
-`stat_trio` en `features/statistics`). Periodos rápidos o rango propio con tramo automático
-(diario hasta un mes, semanal hasta ~4 meses, mensual después), comparación con el periodo
-anterior (`compare=previous`), barras de ingresos y gastos, tabla equivalente y reparto por
-categoría. **Tocar una categoría abre su detalle por nota** (`category_notes_sheet.dart`, hoja
+Estadísticas tiene repositorio con modelos tipados (`BigInt`), pantalla y piezas separadas
+(`core/charts` para lo genérico; `statistics_period`, `pace`, `period_bars`, `stat_trio`,
+`category_breakdown`, `account_breakdown`, `ranked_row` y `statistics_filters` en `features/statistics`):
+
+- **Periodos** (`statistics_period.dart`): semana (de lunes a domingo), mes y año, en curso o ya
+  terminados; además 30 y 90 días y un rango propio, que no tienen barras.
+- **Comparación** (`comparisonFor`): el periodo en curso se compara con los mismos días del anterior
+  (1–28 dic con 1–28 nov); uno terminado, con el anterior entero. Un día que el mes anterior no tiene se
+  queda en su último día. No usa `compare=previous`, que resta días y mezclaba meses: pide el rango.
+- **Peticiones**: al abrir, cuatro de estadísticas (el periodo, las barras, el anterior hasta la misma
+  fecha y el anterior entero para la línea punteada) más cuentas y categorías. Tocar otra
+  barra pide dos o tres; pasar a semana, mes o año pide también sus barras si no se habían visto. «Por
+  cuenta» pide una por cuenta (también archivadas), solo al abrirlo.
+- **Lo que se ve va junto** (`_View`): periodo, cuenta, comparación y cifras se cambian a la vez. Si un
+  cambio falla se queda lo anterior, con su nombre, y un aviso para reintentar.
+- **Moneda**: solo se recuerda la elegida a mano; si no, se usa la del espacio o la que tenga datos.
+- `ResponseSnapshot` no guarda nada de esta pantalla: solo el mes con que abre Billetera.
+
+**Tocar una categoría abre su detalle por nota** (`category_notes_sheet.dart`, hoja
 inferior): cuánto fue a «Netflix», «Spotify»… dentro de «Streaming», con importe exacto, parte y
 veces; lo que no cabe en la lista sale como «Otros» y las notas vacías o largas como «Sin detalle»
 (`GET …/statistics/category-notes`, ver `docs/statistics-settings.md`). Pide los datos al abrirse,
@@ -498,7 +607,8 @@ botón sigue funcionando. Importes BigInt; solo las
 coordenadas de dibujo pasan a double. Fechas civiles inclusivas, cuenta (también archivada);
 la moneda se elige en el cliente (una a la vez) y la API usa la zona horaria del perfil. Al
 cambiar de periodo se conserva el dibujo anterior atenuado y se ignoran las respuestas
-atrasadas o de espacios abandonados. Acceso viewer.
+atrasadas o de espacios abandonados. Acceso viewer. Lo que no tiene categoría se cuenta, pero no abre
+detalle: la API lo pide por `categoryId` y no filtra los movimientos sin ella.
 
 Inicio (`features/home`, la pestaña «Billetera») es cuánto tienes, en qué cuentas y lo último que anotaste:
 
@@ -536,11 +646,104 @@ de cuenta; el resumen de cada una se guarda hasta la próxima recarga. Solo las 
 falla el resumen se conserva el resto y se ofrece reintentar. `ResponseSnapshot` guarda también el mes de cada
 cuenta, uno por cuenta.
 
-Configuración integra perfil (nombre visible/zona IANA validada por API), datos
-del espacio (nombre/moneda base, solo owner/admin) y tema local. El perfil es
-editable también para member/viewer. La actualización del espacio refresca los
-metadatos del selector sin convertir importes ni modificar historial; el módulo
-se reinicia al cambiar de espacio y descarta respuestas tras ser desmontado.
+## Más y Mi perfil
+
+`features/workspaces/more_screen.dart`, de arriba abajo:
+
+1. **La píldora del espacio**, a la derecha del título (`_SpacePill`, en la barra): cambiar de espacio son dos
+   toques. Ocupa el sitio del avatar, que en esta pestaña ya está justo debajo.
+2. **La fila del perfil**, sin tarjeta: avatar, nombre y correo. Abre «Mi perfil».
+3. **La franja ámbar** «3 avisos del banco por confirmar», solo si hay alguno. Sin ninguno, una fila «Avisos del
+   banco · Al día» en la lista: es la única entrada para conectarlos. Quien solo mira el espacio no ve nada.
+4. **Dos fichas vivas** (`more_tiles.dart`): Cuentas, con tus tarjetas apiladas como en la Billetera (la de
+   delante y la segunda dicen su icono y su nombre; de la tercera asoma el color), y Categorías, con sus iconos.
+   No enseñan importes. Al ponerse al día conservan lo que había; si falla, siguen abriendo su módulo.
+5. **Una lista** (`core/widgets/row_card.dart`) con cómo está cada cosa a la derecha: Apariencia, Seguridad,
+   Respaldos (solo si están conectados; en ámbar si el último tiene más de treinta días), Juegos y Acerca de
+   Pisto. Con letra grande ese dato baja de línea.
+
+**Mi perfil** (`features/profile/`) reúne avatar, correo, nombre, zona horaria, contraseña y «Cerrar sesión». Cada
+dato se guarda en el acto: no hay un botón general que se pueda olvidar. El nombre y la contraseña se escriben en
+una hoja (`FormSheet`) que pregunta antes de cerrarse con algo escrito y no se cierra deslizando, porque ese gesto
+se salta la pregunta. La API exige un nombre: si falta, al elegir la zona se pide y van juntos. Lo guardado llega
+al resto de la app por un `ValueNotifier` del contenedor, sin volver a pedir nada.
+
+**Cambiar la contraseña** pide la actual y la comprueba con un ingreso antes de guardar la nueva: con el teléfono
+desbloqueado en otras manos no basta con entrar aquí. **Cerrar sesión** pregunta siempre, también desde la hoja de
+cuenta.
+
+**Qué se vuelve a pedir al salir de un módulo.** `_open` entrega a cada pantalla un aviso `changed`; solo si lo
+usa se ponen al día las pestañas. Un «Deshacer» tocado con la pantalla ya cerrada también cuenta. Los editores de
+cuenta y categoría distinguen guardado, cerrado sin intentar e intento sin respuesta: en este último se vuelve a
+leer. Con los espacios, solo se recarga todo si el activo desapareció.
+
+**Las listas no saltan.** `CatalogController.loading` es solo la espera sin nada que enseñar: recargar con la
+lista en pantalla la cambia al llegar la nueva, sin esqueleto y conservando el desplazamiento.
+
+Falta, porque necesita la API: borrar la cuenta de usuario.
+
+## Juegos
+
+`features/games/`. Dos rompecabezas con partida del día (Equilibrio y La ruta del pisto) y Junta pisto, que va aparte
+(`features/junta_pisto/`). Todo queda en el teléfono; el servidor no sabe nada de los juegos.
+
+**La portada** (`games_screen.dart`): la racha, «Las de hoy» con su tablero de verdad en pequeño (`daily_tile.dart`),
+Junta pisto y «Tus marcas», que solo sale cuando hay alguna.
+
+**Cada partida es una sesión** (`puzzle_sessions.dart`): tablero, reloj y de qué día es. Hay una del día y una libre
+por juego, y son las mismas en Más y en la espera del arranque.
+
+- Se guardan en cada jugada, con sus «Deshacer» y sus pistas. La del día se descarta al cambiar de día.
+- Al leer lo guardado, lo que ya se esté jugando manda. Una partida dañada se ignora y se empieza otra.
+- El reloj se detiene al salir de la pantalla o de la app.
+
+**La victoria se anota en cuanto se resuelve** (`puzzle_play.dart`), no al terminar la celebración: salir a media ola, o
+que el servidor despierte en ese momento, no la pierde. Cuenta para el día de la partida, no para el de ahora.
+
+**La racha y las marcas** (`games_store.dart`). Se guardan los últimos sesenta días y, si la racha es más larga, todos
+los suyos. Una partida con pistas cuenta como resuelta, pero no como mejor tiempo. Cada nivel tiene el suyo.
+
+**Las pistas dicen por qué.** En Equilibrio, la regla y las monedas en que se apoya (`EquilibrioPuzzle.next`); primero
+corrige lo que esté mal. En La ruta respetan tu trazo si todavía se puede terminar (`RutaPuzzle.finish`), y si no,
+quitan solo lo necesario. Todos los tableros de Equilibrio se resuelven deduciendo, también los difíciles.
+
+**Los avisos.** Equilibrio espera a que se deje de tocar para marcar un error, porque para llegar a «gasto» se pasa por
+«ingreso». La ruta explica cada casilla que se niega; arrastrando, solo las monedas. Con un lector de pantalla cada
+casilla de los dos tableros se oye y se toca.
+
+**Junta pisto** guarda el récord aunque se salga a media ronda. Las reglas dibujan lo que cae con el mismo pincel del
+juego (`JuntaItemMark`), así que en Navidad enseñan la esfera.
+
+Pruebas: `flutter test test/puzzles_test.dart test/game_sessions_test.dart test/games_test.dart
+test/junta_pisto_test.dart`.
+
+## Espacios
+
+Todo pasa en una hoja, «Tus espacios» (`features/workspaces/spaces_sheet.dart`): tocar una fila usa ese espacio, su
+lápiz lo edita y al final está «Nuevo espacio». Se abre tocando el título de cualquier pestaña, desde la píldora de
+Más o desde la hoja de cuenta. Cambiar de espacio **deja en la misma pestaña** y lo dice («Ahora estás en Casa y
+familia»); uno recién creado abre su Billetera, porque lo que sigue es su primera cuenta.
+
+**Color e icono** (`space_style.dart`). `SpaceStyles` da a cada espacio su aspecto: lo elegido se guarda en el
+teléfono (`UsageStore.spaceStyle`), porque el servidor no tiene ese campo; lo demás sale del nombre («Viaje» → avión)
+y del orden en la lista. Lo crea `app.dart` y lo comparten el contenedor y la pantalla de bloqueo, que va por encima.
+
+**El formulario** (`space_form.dart`) junta lo que guarda el servidor (nombre y moneda, solo owner/admin) y lo que es
+de este teléfono (color, icono y «Proteger»); quien solo mira el espacio puede cambiar lo segundo.
+
+- Se ofrecen HNL, USD y EUR: la API no crea espacios ni cuentas en otra moneda. Si un espacio quedó en otra, se ve la
+  suya con un aviso. Cambiarla no convierte importes ni modifica el historial.
+- Un rechazo del servidor deja corregir y reintentar. Solo al **crear sin respuesta** se bloquean los campos: se
+  repite la misma operación, que no duplica; al salir se avisa y se vuelve a leer la lista.
+- «Proteger» pide la huella al guardar y va primero: si no se confirma, no se guarda nada y el aviso sale junto al
+  interruptor. En uno nuevo se protege ya dentro, para pedirla una sola vez.
+- Abrirlo y salir no pide nada al servidor.
+
+**La lista se pone al día por detrás** al abrir la hoja, así un espacio creado en otro teléfono aparece con su candado
+funcionando. Una respuesta pedida antes de un cambio hecho aquí se descarta (`_spaceEdits`). Si cambia la moneda o el
+permiso del activo, sus pestañas se vuelven a abrir (`_scope`) sin pantalla de carga.
+
+Falta, porque necesita la API: borrar un espacio, invitar a alguien y llevar los colores a otro teléfono.
 
 Registro disponible desde el ingreso: correo, contraseña de al menos ocho
 caracteres y confirmación, con visibilidad independiente. Usa Supabase Auth

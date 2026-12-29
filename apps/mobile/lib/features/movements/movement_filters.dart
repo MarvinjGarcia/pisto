@@ -12,6 +12,8 @@ import '../statistics/statistics_period.dart' show formatRange;
 import '../workspaces/finance_repository.dart';
 import 'movement_category_picker.dart';
 import 'movements_preset.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
 DateTime _day(DateTime date) => DateTime(date.year, date.month, date.day);
 
@@ -171,7 +173,7 @@ Future<DateFilter?> showDateFilter(
   BuildContext context, {
   required DateTime? from,
   required DateTime? to,
-}) => showModalBottomSheet<DateFilter>(
+}) => showPistoSheet<DateFilter>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
@@ -193,7 +195,7 @@ ValueKey<String> movementKindKey(String? kind) =>
 Future<({String? kind})?> showKindFilter(
   BuildContext context, {
   required String? selected,
-}) => showModalBottomSheet<({String? kind})>(
+}) => showPistoSheet<({String? kind})>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
@@ -255,37 +257,39 @@ class _ChoiceRow extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+      child: Sinks(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              if (detail != null)
-                Text(
-                  detail!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                if (detail != null)
+                  Text(
+                    detail!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
+                SizedBox(
+                  width: 30,
+                  child: selected
+                      ? const Align(
+                          alignment: Alignment.centerRight,
+                          child: Icon(LucideIcons.check, size: 20),
+                        )
+                      : null,
                 ),
-              SizedBox(
-                width: 30,
-                child: selected
-                    ? const Align(
-                        alignment: Alignment.centerRight,
-                        child: Icon(LucideIcons.check, size: 20),
-                      )
-                    : null,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -639,22 +643,24 @@ class _SearchButton extends StatelessWidget {
       message: open ? 'Cerrar búsqueda' : 'Buscar',
       child: Semantics(
         button: true,
-        child: Material(
-          color: open ? scheme.onSurface : scheme.surfaceContainerLowest,
-          shape: CircleBorder(
-            side: open
-                ? BorderSide.none
-                : BorderSide(color: scheme.outlineVariant),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox.square(
-              dimension: 44,
-              child: Icon(
-                LucideIcons.search,
-                size: 19,
-                color: open ? scheme.surface : scheme.onSurface,
+        child: Sinks(
+          child: Material(
+            color: open ? scheme.onSurface : scheme.surfaceContainerLowest,
+            shape: CircleBorder(
+              side: open
+                  ? BorderSide.none
+                  : BorderSide(color: scheme.outlineVariant),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox.square(
+                dimension: 44,
+                child: Icon(
+                  LucideIcons.search,
+                  size: 19,
+                  color: open ? scheme.surface : scheme.onSurface,
+                ),
               ),
             ),
           ),
@@ -710,37 +716,42 @@ class _FilterPill extends StatelessWidget {
                 label: active ? 'Filtro de $name: $label' : 'Filtrar por $name',
                 excludeSemantics: true,
                 onTap: onTap,
-                child: InkWell(
-                  onTap: onTap,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    padding: EdgeInsets.only(left: 16, right: active ? 4 : 14),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (leading != null) ...[
-                          leading!,
-                          const SizedBox(width: 8),
-                        ],
-                        Flexible(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: ink,
+                child: Sinks(
+                  child: InkWell(
+                    onTap: onTap,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      padding: EdgeInsets.only(
+                        left: 16,
+                        right: active ? 4 : 14,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (leading != null) ...[
+                            leading!,
+                            const SizedBox(width: 8),
+                          ],
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: ink,
+                              ),
                             ),
                           ),
-                        ),
-                        if (!active && menu) ...[
-                          const SizedBox(width: 6),
-                          Icon(
-                            LucideIcons.chevronDown,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          if (!active && menu) ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              LucideIcons.chevronDown,
+                              size: 16,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -752,12 +763,14 @@ class _FilterPill extends StatelessWidget {
                 label: 'Quitar filtro de $name',
                 excludeSemantics: true,
                 onTap: onClear,
-                child: InkWell(
-                  key: movementFilterClearKey(name),
-                  onTap: onClear,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 13, 14, 13),
-                    child: Icon(LucideIcons.x, size: 18, color: ink),
+                child: Sinks(
+                  child: InkWell(
+                    key: movementFilterClearKey(name),
+                    onTap: onClear,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 13, 14, 13),
+                      child: Icon(LucideIcons.x, size: 18, color: ink),
+                    ),
                   ),
                 ),
               ),

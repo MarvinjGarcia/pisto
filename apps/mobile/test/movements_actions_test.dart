@@ -370,13 +370,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Corregir'));
       await tester.pumpAndSettle();
-      expect(find.text('Corregir movimiento'), findsOneWidget);
+      expect(find.text('Corregir gasto'), findsOneWidget);
       expect(find.text('12.50'), findsOneWidget);
       await tester.tap(find.text('Guardar cambios'));
       await tester.pumpAndSettle();
       expect(repository.edited, record()['id']);
       expect(changes, greaterThan(0));
-      expect(find.text('Corregir movimiento'), findsNothing);
+      expect(find.text('Corregir gasto'), findsNothing);
     });
 
     testWidgets('closing the sheet without saving still re-reads the list', (

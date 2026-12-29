@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../core/widgets/picker_field.dart';
 import '../../core/widgets/tinted_dot.dart';
 import 'category.dart';
-import 'category_icon_picker.dart';
 import 'category_icons.dart';
 import 'category_palette.dart';
 import 'category_swatches.dart';
+import 'icon_choices.dart';
+import '../../core/motion/sheets.dart';
 
 typedef CategoryStyle = ({String icon, String color});
 
@@ -17,12 +17,14 @@ Future<CategoryStyle?> showCategoryStyleEditor(
   required String name,
   required String icon,
   required String color,
-}) => showModalBottomSheet<CategoryStyle>(
+  required String kind,
+}) => showPistoSheet<CategoryStyle>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) => _StyleEditor(name: name, icon: icon, color: color),
+  builder: (_) =>
+      _StyleEditor(name: name, icon: icon, color: color, kind: kind),
 );
 
 class _StyleEditor extends StatefulWidget {
@@ -30,23 +32,15 @@ class _StyleEditor extends StatefulWidget {
     required this.name,
     required this.icon,
     required this.color,
+    required this.kind,
   });
-  final String name, icon, color;
+  final String name, icon, color, kind;
   @override
   State<_StyleEditor> createState() => _StyleEditorState();
 }
 
 class _StyleEditorState extends State<_StyleEditor> {
   late String _icon = widget.icon, _color = widget.color;
-
-  Future<void> _pickIcon() async {
-    final icon = await showCategoryIconPicker(
-      context,
-      selected: _icon,
-      color: categoryColor(_color),
-    );
-    if (icon != null && mounted) setState(() => _icon = icon);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +64,8 @@ class _StyleEditorState extends State<_StyleEditor> {
                 icon: _icon == genericCategoryIcon ? null : info.icon,
                 initial: widget.name.isEmpty
                     ? '?'
-                    : String.fromCharCode(widget.name.runes.first).toUpperCase(),
+                    : String.fromCharCode(widget.name.runes.first)
+                          .toUpperCase(),
                 size: 52,
               ),
               const SizedBox(width: 14),
@@ -85,11 +80,13 @@ class _StyleEditorState extends State<_StyleEditor> {
             ],
           ),
           const SizedBox(height: 20),
-          PickerField(
-            label: 'Icono',
-            value: info.label,
-            leading: Icon(info.icon, color: categoryColor(_color)),
-            onTap: _pickIcon,
+          Text('Icono', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 4),
+          IconChoices(
+            selected: _icon,
+            kind: widget.kind,
+            color: categoryColor(_color),
+            onSelected: (icon) => setState(() => _icon = icon),
           ),
           const SizedBox(height: 16),
           Text(
@@ -97,7 +94,7 @@ class _StyleEditorState extends State<_StyleEditor> {
             style: theme.textTheme.labelLarge,
           ),
           const SizedBox(height: 4),
-          CategorySwatches(
+          SwatchGrid(
             selected: _color,
             onSelected: (hex) => setState(() => _color = hex),
           ),
@@ -105,7 +102,8 @@ class _StyleEditorState extends State<_StyleEditor> {
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: () => Navigator.pop(context, (icon: _icon, color: _color)),
+              onPressed: () =>
+                  Navigator.pop(context, (icon: _icon, color: _color)),
               child: const Text('Listo'),
             ),
           ),

@@ -10,10 +10,9 @@ import 'amount_helpers.dart';
 import 'movements_test.dart' show FakeMovements, record, space;
 import 'quick_add_test.dart' show QuickFinance;
 
-/// Al crear, el importe se escribe con el teclado de la hoja ([AmountKeypad])
-/// sobre un campo de texto de verdad que no abre el del sistema (uno físico
-/// sigue funcionando y pasa por el mismo filtro). Al corregir, el campo usa el
-/// teclado numérico del dispositivo.
+/// El importe se escribe con el teclado de la hoja ([AmountKeypad]) sobre un
+/// campo de texto de verdad que no abre el del sistema (uno físico sigue
+/// funcionando y pasa por el mismo filtro). También al corregir.
 void main() {
   late FakeMovements repository;
 
@@ -72,16 +71,16 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('correcting, the device numeric keyboard is used instead', (
+  testWidgets('correcting uses the same keypad, and no other opens', (
     tester,
   ) async {
     await open(tester, movement: Movement(record()));
     final field = tester.widget<TextField>(amountField);
-    expect(
-      field.keyboardType,
-      const TextInputType.numberWithOptions(decimal: true),
-    );
-    expect(find.byType(AmountKeypad), findsNothing);
+    expect(field.keyboardType, TextInputType.none);
+    expect(find.byType(AmountKeypad), findsOneWidget);
+    // El movimiento lleva nota, y aun así no se abre para escribirla.
+    expect(find.widgetWithText(TextField, 'Nota'), findsNothing);
+    expect(find.text('Almuerzo'), findsOneWidget);
     expect(typedInAmount(tester), '12.50');
   });
 
@@ -164,8 +163,8 @@ void main() {
     await tester.ensureVisible(find.text('Comida'));
     await tester.tap(find.text('Comida'));
     await tester.pump();
-    await tester.ensureVisible(find.text('Añadir nota'));
-    await tester.tap(find.text('Añadir nota'));
+    await tester.ensureVisible(find.byKey(movementNoteKey));
+    await tester.tap(find.byKey(movementNoteKey));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Nota'), findsOneWidget);
     // Los botones siguen sobre el teclado.

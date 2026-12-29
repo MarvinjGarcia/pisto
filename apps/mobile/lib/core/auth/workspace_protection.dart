@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
 import 'biometric_lock.dart';
+import 'phone_unlock.dart';
 
 /// Uses the system prompt, including the device PIN/pattern as a fallback.
 /// This is a local privacy lock; workspace membership remains enforced by the API.
@@ -56,9 +57,12 @@ class WorkspaceProtection extends ChangeNotifier {
   }
   final BiometricGateway gateway;
 
-  /// Same grace as the app lock: a quick trip to another app keeps the space
-  /// open, while the cover still hides it in Android's recent-apps view.
+  /// How long a trip to another app keeps the space open. With the app lock on,
+  /// the time chosen for it rules here too.
   final Duration backgroundGracePeriod;
+  Duration get _grace => (biometricLock?.enabled ?? false)
+      ? biometricLock!.grace
+      : backgroundGracePeriod;
   final DateTime Function() now;
   DateTime? _backgroundedAt;
   int? _restorableEpoch;
@@ -98,9 +102,15 @@ class WorkspaceProtection extends ChangeNotifier {
       transitioning || (active != null && (!ready || !_unlocked));
   bool allows(String workspace) => ready && active == workspace && _unlocked;
 
+  /// A protected space is what is on screen (or it is not known yet).
+  bool get showingProtected => active != null && isProtected(active!);
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
+
+  /// Forget what went wrong last time (a screen that shows it is opening).
+  void forgetMessage() => message = null;
 
   void coverTransition(bool value) {
     transitioning = value;
@@ -181,7 +191,7 @@ class WorkspaceProtection extends ChangeNotifier {
     _restorableEpoch = null;
     if (since == null || epoch == null || epoch != _epoch) return;
     final elapsed = now().difference(since);
-    if (elapsed < Duration.zero || elapsed >= backgroundGracePeriod) return;
+    if (elapsed < Duration.zero || elapsed >= _grace) return;
     if (_disposed || busy || active == null || !ready) return;
     _unlocked = true;
     message = null;
@@ -192,7 +202,8 @@ class WorkspaceProtection extends ChangeNotifier {
     if (!await gateway.available()) {
       if (epoch == _epoch) {
         message =
-            'Configura una huella, PIN o patrón de bloqueo en tu teléfono.';
+            'Este teléfono no tiene ${PhoneUnlock.neither}. Actívalo en sus '
+            'ajustes y vuelve aquí.';
       }
       return false;
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../text.dart';
+import '../motion/sheets.dart';
 
 /// Una opción de [showSearchablePicker]. [search] reúne los textos por los que
 /// se puede encontrar (nombre, país, código…).
@@ -26,7 +27,7 @@ Future<T?> showSearchablePicker<T>(
   required List<PickerItem<T>> items,
   T? selected,
   String searchLabel = 'Buscar',
-}) => showModalBottomSheet<T>(
+}) => showPistoSheet<T>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,

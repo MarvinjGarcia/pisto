@@ -1,5 +1,8 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Lo elegido para un espacio; nulo es «el que le toque».
+typedef SpaceStyle = ({String? icon, String? color});
+
 /// Preferencias de uso locales (no son datos financieros): recuerdan la última
 /// cuenta usada por espacio para proponerla al registrar un movimiento y qué
 /// importes prefiere ocultar la persona (ver `core/privacy.dart`).
@@ -11,6 +14,11 @@ abstract interface class UsageStore {
   /// trajo al frente o con la que se registró algo, lo que haya pasado después.
   Future<String?> frontAccount(String workspaceId);
   Future<void> saveFrontAccount(String workspaceId, String accountId);
+
+  /// Las categorías más usadas del espacio, en orden (solo sus ids): la hoja de
+  /// registrar las enseña así desde el primer momento, sin esperar al historial.
+  Future<List<String>> topCategories(String workspaceId);
+  Future<void> saveTopCategories(String workspaceId, List<String> ids);
 
   /// Ocultar saldos y totales. [scope] identifica usuario y espacio; null solo
   /// se conserva para migrar la preferencia global de versiones anteriores.
@@ -25,10 +33,30 @@ abstract interface class UsageStore {
   /// deslizan. Es del dispositivo, no del espacio: el gesto es el mismo en todos.
   Future<int> walletHints();
   Future<void> saveWalletHints(int count);
+
+  /// Cuándo se guardó desde este teléfono el último respaldo del espacio.
+  Future<DateTime?> lastBackup(String workspaceId);
+  Future<void> saveLastBackup(String workspaceId, DateTime at);
+
+  /// Las cuentas que la persona dejó como «Otra» a propósito: ya no se le pide
+  /// que las clasifique.
+  Future<Set<String>> otherAccounts(String workspaceId);
+  Future<void> addOtherAccounts(String workspaceId, Iterable<String> ids);
+
+  /// Las categorías que la persona dejó sin icono propio a propósito: ya no se le
+  /// propone ponérselo.
+  Future<Set<String>> plainCategories(String workspaceId);
+  Future<void> addPlainCategories(String workspaceId, Iterable<String> ids);
+
+  /// El color y el icono que se eligieron para un espacio. Solo en este teléfono:
+  /// el servidor no tiene dónde guardarlos.
+  Future<SpaceStyle> spaceStyle(String workspaceId);
+  Future<void> saveSpaceStyle(String workspaceId, SpaceStyle style);
 }
 
 class MemoryUsageStore implements UsageStore {
   final _accounts = <String, String>{}, _fronts = <String, String>{};
+  final _topCategories = <String, List<String>>{};
   bool _hidden = false, _hiddenAmounts = false;
   int _walletHints = 0;
   String? _legacyScope;
@@ -63,9 +91,61 @@ class MemoryUsageStore implements UsageStore {
   }
 
   @override
+  Future<List<String>> topCategories(String workspaceId) async =>
+      _topCategories[workspaceId] ?? const [];
+  @override
+  Future<void> saveTopCategories(String workspaceId, List<String> ids) async {
+    _topCategories[workspaceId] = List.of(ids);
+  }
+
+  @override
   Future<int> walletHints() async => _walletHints;
   @override
   Future<void> saveWalletHints(int count) async => _walletHints = count;
+
+  final _backups = <String, DateTime>{};
+  @override
+  Future<DateTime?> lastBackup(String workspaceId) async =>
+      _backups[workspaceId];
+  @override
+  Future<void> saveLastBackup(String workspaceId, DateTime at) async {
+    _backups[workspaceId] = at;
+  }
+
+  final _others = <String, Set<String>>{};
+  @override
+  Future<Set<String>> otherAccounts(String workspaceId) async => {
+    ...?_others[workspaceId],
+  };
+  @override
+  Future<void> addOtherAccounts(
+    String workspaceId,
+    Iterable<String> ids,
+  ) async {
+    (_others[workspaceId] ??= {}).addAll(ids);
+  }
+
+  final _plain = <String, Set<String>>{};
+  @override
+  Future<Set<String>> plainCategories(String workspaceId) async => {
+    ...?_plain[workspaceId],
+  };
+  @override
+  Future<void> addPlainCategories(
+    String workspaceId,
+    Iterable<String> ids,
+  ) async {
+    (_plain[workspaceId] ??= {}).addAll(ids);
+  }
+
+  final _styles = <String, SpaceStyle>{};
+  @override
+  Future<SpaceStyle> spaceStyle(String workspaceId) async =>
+      _styles[workspaceId] ?? (icon: null, color: null);
+  @override
+  Future<void> saveSpaceStyle(String workspaceId, SpaceStyle style) async {
+    _styles[workspaceId] = style;
+  }
 
   @override
   Future<String?> lastAccount(String workspaceId) async =>
@@ -129,6 +209,27 @@ class PrefsUsageStore implements UsageStore {
     }
   }
 
+  String _categoriesKey(String workspaceId) =>
+      'pisto.topCategories.$workspaceId';
+  @override
+  Future<List<String>> topCategories(String workspaceId) async {
+    try {
+      return await _preferences.getStringList(_categoriesKey(workspaceId)) ??
+          const [];
+    } catch (_) {
+      return const []; // Se ordenan al llegar el historial.
+    }
+  }
+
+  @override
+  Future<void> saveTopCategories(String workspaceId, List<String> ids) async {
+    try {
+      await _preferences.setStringList(_categoriesKey(workspaceId), ids);
+    } catch (_) {
+      /* Es una comodidad: nunca bloquea nada. */
+    }
+  }
+
   static const _hiddenKey = 'pisto.hideBalances';
   static const _legacyScopeKey = 'pisto.privacy.legacyScope';
 
@@ -187,6 +288,94 @@ class PrefsUsageStore implements UsageStore {
   Future<void> saveWalletHints(int count) async {
     try {
       await _preferences.setInt(_walletHintsKey, count);
+    } catch (_) {
+      /* Es una comodidad: nunca bloquea nada. */
+    }
+  }
+
+  String _backupKey(String workspaceId) => 'pisto.lastBackup.$workspaceId';
+  @override
+  Future<DateTime?> lastBackup(String workspaceId) async {
+    try {
+      final at = await _preferences.getInt(_backupKey(workspaceId));
+      return at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
+    } catch (_) {
+      return null; // Se cuenta como si no hubiera ninguno.
+    }
+  }
+
+  @override
+  Future<void> saveLastBackup(String workspaceId, DateTime at) async {
+    try {
+      await _preferences.setInt(
+        _backupKey(workspaceId),
+        at.millisecondsSinceEpoch,
+      );
+    } catch (_) {
+      /* El respaldo ya está guardado: la fecha es una comodidad. */
+    }
+  }
+
+  /// Las que se dejaron como están; sin poder leerlas, se vuelven a ofrecer.
+  Future<Set<String>> _readIds(String key) async {
+    try {
+      return {...?await _preferences.getStringList(key)};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _addIds(String key, Iterable<String> ids) async {
+    try {
+      await _preferences.setStringList(key, [
+        ...{...await _readIds(key), ...ids},
+      ]);
+    } catch (_) {
+      /* Es una comodidad: nunca bloquea nada. */
+    }
+  }
+
+  String _othersKey(String workspaceId) => 'pisto.otherAccounts.$workspaceId';
+  @override
+  Future<Set<String>> otherAccounts(String workspaceId) =>
+      _readIds(_othersKey(workspaceId));
+
+  @override
+  Future<void> addOtherAccounts(String workspaceId, Iterable<String> ids) =>
+      _addIds(_othersKey(workspaceId), ids);
+
+  String _plainKey(String workspaceId) => 'pisto.plainCategories.$workspaceId';
+  @override
+  Future<Set<String>> plainCategories(String workspaceId) =>
+      _readIds(_plainKey(workspaceId));
+  @override
+  Future<void> addPlainCategories(String workspaceId, Iterable<String> ids) =>
+      _addIds(_plainKey(workspaceId), ids);
+
+  String _styleKey(String workspaceId) => 'pisto.spaceStyle.$workspaceId';
+  @override
+  Future<SpaceStyle> spaceStyle(String workspaceId) async {
+    try {
+      final saved = await _preferences.getStringList(_styleKey(workspaceId));
+      if (saved case [final icon, final color]) {
+        return (
+          icon: icon.isEmpty ? null : icon,
+          color: color.isEmpty ? null : color,
+        );
+      }
+    } catch (_) {
+      /* Se ve con el color y el icono de siempre. */
+    }
+    return (icon: null, color: null);
+  }
+
+  @override
+  Future<void> saveSpaceStyle(String workspaceId, SpaceStyle style) async {
+    try {
+      await _preferences.setStringList(_styleKey(workspaceId), [
+        style.icon ?? '',
+        style.color ?? '',
+      ]);
     } catch (_) {
       /* Es una comodidad: nunca bloquea nada. */
     }

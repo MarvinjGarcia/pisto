@@ -344,19 +344,25 @@ void main() {
       }
     });
 
-    testWidgets('two categories that look alike do not share a colour', (
+    testWidgets('two categories that look alike do not share a slice colour', (
       tester,
     ) async {
-      await render(tester, [
+      final alike = [
         _category('a', 'Alimentación', color: '#2f6fb3', icon: 'utensils'),
         // Casi el mismo azul que la primera.
         _category('b', 'Transporte', color: '#2f6fb5', icon: 'car'),
         _category('c', 'Salud', color: '#a9507f', icon: 'heart'),
-      ]);
-      expect(bar(categoryColor('#2f6fb3')), findsOneWidget);
-      expect(bar(categoryColor('#2f6fb5')), findsNothing);
+      ];
+      await render(tester, alike, compact: true);
+      expect(_box(categoryColor('#2f6fb3')), findsOneWidget);
+      expect(_box(categoryColor('#2f6fb5')), findsNothing);
       // La segunda entra con el color de la paleta de la gráfica.
-      expect(bar(ChartColors.slice(1, Brightness.light)), findsOneWidget);
+      expect(_box(ChartColors.slice(1, Brightness.light)), findsOneWidget);
+      // En la lista, donde cada renglón lleva su icono, la barra es siempre del
+      // color de su ficha.
+      await render(tester, alike);
+      expect(bar(categoryColor('#2f6fb3')), findsOneWidget);
+      expect(bar(categoryColor('#2f6fb5')), findsOneWidget);
     });
 
     testWidgets('without categories the chart palette is used', (tester) async {

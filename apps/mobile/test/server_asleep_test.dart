@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:money_manager/features/movements/movement_flow.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/api/server_warmup.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
@@ -301,13 +302,13 @@ void main() {
 
       await tester.tap(tab('Registrar movimiento'));
       await settle(tester);
-      expect(find.text('Nuevo movimiento'), findsNothing);
+      expect(find.byKey(movementFlowScreenKey), findsNothing);
       expect(inCard('Al despertar abro el registro'), findsOneWidget);
       expect(find.text('Al despertar te llevo a Movimientos'), findsNothing);
 
       await wake(tester);
       expect(find.text(WakingText.asleep), findsNothing);
-      expect(find.text('Nuevo movimiento'), findsOneWidget);
+      expect(find.byKey(movementFlowScreenKey), findsOneWidget);
       expect(
         find.byType(MovementsScreen),
         findsNothing,
@@ -327,7 +328,7 @@ void main() {
       await games(tester);
       expect(find.byType(GamesScreen), findsOneWidget);
       // Elige un juego; el aviso del servidor sigue arriba.
-      await tester.tap(find.text('La ruta del pisto'));
+      await tester.tap(find.text('La ruta'));
       await games(tester);
       expect(find.byType(PuzzleScreen), findsOneWidget);
       expect(
@@ -405,7 +406,7 @@ void main() {
       expect(inBar(WakingText.asleep), findsNothing);
       final list = find
           .descendant(
-            of: find.byKey(const ValueKey('one:home')),
+            of: find.byKey(const ValueKey('one:HNL:owner:home')),
             matching: find.byType(Scrollable),
           )
           .first;
@@ -451,10 +452,10 @@ void main() {
       await render(tester);
       shortcuts.fire(AppShortcuts.addExpense);
       await settle(tester);
-      expect(find.text('Nuevo movimiento'), findsNothing);
+      expect(find.byKey(movementFlowScreenKey), findsNothing);
       expect(inCard('Al despertar abro el registro'), findsOneWidget);
       await wake(tester);
-      expect(find.text('Nuevo movimiento'), findsOneWidget);
+      expect(find.byKey(movementFlowScreenKey), findsOneWidget);
     });
 
     testWidgets('without internet it says that instead', (tester) async {

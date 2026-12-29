@@ -4,6 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/widgets/tinted_dot.dart';
 import 'category_icons.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Hoja con los 69 iconos agrupados y un buscador. Devuelve el identificador
 /// elegido o nulo si se cierra sin elegir. [color] solo sirve para que los
@@ -12,7 +14,7 @@ Future<String?> showCategoryIconPicker(
   BuildContext context, {
   required String? selected,
   required Color color,
-}) => showModalBottomSheet<String>(
+}) => showPistoSheet<String>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
@@ -38,45 +40,49 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
       button: true,
       selected: chosen,
       label: entry.label,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-        onTap: () => Navigator.pop(context, entry.id),
-        child: SizedBox(
-          width: 72,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: ExcludeSemantics(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(PistoTokens.radiusXl),
-                      border: Border.all(
-                        color: chosen
-                            ? theme.colorScheme.primary
-                            : Colors.transparent,
-                        width: 2,
+      child: Sinks(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
+          onTap: () => Navigator.pop(context, entry.id),
+          child: SizedBox(
+            width: 72,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: ExcludeSemantics(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(
+                          PistoTokens.radiusXl,
+                        ),
+                        border: Border.all(
+                          color: chosen
+                              ? theme.colorScheme.primary
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: TintedDot(
+                          color: widget.color,
+                          icon: entry.icon,
+                          size: 46,
+                        ),
                       ),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: TintedDot(
-                        color: widget.color,
-                        icon: entry.icon,
-                        size: 46,
-                      ),
+                    const SizedBox(height: 4),
+                    Text(
+                      entry.label,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall,
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    entry.label,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

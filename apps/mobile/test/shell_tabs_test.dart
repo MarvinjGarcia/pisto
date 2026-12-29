@@ -2,15 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/features/movements/batch/batch_add_sheet.dart';
+import 'package:money_manager/features/movements/movement_flow.dart';
 import 'package:money_manager/features/movements/movement_saved.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/shortcuts/app_shortcuts.dart';
+import 'package:money_manager/core/mascot/achievements.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'movement_filter_helpers.dart';
 import 'amount_helpers.dart';
@@ -315,14 +320,14 @@ void main() {
       expect(shortcuts.available.last, isTrue);
       shortcuts.fire('otro');
       await tester.pumpAndSettle();
-      expect(find.text('Nuevo movimiento'), findsNothing);
+      expect(find.byKey(movementFlowScreenKey), findsNothing);
       shortcuts.fire(AppShortcuts.addExpense);
       await tester.pumpAndSettle();
-      expect(find.text('Nuevo movimiento'), findsOneWidget);
+      expect(find.byKey(movementFlowScreenKey), findsOneWidget);
       shortcuts.fire(AppShortcuts.addExpense);
       await tester.pumpAndSettle();
       expect(
-        find.text('Nuevo movimiento'),
+        find.byKey(movementFlowScreenKey),
         findsOneWidget,
         reason: 'no se duplica',
       );
@@ -335,7 +340,7 @@ void main() {
       expect(shortcuts.available.last, isFalse);
       shortcuts.fire(AppShortcuts.addExpense);
       await tester.pumpAndSettle();
-      expect(find.text('Nuevo movimiento'), findsNothing);
+      expect(find.byKey(movementFlowScreenKey), findsNothing);
     });
 
     // El mosaico de Ajustes rápidos y el widget llegan por este mismo camino
@@ -347,7 +352,7 @@ void main() {
       expect(find.textContaining('solo lectura'), findsNothing);
       shortcuts.fire(AppShortcuts.addExpense);
       await tester.pumpAndSettle();
-      expect(find.text('Nuevo movimiento'), findsNothing);
+      expect(find.byKey(movementFlowScreenKey), findsNothing);
       expect(
         find.text(
           'Este espacio es de solo lectura: no puedes registrar movimientos.',
@@ -362,7 +367,7 @@ void main() {
       await render(tester);
       shortcuts.fire(AppShortcuts.addExpense);
       await tester.pumpAndSettle();
-      expect(find.text('Nuevo movimiento'), findsOneWidget);
+      expect(find.byKey(movementFlowScreenKey), findsOneWidget);
       expect(find.textContaining('solo lectura'), findsNothing);
     });
 
@@ -375,7 +380,7 @@ void main() {
       tester,
     ) async {
       await render(tester, shortcutsOverride: ColdStartShortcuts());
-      expect(find.text('Nuevo movimiento'), findsOneWidget);
+      expect(find.byKey(movementFlowScreenKey), findsOneWidget);
     });
 
     testWidgets('follows the role of the workspace that is selected', (
@@ -431,5 +436,90 @@ void main() {
       expect(find.textContaining('Gasto de L 5.00 en'), findsOneWidget);
       await tester.pumpAndSettle();
     });
+  });
+
+  group('what was just saved', () {
+    /// Seis días seguidos hasta ayer: el de hoy completa la semana.
+    void sixDays() => SharedPreferences.setMockInitialValues({
+      'pisto.achievement-days': [
+        for (var day = 4; day <= 9; day++)
+          Achievements.dayKey(DateTime(2026, 10, day)),
+      ],
+    });
+
+    final week = find.text('¡Una semana seguida!');
+
+    Future<void> another(WidgetTester tester, String amount) async {
+      await fillMovement(tester, amount: amount);
+      await tester.tap(find.text('Y otro'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('can be undone from the notice', (tester) async {
+      await render(tester, repository: QuickFinance());
+      await quickSave(tester);
+      final before = movements.filters.length;
+      await tester.tap(find.text('Deshacer'));
+      await tester.pumpAndSettle();
+      expect(movements.cancellations, 1);
+      expect(find.text('Movimiento anulado'), findsOneWidget);
+      expect(movements.filters.length, greaterThan(before));
+    });
+
+    testWidgets('with "Y otro" is told, and counts, when leaving', (
+      tester,
+    ) async {
+      sixDays();
+      await render(tester, repository: QuickFinance());
+      await tester.tap(find.byTooltip('Registrar movimiento'));
+      await tester.pumpAndSettle();
+      await another(tester, '5');
+      expect(week, findsNothing);
+      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('Gasto de L 5.00 en'), findsOneWidget);
+      expect(week, findsOneWidget);
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('also when going on to "Varios"', (tester) async {
+      sixDays();
+      await render(tester, repository: QuickFinance());
+      await tester.tap(find.byTooltip('Registrar movimiento'));
+      await tester.pumpAndSettle();
+      await another(tester, '5');
+      await tester.tap(find.byTooltip('Anotar varios'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BatchAddSheet), findsOneWidget);
+      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('Gasto de L 5.00 en'), findsOneWidget);
+      expect(week, findsOneWidget);
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pumpAndSettle();
+    });
+
+    for (final from in ['Billetera', 'Movimientos']) {
+      testWidgets('"Repetir" from $from counts too', (tester) async {
+        sixDays();
+        await render(tester, repository: QuickFinance());
+        if (from == 'Movimientos') await go(tester, from);
+        await tester.tap(find.text('Almuerzo').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Repetir'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Guardar gasto'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(movements.saves, hasLength(1));
+        expect(find.text('Deshacer'), findsOneWidget);
+        expect(week, findsOneWidget);
+        await tester.pump(const Duration(seconds: 8));
+        await tester.pumpAndSettle();
+      });
+    }
   });
 }

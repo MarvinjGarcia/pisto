@@ -3,12 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/privacy.dart';
 import '../../core/theme/tokens.g.dart';
 import '../../core/widgets/money_text.dart';
+import '../../core/widgets/row_card.dart';
 import '../workspaces/finance_repository.dart';
+import 'account_front_card.dart';
 import 'account_style.dart';
 
 const accountCardDesigns = {
@@ -127,273 +128,145 @@ const _patterned = {
   'monogram',
 };
 
-/// Shared presentation in Accounts, Movements and the appearance preview.
+/// Cómo va quedando la tarjeta de una cuenta mientras se crea o se edita: su color,
+/// su fondo, su nombre y su saldo. El color cambia fundiéndose.
 class AccountWalletCard extends StatelessWidget {
-  const AccountWalletCard({
-    super.key,
-    this.account,
-    this.accountCount = 0,
-    this.onTap,
-    this.selected = true,
-    this.compact = false,
-    this.dense = false,
-    this.totals = const {},
-  });
-  final Account? account;
-  final int accountCount;
+  const AccountWalletCard({super.key, required this.account, this.action});
+  final Account account;
 
-  /// En la tarjeta «Todas las cuentas»: el saldo total por moneda, la principal
-  /// primero. Sin él la tarjeta solo dice cuántas cuentas hay.
-  final Map<String, BigInt> totals;
-  final VoidCallback? onTap;
-  final bool selected, compact;
-  final bool dense;
+  /// Un botón en la esquina de abajo; recibe el color de la tinta y el de fondo.
+  final Widget Function(Color ink, Color base)? action;
 
   @override
-  Widget build(BuildContext context) {
-    final base = account == null
-        ? Theme.of(context).colorScheme.inverseSurface
-        : accountDisplayColor(account!.kind, account!.color);
-    return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: base),
-      duration: motionDuration(context, const Duration(milliseconds: 260)),
-      builder: (context, color, _) => _surface(context, color ?? base),
-    );
-  }
+  Widget build(BuildContext context) => TweenAnimationBuilder<Color?>(
+    tween: ColorTween(end: accountDisplayColor(account.kind, account.color)),
+    duration: motionDuration(context, const Duration(milliseconds: 260)),
+    builder: (context, color, _) => _surface(context, color!),
+  );
 
   Widget _surface(BuildContext context, Color base) {
-    final value = account;
-    final design = value?.cardDesign ?? 'plain';
+    final design = account.cardDesign;
     final end = design == 'gradient'
         ? Color.lerp(base, Colors.black, .26)!
         : base;
     final whiteContrast = 1.05 / (base.computeLuminance() + .05);
     final blackContrast = (end.computeLuminance() + .05) / .05;
     final ink = whiteContrast >= blackContrast ? Colors.white : Colors.black;
-    final name = value?.name ?? 'Todas las cuentas';
-    final radius = BorderRadius.circular(compact ? 22 : 26);
-    return Semantics(
-      button: onTap != null,
-      selected: selected,
-      label: selected ? null : name,
-      excludeSemantics: !selected,
-      child: AnimatedContainer(
-        duration: motionDuration(context, const Duration(milliseconds: 260)),
+    final soft = ink.withValues(alpha: .76);
+    final large = largeText(context);
+    // Con letra grande no caben además del nombre, que ya los lleva.
+    final digits = large ? null : accountDigits(account.name);
+    final hidden = PrivacyScope.of(context).hideTotals;
+    final (:label, :amount) = accountBalance(account, hidden: hidden);
+    return Material(
+      color: base,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: ink.withValues(alpha: .14), width: .7),
+      ),
+      child: Ink(
         decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: selected ? .16 : .06),
-              blurRadius: selected ? 24 : 10,
-              offset: Offset(0, selected ? 10 : 4),
-            ),
-          ],
+          gradient: design == 'gradient'
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [base, end],
+                )
+              : null,
         ),
-        child: Material(
-          color: base,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: BorderSide(color: ink.withValues(alpha: .14), width: .7),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            child: Ink(
-              decoration: BoxDecoration(
-                gradient: design == 'gradient'
-                    ? LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [base, end],
-                      )
-                    : null,
-              ),
-              child: CustomPaint(
-                painter: _patterned.contains(design)
-                    ? AccountCardPattern(ink, design)
-                    : null,
-                child: Padding(
-                  padding: EdgeInsets.all(compact ? 17 : 21),
-                  child: DefaultTextStyle.merge(
-                    style: TextStyle(color: ink),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 30,
-                              height: 30,
-                              decoration: BoxDecoration(
-                                color: ink.withValues(alpha: .10),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                value == null
-                                    ? LucideIcons.layers
-                                    : accountDisplayIcon(
-                                        value.kind,
-                                        value.icon,
-                                      ),
-                                color: ink,
-                                size: 18,
-                              ),
-                            ),
-                            const SizedBox(width: 11),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: compact ? 15 : 16,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: -.25,
-                                    ),
-                                  ),
-                                  if (!dense && (selected || compact)) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      value == null
-                                          ? (accountCount == 1
-                                                ? '1 cuenta'
-                                                : '$accountCount cuentas')
-                                          : accountKindStyle(value.kind).label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: ink.withValues(alpha: .72),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            // Los últimos 4 dígitos, como en una tarjeta de verdad.
-                            if (value != null &&
-                                accountDigits(value.name) != null) ...[
-                              const SizedBox(width: 8),
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  '•••• ${accountDigits(value.name)}',
-                                  style: TextStyle(
-                                    fontSize: compact ? 12 : 13,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 1.2,
-                                    color: ink.withValues(alpha: .85),
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
+        child: CustomPaint(
+          painter: _patterned.contains(design)
+              ? AccountCardPattern(ink, design)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(17, 14, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: ink.withValues(alpha: .10),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        accountDisplayIcon(account.kind, account.icon),
+                        color: ink,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Text(
+                        account.name,
+                        maxLines: large ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -.25,
                         ),
-                        const Spacer(),
-                        if (!dense && (value != null || totals.isNotEmpty))
+                      ),
+                    ),
+                    // Los últimos 4 dígitos, como en una tarjeta de verdad.
+                    if (digits != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '•••• $digits',
+                        style: TextStyle(
+                          color: ink.withValues(alpha: .85),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.2,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const Spacer(),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            value == null ? 'Saldo total' : 'Saldo actual',
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
+                              color: soft,
                               fontSize: 12,
-                              color: ink.withValues(alpha: .72),
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        const SizedBox(height: 4),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: value == null && totals.isNotEmpty
-                                  ? MoneyText(
-                                      totals.values.first,
-                                      totals.keys.first,
-                                      size: compact ? 26 : 34,
-                                      weight: FontWeight.w600,
-                                      color: ink,
-                                      softColor: ink.withValues(alpha: .7),
-                                      hidden: PrivacyScope.of(context)
-                                          .hideTotals,
-                                      semanticsPrefix: 'Saldo total',
-                                    )
-                                  : value == null
-                                  ? FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        '$accountCount cuentas',
-                                        style: TextStyle(
-                                          fontSize: compact ? 25 : 32,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -1,
-                                        ),
-                                      ),
-                                    )
-                                  // El saldo con la tipografía de cifras de la
-                                  // app; rueda cuando cambia.
-                                  : MoneyText(
-                                      value.balance,
-                                      value.currency,
-                                      size: compact ? 26 : 34,
-                                      weight: FontWeight.w600,
-                                      color: ink,
-                                      softColor: ink.withValues(alpha: .7),
-                                      hidden: PrivacyScope.of(context)
-                                          .hideTotals,
-                                      semanticsPrefix: 'Saldo actual',
-                                    ),
-                            ),
-                            // Las demás monedas, pequeñas a la derecha: no se
-                            // suman pesos con dólares.
-                            if (value == null && totals.length > 1) ...[
-                              const SizedBox(width: 8),
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    for (final entry in totals.entries.skip(1))
-                                      Text(
-                                        PrivacyScope.of(context)
-                                            .total(entry.value, entry.key),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: ink.withValues(alpha: .8),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            if (value != null) ...[
-                              const SizedBox(width: 8),
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 5),
-                                child: Text(
-                                  value.currency,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: ink.withValues(alpha: .72),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
+                          // Rueda del saldo anterior al que se escribe.
+                          MoneyText(
+                            amount,
+                            account.currency,
+                            size: 26,
+                            weight: FontWeight.w600,
+                            color: ink,
+                            softColor: soft,
+                            hidden: hidden,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    if (action != null) ...[
+                      const SizedBox(width: 8),
+                      action!(ink, base),
+                    ],
+                  ],
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -532,145 +405,4 @@ class AccountCardPattern extends CustomPainter {
   @override
   bool shouldRepaint(AccountCardPattern oldDelegate) =>
       ink != oldDelegate.ink || design != oldDelegate.design;
-}
-
-class AccountWalletStack extends StatefulWidget {
-  const AccountWalletStack({
-    super.key,
-    required this.accounts,
-    required this.selected,
-    required this.onSelected,
-    this.enabled = true,
-  });
-  final List<Account> accounts;
-  final String selected;
-  final ValueChanged<String> onSelected;
-  final bool enabled;
-  @override
-  State<AccountWalletStack> createState() => _AccountWalletStackState();
-}
-
-class _AccountWalletStackState extends State<AccountWalletStack> {
-  double _drag = 0;
-  void _step(int delta) {
-    if (!widget.enabled || widget.accounts.length < 2) return;
-    final index = widget.accounts.indexWhere((a) => a.id == widget.selected);
-    Haptics.snap();
-    widget.onSelected(
-      widget.accounts[(index + delta) % widget.accounts.length].id,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final accounts = widget.accounts;
-    if (accounts.isEmpty) return const SizedBox.shrink();
-    final selected =
-        accounts.where((a) => a.id == widget.selected).firstOrNull ??
-        accounts.first;
-    final index = accounts.indexOf(selected);
-    final others = List.generate(
-      math.min(3, accounts.length - 1),
-      (i) => accounts[(index + i + 1) % accounts.length],
-    );
-    // La que asoma justo detrás de la de delante es la siguiente; la de más
-    // atrás, la última. Así, al lanzar la de delante, pasa al frente la que se
-    // veía detrás.
-    final order = [...others.reversed, selected];
-    final height =
-        206.0 +
-        math.max(0, MediaQuery.textScalerOf(context).scale(16) - 16) * 6;
-    return Column(
-      children: [
-        GestureDetector(
-          onHorizontalDragStart: widget.enabled ? (_) => _drag = 0 : null,
-          onHorizontalDragUpdate: widget.enabled
-              ? (event) => setState(() => _drag += event.delta.dx)
-              : null,
-          onHorizontalDragEnd: widget.enabled
-              ? (event) {
-                  final velocity = event.primaryVelocity ?? 0;
-                  // Se lance hacia donde se lance, la de delante se va al fondo.
-                  if (_drag.abs() > 40 || velocity.abs() > 250) _step(1);
-                  setState(() => _drag = 0);
-                }
-              : null,
-          onHorizontalDragCancel: () => setState(() => _drag = 0),
-          child: SizedBox(
-            height: height + (order.length - 1) * 48,
-            child: Stack(
-              children: [
-                for (final (position, account) in order.indexed)
-                  AnimatedPositioned(
-                    key: ValueKey(account.id),
-                    duration: motionDuration(
-                      context,
-                      const Duration(milliseconds: 360),
-                    ),
-                    curve: Curves.easeOutCubic,
-                    top: position * 48,
-                    left: (order.length - 1 - position) * 5,
-                    right: (order.length - 1 - position) * 5,
-                    height: height,
-                    child: AnimatedContainer(
-                      // Al soltarla vuelve a su sitio con un resorte; mientras
-                      // se arrastra sigue al dedo casi sin retraso.
-                      duration: motionDuration(
-                        context,
-                        _drag == 0
-                            ? PistoMotion.springDuration
-                            : const Duration(milliseconds: 40),
-                      ),
-                      curve: _drag == 0 ? PistoMotion.spring : Curves.linear,
-                      transformAlignment: Alignment.center,
-                      transform:
-                          account.id == selected.id && !reduceMotion(context)
-                          ? (Matrix4.rotationZ(
-                              (_drag * .00035).clamp(-.045, .045),
-                            )..setTranslationRaw(
-                              (_drag * .14).clamp(-28, 28),
-                              0,
-                              0,
-                            ))
-                          : Matrix4.identity(),
-                      child: AccountWalletCard(
-                        account: account,
-                        selected: account.id == selected.id,
-                        onTap: widget.enabled
-                            ? () => widget.onSelected(account.id)
-                            : null,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        if (accounts.length > 1)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                tooltip: 'Cuenta anterior',
-                onPressed: widget.enabled ? () => _step(-1) : null,
-                icon: const Icon(LucideIcons.chevronLeft),
-              ),
-              Flexible(
-                child: Text(
-                  'Cuenta ${index + 1} de ${accounts.length}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Cuenta siguiente',
-                onPressed: widget.enabled ? () => _step(1) : null,
-                icon: const Icon(LucideIcons.chevronRight),
-              ),
-            ],
-          ),
-      ],
-    );
-  }
 }

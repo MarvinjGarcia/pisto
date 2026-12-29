@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/tokens.g.dart';
+import 'pressable.dart';
 
 /// Campo que muestra un valor y, al tocarlo, abre un selector (una hoja con
 /// lista o buscador). Se ve como un campo de formulario pero no es un
@@ -28,25 +29,31 @@ class PickerField extends StatelessWidget {
     enabled: onTap != null,
     label: '$label: $value',
     excludeSemantics: true,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: helper,
-          // Las explicaciones son frases enteras: que se lean, no que se corten.
-          helperMaxLines: 3,
-          enabled: onTap != null,
-          suffixIcon: const Icon(LucideIcons.chevronDown),
-        ),
-        child: Row(
-          children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 10)],
-            Expanded(
-              child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          ],
+    child: Sinks(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            helperText: helper,
+            // Las explicaciones son frases enteras: que se lean, no que se corten.
+            helperMaxLines: 3,
+            enabled: onTap != null,
+            suffixIcon: const Icon(LucideIcons.chevronDown),
+          ),
+          child: Row(
+            children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 10)],
+              Expanded(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),

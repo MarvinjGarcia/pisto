@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/features/movements/movement_flow.dart';
 import 'package:money_manager/features/movements/movement_filters.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
@@ -19,6 +20,10 @@ import 'movement_filter_helpers.dart';
 import 'movements_test.dart' show FakeMovements;
 import 'statistics_test.dart' show FakeStatistics;
 import 'widget_test.dart' show FakeAuth, FakeFinance;
+
+import 'package:money_manager/core/motion/page_transitions.dart';
+import 'package:money_manager/core/widgets/pressable.dart';
+import 'package:money_manager/core/widgets/title_bar.dart';
 
 class ViewerFinance extends FakeFinance {
   @override
@@ -141,7 +146,7 @@ void main() {
         await tester.ensureVisible(find.text('Cambiar espacio'));
         await tester.tap(find.text('Cambiar espacio'));
         await tester.pumpAndSettle();
-        expect(find.byIcon(LucideIcons.circleCheckBig), findsOneWidget);
+        expect(find.byIcon(LucideIcons.check), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Respaldo'),
           140,
@@ -181,12 +186,9 @@ void main() {
     expect(find.text('Cuentas'), findsOneWidget);
     expect(find.text('Categorías'), findsOneWidget);
     expect(find.text('Apariencia'), findsOneWidget);
-    // Una cuadrícula de fichas sin títulos de grupo: Cuentas y Categorías en la
-    // primera fila; la app (Apariencia, Junta pisto, Acerca de) después. Sin
-    // espacios ni respaldos conectados no hay fichas vacías.
-    expect(find.text('Tu dinero'), findsNothing);
+    // Dos fichas, Cuentas y Categorías; la app (Apariencia, Juegos, Acerca de)
+    // en la lista de debajo. Sin respaldos conectados no hay fila vacía.
     expect(find.text('Respaldos'), findsNothing);
-    expect(find.text('Espacios'), findsNothing);
     expect(
       tester.getTopLeft(find.text('Cuentas')).dy,
       tester.getTopLeft(find.text('Categorías')).dy,
@@ -195,14 +197,14 @@ void main() {
       tester.getTopLeft(find.text('Categorías')).dy,
       lessThan(tester.getTopLeft(find.text('Apariencia')).dy),
     );
-    // Al final de la cuadrícula: se desplaza hasta verlo.
+    // Al final de la lista: se desplaza hasta verlo.
     await tester.scrollUntilVisible(
-      find.text('Acerca de'),
+      find.text('Acerca de Pisto'),
       200,
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Juegos'), findsOneWidget);
-    expect(find.text('Acerca de'), findsOneWidget);
+    expect(find.text('Acerca de Pisto'), findsOneWidget);
   });
 
   testWidgets('without optional modules the bar only shows what exists', (
@@ -242,6 +244,40 @@ void main() {
     expect(find.text('Categorías'), findsOneWidget);
   });
 
+  testWidgets('Cuentas and Categorías grow from their card; the rest slide', (
+    tester,
+  ) async {
+    await render(tester);
+    await tester.tap(tab('Más'));
+    await tester.pumpAndSettle();
+    for (final (module, grows) in [
+      ('Cuentas', true),
+      ('Categorías', true),
+      ('Apariencia', false),
+    ]) {
+      await tester.ensureVisible(find.text(module));
+      await tester.pumpAndSettle();
+      final card = find.ancestor(
+        of: find.text(module),
+        matching: find.byType(Pressable),
+      );
+      final from = grows ? tester.getRect(card.first) : null;
+      await tester.tap(find.text(module));
+      await tester.pump();
+      await tester.pump();
+      final route = ModalRoute.of(tester.element(find.byType(PistoPage).last));
+      expect(route is GrowPageRoute, grows, reason: module);
+      if (route is GrowPageRoute) {
+        expect(route.origin, from, reason: module);
+        expect(route.radius, 20);
+      }
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(PistoPage), findsNothing);
+    }
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'Más keeps an opaque $brightness background during navigation',
@@ -256,30 +292,40 @@ void main() {
         final background = pistoTheme(brightness).scaffoldBackgroundColor;
 
         Future<void> checkFrames(String direction) async {
-          for (var frame = 0; frame < 8; frame++) {
+          for (var frame = 0; frame < 13; frame++) {
             await tester.pump(const Duration(milliseconds: 40));
             final boundary =
                 captureKey.currentContext!.findRenderObject()
                     as RenderRepaintBoundary;
-            final pixel = await tester.runAsync(() async {
+            final pixels = await tester.runAsync(() async {
               final image = await boundary.toImage(pixelRatio: 1);
               final bytes = (await image.toByteData(
                 format: ui.ImageByteFormat.rawRgba,
               ))!;
               // Borde vacío: detecta incluso un fondo transparente que en el
-              // dispositivo deja ver el blanco de la superficie nativa.
-              final offset = (200 * image.width) * 4;
-              final color = Color.fromARGB(
-                bytes.getUint8(offset + 3),
-                bytes.getUint8(offset),
-                bytes.getUint8(offset + 1),
-                bytes.getUint8(offset + 2),
-              );
+              // dispositivo deja ver el blanco de la superficie nativa. Arriba
+              // del todo, donde ninguna de las dos pantallas pinta nada aunque
+              // se deslicen de lado. A la derecha, por donde entra la nueva:
+              // el color es exacto. A la izquierda queda la de debajo, que se
+              // oscurece un poco mientras la tapan: ahí solo se exige opaca.
+              Color at(int x) {
+                final offset = (2 * image.width + x) * 4;
+                return Color.fromARGB(
+                  bytes.getUint8(offset + 3),
+                  bytes.getUint8(offset),
+                  bytes.getUint8(offset + 1),
+                  bytes.getUint8(offset + 2),
+                );
+              }
+
+              final colors = (at(image.width - 1), at(0));
               image.dispose();
-              return color;
+              return colors;
             });
             final reason = '$direction, frame $frame';
-            expect(pixel!.a, 1, reason: reason);
+            final (pixel, left) = pixels!;
+            expect(pixel.a, 1, reason: reason);
+            expect(left.a, 1, reason: reason);
             // El fundido puede redondear cada canal un nivel de 8 bits.
             for (final (actual, expected) in [
               (pixel.r, background.r),
@@ -300,7 +346,7 @@ void main() {
           'Cuentas',
           'Categorías',
           'Apariencia',
-          'Acerca de',
+          'Acerca de Pisto',
         ]) {
           await tester.ensureVisible(find.text(module));
           await tester.tap(find.text(module));
@@ -381,16 +427,16 @@ void main() {
     await tester.pumpAndSettle();
     // Al final de «Más»: se centra para que no quede bajo la barra inferior.
     await tester.scrollUntilVisible(
-      find.text('Acerca de'),
+      find.text('Acerca de Pisto'),
       200,
       scrollable: find.byType(Scrollable).last,
     );
     await Scrollable.ensureVisible(
-      tester.element(find.text('Acerca de')),
+      tester.element(find.text('Acerca de Pisto')),
       alignment: .5,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Acerca de'));
+    await tester.tap(find.text('Acerca de Pisto'));
     await tester.pumpAndSettle();
     expect(find.text('Tu pisto, en orden'), findsOneWidget);
     expect(find.text('Tus datos'), findsOneWidget);
@@ -415,8 +461,8 @@ void main() {
     // Directo al registro, en Gasto: lo que más se anota.
     await tester.tap(find.byTooltip('Registrar movimiento'));
     await tester.pumpAndSettle();
-    expect(find.text('Nuevo movimiento'), findsOneWidget);
-    expect(find.text('Guardar gasto'), findsOneWidget);
+    expect(find.byKey(movementFlowScreenKey), findsOneWidget);
+    expect(find.text('Escribe el importe'), findsOneWidget);
   });
 
   testWidgets('viewers cannot add movements', (tester) async {
@@ -435,6 +481,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(theme.mode, ThemeMode.dark);
     await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+    // Un toque no basta: pregunta, y cancelar deja todo como estaba.
+    expect(find.text('¿Cerrar sesión?'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Iniciar sesión'), findsNothing);
+    await tester.tap(find.byTooltip('Mi cuenta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Cerrar sesión'));
     await tester.pumpAndSettle();
     expect(find.text('Iniciar sesión'), findsOneWidget);
   });
@@ -467,7 +524,7 @@ void main() {
         expect(tester.getRect(tab('Más')), more);
         await tester.tap(find.byType(NewMovementButton));
         await tester.pumpAndSettle();
-        expect(find.text('Nuevo movimiento'), findsOneWidget);
+        expect(find.byKey(movementFlowScreenKey), findsOneWidget);
       });
     }
 
@@ -488,7 +545,7 @@ void main() {
       await tester.fling(list.first, const Offset(0, -900), 3000);
       await tester.pumpAndSettle();
       expect(
-        tester.getRect(find.text('Acerca de')).bottom,
+        tester.getRect(find.text('Acerca de Pisto')).bottom,
         lessThan(tester.getRect(bar()).top),
       );
     });

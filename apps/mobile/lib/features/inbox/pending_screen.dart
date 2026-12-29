@@ -27,6 +27,8 @@ import '../movements/movement_row.dart';
 import '../workspaces/finance_repository.dart';
 import 'inbox_repository.dart';
 import 'notice_keys_screen.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Lo que la persona decidió de un aviso antes de confirmarlo. Empieza con lo
 /// que Pisto sugiere: la cuenta aprendida de la tarjeta y la categoría de la
@@ -78,10 +80,14 @@ class PendingScreen extends StatefulWidget {
     required this.inbox,
     this.movements,
     this.now,
+    this.onChanged,
   });
   final Workspace workspace;
   final FinanceRepository finance;
   final InboxRepository inbox;
+
+  /// Un aviso se confirmó, se descartó o se recuperó, o pudo pasar.
+  final VoidCallback? onChanged;
 
   /// El historial con que se sugieren las categorías; sin él, por nombre.
   final MovementRepository? movements;
@@ -232,6 +238,7 @@ class _PendingScreenState extends State<PendingScreen> {
       if (mounted && !quiet) _toast(_failure(error, 'confirmar'));
       return false;
     } finally {
+      widget.onChanged?.call();
       if (mounted) setState(() => _busy.remove(item.id));
     }
   }
@@ -284,6 +291,7 @@ class _PendingScreenState extends State<PendingScreen> {
     } catch (error) {
       if (mounted) _toast(_failure(error, 'descartar'));
     } finally {
+      widget.onChanged?.call();
       if (mounted) setState(() => _busy.remove(item.id));
     }
   }
@@ -299,6 +307,8 @@ class _PendingScreenState extends State<PendingScreen> {
       });
     } catch (error) {
       if (mounted) _toast(_failure(error, 'recuperar'));
+    } finally {
+      widget.onChanged?.call();
     }
   }
 
@@ -312,7 +322,7 @@ class _PendingScreenState extends State<PendingScreen> {
 
   Future<void> _edit(PendingMovement item) async {
     final draft = _drafts[item.id]!;
-    final result = await showModalBottomSheet<_EditAction>(
+    final result = await showPistoSheet<_EditAction>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -603,119 +613,125 @@ class PendingRow extends StatelessWidget {
           '${draft.note}, $amount, $detail${missing == null ? '' : ', $missing'}'
           '${warning == null ? '' : ', $warning'}',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          child: Row(
-            children: [
-              AnimatedSwitcher(
-                duration: motionDuration(context, PistoMotion.standard),
-                child: busy
-                    ? SizedBox(
-                        key: const ValueKey('busy'),
-                        width: 40,
-                        height: 40,
-                        child: Center(
-                          child: PistoLoader(
-                            size: 16,
-                            color: scheme.onSurface,
-                            label: 'Guardando',
-                          ),
-                        ),
-                      )
-                    : missing != null || transfer
-                    ? Container(
-                        key: ValueKey(missing ?? 'transfer'),
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: missing == null
-                              ? scheme.surfaceContainerHighest
-                              : null,
-                          border: missing == null
-                              ? null
-                              : Border.all(color: colors.actionText, width: 2),
-                        ),
-                        child: Icon(
-                          transfer
-                              ? LucideIcons.arrowLeftRight
-                              : account == null
-                              ? LucideIcons.wallet
-                              : LucideIcons.shapes,
-                          size: 18,
-                          color: missing == null
-                              ? scheme.onSurface
-                              : colors.actionText,
-                        ),
-                      )
-                    : CategoryDot(
-                        key: ValueKey(category!.id),
-                        category: movementCategoryPresentation(category!),
-                      ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      draft.note.isEmpty ? item.providerName : draft.note,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      missing == null ? detail : '${item.source} · $missing',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: missing == null
-                            ? scheme.onSurfaceVariant
-                            : colors.actionText,
-                        fontWeight: missing == null ? null : FontWeight.w700,
-                      ),
-                    ),
-                    if (warning != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Row(
-                          children: [
-                            Icon(
-                              LucideIcons.copy,
-                              size: 13,
-                              color: colors.actionText,
+      child: Sinks(
+        scale: .97,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            child: Row(
+              children: [
+                AnimatedSwitcher(
+                  duration: motionDuration(context, PistoMotion.standard),
+                  child: busy
+                      ? SizedBox(
+                          key: const ValueKey('busy'),
+                          width: 40,
+                          height: 40,
+                          child: Center(
+                            child: PistoLoader(
+                              size: 16,
+                              color: scheme.onSurface,
+                              label: 'Guardando',
                             ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                warning,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.actionText,
+                          ),
+                        )
+                      : missing != null || transfer
+                      ? Container(
+                          key: ValueKey(missing ?? 'transfer'),
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: missing == null
+                                ? scheme.surfaceContainerHighest
+                                : null,
+                            border: missing == null
+                                ? null
+                                : Border.all(
+                                    color: colors.actionText,
+                                    width: 2,
+                                  ),
+                          ),
+                          child: Icon(
+                            transfer
+                                ? LucideIcons.arrowLeftRight
+                                : account == null
+                                ? LucideIcons.wallet
+                                : LucideIcons.shapes,
+                            size: 18,
+                            color: missing == null
+                                ? scheme.onSurface
+                                : colors.actionText,
+                          ),
+                        )
+                      : CategoryDot(
+                          key: ValueKey(category!.id),
+                          category: movementCategoryPresentation(category!),
+                        ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        draft.note.isEmpty ? item.providerName : draft.note,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        missing == null ? detail : '${item.source} · $missing',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: missing == null
+                              ? scheme.onSurfaceVariant
+                              : colors.actionText,
+                          fontWeight: missing == null ? null : FontWeight.w700,
+                        ),
+                      ),
+                      if (warning != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Row(
+                            children: [
+                              Icon(
+                                LucideIcons.copy,
+                                size: 13,
+                                color: colors.actionText,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  warning,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.actionText,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                amount,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: income ? colors.income : scheme.onSurface,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 8),
+                Text(
+                  amount,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: income ? colors.income : scheme.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1110,53 +1126,56 @@ class _PendingBannerState extends State<PendingBanner> {
           ? const SizedBox(width: double.infinity)
           : Padding(
               padding: const EdgeInsets.only(top: 16),
-              child: Material(
-                // Opaco: la escena de la temporada asoma por detrás.
-                color: Color.alphaBlend(
-                  scheme.secondaryContainer.withValues(alpha: .6),
-                  theme.scaffoldBackgroundColor,
-                ),
-                borderRadius: BorderRadius.circular(20),
-                child: InkWell(
+              child: Sinks(
+                scale: .97,
+                child: Material(
+                  // Opaco: la escena de la temporada asoma por detrás.
+                  color: Color.alphaBlend(
+                    scheme.secondaryContainer.withValues(alpha: .6),
+                    theme.scaffoldBackgroundColor,
+                  ),
                   borderRadius: BorderRadius.circular(20),
-                  onTap: widget.onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Icon(
-                          LucideIcons.mailCheck,
-                          color: scheme.onSecondaryContainer,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _count == 1
-                                    ? '1 movimiento por confirmar'
-                                    : '$_count movimientos por confirmar',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                _currency == null
-                                    ? 'Llegaron de tus avisos del banco'
-                                    : '${privacy.summary(_total, _currency!)} en gastos, de tus avisos del banco',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: widget.onTap,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Icon(
+                            LucideIcons.mailCheck,
+                            color: scheme.onSecondaryContainer,
                           ),
-                        ),
-                        Icon(
-                          LucideIcons.chevronRight,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _count == 1
+                                      ? '1 movimiento por confirmar'
+                                      : '$_count movimientos por confirmar',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  _currency == null
+                                      ? 'Llegaron de tus avisos del banco'
+                                      : '${privacy.summary(_total, _currency!)} en gastos, de tus avisos del banco',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            LucideIcons.chevronRight,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

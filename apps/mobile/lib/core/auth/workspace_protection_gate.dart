@@ -4,7 +4,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../brand/pisto_loading.dart';
 
 import 'session_controller.dart';
+import 'phone_unlock.dart';
 import 'workspace_protection.dart';
+import 'lock_cover.dart';
 
 /// Covers the Navigator, including sheets, forms and back navigation.
 class WorkspaceProtectionGate extends StatefulWidget {
@@ -13,7 +15,11 @@ class WorkspaceProtectionGate extends StatefulWidget {
     required this.controller,
     required this.session,
     required this.child,
+    this.spaceIcon,
   });
+
+  /// El color y el icono de un espacio, a este tamaño.
+  final Widget Function(String id, String name, double size)? spaceIcon;
   final WorkspaceProtection controller;
   final SessionController session;
   final Widget child;
@@ -87,78 +93,109 @@ class _WorkspaceProtectionGateState extends State<WorkspaceProtectionGate>
           ),
           if (protection.transitioning)
             const Scaffold(body: PistoLoadingView())
-          else if (blocked)
-            Scaffold(
-              body: SafeArea(
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(LucideIcons.lock, size: 40),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Espacio protegido',
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(protection.spaces[protection.active] ?? ''),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Confirma tu identidad con la huella o el bloqueo de tu teléfono.',
-                          textAlign: TextAlign.center,
-                        ),
-                        if (protection.message != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Text(
-                              protection.message!,
-                              textAlign: TextAlign.center,
+          else
+            // Al desbloquear se desvanece sobre el espacio, sin corte.
+            LockCover(
+              locked: blocked,
+              builder: (context) => Scaffold(
+                body: SafeArea(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (protection.active case final id?
+                              when widget.spaceIcon != null) ...[
+                            widget.spaceIcon!(
+                              id,
+                              protection.spaces[id] ?? '',
+                              64,
                             ),
+                            const SizedBox(height: 12),
+                            const Icon(LucideIcons.lock, size: 22),
+                            const SizedBox(height: 8),
+                          ] else ...[
+                            const Icon(LucideIcons.lock, size: 40),
+                            const SizedBox(height: 16),
+                          ],
+                          Text(
+                            'Espacio protegido',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineSmall,
                           ),
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          onPressed:
-                              protection.busy ||
-                                  protection.transitioning ||
-                                  _leaving
-                              ? null
-                              : () => protection.enter(protection.active!),
-                          icon: const Icon(LucideIcons.fingerprintPattern),
-                          label: Text(
-                            protection.busy
-                                ? 'Verificando…'
-                                : 'Desbloquear espacio',
+                          const SizedBox(height: 8),
+                          Text(protection.spaces[protection.active] ?? ''),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Confirma tu identidad con ${PhoneUnlock.either}.',
+                            textAlign: TextAlign.center,
                           ),
-                        ),
-                        for (final space in protection.spaces.entries)
-                          if (space.key != protection.active &&
-                              (protection.canSelect?.call() ?? false))
-                            TextButton.icon(
-                              onPressed:
-                                  protection.busy ||
-                                      protection.transitioning ||
-                                      _leaving
-                                  ? null
-                                  : () => protection.onSelect?.call(space.key),
-                              icon: Icon(
-                                protection.isProtected(space.key)
-                                    ? LucideIcons.lock
-                                    : LucideIcons.layers,
+                          if (protection.message != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(
+                                protection.message!,
+                                textAlign: TextAlign.center,
                               ),
-                              label: Text('Usar ${space.value}'),
                             ),
-                        TextButton(
-                          onPressed:
-                              protection.busy ||
-                                  protection.transitioning ||
-                                  _leaving
-                              ? null
-                              : _signOut,
-                          child: const Text('Cerrar sesión'),
-                        ),
-                      ],
+                          const SizedBox(height: 20),
+                          FilledButton.icon(
+                            onPressed:
+                                protection.busy ||
+                                    protection.transitioning ||
+                                    _leaving
+                                ? null
+                                : () => protection.enter(protection.active!),
+                            icon: Icon(PhoneUnlock.icon),
+                            label: Text(
+                              protection.busy
+                                  ? 'Verificando…'
+                                  : 'Desbloquear espacio',
+                            ),
+                          ),
+                          for (final space in protection.spaces.entries)
+                            if (space.key != protection.active &&
+                                (protection.canSelect?.call() ?? false))
+                              TextButton.icon(
+                                onPressed:
+                                    protection.busy ||
+                                        protection.transitioning ||
+                                        _leaving
+                                    ? null
+                                    : () =>
+                                          protection.onSelect?.call(space.key),
+                                icon:
+                                    widget.spaceIcon?.call(
+                                      space.key,
+                                      space.value,
+                                      26,
+                                    ) ??
+                                    const Icon(LucideIcons.layers),
+                                label: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text('Usar ${space.value}'),
+                                    ),
+                                    if (protection.isProtected(space.key)) ...[
+                                      const SizedBox(width: 6),
+                                      const Icon(LucideIcons.lock, size: 14),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                          TextButton(
+                            onPressed:
+                                protection.busy ||
+                                    protection.transitioning ||
+                                    _leaving
+                                ? null
+                                : _signOut,
+                            child: const Text('Cerrar sesión'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

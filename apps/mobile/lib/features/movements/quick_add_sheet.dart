@@ -1,39 +1,47 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/amount_input.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/response_snapshot.dart';
 import '../../core/format.dart';
 import '../../core/money.dart';
 import '../../core/money_format.dart';
 import '../../core/motion/haptics.dart';
-import '../../core/motion/motion.dart';
 import '../../core/operation_id.dart';
 import '../../core/privacy.dart';
+import '../../core/theme/semantic_colors.dart';
+import '../../core/theme/tokens.g.dart';
 import '../../core/usage_store.dart';
 import '../../core/widgets/pisto_loader.dart';
+import '../accounts/account_mini_card.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
-import '../accounts/account_mini_card.dart';
-import '../accounts/account_picker.dart';
-import '../accounts/account_style.dart';
+import '../categories/category_form.dart';
 import '../workspaces/finance_repository.dart';
-import 'movement_repository.dart';
 import 'amount_keypad.dart';
-import 'movement_flow.dart';
+import 'batch/category_guess.dart';
+import 'category_tiles.dart';
 import 'movement_category_picker.dart';
+import 'movement_flow.dart';
+import 'movement_repository.dart';
+import 'movement_saved.dart';
 import 'movement_type_selector.dart';
 import 'note_suggestions.dart';
-import '../../core/theme/tokens.g.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
-/// Abre el alta rápida a pantalla completa. Devuelve `true` si se guardó algo.
+/// Abre la hoja para registrar. Devuelve `true` si se guardó algo.
 ///
-/// Con [movement] una hoja compacta **corrige** ese movimiento: el tipo no cambia,
-/// los demás datos vienen rellenos y se guarda con PATCH. [usage] solo sirve para
-/// recordar la última cuenta al crear. Con [template] se **repite** ese movimiento:
-/// uno nuevo con sus mismos datos y fecha de hoy, que se confirma al guardar.
-/// [onFirstMovement] se avisa una sola vez, al guardar el primer movimiento del espacio (sin contar las aperturas de saldo),
-/// para poder celebrarlo.
+/// Con [movement] la misma hoja **corrige** ese movimiento: el tipo no cambia,
+/// los demás datos vienen rellenos y se guarda con PATCH. Con [template] se
+/// **repite**: uno nuevo con sus mismos datos y fecha de hoy, que se confirma al
+/// guardar. [usage] recuerda la última cuenta (al crear) y las categorías más
+/// usadas. [onSaved] recibe qué se guardó, para el aviso. [onFirstMovement] se
+/// avisa una sola vez, al guardar el primer movimiento del espacio (sin contar
+/// las aperturas de saldo), para poder celebrarlo.
 Future<bool?> showQuickAdd(
   BuildContext context, {
   required Workspace workspace,
@@ -46,55 +54,44 @@ Future<bool?> showQuickAdd(
   String? kind,
   String? destination,
   VoidCallback? onFirstMovement,
-  ValueChanged<String>? onSaved,
+  ValueChanged<SavedMovement>? onSaved,
   VoidCallback? onBatch,
-}) {
-  final form = QuickAddSheet(
-    workspace: workspace,
-    finance: finance,
-    repository: repository,
-    usage: usage,
-    movement: movement,
-    template: template,
-    account: account,
-    kind: kind,
-    destination: destination,
-    onFirstMovement: onFirstMovement,
-    onSaved: onSaved,
-    onBatch: onBatch,
-  );
-  if (movement == null) {
-    // Una hoja alta sobre la app, con la app atenuada detrás: se ve de dónde
-    // se vino y adónde se vuelve al cerrar.
-    return showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      isDismissible: false,
-      enableDrag: false,
-      clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (_) => FractionallySizedBox(heightFactor: .96, child: form),
-    );
-  }
-  return showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    // La corrección conserva su hoja compacta y no se cierra durante un guardado.
-    isDismissible: false,
-    enableDrag: false,
-    builder: (_) => form,
-  );
-}
+}) => showPistoSheet<bool>(
+  context: context,
+  isScrollControlled: true,
+  // Una hoja alta sobre la app, con la app atenuada detrás: se ve de dónde se
+  // vino y adónde se vuelve al cerrar.
+  useSafeArea: true,
+  isDismissible: false,
+  enableDrag: false,
+  clipBehavior: Clip.antiAlias,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+  ),
+  builder: (_) => FractionallySizedBox(
+    heightFactor: .96,
+    child: QuickAddSheet(
+      workspace: workspace,
+      finance: finance,
+      repository: repository,
+      usage: usage,
+      movement: movement,
+      template: template,
+      account: account,
+      kind: kind,
+      destination: destination,
+      onFirstMovement: onFirstMovement,
+      onSaved: onSaved,
+      onBatch: onBatch,
+    ),
+  ),
+);
 
 /// Clave del campo del importe (para las pruebas).
 @visibleForTesting
 const amountFieldKey = ValueKey<String>('amount-field');
 
-/// Los dos botones bajo el importe al registrar, y las notas que se ofrecen.
+/// Los dos botones bajo el importe, y las notas que se ofrecen.
 const movementDateKey = ValueKey<String>('movement-date');
 const movementNoteKey = ValueKey<String>('movement-note');
 
@@ -111,11 +108,17 @@ String typedAmount(BigInt minor) {
   return cents == 0 ? '$units' : '$units.${cents.toString().padLeft(2, '0')}';
 }
 
-/// Registro de un movimiento en una sola vista: tipo, importe, fecha y nota,
-/// cuenta (la última usada) y categoría (las más usadas primero, con buscador).
-/// El importe es un campo de texto de verdad: al crear lo escribe el teclado de
-/// la hoja ([AmountKeypad]), siempre entero encima de «Guardar»; al corregir, el
-/// numérico del dispositivo. Cerrar con algo escrito pregunta antes de perderlo.
+/// Registro (y corrección) de un movimiento en una sola vista: tipo, importe,
+/// fecha y nota, cuenta y categoría (las más usadas primero).
+///
+/// El importe es un campo de texto de verdad que escribe el teclado de la hoja
+/// ([AmountKeypad]), siempre entero encima de «Guardar»; mientras falta algo, ese
+/// botón dice qué. Cerrar con algo escrito pregunta antes de perderlo.
+///
+/// Pisto propone, sin pisar lo que la persona ya eligió: la última cuenta, la que
+/// suele usar con esa categoría y la categoría que parece por la nota. Adónde va
+/// una transferencia no lo propone: se elige.
+///
 /// Mantiene las garantías del formulario clásico: un identificador de operación
 /// por intento y los mismos datos al reintentar tras una respuesta incierta.
 class QuickAddSheet extends StatefulWidget {
@@ -153,14 +156,13 @@ class QuickAddSheet extends StatefulWidget {
   /// cuenta); sin él, un gasto.
   final String? kind;
 
-  /// A qué cuenta va una transferencia («Pagar» una tarjeta de crédito); sin
-  /// ella, la primera que pueda recibirla.
+  /// A qué cuenta va una transferencia («Pagar» una tarjeta de crédito).
   final String? destination;
   final VoidCallback? onFirstMovement;
 
-  /// Al guardar un movimiento nuevo y cerrar: qué se guardó, para el aviso
-  /// («Gasto de L 150.00 en Efectivo»).
-  final ValueChanged<String>? onSaved;
+  /// Al cerrar tras guardar algo nuevo: qué se guardó, para el aviso («Gasto de
+  /// L 150.00 en Efectivo»). También si se guardó con «Y otro» y luego se cerró.
+  final ValueChanged<SavedMovement>? onSaved;
 
   /// «Varios»: cierra esta hoja para anotar muchos de una vez (quien la abrió
   /// abre el lote al recibir el aviso).
@@ -169,27 +171,52 @@ class QuickAddSheet extends StatefulWidget {
   State<QuickAddSheet> createState() => _QuickAddSheetState();
 }
 
+/// La categoría de un tipo: cuál, si la eligió la persona y si no, que la
+/// propuso Pisto.
+typedef _Choice = ({String? id, bool chosen});
+
 class _QuickAddSheetState extends State<QuickAddSheet> {
-  final _note = TextEditingController(), _search = TextEditingController();
-  final _amount = TextEditingController();
+  final _note = TextEditingController(), _amount = TextEditingController();
   final _amountFocus = FocusNode(), _noteFocus = FocusNode();
   List<Account> _accounts = [];
   List<Category> _categories = [];
+
+  /// Las archivadas: al crear una con el mismo nombre se ofrece recuperarla.
+  List<Category> _archivedCategories = [];
+
+  /// Se pidió crear una y no se supo si llegó: antes de otra, se mira.
+  bool _categoryUnsure = false;
   List<Movement> _recent = [];
   bool _loaded = false, _loadFailed = false, _busy = false;
-  bool _showAll = false, _justSaved = false;
 
-  /// Al corregir, el campo de la nota está a la vista. Al crear, se está
-  /// escribiendo la nota: ocupa el sitio del teclado y de lo demás.
+  /// El orden de las categorías (las más usadas), que no cambia con la hoja
+  /// abierta para que nada se mueva bajo el dedo. Null mientras no se sabe.
+  List<String>? _order;
+
+  /// Cuánto se espera al historial para ordenarlas, si no se recuerda de antes.
+  static const _orderPatience = Duration(milliseconds: 1500);
+  Timer? _orderTimer;
+
+  /// Se está escribiendo la nota: ocupa el sitio del teclado y de lo demás.
   bool _noteOpen = false;
 
-  /// Cuántos se guardaron con «Y otro» en esta hoja.
-  int _savedCount = 0;
+  /// Lo que se guardó con «Y otro» en esta hoja.
+  final List<SavedMovement> _saved = [];
+
+  /// Se acaba de guardar con «Y otro» y aún no se escribe el siguiente.
+  bool _justSaved = false;
 
   /// El espacio aún no tiene ningún movimiento «real»: se celebra el primero.
   bool _noHistory = false;
   String _kind = 'expense';
-  String? _account, _destination, _category, _error;
+  String? _account, _destination, _error;
+
+  /// La cuenta de siempre (la última usada), y si la persona eligió otra.
+  String? _usualAccount;
+  bool _accountChosen = false;
+
+  /// Una por tipo: pasar a Transferencia y volver no la pierde.
+  final Map<String, _Choice> _choices = {};
   _When _when = _When.today;
   DateTime? _picked;
   String _operation = operationId();
@@ -197,47 +224,61 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   bool get _locked => _busy || _attempt != null;
   bool get _editing => widget.movement != null;
 
+  String? get _category => _choices[_kind]?.id;
+  bool get _categoryChosen => _choices[_kind]?.chosen ?? false;
+
   /// Lo que se perdería al cerrar: al crear, lo escrito (importe y nota); al
   /// corregir, cualquier cambio.
-  Object get _written {
-    final note = _note.text.trim();
-    return _editing
-        ? (_typed, note, _account, _destination, _category, _when, _picked)
-        : (_typed, note);
-  }
+  Object get _written => _editing ? _state : (_typed, _note.text.trim());
+
+  /// Todo lo que se puede cambiar en la hoja.
+  Object get _state => (
+    _typed,
+    _note.text.trim(),
+    _kind,
+    _account,
+    _destination,
+    _category,
+    _when,
+    _picked,
+  );
+
+  /// Cómo quedó al rellenarla con el movimiento que se corrige o se repite.
+  Object? _prefilled;
 
   /// Cómo estaba al abrirse (o tras guardar con «Y otro»).
   late Object _untouched;
 
-  /// Hay algo que perder. Tras una respuesta incierta no: quizá ya se guardó, y
-  /// la hoja explica qué hacer.
-  bool get _dirty => _attempt == null && _written != _untouched;
+  bool get _dirty => _written != _untouched;
 
   @override
   void initState() {
     super.initState();
-    final kind = widget.template?.kind ?? widget.kind;
-    if (!_editing && kind != null) _kind = kind;
+    final kind = widget.movement?.kind ?? widget.template?.kind ?? widget.kind;
+    if (kind != null) _kind = kind;
     _untouched = _written;
     _noteFocus.addListener(_onNoteFocus);
     _load();
+    _loadOrder();
     if (_kind == 'transfer') _fetchNoteSuggestions();
   }
 
   @override
   void dispose() {
+    _orderTimer?.cancel();
     _note.dispose();
-    _search.dispose();
     _amount.dispose();
     _amountFocus.dispose();
     _noteFocus.dispose();
     super.dispose();
   }
 
-  /// Al crear, dejar la nota (con «Listo» o tocando el importe) vuelve a la vista
-  /// con el teclado de la hoja.
+  // ---------------------------------------------------------------- cerrar
+
+  /// Dejar la nota (con «Listo» o tocando el importe) vuelve a la vista con el
+  /// teclado de la hoja.
   void _onNoteFocus() {
-    if (!mounted || _editing || !_noteOpen || _noteFocus.hasFocus) return;
+    if (!mounted || !_noteOpen || _noteFocus.hasFocus) return;
     setState(() => _noteOpen = false);
   }
 
@@ -253,48 +294,70 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   /// Lo que hay escrito en el campo del importe, sin las comas («1250.5»).
   String get _typed => ungroupAmount(_amount.text);
 
-  /// Cierra la hoja; si hay algo escrito, pregunta antes. [then] se avisa solo
-  /// si de verdad se cierra.
+  /// Cierra la hoja; si hay algo que perder (o que no se sabe si se guardó),
+  /// pregunta antes. [then] se avisa solo si de verdad se cierra.
   Future<void> _close({VoidCallback? then}) async {
     if (_busy) return;
-    if (_dirty && !await _confirmDiscard()) return;
+    if ((_attempt != null || _dirty) && !await _confirmDiscard()) return;
     if (!mounted) return;
     then?.call();
-    Navigator.pop(context);
+    _reportSaved();
+    Navigator.pop(context, _saved.isEmpty ? null : true);
   }
 
-  Future<bool> _confirmDiscard() async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('¿Salir sin guardar?'),
-          content: Text(
-            _editing
-                ? 'Se perderán los cambios que hiciste.'
-                : 'Se perderá lo que llevas escrito.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
+  /// Avisa de lo guardado en esta hoja, al cerrarla. Solo si fue uno se puede
+  /// deshacer desde el aviso.
+  void _reportSaved() {
+    if (_saved.isEmpty) return;
+    widget.onSaved?.call(
+      _saved.length == 1
+          ? _saved.single
+          : SavedMovement(savedMovementsText(_saved.length)),
+    );
+  }
+
+  Future<bool> _confirmDiscard() async {
+    final uncertain = _attempt != null;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(
+              uncertain ? '¿Salir sin confirmar?' : '¿Salir sin guardar?',
+            ),
+            content: Text(
+              uncertain
+                  ? 'No sabemos si llegó a guardarse. Si sales, búscalo en '
+                        'Movimientos antes de volver a registrarlo.'
+                  : _editing
+                  ? 'Se perderán los cambios que hiciste.'
+                  : _saved.isEmpty
+                  ? 'Se perderá lo que llevas escrito.'
+                  : 'Lo que ya se guardó se queda. Se perderá lo que llevas '
+                        'escrito.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                child: Text(uncertain ? 'Salir' : 'Descartar'),
               ),
-              child: const Text('Descartar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Seguir aquí'),
-            ),
-          ],
-        ),
-      ) ??
-      false;
+              FilledButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Seguir aquí'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
 
   /// El gesto o el botón de volver del teléfono: primero deja la nota; luego,
   /// cierra como la «×».
   void _onBack(bool didPop, Object? _) {
     if (didPop || _busy) return;
-    if (!_editing && _noteOpen) {
+    if (_noteOpen) {
       _noteFocus.unfocus();
       setState(() => _noteOpen = false);
     } else {
@@ -302,11 +365,116 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     }
   }
 
-  bool get _canPop => !_busy && !_dirty && (_editing || !_noteOpen);
+  /// Con algo ya guardado no se cierra sola: hay que avisar de ello.
+  bool get _canPop => !_locked && !_dirty && !_noteOpen && _saved.isEmpty;
 
-  /// Esconde el teclado al pasar al siguiente paso (elegir categoría, fecha…),
-  /// para ver el formulario completo y el botón «Guardar».
+  /// Esconde el teclado al pasar a otra cosa (elegir categoría, fecha…).
   void _dismissKeyboard() => FocusScope.of(context).unfocus();
+
+  // ---------------------------------------------------------------- cargar
+
+  Future<(List<Account>, List<Category>)> _read() async {
+    final id = widget.workspace.id;
+    final results = await Future.wait<Object>([
+      widget.finance.accounts(id),
+      widget.finance.categories(id),
+    ]);
+    return (results[0] as List<Account>, results[1] as List<Category>);
+  }
+
+  /// Las cuentas y las categorías: primero las guardadas en el teléfono, al
+  /// instante, y enseguida las del servidor. Sin él se sigue con las guardadas.
+  Future<void> _load() async {
+    setState(() => _loadFailed = false);
+    final last =
+        widget.usage?.lastAccount(widget.workspace.id) ??
+        Future<String?>.value();
+    final fresh = _read().then<(List<Account>, List<Category>)?>(
+      (data) => data,
+      onError: (Object _) => null,
+    );
+    final kept = await fromSnapshot(_read);
+    final remembered = await last;
+    if (!mounted) return;
+    if (kept != null) _apply(kept, remembered);
+    final data = await fresh;
+    if (!mounted) return;
+    if (data != null) {
+      _apply(data, remembered);
+    } else if (!_loaded) {
+      setState(() => _loadFailed = true);
+    }
+  }
+
+  void _apply((List<Account>, List<Category>) data, String? remembered) {
+    final first = !_loaded;
+    setState(() {
+      _accounts = data.$1.where((a) => !a.archived).toList();
+      _takeCategories(data.$2);
+      _guess = null;
+      bool active(String? id) => _accounts.any((a) => a.id == id);
+      if (first || !active(_usualAccount)) {
+        _usualAccount = active(remembered)
+            ? remembered
+            : _accounts.firstOrNull?.id;
+      }
+      if (first && active(widget.account)) {
+        _account = widget.account;
+        _accountChosen = true;
+      } else if (!_editing && !active(_account)) {
+        _account = _usualAccount;
+        _accountChosen = false;
+      }
+      if (first && _kind == 'transfer') _destination = widget.destination;
+      final source = widget.movement ?? widget.template;
+      // Lo del servidor puede traer una cuenta que la copia no tenía: mientras
+      // no se haya tocado nada, se rellena otra vez.
+      final prefill = source != null && (first || _state == _prefilled);
+      if (prefill) _prefill(source);
+      _choices.removeWhere(
+        (_, choice) => !_categories.any((c) => c.id == choice.id),
+      );
+      _checkDestination();
+      if (prefill) {
+        _untouched = _written;
+        _prefilled = _state;
+      }
+      _loaded = true;
+    });
+    if (first && widget.template != null) _fetchNoteSuggestions();
+  }
+
+  /// El orden de las categorías y lo que se aprende del historial. No bloquea la
+  /// hoja: si se recuerda el orden de la última vez, sale con ese.
+  Future<void> _loadOrder() async {
+    final id = widget.workspace.id;
+    final recent = _recents();
+    final known = await widget.usage?.topCategories(id) ?? const <String>[];
+    if (!mounted) return;
+    if (known.isNotEmpty) {
+      setState(() => _order = known);
+    } else {
+      _orderTimer = Timer(_orderPatience, () {
+        if (mounted && _order == null) setState(() => _order = const []);
+      });
+    }
+    final movements = await recent;
+    _orderTimer?.cancel();
+    if (!mounted) return;
+    final used = _mostUsed(movements ?? const []);
+    setState(() {
+      _recent = movements ?? const [];
+      _guess = null;
+      _noHistory =
+          !_editing &&
+          _saved.isEmpty &&
+          movements != null &&
+          movements.every((m) => m.kind == 'opening_balance');
+      final order = _order;
+      if (order == null || order.isEmpty && _category == null) _order = used;
+    });
+    if (used.isNotEmpty) await widget.usage?.saveTopCategories(id, used);
+  }
 
   /// `null` si no se pudo consultar (no se asume que el historial esté vacío).
   Future<List<Movement>?> _recents() async {
@@ -321,68 +489,21 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     }
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loaded = false;
-      _loadFailed = false;
-    });
-    final id = widget.workspace.id;
-    final last = widget.usage?.lastAccount(id) ?? Future<String?>.value();
-    final recent = _editing ? Future<List<Movement>?>.value([]) : _recents();
-    try {
-      final results = await Future.wait<Object>([
-        widget.finance.accounts(id),
-        widget.finance.categories(id),
-      ]);
-      final accounts = (results[0] as List<Account>)
-          .where((account) => !account.archived)
-          .toList();
-      final categories = (results[1] as List<Category>)
-          .where((category) => !category.archived)
-          .toList();
-      final remembered = await last;
-      final movements = await recent;
-      if (!mounted) return;
-      setState(() {
-        _accounts = accounts;
-        _categories = categories;
-        _recent = movements ?? [];
-        _noHistory =
-            !_editing &&
-            movements != null &&
-            movements.every((m) => m.kind == 'opening_balance');
-        final preferred = widget.account ?? remembered;
-        _account = accounts.any((a) => a.id == preferred)
-            ? preferred
-            : accounts.firstOrNull?.id;
-        if (_kind == 'transfer' && !_editing) {
-          _destination =
-              (_destinations
-                          .where((a) => a.id == widget.destination)
-                          .firstOrNull ??
-                      _destinations.firstOrNull)
-                  ?.id;
-        }
-        final source = widget.movement ?? widget.template;
-        if (source != null) {
-          final fallback = _account;
-          _prefill(source, accounts);
-          // Al repetir, si su cuenta ya no está activa sirve la de siempre.
-          if (!_editing) _account ??= fallback;
-          _untouched = _written;
-        }
-        _loaded = true;
-      });
-      if (widget.template != null) _fetchNoteSuggestions();
-    } catch (_) {
-      if (mounted) setState(() => _loadFailed = true);
+  /// Las categorías usadas en [movements], de más a menos.
+  static List<String> _mostUsed(List<Movement> movements) {
+    final counts = <String, int>{};
+    for (final movement in movements) {
+      if (movement.cancelled) continue;
+      final id = movement.data['category_id'] as String?;
+      if (id != null) counts[id] = (counts[id] ?? 0) + 1;
     }
+    return counts.keys.toList()..sort((a, b) => counts[b]! - counts[a]!);
   }
 
   /// Rellena la hoja con los datos del movimiento que se corrige o se repite. Si
   /// su cuenta o su categoría ya no están activas, queda sin elegir (la API exige
-  /// activas).
-  void _prefill(Movement movement, List<Account> accounts) {
+  /// activas); al repetir, sirve la cuenta de siempre.
+  void _prefill(Movement movement) {
     final entries = movement.entries;
     bool negative(Map<String, dynamic> e) =>
         BigInt.parse(e['amount_minor'].toString()).isNegative;
@@ -391,25 +512,28 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       (e) => !negative(e),
       orElse: () => entries.last,
     );
+    String? active(Object? id) =>
+        _accounts.where((a) => a.id == id).firstOrNull?.id;
     _kind = movement.kind;
     final source = movement.kind == 'income' ? to : from;
-    _account = accounts.any((a) => a.id == source['account_id'])
-        ? source['account_id'] as String
-        : null;
+    final account = active(source['account_id']);
+    _account = account ?? (_editing ? null : _usualAccount);
+    _accountChosen = account != null;
     if (_kind == 'transfer') {
-      _destination = accounts.any((a) => a.id == to['account_id'])
-          ? to['account_id'] as String
-          : null;
+      _destination = active(to['account_id']);
     } else {
       final category = movement.data['category_id'] as String?;
-      _category = _categories.any((c) => c.id == category) ? category : null;
+      _choices[_kind] = (
+        id: _categories.where((c) => c.id == category).firstOrNull?.id,
+        chosen: true,
+      );
     }
     _amount.text = groupAmount(
       typedAmount(BigInt.parse(to['amount_minor'].toString()).abs()),
     );
+    _amount.selection = TextSelection.collapsed(offset: _amount.text.length);
     _note.text = movement.note;
     if (!_editing) return; // Lo que se repite es de hoy.
-    _noteOpen = movement.note.isNotEmpty;
     final now = DateTime.now();
     final day = DateTime(
       movement.occurred.year,
@@ -427,27 +551,23 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     }
   }
 
+  // ----------------------------------------------------------- lo elegido
+
   Account? get _source => _accounts.where((a) => a.id == _account).firstOrNull;
-
-  /// «Gasto de L 150.00 en Efectivo», «Transferencia de L 500.00 a Ahorro».
-  String _savedSummary() {
-    // Con los importes ocultos, el aviso tampoco enseña la cifra.
-    final amount = PrivacyScope.of(context)
-        .amount(_amountMinor ?? BigInt.zero, _currency);
-    return switch (_kind) {
-      'income' => 'Ingreso de $amount en ${_source?.name ?? 'tu cuenta'}',
-      'transfer' =>
-        'Transferencia de $amount a ${_selectedDestination?.name ?? 'otra cuenta'}',
-      _ => 'Gasto de $amount en ${_source?.name ?? 'tu cuenta'}',
-    };
-  }
-
   String get _currency => _source?.currency ?? widget.workspace.currency;
   List<Account> get _destinations => _accounts
       .where((a) => a.id != _account && a.currency == _source?.currency)
       .toList();
   Account? get _selectedDestination =>
       _destinations.where((a) => a.id == _destination).firstOrNull;
+
+  /// Deja la cuenta de destino solo si vale. Si no, no se propone otra (sería
+  /// mandar el dinero adonde nadie dijo), salvo que solo haya una posible.
+  void _checkDestination() {
+    if (_kind != 'transfer' || _selectedDestination != null) return;
+    final options = _destinations;
+    _destination = options.length == 1 ? options.single.id : null;
+  }
 
   BigInt? get _amountMinor {
     final text = _typed.endsWith('.')
@@ -462,43 +582,36 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     }
   }
 
-  bool get _ready =>
-      _loaded &&
-      _source != null &&
-      _amountMinor != null &&
-      (_kind == 'transfer'
-          ? _destinations.any((a) => a.id == _destination)
-          : _categories.any((c) => c.id == _category && c.kind == _kind));
-
-  /// Categorías del tipo actual, las más usadas recientemente primero.
-  List<Category> get _ranked {
-    final counts = <String, int>{};
-    for (final movement in _recent) {
-      if (movement.cancelled || movement.kind != _kind) continue;
-      final id = movement.data['category_id'] as String?;
-      if (id != null) counts[id] = (counts[id] ?? 0) + 1;
+  /// Qué falta para poder guardar, tal como lo dice el botón; null si nada.
+  String? get _missing {
+    if (_amountMinor == null) return 'Escribe el importe';
+    if (_source == null) return 'Elige una cuenta';
+    if (_kind == 'transfer') {
+      if (_destinations.isEmpty) return 'Falta otra cuenta';
+      return _selectedDestination == null ? 'Elige la cuenta de destino' : null;
     }
+    return _categories.any((c) => c.id == _category && c.kind == _kind)
+        ? null
+        : 'Elige una categoría';
+  }
+
+  bool get _ready => _loaded && _accounts.isNotEmpty && _missing == null;
+
+  /// Categorías del tipo actual, las más usadas primero.
+  List<Category> get _ranked {
+    final order = _order ?? const <String>[];
+    int place(Category c) {
+      final index = order.indexOf(c.id);
+      return index < 0 ? order.length : index;
+    }
+
     return _categories.where((c) => c.kind == _kind).toList()..sort((a, b) {
-      final byUse = (counts[b.id] ?? 0).compareTo(counts[a.id] ?? 0);
+      final byUse = place(a).compareTo(place(b));
       return byUse != 0
           ? byUse
           : a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
   }
-
-  List<Category> get _visible {
-    final query = _search.text.trim().toLowerCase();
-    final ranked = _ranked;
-    if (query.isNotEmpty) {
-      return ranked.where((c) => c.name.toLowerCase().contains(query)).toList();
-    }
-    return _showAll ? ranked : ranked.take(8).toList();
-  }
-
-  void _onAmountChanged() => setState(() {
-    _justSaved = false;
-    _error = null;
-  });
 
   void _setKind(String kind) {
     if (_kind == kind) return;
@@ -506,22 +619,141 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       _dismissKeyboard();
       Haptics.selection();
       _kind = kind;
-      _category = null;
-      _destination = kind == 'transfer' ? _destinations.firstOrNull?.id : null;
-      _search.clear();
-      _showAll = false;
+      _justSaved = false;
+      _proposeAccount();
+      _checkDestination();
+      _proposeCategory();
     });
     // Las notas de las transferencias no dependen de una categoría.
-    if (kind == 'transfer') _fetchNoteSuggestions();
+    _fetchNoteSuggestions();
   }
 
   void _setAccount(String id) => setState(() {
+    Haptics.selection();
     _account = id;
-    if (_kind == 'transfer' &&
-        !_destinations.any((a) => a.id == _destination)) {
-      _destination = _destinations.firstOrNull?.id;
-    }
+    _accountChosen = true;
+    _error = null;
+    _checkDestination();
   });
+
+  void _setCategory(String id) {
+    setState(() {
+      _choices[_kind] = (id: id, chosen: true);
+      _justSaved = false;
+      _error = null;
+      _proposeAccount();
+    });
+    // Con la categoría elegida ya se puede ir a por sus notas: suelen llegar
+    // antes de que se toque la nota.
+    _fetchNoteSuggestions();
+  }
+
+  /// La cuenta que se suele usar con la categoría elegida (al menos dos veces y
+  /// más de la mitad), o la de siempre. Nunca cambia una que eligió la persona,
+  /// ni de moneda: lo ya escrito pasaría a valer otra cosa.
+  void _proposeAccount() {
+    if (_editing || _accountChosen || !_loaded) return;
+    final uses = <String, int>{};
+    var total = 0;
+    if (_kind != 'transfer' && _category != null) {
+      for (final movement in _recent) {
+        if (movement.cancelled ||
+            movement.kind != _kind ||
+            movement.data['category_id'] != _category) {
+          continue;
+        }
+        final id = movement.entries.firstOrNull?['account_id'];
+        if (id is! String) continue;
+        uses[id] = (uses[id] ?? 0) + 1;
+        total++;
+      }
+    }
+    final currency = _accounts
+        .where((a) => a.id == _usualAccount)
+        .firstOrNull
+        ?.currency;
+    final usual = _accounts.where((a) {
+      final count = uses[a.id] ?? 0;
+      return a.currency == currency && count >= 2 && count * 2 > total;
+    }).firstOrNull;
+    _account = usual?.id ?? _usualAccount;
+  }
+
+  CategoryGuess? _guess;
+
+  /// La categoría que parece por la nota («Burger King» → Comida rápida), si la
+  /// persona no ha elegido una.
+  void _proposeCategory() {
+    if (_kind == 'transfer' || _categoryChosen || !_loaded) return;
+    final note = _note.text.trim();
+    final id = note.isEmpty
+        ? null
+        : (_guess ??= CategoryGuess(
+            categories: _categories,
+            history: _recent,
+          )).guess(note, kind: _kind);
+    if (id == _category) return;
+    _choices[_kind] = (id: id, chosen: false);
+    _proposeAccount();
+  }
+
+  void _takeCategories(List<Category> all) {
+    _categories = all.where((c) => !c.archived).toList();
+    _archivedCategories = all.where((c) => c.archived).toList();
+  }
+
+  /// Las vuelve a pedir tras una duda. Sin conexión se queda la duda.
+  Future<void> _checkCategories() async {
+    try {
+      final all = await widget.finance.categories(widget.workspace.id);
+      if (!mounted) return;
+      setState(() => _takeCategories(all));
+      _categoryUnsure = false;
+    } catch (_) {
+      _categoryUnsure = true;
+    }
+  }
+
+  /// Crea una categoría sin salir de la hoja (ni perder lo escrito) y la deja
+  /// elegida. Devuelve su id, o null si no se creó.
+  Future<String?> _createCategory(String name) async {
+    if (_categoryUnsure) await _checkCategories();
+    if (!mounted) return null;
+    final known = {for (final category in _categories) category.id};
+    // Se buscó en minúsculas («veterinario»), pero se llama «Veterinario».
+    final title = name.trim();
+    final result = await showCategoryEditor(
+      context,
+      workspace: widget.workspace,
+      repository: widget.finance,
+      name: title.isEmpty ? title : title[0].toUpperCase() + title.substring(1),
+      kind: _kind,
+      existing: [..._categories, ..._archivedCategories],
+      usage: widget.usage,
+    );
+    if (!mounted) return null;
+    if (result.unsure) {
+      await _checkCategories();
+      if (!mounted) return null;
+      // Si al final sí se creó, es la que se quería.
+      final arrived = _categories
+          .where((c) => c.kind == _kind && !known.contains(c.id))
+          .lastOrNull;
+      if (arrived != null) setState(() => _guess = null);
+      return arrived?.id;
+    }
+    final category = result.category;
+    if (category == null) return null;
+    setState(() {
+      _categories = [..._categories, category];
+      _archivedCategories = [
+        for (final c in _archivedCategories)
+          if (c.id != category.id) c,
+      ];
+      _guess = null;
+    });
+    return category.id;
+  }
 
   Future<void> _pickDate() async {
     final date = await showDatePicker(
@@ -540,81 +772,61 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   DateTime _occurredAt() {
     final now = DateTime.now();
-    if (_editing) {
-      // Al corregir se conserva la hora original; solo cambia el día si se eligió otro.
-      final original = widget.movement!.occurred;
-      final day = switch (_when) {
-        _When.today => DateTime(now.year, now.month, now.day),
-        _When.yesterday => DateTime(now.year, now.month, now.day - 1),
-        _When.other => _picked!,
-      };
-      return DateTime(
-        day.year,
-        day.month,
-        day.day,
-        original.hour,
-        original.minute,
-        original.second,
-      );
-    }
-    return switch (_when) {
+    if (_when == _When.today && !_editing) return now;
+    final day = switch (_when) {
       _When.today => now,
-      _When.yesterday => DateTime(
-        now.year,
-        now.month,
-        now.day - 1,
-        now.hour,
-        now.minute,
-      ),
-      _When.other => DateTime(
-        _picked!.year,
-        _picked!.month,
-        _picked!.day,
-        now.hour,
-        now.minute,
-      ),
+      _When.yesterday => DateTime(now.year, now.month, now.day - 1),
+      _When.other => _picked!,
+    };
+    // Al corregir se conserva la hora original; solo cambia el día.
+    final time = widget.movement?.occurred;
+    return DateTime(
+      day.year,
+      day.month,
+      day.day,
+      time?.hour ?? now.hour,
+      time?.minute ?? now.minute,
+      time?.second ?? 0,
+    );
+  }
+
+  // --------------------------------------------------------------- guardar
+
+  /// «Gasto de L 150.00 en Efectivo», «Transferencia de L 500.00 a Ahorro».
+  String _savedSummary() {
+    // Con los importes ocultos, el aviso tampoco enseña la cifra.
+    final amount = PrivacyScope.of(context)
+        .amount(_amountMinor ?? BigInt.zero, _currency);
+    return switch (_kind) {
+      'income' => 'Ingreso de $amount en ${_source?.name ?? 'tu cuenta'}',
+      'transfer' =>
+        'Transferencia de $amount a ${_selectedDestination?.name ?? 'otra cuenta'}',
+      _ => 'Gasto de $amount en ${_source?.name ?? 'tu cuenta'}',
     };
   }
 
   Future<void> _save({bool another = false}) async {
     if (_busy || !widget.workspace.canWrite) return;
+    if (_attempt == null && !_ready) return;
+    _attempt ??= {
+      'kind': _kind,
+      'accountId': _account,
+      if (_kind == 'transfer')
+        'destinationAccountId': _destination
+      else
+        'categoryId': _category,
+      'amountMinor': _amountMinor.toString(),
+      'occurredAt': _occurredAt().toUtc().toIso8601String(),
+      'note': _note.text,
+      // Al corregir no hay operación de alta: el movimiento ya existe.
+      if (!_editing) 'operationId': _operation,
+    };
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      if (_attempt == null) {
-        final amount = _amountMinor;
-        final source = _source;
-        if (amount == null || source == null) {
-          throw const FormatException('Escribe un importe mayor que cero.');
-        }
-        if (_kind == 'transfer') {
-          if (!_destinations.any((a) => a.id == _destination)) {
-            throw const FormatException(
-              'Selecciona otra cuenta activa de la misma moneda.',
-            );
-          }
-        } else if (!_categories.any(
-          (c) => c.id == _category && c.kind == _kind,
-        )) {
-          throw const FormatException('Selecciona una categoría.');
-        }
-        _attempt = {
-          'kind': _kind,
-          'accountId': source.id,
-          if (_kind == 'transfer')
-            'destinationAccountId': _destination
-          else
-            'categoryId': _category,
-          'amountMinor': amount.toString(),
-          'occurredAt': _occurredAt().toUtc().toIso8601String(),
-          'note': _note.text,
-          // Al corregir no hay operación de alta: el movimiento ya existe.
-          if (!_editing) 'operationId': _operation,
-        };
-      }
-      setState(() {
-        _busy = true;
-        _error = null;
-      });
-      await widget.repository.saveMovement(
+      final id = await widget.repository.saveMovement(
         widget.workspace.id,
         _attempt!,
         id: widget.movement?.id,
@@ -628,46 +840,27 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         widget.onFirstMovement?.call();
       }
       if (!mounted) return;
+      if (!_editing) _saved.add(SavedMovement(_savedSummary(), id: id));
       if (another) {
-        // Lo recién anotado ya cuenta en el historial: la próxima vez que se
-        // elija esta categoría se le pregunta de nuevo al servidor.
-        _serverNotes.remove(_notesKey);
-        _notesAsked.remove(_notesKey);
-        setState(() {
-          _attempt = null;
-          _operation = operationId();
-          _amount.clear();
-          _category = null;
-          _note.clear();
-          _noteOpen = false;
-          _search.clear();
-          _justSaved = true;
-          _savedCount++;
-          _untouched = _written;
-        });
-        // El teclado vuelve al importe para seguir anotando sin tocar nada más.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _amountFocus.requestFocus();
-        });
+        _startAnother();
       } else {
-        if (!_editing) widget.onSaved?.call(_savedSummary());
+        _reportSaved();
         Navigator.pop(context, true);
       }
     } catch (error) {
       if (!mounted) return;
+      final status = error is ApiException ? error.status : null;
       setState(() {
-        _error = error is FormatException
-            ? error.message.toString()
-            : error is ApiException
-            ? error.message
-            : 'No pudimos guardar el movimiento.';
-        if (error is ApiException &&
-            error.status != null &&
-            error.status! >= 400 &&
-            error.status! < 500 &&
-            error.status != 409) {
-          _attempt =
-              null; // Rechazo definitivo: se puede corregir y reintentar.
+        if (status == null || status >= 500) {
+          // Pudo llegar o no. Reintentar es seguro: van los mismos datos y el
+          // mismo identificador, y el servidor no lo guarda dos veces.
+          _error =
+              'No sabemos si llegó a guardarse. Reintenta: si ya estaba '
+              'guardado, no se duplica.';
+        } else {
+          _error = (error as ApiException).message;
+          // Rechazo definitivo: se puede corregir y volver a guardar.
+          if (status != 409) _attempt = null;
         }
       });
     } finally {
@@ -675,97 +868,106 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (!_editing) return _buildCreation(context);
-    return _buildEditing(context);
+  /// Tras «Y otro»: la hoja vacía, con la misma cuenta y el mismo día.
+  void _startAnother() {
+    // Lo recién anotado ya cuenta en el historial: la próxima vez que se elija
+    // esta categoría se le pregunta de nuevo al servidor.
+    _serverNotes.remove(_notesKey);
+    _notesAsked.remove(_notesKey);
+    if (_category case final category? when _note.text.trim().isNotEmpty) {
+      _guess?.learn(_kind, _note.text, category);
+    }
+    setState(() {
+      _attempt = null;
+      _operation = operationId();
+      _usualAccount = _account;
+      _amount.clear();
+      _note.clear();
+      _choices.clear();
+      _destination = null;
+      _checkDestination();
+      _noteOpen = false;
+      _justSaved = true;
+      _untouched = _written;
+    });
+    // El cursor vuelve al importe para seguir anotando sin tocar nada más.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _amountFocus.requestFocus();
+    });
   }
 
-  /// «Guardar gasto», «Guardar ingreso», «Guardar transferencia».
-  String get _saveLabel => switch (_kind) {
-    'income' => 'Guardar ingreso',
-    'transfer' => 'Guardar transferencia',
-    _ => 'Guardar gasto',
-  };
-
-  bool get _canSave =>
-      (_ready || _attempt != null) && !_busy && widget.workspace.canWrite;
+  // --------------------------------------------------------------- dibujar
 
   /// Todo a la vista: arriba, fijos, el tipo, el importe, la fecha y la nota;
   /// en medio la cuenta y la categoría (o la cuenta de destino); abajo, el
   /// teclado entero y guardar.
-  Widget _buildCreation(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    // Mientras cargan las cuentas ya se puede teclear; al repetir se espera,
-    // porque el importe viene puesto.
+    final kindName = (movementNames[_kind] ?? 'movimiento').toLowerCase();
+    // Mientras cargan las cuentas ya se puede teclear; al corregir o repetir se
+    // espera, porque el importe viene puesto.
     final keypad =
-        !_locked &&
         !_noteOpen &&
         !_loadFailed &&
-        (_loaded ? _accounts.isNotEmpty : widget.template == null);
+        (_loaded ? _accounts.isNotEmpty : widget.template == null && !_editing);
     return PopScope(
       canPop: _canPop,
       onPopInvokedWithResult: _onBack,
       child: MovementFlow(
-        workspace: widget.workspace.name,
-        title: widget.template == null
+        label: _editing
+            ? 'Corregir movimiento'
+            : widget.template == null
             ? 'Nuevo movimiento'
             : 'Repetir movimiento',
-        notice: !_justSaved
-            ? null
-            : _savedCount > 1
-            ? '$_savedCount guardados. Puedes añadir otro.'
-            : 'Guardado. Puedes añadir otro.',
+        // El tipo de un movimiento no se cambia: se anula y se crea otro.
+        header: _editing
+            ? MovementFlowTitle('Corregir $kindName')
+            : MovementTypeSelector(
+                selected: _kind,
+                onSelected: _locked ? null : _setKind,
+              ),
         onClose: _busy ? null : _close,
-        trailing: widget.onBatch == null || _justSaved
+        trailing: widget.onBatch == null
             ? null
-            : TextButton.icon(
+            : IconButton.filledTonal(
+                tooltip: 'Anotar varios',
                 onPressed: _busy
                     ? null
                     : () {
                         Haptics.selection();
                         _close(then: widget.onBatch);
                       },
-                style: TextButton.styleFrom(
-                  backgroundColor: scheme.surfaceContainerHighest,
-                  foregroundColor: scheme.onSurface,
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                ),
-                icon: const Icon(LucideIcons.listPlus, size: 18),
-                label: const Text('Varios'),
+                style: movementFlowButtonStyle(scheme),
+                icon: const Icon(LucideIcons.listPlus, size: 20),
               ),
         pinned: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            MovementTypeSelector(
-              selected: _kind,
-              onSelected: _locked ? null : _setKind,
-            ),
-            const SizedBox(height: 10),
+            _notice(theme),
             _amountField(theme),
-            if (!_noteOpen) ...[const SizedBox(height: 8), _details(theme)],
+            if (!_noteOpen) ...[const SizedBox(height: 10), _details()],
           ],
         ),
-        content: _noteOpen ? _noteEditor(theme) : _form(theme),
+        content: (compact) =>
+            _noteOpen ? _noteEditor(theme) : _form(theme, compact),
         keypad: keypad
-            ? (height) => AmountKeypad(onKey: _keypad, keyHeight: height)
+            ? (height) => AmountKeypad(
+                onKey: _locked ? null : _keypad,
+                keyHeight: height,
+              )
             : null,
         actions: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(_error!, style: TextStyle(color: scheme.error)),
-              ),
-            if (_attempt != null && !_busy)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: Text(
-                  'La respuesta no fue concluyente. Reintenta el mismo movimiento; si sales, revisa el historial antes de crear otro.',
+            if (_error case final error?)
+              Semantics(
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(error, style: TextStyle(color: scheme.error)),
                 ),
               ),
             _saveButtons(theme),
@@ -775,28 +977,80 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     );
   }
 
+  /// Encima del importe, en un hueco que siempre está (así nada se mueve): lo
+  /// que se acaba de guardar con «Y otro», o que se está repitiendo.
+  Widget _notice(ThemeData theme) {
+    final saved = _justSaved ? _saved.lastOrNull : null;
+    final text = saved != null
+        ? '${_saved.length == 1 ? 'Guardado' : '${_saved.length} guardados'} · ${saved.text}'
+        : widget.template != null
+        ? 'Repetir movimiento'
+        : null;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 22),
+      alignment: Alignment.center,
+      child: text == null
+          ? null
+          : Semantics(
+              liveRegion: saved != null,
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: saved == null
+                      ? theme.colorScheme.onSurfaceVariant
+                      : PistoColors.of(context).income,
+                  fontWeight: saved == null ? null : FontWeight.w700,
+                ),
+              ),
+            ),
+    );
+  }
+
   /// «Guardar gasto» y, al lado, «Y otro»: guarda y deja la hoja lista para el
-  /// siguiente. Con letra grande van uno bajo el otro.
+  /// siguiente. Mientras falta algo, el botón dice qué. Con letra grande van uno
+  /// bajo el otro.
   Widget _saveButtons(ThemeData theme) {
     final scheme = theme.colorScheme;
+    final retry = _attempt != null && !_busy;
+    final missing = _attempt == null && _loaded && _accounts.isNotEmpty
+        ? _missing
+        : null;
+    final enabled =
+        (_ready || _attempt != null) && !_busy && widget.workspace.canWrite;
     final save = FilledButton(
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-      onPressed: _canSave ? () => _save() : null,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        disabledBackgroundColor: missing == null
+            ? null
+            : scheme.primaryContainer,
+        disabledForegroundColor: missing == null
+            ? null
+            : PistoColors.of(context).actionText,
+      ),
+      onPressed: enabled ? () => _save() : null,
       // Mientras guarda, tres puntos en el mismo botón: no cambia de tamaño ni
       // de sitio.
       child: _busy
           ? const PistoLoader(size: 18, label: 'Guardando…')
-          : Text(_attempt != null ? 'Reintentar' : _saveLabel),
+          : Text(
+              retry
+                  ? 'Reintentar'
+                  : missing ??
+                        (_editing
+                            ? 'Guardar cambios'
+                            : 'Guardar ${movementNames[_kind]!.toLowerCase()}'),
+            ),
     );
-    if (_attempt != null && !_busy) return save;
-    final another = TextButton(
-      onPressed: _ready && !_busy && widget.workspace.canWrite
-          ? () => _save(another: true)
-          : null,
-      style: TextButton.styleFrom(
+    if (_editing || retry) return save;
+    final another = OutlinedButton(
+      onPressed: enabled ? () => _save(another: true) : null,
+      style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
-        backgroundColor: scheme.surfaceContainerHighest,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         foregroundColor: scheme.onSurface,
+        side: BorderSide(color: scheme.outlineVariant, width: 1.5),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
         ),
@@ -815,211 +1069,367 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     );
   }
 
-  Widget _label(ThemeData theme, String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      text,
-      style: theme.textTheme.labelLarge?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
-
-  Widget _form(ThemeData theme) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (_loadFailed)
-        _loadError(theme)
-      else if (!_loaded)
-        _skeleton(theme.colorScheme)
-      else if (_accounts.isEmpty)
-        const Text(
-          'Necesitas una cuenta activa. Crea una en Cuentas para registrar tu movimiento.',
-        )
-      else ...[
-        // Las cuentas a la vista, como tarjetitas de colores: se elige de un
-        // toque, sin abrir otra hoja.
-        _label(theme, switch (_kind) {
-          'income' => '¿A qué cuenta entra?',
-          _ => '¿De qué cuenta sale?',
-        }),
-        AccountMiniCardRow(
-          accounts: _accounts,
-          selected: _account,
-          onSelected: _locked ? null : _setAccount,
+  Widget _form(ThemeData theme, bool compact) {
+    if (_loadFailed) return _loadError(theme);
+    if (!_loaded) return _skeleton(theme.colorScheme, compact);
+    if (_accounts.isEmpty) {
+      return const Text(
+        'Necesitas una cuenta activa. Crea una en Cuentas para registrar tu movimiento.',
+      );
+    }
+    final transfer = _kind == 'transfer';
+    // Las cuentas a la vista, como tarjetitas de colores: se elige de un toque,
+    // sin abrir otra hoja.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_source == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'La cuenta de este movimiento ya no está activa. Elige otra o restáurala desde Cuentas.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+        if (transfer) _label(theme, 'Sale de'),
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: _kind == 'income'
+              ? '¿A qué cuenta entra?'
+              : '¿De qué cuenta sale?',
+          child: AccountMiniCardRow(
+            accounts: _accounts,
+            selected: _account,
+            preview: _preview(_source, out: _kind != 'income'),
+            onSelected: _locked ? null : _setAccount,
+          ),
         ),
-        const SizedBox(height: 10),
-        if (_kind == 'transfer') ...[
-          _label(theme, '¿A qué cuenta va?'),
+        SizedBox(height: transfer ? 8 : 12),
+        if (transfer) ...[
+          _label(theme, 'Va a'),
           if (_destinations.isEmpty)
             Text(
               'Necesitas otra cuenta activa en $_currency para hacer esta transferencia.',
             )
           else
-            AccountMiniCardRow(
-              key: const ValueKey('transfer-destinations'),
-              accounts: _destinations,
-              selected: _destination,
-              onSelected: _locked
-                  ? null
-                  : (id) => setState(() => _destination = id),
+            Semantics(
+              container: true,
+              explicitChildNodes: true,
+              label: '¿A qué cuenta va?',
+              child: AccountMiniCardRow(
+                key: const ValueKey('transfer-destinations'),
+                accounts: _destinations,
+                selected: _destination,
+                preview: _preview(_selectedDestination, out: false),
+                onSelected: _locked
+                    ? null
+                    : (id) {
+                        Haptics.selection();
+                        setState(() => _destination = id);
+                      },
+              ),
             ),
-        ] else ...[
-          if (_ranked.isEmpty) ...[
-            _label(theme, 'Categoría'),
-            const Text(
-              'Todavía no tienes categorías de este tipo. Crea una en Categorías para continuar.',
+        ] else if (_order == null)
+          CategoryTilesSkeleton(compact: compact)
+        else ...[
+          if (_ranked.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: Text(
+                'Todavía no tienes categorías de este tipo. Crea la primera para continuar.',
+              ),
             ),
-          ] else
-            CategoryChipRow(
-              key: ValueKey(_kind),
-              categories: _ranked,
-              frequentIds: {
-                for (final movement in _recent)
-                  if (!movement.cancelled &&
-                      movement.kind == _kind &&
-                      movement.data['category_id'] != null)
-                    movement.data['category_id'] as String,
-              },
-              selected: _category,
-              onSelected: _locked
-                  ? null
-                  : (id) {
-                      setState(() => _category = id);
-                      // Con la categoría elegida ya se puede ir a por sus
-                      // notas: suelen llegar antes de que se toque la nota.
-                      _fetchNoteSuggestions();
-                    },
-            ),
+          CategoryTiles(
+            key: ValueKey(_kind),
+            categories: _ranked,
+            frequentIds: {...?_order},
+            selected: _category,
+            suggested: !_categoryChosen,
+            compact: compact,
+            onSelected: _locked ? null : _setCategory,
+            onCreate: _createCategory,
+          ),
         ],
       ],
-    ],
+    );
+  }
+
+  Widget _label(ThemeData theme, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: ExcludeSemantics(
+      child: Text(
+        text,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ),
   );
 
-  /// Una tecla del teclado de la hoja: pasa por el mismo formato que lo que se
-  /// escribe con un teclado físico.
+  /// Cómo quedará [account] con el importe escrito; null si aún no hay importe o
+  /// los saldos están ocultos.
+  AccountPreview? _preview(Account? account, {required bool out}) {
+    final amount = _amountMinor;
+    final privacy = PrivacyScope.of(context);
+    if (account == null || amount == null || privacy.hideTotals) return null;
+    var before = account.balance;
+    // Al corregir, el saldo ya cuenta con el movimiento tal como estaba.
+    for (final entry in widget.movement?.entries ?? const []) {
+      if (entry['account_id'] == account.id) {
+        before -= BigInt.parse(entry['amount_minor'].toString());
+      }
+    }
+    final after = out ? before - amount : before + amount;
+    String total(BigInt value) => privacy.total(value, account.currency);
+    // Una tarjeta de crédito en negativo no está sin fondos: es lo que se debe.
+    if (account.kind == 'credit' && after.isNegative) {
+      return AccountPreview('Deberás ${total(after.abs())}');
+    }
+    if (!out) return AccountPreview('Tendrá ${total(after)}');
+    return after.isNegative
+        ? AccountPreview('Faltan ${total(after.abs())}', short: true)
+        : AccountPreview('Quedan ${total(after)}');
+  }
+
+  // --------------------------------------------------------------- importe
+
+  void _onAmountChanged() => setState(() {
+    _justSaved = false;
+    if (_attempt == null) _error = null;
+  });
+
+  /// Una tecla del teclado de la hoja.
   void _keypad(String key) {
-    final old = _amount.value;
-    final text = key == amountKeypadDelete
-        ? (old.text.isEmpty ? '' : old.text.substring(0, old.text.length - 1))
-        : old.text + key;
-    final next = const GroupedAmountFormatter().formatEditUpdate(
-      old,
-      TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      ),
-    );
-    if (next.text == old.text) return;
+    final next = applyAmountKey(_amount.value, key);
+    if (next == _amount.value) return;
     _amount.value = next;
+    if (key == amountKeypadClear) return _onAmountChanged();
+    if (!_amountFocus.hasFocus) _amountFocus.requestFocus();
     _onAmountChanged();
   }
 
-  /// Bajo el importe, en una fila: el día, la nota y lo que ya anotaste en esta
-  /// categoría, que se pone de un toque.
-  Widget _details(ThemeData theme) {
+  /// El importe, enorme: es lo que se viene a escribir. Solo se encoge cuando la
+  /// cifra es larga, para que quepa sin desplazarse dentro del campo.
+  Widget _amountField(ThemeData theme) {
+    final symbol = currencySymbol(_currency);
+    final scheme = theme.colorScheme;
+    final size = _typed.length <= 6
+        ? 48.0
+        : _typed.length <= 8
+        ? 42.0
+        : 34.0;
+    final style = theme.textTheme.displayMedium?.copyWith(
+      fontSize: size,
+      height: 1.1,
+      fontWeight: FontWeight.w800,
+      color: scheme.onSurface,
+      letterSpacing: -1.5,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Semantics(
+      label: 'Importe en $_currency',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        // Toda la franja vale para volver al importe, no solo la cifra.
+        onTap: _locked ? null : _amountFocus.requestFocus,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            ExcludeSemantics(
+              child: Text(
+                symbol,
+                style: _amount.text.isEmpty
+                    ? style?.copyWith(color: scheme.outline)
+                    : style,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              // El campo mide lo que mide el importe, pegado al símbolo: con él
+              // vacío, el cursor va delante del «0» y no encima.
+              child: IntrinsicWidth(
+                child: TextField(
+                  key: amountFieldKey,
+                  controller: _amount,
+                  focusNode: _amountFocus,
+                  enabled: !_locked,
+                  autofocus: true,
+                  // El teclado es el de la hoja: el del sistema no se abre (uno
+                  // físico sigue funcionando).
+                  keyboardType: TextInputType.none,
+                  cursorColor: scheme.primary,
+                  cursorWidth: 3,
+                  textInputAction: TextInputAction.done,
+                  style: style,
+                  inputFormatters: const [GroupedAmountFormatter()],
+                  onChanged: (_) => _onAmountChanged(),
+                  onSubmitted: (_) => _dismissKeyboard(),
+                  // Sin subrayado ni caja: el cursor y el «0» en tono suave
+                  // bastan para ver dónde se teclea.
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: false,
+                    // Un poco a la derecha: el cursor va delante, sin taparlo.
+                    hint: Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Text(
+                        '0',
+                        style: style?.copyWith(color: scheme.outline),
+                      ),
+                    ),
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------- fecha y nota
+
+  /// Bajo el importe, en una fila que empieza siempre en el mismo sitio: el día,
+  /// la nota y lo que ya anotaste en esta categoría, que se pone de un toque.
+  Widget _details() {
     final note = _note.text.trim();
     final suggestions = [
       for (final text in matchingNoteSuggestions(_noteChips, note))
         if (noteKey(text) != noteKey(note)) text,
     ];
-    return LayoutBuilder(
-      builder: (context, box) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: box.maxWidth),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 8,
-            children: [
-              PopupMenuButton<_When>(
-                key: movementDateKey,
-                tooltip: 'Cambiar la fecha',
-                enabled: !_locked,
-                initialValue: _when,
-                position: PopupMenuPosition.under,
-                borderRadius: BorderRadius.circular(PistoTokens.radiusPill),
-                onSelected: (when) => when == _When.other
-                    ? _pickDate()
-                    : setState(() => _when = when),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: _When.today, child: Text('Hoy')),
-                  PopupMenuItem(value: _When.yesterday, child: Text('Ayer')),
-                  PopupMenuItem(value: _When.other, child: Text('Otra fecha…')),
-                ],
-                child: _DetailPill(
-                  icon: LucideIcons.calendar,
-                  label: switch (_when) {
-                    _When.today => 'Hoy',
-                    _When.yesterday => 'Ayer',
-                    _When.other => formatDay(_picked!),
-                  },
-                  menu: true,
-                ),
-              ),
-              _DetailPill(
-                key: movementNoteKey,
-                icon: LucideIcons.notebookPen,
-                label: note.isEmpty ? 'Añadir nota' : note,
-                onTap: _locked ? null : _openNote,
-                onClear: note.isEmpty || _locked ? null : () => _pickNote(null),
-              ),
-              if (!_locked)
-                for (final text in suggestions)
-                  _DetailPill(
-                    key: noteSuggestionKey(text),
-                    icon: LucideIcons.plus,
-                    label: text,
-                    semanticLabel: 'Nota: $text',
-                    quiet: true,
-                    onTap: () => _pickNote(text),
-                  ),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        spacing: 8,
+        children: [
+          PopupMenuButton<_When>(
+            key: movementDateKey,
+            tooltip: 'Cambiar la fecha',
+            enabled: !_locked,
+            initialValue: _when,
+            position: PopupMenuPosition.under,
+            borderRadius: BorderRadius.circular(PistoTokens.radiusPill),
+            onSelected: (when) => when == _When.other
+                ? _pickDate()
+                : setState(() => _when = when),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: _When.today, child: Text('Hoy')),
+              PopupMenuItem(value: _When.yesterday, child: Text('Ayer')),
+              PopupMenuItem(value: _When.other, child: Text('Otra fecha…')),
             ],
+            child: _DetailPill(
+              icon: LucideIcons.calendar,
+              label: switch (_when) {
+                _When.today => 'Hoy',
+                _When.yesterday => 'Ayer',
+                _When.other => formatDay(_picked!),
+              },
+              menu: true,
+            ),
           ),
-        ),
+          _DetailPill(
+            key: movementNoteKey,
+            icon: LucideIcons.notebookPen,
+            label: note.isEmpty ? 'Nota' : note,
+            semanticLabel: note.isEmpty ? 'Añadir nota' : 'Nota: $note',
+            onTap: _locked ? null : _openNote,
+            onClear: note.isEmpty || _locked ? null : () => _pickNote(null),
+          ),
+          if (!_locked)
+            for (final text in suggestions)
+              _DetailPill(
+                key: noteSuggestionKey(text),
+                icon: LucideIcons.plus,
+                label: text,
+                semanticLabel: 'Nota: $text',
+                quiet: true,
+                onTap: () => _pickNote(text),
+              ),
+        ],
       ),
     );
   }
 
   /// La nota, con el teclado del dispositivo: mientras se escribe ocupa el sitio
   /// de lo demás, con el importe y «Guardar» a la vista.
-  Widget _noteEditor(ThemeData theme) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      // Encima de la nota y no debajo: con el teclado levantado, lo de abajo
-      // queda tapado por los botones.
-      NoteSuggestionChips(
-        suggestions: _noteChips,
-        note: _note.text,
-        onChanged: _locked ? null : _pickNote,
-      ),
-      TextField(
-        controller: _note,
-        focusNode: _noteFocus,
-        enabled: !_locked,
-        maxLength: 1000,
-        minLines: 1,
-        maxLines: 3,
-        keyboardType: TextInputType.multiline,
-        textInputAction: TextInputAction.done,
-        textCapitalization: TextCapitalization.sentences,
-        // Las sugerencias se ajustan a lo que se va escribiendo.
-        onChanged: (_) => setState(() {}),
-        onSubmitted: (_) => _noteFocus.unfocus(),
-        decoration: InputDecoration(
-          labelText: 'Nota',
-          hintText: 'Un detalle para recordarlo',
-          counterText: '',
-          suffixIcon: IconButton(
-            tooltip: 'Listo',
-            onPressed: _noteFocus.unfocus,
-            icon: const Icon(LucideIcons.check),
+  Widget _noteEditor(ThemeData theme) {
+    final guessed = _categoryChosen
+        ? null
+        : _categories.where((c) => c.id == _category).firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _note,
+          focusNode: _noteFocus,
+          enabled: !_locked,
+          maxLength: 1000,
+          minLines: 1,
+          maxLines: 3,
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.done,
+          textCapitalization: TextCapitalization.sentences,
+          // Las sugerencias y la categoría se ajustan a lo que se escribe.
+          onChanged: (_) => setState(_proposeCategory),
+          onSubmitted: (_) => _noteFocus.unfocus(),
+          decoration: InputDecoration(
+            labelText: 'Nota',
+            hintText: 'Un detalle para recordarlo',
+            counterText: '',
+            suffixIcon: IconButton(
+              tooltip: 'Listo',
+              onPressed: _noteFocus.unfocus,
+              icon: const Icon(LucideIcons.check),
+            ),
           ),
         ),
-      ),
-    ],
-  );
+        // Todo lo que va y viene mientras se escribe, debajo: así el campo no se
+        // mueve. Primero, adónde irá (desde aquí también se puede guardar).
+        if (guessed != null && _kind != 'transfer')
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Semantics(
+              liveRegion: true,
+              child: Row(
+                children: [
+                  CategoryDot(
+                    category: movementCategoryPresentation(guessed),
+                    size: 26,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Irá a ${guessed.name} ✦',
+                      semanticsLabel:
+                          'Irá a ${guessed.name}, sugerida por Pisto',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        NoteSuggestionChips(
+          suggestions: _noteChips,
+          note: _note.text,
+          onChanged: _locked ? null : _pickNote,
+        ),
+      ],
+    );
+  }
 
   /// Lo que el servidor sugiere por «tipo|categoría», ya respondido. Ver
   /// [_fetchNoteSuggestions].
@@ -1031,22 +1441,36 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   /// Lo que ya anotaste en esta categoría (o en otras transferencias). Si el
   /// servidor ya respondió, sale de todo el historial; mientras tanto, o si no
-  /// pudo responder, de los últimos movimientos que la hoja descarga para ordenar
-  /// las categorías (así siempre hay algo que ofrecer, y al instante).
-  List<String> get _noteChips =>
-      _serverNotes[_notesKey]?.take(maxNoteSuggestions).toList() ??
-      noteSuggestions(
-        _recent,
-        kind: _kind,
-        categoryId: _kind == 'transfer' ? null : _category,
-      );
+  /// pudo responder, de los últimos movimientos que descarga la hoja (así siempre
+  /// hay algo que ofrecer, y al instante).
+  ///
+  /// Al llegar la respuesta, las que ya se veían siguen en su sitio y las nuevas
+  /// van detrás: no se cambian justo cuando se van a tocar.
+  List<String> get _noteChips {
+    final recent = noteSuggestions(
+      _recent,
+      kind: _kind,
+      categoryId: _kind == 'transfer' ? null : _category,
+    );
+    final server = _serverNotes[_notesKey];
+    if (server == null) return recent;
+    final known = {for (final text in server) noteKey(text)};
+    final shown = [
+      for (final text in recent)
+        if (known.contains(noteKey(text))) text,
+    ];
+    final keys = {for (final text in shown) noteKey(text)};
+    return [
+      ...shown,
+      for (final text in server)
+        if (!keys.contains(noteKey(text))) text,
+    ].take(maxNoteSuggestions).toList();
+  }
 
   /// Pregunta al servidor por las notas de la categoría elegida (una sola vez
-  /// por categoría y tipo). Se llama al elegir categoría, y al llegar al último
-  /// paso por si no la hay (transferencias) o falló antes. Sin respuesta no
-  /// pasa nada: se siguen ofreciendo las de los movimientos recientes.
+  /// por categoría y tipo). Sin respuesta no pasa nada: se siguen ofreciendo las
+  /// de los movimientos recientes.
   Future<void> _fetchNoteSuggestions() async {
-    if (_editing) return;
     final category = _kind == 'transfer' ? null : _category;
     if (_kind != 'transfer' && category == null) return;
     final key = _notesKey, kind = _kind;
@@ -1069,273 +1493,34 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     setState(() {
       _note.text = text ?? '';
       _note.selection = TextSelection.collapsed(offset: _note.text.length);
+      _proposeCategory();
     });
   }
 
-  Widget _buildEditing(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final transfer = _kind == 'transfer';
-    final canSave = (_ready || _attempt != null) && !_busy;
-    final missingAccount = _editing && _loaded && _source == null;
-    return PopScope(
-      canPop: _canPop,
-      onPopInvokedWithResult: _onBack,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  // ------------------------------------------------------------- al cargar
+
+  Widget _skeleton(ColorScheme scheme, bool compact) => Column(
+    children: [
+      SizedBox(
+        height: 72,
+        child: Row(
+          spacing: 8,
           children: [
-            // Lo que se rellena se desplaza; los botones de abajo no se mueven.
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _editing
-                                ? 'Corregir movimiento'
-                                : 'Nuevo movimiento',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Cerrar',
-                          onPressed: _busy ? null : _close,
-                          icon: const Icon(LucideIcons.x),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'Espacio: ${widget.workspace.name} · ${widget.workspace.currency}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (_editing)
-                      // El tipo de un movimiento no se cambia: se anula y se crea otro.
-                      Center(
-                        child: Chip(
-                          label: Text(movementNames[_kind] ?? _kind),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                      )
-                    else
-                      SegmentedButton<String>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(value: 'expense', label: Text('Gasto')),
-                          ButtonSegment(
-                            value: 'income',
-                            label: Text('Ingreso'),
-                          ),
-                          ButtonSegment(
-                            value: 'transfer',
-                            label: Text('Transferencia'),
-                          ),
-                        ],
-                        selected: {_kind},
-                        onSelectionChanged: _locked
-                            ? null
-                            : (v) => _setKind(v.first),
-                      ),
-                    const SizedBox(height: 14),
-                    _amountField(theme),
-                    const SizedBox(height: 10),
-                    if (_loadFailed)
-                      _loadError(theme)
-                    else if (!_loaded)
-                      _skeleton(scheme)
-                    else if (transfer)
-                      _transferAccounts()
-                    else
-                      _categoryPicker(theme),
-                    const SizedBox(height: 10),
-                    if (_loaded) _detailsRow(),
-                    if (missingAccount)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          'La cuenta de este movimiento ya no está activa. Elige otra o restáurala desde Cuentas.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.error,
-                          ),
-                        ),
-                      ),
-                    if (_noteOpen)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: TextField(
-                          controller: _note,
-                          enabled: !_locked,
-                          // Al abrir la nota se escribe en ella enseguida.
-                          autofocus: true,
-                          maxLength: 1000,
-                          minLines: 1,
-                          maxLines: 3,
-                          keyboardType: TextInputType.multiline,
-                          textInputAction: TextInputAction.done,
-                          textCapitalization: TextCapitalization.sentences,
-                          onChanged: (_) => setState(() {}),
-                          onSubmitted: (_) => _dismissKeyboard(),
-                          decoration: const InputDecoration(
-                            labelText: 'Nota',
-                            counterText: '',
-                          ),
-                        ),
-                      ),
-                  ],
+            for (var i = 0; i < 3; i++)
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.all(2.5),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
                 ),
               ),
-            ),
-            // Siempre a la vista, también con el teclado abierto.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(color: scheme.error),
-                      ),
-                    ),
-                  if (_attempt != null && !_busy)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        'La respuesta no fue concluyente. Reintenta el mismo movimiento; si sales, revisa el historial antes de crear otro.',
-                      ),
-                    ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    onPressed: canSave ? () => _save() : null,
-                    child: Text(
-                      _busy
-                          ? 'Guardando…'
-                          : _attempt != null
-                          ? 'Reintentar'
-                          : _editing
-                          ? 'Guardar cambios'
-                          : 'Guardar',
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
-    );
-  }
-
-  /// El importe: un campo de texto con el teclado numérico del dispositivo, en
-  /// grande. Debajo, el mismo importe con separador de miles y moneda.
-  Widget _amountField(ThemeData theme) {
-    final symbol = currencySymbol(_currency);
-    final scheme = theme.colorScheme;
-    // El importe es lo único que importa en este paso: enorme, y solo se encoge
-    // cuando la cifra es larga, para que quepa sin desplazarse dentro del campo.
-    final size = _typed.length <= 6
-        ? 48.0
-        : _typed.length <= 8
-        ? 42.0
-        : 34.0;
-    final style = theme.textTheme.displayMedium?.copyWith(
-      fontSize: size,
-      height: 1.1,
-      fontWeight: FontWeight.w800,
-      color: scheme.onSurface,
-      letterSpacing: -1.5,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    return Semantics(
-      label: 'Importe en $_currency',
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              ExcludeSemantics(child: Text(symbol, style: style)),
-              const SizedBox(width: 8),
-              Flexible(
-                // El campo mide lo que mide el importe, pegado al símbolo.
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: 72,
-                    maxWidth: 300,
-                  ),
-                  child: IntrinsicWidth(
-                    child: TextField(
-                      key: amountFieldKey,
-                      controller: _amount,
-                      focusNode: _amountFocus,
-                      enabled: !_locked,
-                      // Crear: el teclado se abre solo, listo para teclear. Corregir:
-                      // se deja ver el movimiento y se abre al tocar el importe.
-                      autofocus: !_editing,
-                      // Al crear, el teclado es el de la hoja: el del sistema
-                      // no se abre (uno físico sigue funcionando).
-                      keyboardType: _editing
-                          ? const TextInputType.numberWithOptions(decimal: true)
-                          : TextInputType.none,
-                      cursorColor: scheme.primary,
-                      cursorWidth: 3,
-                      textInputAction: TextInputAction.done,
-                      textAlign: TextAlign.center,
-                      style: style,
-                      inputFormatters: const [GroupedAmountFormatter()],
-                      onChanged: (_) => _onAmountChanged(),
-                      onSubmitted: (_) => _dismissKeyboard(),
-                      // Sin subrayado ni caja: el cursor y el «0» en tono suave
-                      // bastan para ver dónde se teclea.
-                      decoration: InputDecoration(
-                        isDense: true,
-                        filled: false,
-                        hintText: '0',
-                        hintStyle: style?.copyWith(color: scheme.outline),
-                        contentPadding: EdgeInsets.zero,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        disabledBorder: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _skeleton(ColorScheme scheme) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (var i = 0; i < 6; i++)
-        Container(
-          width: 84 + (i % 3) * 22,
-          height: 36,
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-          ),
-        ),
+      const SizedBox(height: 12),
+      if (_kind != 'transfer') CategoryTilesSkeleton(compact: compact),
     ],
   );
 
@@ -1348,260 +1533,6 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       TextButton(onPressed: _load, child: const Text('Reintentar')),
     ],
   );
-
-  Widget _categoryPicker(ThemeData theme) {
-    final visible = _visible;
-    final total = _ranked.length;
-    final searching = _search.text.trim().isNotEmpty;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          controller: _search,
-          enabled: !_locked,
-          textInputAction: TextInputAction.search,
-          autocorrect: false,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => _dismissKeyboard(),
-          decoration: const InputDecoration(
-            isDense: true,
-            hintText: 'Buscar categoría',
-            prefixIcon: Icon(LucideIcons.search),
-            // Sin etiqueta: relleno propio para que el texto quede centrado.
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          searching
-              ? 'Resultados'
-              : _showAll
-              ? 'Todas las categorías'
-              : 'Más usadas',
-          style: theme.textTheme.labelLarge,
-        ),
-        const SizedBox(height: 6),
-        if (visible.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text('No hay categorías para esa búsqueda.'),
-          )
-        else
-          // Fichas de color en cuadrícula, como al registrar: se reconocen por
-          // el icono, no hay que leer un muro de chips.
-          LayoutBuilder(
-            builder: (context, box) {
-              final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-              final columns = large || box.maxWidth < 300 ? 3 : 4;
-              final width = (box.maxWidth - (columns - 1) * 6) / columns;
-              return Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final category in visible)
-                    SizedBox(
-                      width: width,
-                      child: _CategoryTile(
-                        category: category,
-                        selected: _category == category.id,
-                        onTap: _locked
-                            ? null
-                            : () {
-                                _dismissKeyboard();
-                                setState(() => _category = category.id);
-                              },
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        if (!searching && total > 8)
-          TextButton(
-            onPressed: () => setState(() => _showAll = !_showAll),
-            child: Text(_showAll ? 'Ver menos' : 'Ver todas ($total)'),
-          ),
-      ],
-    );
-  }
-
-  Widget _accountMenu({
-    required String label,
-    required String? selected,
-    required List<Account> options,
-    required ValueChanged<String> onSelected,
-  }) {
-    final account = options.where((a) => a.id == selected).firstOrNull;
-    final name = account?.name ?? 'Elegir cuenta';
-    Future<void> pick() async {
-      if (_locked || options.isEmpty) return;
-      _dismissKeyboard();
-      final id = await showAccountPicker(
-        context,
-        title: label,
-        accounts: options,
-        selected: selected,
-      );
-      if (id != null && mounted) onSelected(id);
-    }
-
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final pill = BorderRadius.circular(PistoTokens.radiusPill);
-    final control = Tooltip(
-      message: label,
-      child: Semantics(
-        button: true,
-        label: '$label, $name',
-        child: InkWell(
-          onTap: _locked || options.isEmpty ? null : pick,
-          borderRadius: _editing
-              ? BorderRadius.circular(PistoTokens.radiusLg)
-              : pill,
-          child: !_editing
-              // Una píldora, no una tarjeta: icono, nombre y flecha. El tipo y
-              // la moneda ya los dice la hoja al abrirla.
-              ? Container(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    border: Border.all(color: scheme.outlineVariant),
-                    borderRadius: pill,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      account == null
-                          ? const Padding(
-                              padding: EdgeInsets.all(2),
-                              child: Icon(LucideIcons.wallet, size: 24),
-                            )
-                          : AccountDot(
-                              kind: account.kind,
-                              icon: account.icon,
-                              color: account.color,
-                              size: 28,
-                            ),
-                      const SizedBox(width: 10),
-                      // En una transferencia hay dos cuentas: esta es la de origen.
-                      if (_kind == 'transfer')
-                        Text(
-                          'Desde ',
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      Flexible(
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(LucideIcons.chevronDown, size: 20),
-                    ],
-                  ),
-                )
-              : Chip(
-                  avatar: account == null
-                      ? const Icon(LucideIcons.wallet, size: 18)
-                      : AccountDot(
-                          kind: account.kind,
-                          icon: account.icon,
-                          color: account.color,
-                          size: 24,
-                        ),
-                  label: Text(name),
-                  deleteIcon: const Icon(LucideIcons.chevronDown, size: 18),
-                  onDeleted: null,
-                ),
-        ),
-      ),
-    );
-    return _editing ? control : Center(child: control);
-  }
-
-  Widget _transferAccounts() => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      const Text('De'),
-      _accountMenu(
-        label: 'Cuenta de origen',
-        selected: _account,
-        options: _accounts,
-        onSelected: _setAccount,
-      ),
-      const Text('a'),
-      _accountMenu(
-        label: 'Cuenta de destino',
-        selected: _destination,
-        options: _destinations,
-        onSelected: (id) => setState(() => _destination = id),
-      ),
-    ],
-  );
-
-  Widget _detailsRow({bool includeAccount = true}) => Wrap(
-    spacing: 8,
-    runSpacing: 6,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      if (includeAccount && _kind != 'transfer')
-        _accountMenu(
-          label: 'Cuenta',
-          selected: _account,
-          options: _accounts,
-          onSelected: _setAccount,
-        ),
-      ..._dateChoiceWidgets(),
-      if (!_noteOpen)
-        ActionChip(
-          avatar: const Icon(LucideIcons.plus, size: 18),
-          label: const Text('Añadir nota'),
-          onPressed: _locked ? null : () => setState(() => _noteOpen = true),
-        ),
-    ],
-  );
-
-  List<Widget> _dateChoiceWidgets() => [
-    ChoiceChip(
-      label: const Text('Hoy'),
-      selected: _when == _When.today,
-      onSelected: _locked
-          ? null
-          : (_) {
-              _dismissKeyboard();
-              setState(() => _when = _When.today);
-            },
-    ),
-    ChoiceChip(
-      label: const Text('Ayer'),
-      selected: _when == _When.yesterday,
-      onSelected: _locked
-          ? null
-          : (_) {
-              _dismissKeyboard();
-              setState(() => _when = _When.yesterday);
-            },
-    ),
-    ChoiceChip(
-      avatar: const Icon(LucideIcons.calendar, size: 16),
-      label: Text(_picked == null ? 'Otra fecha' : formatDay(_picked!)),
-      selected: _when == _When.other,
-      onSelected: _locked
-          ? null
-          : (_) {
-              _dismissKeyboard();
-              _pickDate();
-            },
-    ),
-  ];
 }
 
 /// Un botón pequeño bajo el importe: la fecha, la nota o una nota ya usada. Con
@@ -1642,40 +1573,42 @@ class _DetailPill extends StatelessWidget {
             Flexible(
               child: Semantics(
                 button: true,
-                child: InkWell(
-                  onTap: onTap,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      12,
-                      10,
-                      clear == null ? 14 : 4,
-                      10,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(icon, size: quiet ? 15 : 17, color: ink),
-                        SizedBox(width: quiet ? 5 : 7),
-                        Flexible(
-                          child: Text(
-                            label,
-                            semanticsLabel: semanticLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: ink,
+                child: Sinks(
+                  child: InkWell(
+                    onTap: onTap,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        12,
+                        10,
+                        clear == null ? 14 : 4,
+                        10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: quiet ? 15 : 17, color: ink),
+                          SizedBox(width: quiet ? 5 : 7),
+                          Flexible(
+                            child: Text(
+                              label,
+                              semanticsLabel: semanticLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: ink,
+                              ),
                             ),
                           ),
-                        ),
-                        if (menu) ...[
-                          const SizedBox(width: 5),
-                          Icon(
-                            LucideIcons.chevronDown,
-                            size: 15,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          if (menu) ...[
+                            const SizedBox(width: 5),
+                            Icon(
+                              LucideIcons.chevronDown,
+                              size: 15,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -1684,94 +1617,21 @@ class _DetailPill extends StatelessWidget {
             if (clear != null)
               Tooltip(
                 message: 'Quitar nota',
-                child: InkWell(
-                  onTap: clear,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 12, 12, 12),
-                    child: Icon(
-                      LucideIcons.x,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
+                child: Sinks(
+                  child: InkWell(
+                    onTap: clear,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 12, 12, 12),
+                      child: Icon(
+                        LucideIcons.x,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Una categoría elegible al corregir: su ficha de color y su nombre. La elegida
-/// lleva fondo tonal, borde de tinta y crece un poco con un resorte.
-class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({
-    required this.category,
-    required this.selected,
-    required this.onTap,
-  });
-  final Category category;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: category.name,
-      excludeSemantics: true,
-      child: Material(
-        color: selected ? scheme.surfaceContainerHighest : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: selected
-              ? BorderSide(color: scheme.onSurface, width: 1.5)
-              : BorderSide.none,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: ValueKey('edit-category-${category.id}'),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
-            child: Column(
-              children: [
-                AnimatedScale(
-                  scale: selected ? 1.08 : 1,
-                  duration: motionDuration(context, PistoMotion.springDuration),
-                  curve: PistoMotion.spring,
-                  child: CategoryDot(category: category, size: 40),
-                ),
-                const SizedBox(height: 6),
-                // Una palabra larga («Suscripciones») se encoge un poco en vez
-                // de partirse a la mitad; varias palabras bajan de renglón.
-                Builder(
-                  builder: (context) {
-                    final style = theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    );
-                    final name = category.name.trim();
-                    return name.contains(' ')
-                        ? Text(
-                            name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: style,
-                          )
-                        : FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(name, maxLines: 1, style: style),
-                          );
-                  },
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

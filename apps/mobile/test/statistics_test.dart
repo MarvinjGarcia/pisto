@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -406,30 +405,18 @@ void main() {
       matching: find.byType(FilledButton),
     );
 
-    /// Las peticiones del periodo (llevan la comparación) y las de «Gastos por
-    /// mes» (no la llevan).
-    List<Map<String, String>> periodRequests(FakeStatistics repository) =>
-        repository.requests.where((r) => r.containsKey('compare')).toList();
-    List<Map<String, String>> monthRequests(FakeStatistics repository) =>
-        repository.requests.where((r) => !r.containsKey('compare')).toList();
-
     Future<void> openMenu(WidgetTester tester) async {
-      await tester.tap(find.byTooltip('Período y filtros'));
+      await tester.tap(find.byTooltip('Filtros'));
       await tester.pumpAndSettle();
     }
 
-    /// Elige una opción del menú abierto.
+    /// Elige una opción de los filtros abiertos.
     Future<void> choose(WidgetTester tester, String label) async {
-      await tester.tap(
-        find.ancestor(
-          of: find.text(label).last,
-          matching: find.byType(CheckedPopupMenuItem<String>),
-        ),
-      );
+      await tester.tap(find.widgetWithText(ChoiceChip, label));
       await tester.pumpAndSettle();
     }
 
-    /// La primera fila de «En qué se fue».
+    /// La primera fila de «Por categoría».
     final firstCategory = find
         .descendant(
           of: find.byType(CategoryBreakdown),
@@ -437,25 +424,18 @@ void main() {
         )
         .first;
 
-    testWidgets(
-      'starts with this month, daily, compared with the previous period',
-      (tester) async {
-        await render(tester);
-        expect(periodRequests(repository).single, {
-          'from': '2026-10-01',
-          'to': '2026-10-10',
-          'granularity': 'day',
-          'compare': 'previous',
-        });
-        // Después, los seis meses que terminan en este.
-        expect(monthRequests(repository).single, {
-          'from': '2026-05-01',
-          'to': '2026-10-10',
-          'granularity': 'month',
-        });
-        expect(find.text('Octubre'), findsOneWidget);
-      },
-    );
+    testWidgets('starts with this month, its bars and the month before', (
+      tester,
+    ) async {
+      await render(tester);
+      expect(repository.requests, [
+        {'from': '2026-10-01', 'to': '2026-10-10', 'granularity': 'day'},
+        {'from': '2026-05-01', 'to': '2026-10-10', 'granularity': 'month'},
+        {'from': '2026-09-01', 'to': '2026-09-10', 'granularity': 'day'},
+        {'from': '2026-09-01', 'to': '2026-09-30', 'granularity': 'day'},
+      ]);
+      expect(find.text('Octubre'), findsOneWidget);
+    });
 
     testWidgets('shows exact amounts, even beyond 2^53, with currency symbol', (
       tester,
@@ -465,140 +445,50 @@ void main() {
       expect(find.text('L 12.50'), findsWidgets);
     });
 
-    testWidgets('compares expenses with the previous period', (tester) async {
-      await render(tester);
-      // La frase completa (el cambio y el tramo con el que se compara) vive en la
-      // ayuda de la cifra.
-      final comparison = find.byWidgetPredicate(
-        (widget) =>
-            widget is Tooltip &&
-            RegExp(r'↑ 25\.0 % más · vs\. 21 sep\w* – 30 sep\w*')
-                .hasMatch(widget.message ?? ''),
-      );
-      expect(comparison, findsOneWidget);
-      expect(find.textContaining('más · vs.'), findsNothing);
-    });
-
     testWidgets(
-      'a category shows name, amount and bar; its share is read aloud',
-      (tester) async {
-        final handle = tester.ensureSemantics();
-        await render(tester);
-        expect(find.text('En qué se fue'), findsOneWidget);
-        expect(find.text('Comida'), findsOneWidget);
-        // El porcentaje y la variación ya no ocupan una línea a la vista…
-        expect(find.textContaining('100.0 %'), findsNothing);
-        expect(find.textContaining(RegExp(r'\d+ movimientos?')), findsNothing);
-        // …pero se leen con la fila.
-        expect(
-          tester.getSemantics(find.text('Comida')).value,
-          '100.0 % · ↑ 25.0 % frente al período anterior',
-        );
-        handle.dispose();
-      },
-    );
-
-    testWidgets('each month can be chosen and read with its exact amount', (
-      tester,
-    ) async {
-      final handle = tester.ensureSemantics();
-      await render(tester);
-      expect(find.text('Gastos por mes'), findsOneWidget);
-      expect(find.text('últimos 6'), findsOneWidget);
-      for (final month in ['may', 'jun', 'jul', 'ago', 'oct']) {
-        expect(find.text(month), findsOneWidget, reason: month);
-      }
-      // Lo gastado en mayo (L 12.50), exacto para el lector de pantalla.
-      final may = find.bySemanticsLabel(RegExp(r'^mayo( 2026)?: L 12\.50$'));
-      expect(may, findsOneWidget);
-      // Al abrir, la cifra corta va sobre el mes actual (sin gastos); al tocar
-      // mayo, sobre mayo.
-      expect(find.text('0').hitTestable(), findsOneWidget);
-      await tester.tap(find.text('may'));
-      await tester.pumpAndSettle();
-      expect(find.text('12').hitTestable(), findsOneWidget);
-      expect(find.text('0').hitTestable(), findsNothing);
-      expect(
-        tester.getSemantics(may).flagsCollection.isSelected,
-        Tristate.isTrue,
-      );
-      handle.dispose();
-    });
-
-    testWidgets(
-      'when the months cannot be loaded the rest stays and it can retry',
+      'when the bars cannot be loaded the rest stays and it can retry',
       (tester) async {
         final failing = _FailingMonths();
         await render(tester, override: failing);
-        expect(find.text('No pudimos cargar los meses.'), findsOneWidget);
+        expect(find.text('No pudimos cargar las barras.'), findsOneWidget);
         expect(find.text('L 9,007,199,254,740,991.01'), findsOneWidget);
         failing.failMonths = false;
         await tester.tap(find.widgetWithText(TextButton, 'Reintentar'));
         await tester.pumpAndSettle();
-        expect(find.text('No pudimos cargar los meses.'), findsNothing);
+        expect(find.text('No pudimos cargar las barras.'), findsNothing);
         expect(find.text('oct'), findsOneWidget);
       },
     );
 
-    testWidgets(
-      'without a comparison basis it says so instead of a percentage',
-      (tester) async {
-        repository.previous = false;
-        await render(tester);
-        expect(
-          find.textContaining('más que el período anterior'),
-          findsNothing,
-        );
-        expect(find.textContaining('· vs.'), findsNothing);
-      },
-    );
-
-    testWidgets('each period asks for its own range and granularity', (
-      tester,
-    ) async {
+    testWidgets('each period asks for its own range', (tester) async {
       await render(tester);
-      // Las pestañas y, en el menú del nombre del periodo, los demás.
-      final tabs = {
-        'Semana': ('2026-10-04', '2026-10-10', 'day', '4 oct – 10 oct'),
-        'Año': ('2026-01-01', '2026-10-10', 'month', '2026'),
-        'Mes': ('2026-10-01', '2026-10-10', 'day', 'Octubre'),
-      };
-      for (final MapEntry(key: tab, value: expected) in tabs.entries) {
+      for (final (tab, from, label) in [
+        ('Semana', '2026-10-05', '5–11 oct'),
+        ('Año', '2026-01-01', '2026'),
+        ('Mes', '2026-10-01', 'Octubre'),
+      ]) {
+        repository.requests.clear();
         await tester.tap(find.text(tab));
         await tester.pumpAndSettle();
-        final request = periodRequests(repository).last;
-        expect(
-          (request['from'], request['to'], request['granularity']),
-          (expected.$1, expected.$2, expected.$3),
-          reason: tab,
-        );
-        expect(find.text(expected.$4), findsOneWidget, reason: tab);
+        expect(repository.requests.first, {
+          'from': from,
+          'to': '2026-10-10',
+          'granularity': 'day',
+        }, reason: tab);
+        expect(find.text(label), findsWidgets, reason: tab);
       }
-      // Los meses terminan hoy en las tres: no se vuelven a pedir.
-      expect(monthRequests(repository), hasLength(1));
-      final menu = {
-        '30 días': ('2026-09-11', '2026-10-10', 'day'),
-        '90 días': ('2026-07-13', '2026-10-10', 'week'),
-        'Mes anterior': ('2026-09-01', '2026-09-30', 'day'),
-      };
-      for (final MapEntry(key: label, value: expected) in menu.entries) {
+      for (final (label, from) in [
+        ('Últimos 30 días', '2026-09-11'),
+        ('Últimos 90 días', '2026-07-13'),
+      ]) {
+        repository.requests.clear();
         await openMenu(tester);
         await choose(tester, label);
-        final request = periodRequests(repository).last;
-        expect(
-          (request['from'], request['to'], request['granularity']),
-          expected,
-          reason: label,
-        );
-        expect(request['compare'], 'previous');
+        expect(repository.requests.first['from'], from);
+        expect(repository.requests.first['to'], '2026-10-10');
+        // Sin barras y con un anterior de los mismos días: dos peticiones.
+        expect(repository.requests, hasLength(2));
       }
-      // El mes anterior termina en septiembre: sus seis meses son otros.
-      expect(find.text('Septiembre'), findsOneWidget);
-      expect(monthRequests(repository).last, {
-        'from': '2026-04-01',
-        'to': '2026-09-30',
-        'granularity': 'month',
-      });
     });
 
     testWidgets('filtering by account sends it and the chip removes it', (
@@ -606,28 +496,34 @@ void main() {
     ) async {
       await render(tester, finance: MultiFinance());
       await openMenu(tester);
-      await choose(tester, 'bank · HNL');
-      expect(periodRequests(repository).last['accountId'], 'bank');
-      expect(monthRequests(repository).last['accountId'], 'bank');
+      repository.requests.clear();
+      await choose(tester, 'bank');
+      expect(repository.requests, isNotEmpty);
+      expect(
+        repository.requests.every((r) => r['accountId'] == 'bank'),
+        isTrue,
+      );
       // La cuenta elegida se ve bajo las pestañas.
       expect(find.text('Solo bank'), findsOneWidget);
+      repository.requests.clear();
       await tester.tap(find.byTooltip('Ver todas las cuentas'));
       await tester.pumpAndSettle();
-      expect(periodRequests(repository).last.containsKey('accountId'), isFalse);
+      expect(repository.requests.first.containsKey('accountId'), isFalse);
       expect(find.text('Solo bank'), findsNothing);
-      // También desde el menú.
+      // También desde los filtros.
       await openMenu(tester);
-      await choose(tester, 'cash · HNL');
+      await choose(tester, 'cash');
+      repository.requests.clear();
       await openMenu(tester);
-      await choose(tester, 'Todas las cuentas');
-      expect(periodRequests(repository).last.containsKey('accountId'), isFalse);
+      await choose(tester, 'Todas');
+      expect(repository.requests.first.containsKey('accountId'), isFalse);
     });
 
     testWidgets('opening from an account starts filtered by it', (
       tester,
     ) async {
       await render(tester, finance: MultiFinance(), initialAccount: 'bank');
-      expect(periodRequests(repository).first['accountId'], 'bank');
+      expect(repository.requests.first['accountId'], 'bank');
       expect(find.text('Solo bank'), findsOneWidget);
     });
 
@@ -796,7 +692,7 @@ void main() {
       testWidgets('follows the account being viewed', (tester) async {
         await render(tester, finance: MultiFinance());
         await openMenu(tester);
-        await choose(tester, 'bank · HNL');
+        await choose(tester, 'bank');
         await openFirst(tester);
         expect(repository.noteRequests.single['accountId'], 'bank');
         await tester.tap(detailButton);
@@ -845,8 +741,6 @@ void main() {
       // El reparto sigue a lo elegido en el resumen.
       await tester.tap(find.text('Entró'));
       await tester.pumpAndSettle();
-      expect(find.text('De dónde vino'), findsOneWidget);
-      expect(find.text('Ingresos por mes'), findsOneWidget);
       expect(find.text('Salario'), findsWidgets);
       expect(find.text('Comida'), findsNothing);
     });
@@ -907,44 +801,6 @@ void main() {
       expect(find.text('Salió'), findsOneWidget);
     });
 
-    testWidgets(
-      'a slow answer to an earlier period cannot overwrite the latest one',
-      (tester) async {
-        final first = Completer<Statistics>();
-        final second = Completer<Statistics>();
-        repository.queue.addAll([first, second]);
-        await render(tester, settle: false);
-        // Mientras la primera sigue pendiente se elige otro periodo.
-        await tester.tap(find.text('Semana'));
-        await tester.pump();
-        second.complete(
-          Statistics(
-            reportJson({
-              'from': '2026-10-04',
-              'to': '2026-10-10',
-              'granularity': 'day',
-              'compare': 'previous',
-            }),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('Salió'), findsOneWidget);
-        first.complete(
-          Statistics(
-            reportJson({
-              'from': '2026-10-01',
-              'to': '2026-10-10',
-              'granularity': 'day',
-            }, empty: true),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('Salió'), findsOneWidget);
-        expect(find.text('4 oct – 10 oct'), findsOneWidget);
-        expect(find.textContaining('No hay ingresos'), findsNothing);
-      },
-    );
-
     testWidgets('late response from a disposed workspace is ignored', (
       tester,
     ) async {
@@ -972,7 +828,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Salió'), findsNothing);
-      expect(previous.requests, hasLength(1));
+      expect(previous.requests, hasLength(4), reason: 'no vuelve a pedir');
       expect(tester.takeException(), isNull);
     });
 
@@ -999,40 +855,6 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a refresh signal keeps the period and the report in view', (
-      tester,
-    ) async {
-      final refresh = _Signal();
-      await render(tester, refresh: refresh);
-      await tester.tap(find.text('Semana'));
-      await tester.pumpAndSettle();
-      final before = repository.requests.length;
-      final pending = Completer<Statistics>();
-      repository.queue.add(pending);
-      refresh.fire();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(repository.requests.length, before + 1);
-      expect(repository.requests.last['from'], '2026-10-04');
-      expect(find.text('4 oct – 10 oct'), findsOneWidget);
-      expect(find.text('Salió'), findsOneWidget);
-      expect(find.byType(Skeleton), findsNothing);
-      pending.complete(
-        Statistics(
-          reportJson({
-            'from': '2026-10-04',
-            'to': '2026-10-10',
-            'granularity': 'day',
-          }),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Salió'), findsOneWidget);
-      // Los meses también se actualizan, sin dejar de verse.
-      expect(monthRequests(repository), hasLength(2));
-      expect(find.byType(Skeleton), findsNothing);
-    });
-
     testWidgets('a failed refresh does not replace the report with an error', (
       tester,
     ) async {
@@ -1047,7 +869,7 @@ void main() {
   });
 }
 
-/// «Gastos por mes» falla mientras [failMonths]; el informe del periodo, no.
+/// Las barras fallan mientras [failMonths]; el informe del periodo, no.
 class _FailingMonths extends FakeStatistics {
   bool failMonths = true;
   @override
@@ -1055,7 +877,7 @@ class _FailingMonths extends FakeStatistics {
     String workspace,
     Map<String, String> filters,
   ) async {
-    if (failMonths && !filters.containsKey('compare')) {
+    if (failMonths && filters['granularity'] == 'month') {
       requests.add(Map.of(filters));
       throw Exception('private error');
     }

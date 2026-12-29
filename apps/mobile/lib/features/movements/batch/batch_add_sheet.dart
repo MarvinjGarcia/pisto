@@ -24,6 +24,8 @@ import '../movement_repository.dart';
 import '../movement_row.dart';
 import 'batch_parser.dart';
 import 'category_guess.dart';
+import '../../../core/motion/sheets.dart';
+import '../../../core/widgets/pressable.dart';
 
 /// Abre «Anotar varios» a pantalla completa. Devuelve cuántos movimientos se
 /// guardaron (0 si ninguno).
@@ -35,7 +37,7 @@ Future<int> showBatchAdd(
   UsageStore? usage,
   DateTime Function()? now,
 }) async {
-  final saved = await showModalBottomSheet<int>(
+  final saved = await showPistoSheet<int>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -71,6 +73,8 @@ class BatchItem {
     required this.day,
     required this.note,
     required this.order,
+    required this.line,
+    required this.source,
     this.categoryId,
     this.guessed = false,
   });
@@ -87,9 +91,27 @@ class BatchItem {
   /// El orden en que se escribió (para la hora dentro del día).
   final int order;
 
+  /// En qué renglón estaba y qué decía con su día: al volver al texto se sabe
+  /// cuál es, para no repetirlo.
+  int line;
+  final (String, DateTime) source;
+
   /// Una por movimiento y por intento: reintentar nunca lo duplica.
-  final String operation = operationId();
+  String operation = operationId();
   bool saved = false;
+
+  /// El mismo movimiento en otro sitio de la lista.
+  BatchItem moved({required int order, required int line}) => BatchItem(
+    kind: kind,
+    amountMinor: amountMinor,
+    day: day,
+    note: note,
+    order: order,
+    line: line,
+    source: source,
+    categoryId: categoryId,
+    guessed: guessed,
+  )..operation = operation;
 }
 
 enum _Phase { write, review }
@@ -129,6 +151,9 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
   bool _loaded = false, _loadFailed = false, _saving = false;
   String? _error;
   List<BatchItem> _items = [];
+
+  /// Renglones que se quitaron al revisar: tampoco vuelven con el texto.
+  final Set<int> _dropped = {};
   List<BatchLine> _unclear = [];
 
   /// El movimiento que se está guardando ahora (para su indicador).
@@ -210,10 +235,26 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
     Haptics.selection();
     FocusScope.of(context).unfocus();
     final guess = _guess!;
+    // Lo ya guardado se queda en la lista. Lo que sigue escrito igual conserva
+    // lo que se le corrigió y, sobre todo, su operación: si el intento de antes
+    // llegó al servidor, guardarlo otra vez no lo duplica.
+    final saved = _items.where((i) => i.saved).toList();
+    final before = <(String, DateTime), List<BatchItem>>{};
+    for (final item in _pending) {
+      before.putIfAbsent(item.source, () => []).add(item);
+    }
+    final next = _items.fold(0, (n, i) => i.order >= n ? i.order + 1 : n);
     setState(() {
+      _dropped.clear();
       _items = [
+        ...saved,
         for (final (i, line) in parse.understood.indexed)
           () {
+            final source = (line.source, line.day);
+            final same = before[source];
+            if (same != null && same.isNotEmpty) {
+              return same.removeAt(0).moved(order: next + i, line: line.line);
+            }
             final kind = line.income ? 'income' : 'expense';
             final category = guess.guess(line.note, kind: kind);
             return BatchItem(
@@ -221,7 +262,9 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
               amountMinor: line.amountMinor!,
               day: line.day,
               note: line.note,
-              order: i,
+              order: next + i,
+              line: line.line,
+              source: source,
               categoryId: category,
               guessed: category != null,
             );
@@ -235,6 +278,25 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
 
   void _backToWrite() {
     Haptics.selection();
+    // Lo que ya se guardó (o se quitó) sale del texto: si no, al revisarlo de
+    // nuevo se guardaría otra vez.
+    final gone = {
+      ..._dropped,
+      for (final item in _items)
+        if (item.saved) item.line,
+    };
+    if (gone.isNotEmpty) {
+      _dropped.clear();
+      for (final item in _items) {
+        if (item.saved) item.line = -1; // Su renglón ya no está en el texto.
+      }
+      final rows = _text.text.split(RegExp(r'\r?\n'));
+      _text.text = [
+        for (final (i, row) in rows.indexed)
+          if (!gone.contains(i)) row,
+      ].join('\n');
+      _text.selection = TextSelection.collapsed(offset: _text.text.length);
+    }
     setState(() {
       _phase = _Phase.write;
       _error = null;
@@ -304,7 +366,8 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
     final now = _now;
     final today = DateTime(now.year, now.month, now.day);
     if (item.day == today) {
-      return now.subtract(Duration(seconds: _items.length - item.order));
+      final last = _items.fold(0, (n, i) => i.order > n ? i.order : n);
+      return now.subtract(Duration(seconds: last + 1 - item.order));
     }
     return DateTime(
       item.day.year,
@@ -376,7 +439,7 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
       for (final m in _history)
         if (m.data['category_id'] case final String id) id,
     };
-    final result = await showModalBottomSheet<_EditResult>(
+    final result = await showPistoSheet<_EditResult>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -393,7 +456,7 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
     setState(() {
       if (result.remove) {
         _items.remove(item);
-        if (_items.isEmpty) _phase = _Phase.write;
+        _dropped.add(item.line);
         return;
       }
       final changedCategory = result.categoryId != item.categoryId;
@@ -418,6 +481,7 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
         }
       }
     });
+    if (_items.isEmpty) _backToWrite();
   }
 
   @override
@@ -429,10 +493,13 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
         if (!didPop) _close();
       },
       child: MovementFlow(
-        workspace: widget.workspace.name,
-        title: 'Anotar varios',
+        label: 'Anotar varios',
+        header: MovementFlowTitle(
+          'Anotar varios',
+          detail: widget.workspace.name,
+        ),
         onClose: _saving ? null : _close,
-        content: AnimatedSwitcher(
+        content: (_) => AnimatedSwitcher(
           duration: motionDuration(context, PistoMotion.standard),
           switchInCurve: PistoMotion.curve,
           switchOutCurve: PistoMotion.curve,
@@ -751,7 +818,7 @@ class _BatchAddSheetState extends State<BatchAddSheet> {
                       : 'Guardar $pending movimientos',
                 ),
         ),
-        if (!_saving && done == 0)
+        if (!_saving)
           TextButton(
             onPressed: _backToWrite,
             child: const Text('Volver a escribir'),
@@ -973,111 +1040,113 @@ class _ItemRow extends StatelessWidget {
           '$title, $amount, ${missing ? 'sin categoría' : category!.name}'
           '${item.saved ? ', guardado' : ''}',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          child: Row(
-            children: [
-              AnimatedSwitcher(
-                duration: motionDuration(context, PistoMotion.standard),
-                transitionBuilder: (child, animation) => ScaleTransition(
-                  scale: CurvedAnimation(
-                    parent: animation,
-                    curve: PistoMotion.spring,
+      child: Sinks(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            child: Row(
+              children: [
+                AnimatedSwitcher(
+                  duration: motionDuration(context, PistoMotion.standard),
+                  transitionBuilder: (child, animation) => ScaleTransition(
+                    scale: CurvedAnimation(
+                      parent: animation,
+                      curve: PistoMotion.spring,
+                    ),
+                    child: child,
                   ),
-                  child: child,
-                ),
-                child: item.saved
-                    ? Container(
-                        key: const ValueKey('saved'),
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: colors.income,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          LucideIcons.check,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      )
-                    : saving
-                    ? SizedBox(
-                        key: const ValueKey('saving'),
-                        width: 40,
-                        height: 40,
-                        child: Center(
-                          child: PistoLoader(
-                            size: 16,
-                            color: scheme.onSurface,
-                            label: 'Guardando',
+                  child: item.saved
+                      ? Container(
+                          key: const ValueKey('saved'),
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: colors.income,
+                            shape: BoxShape.circle,
                           ),
-                        ),
-                      )
-                    : missing
-                    ? Container(
-                        key: const ValueKey('missing'),
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
+                          child: const Icon(
+                            LucideIcons.check,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        )
+                      : saving
+                      ? SizedBox(
+                          key: const ValueKey('saving'),
+                          width: 40,
+                          height: 40,
+                          child: Center(
+                            child: PistoLoader(
+                              size: 16,
+                              color: scheme.onSurface,
+                              label: 'Guardando',
+                            ),
+                          ),
+                        )
+                      : missing
+                      ? Container(
+                          key: const ValueKey('missing'),
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: colors.actionText,
+                              width: 2,
+                            ),
+                          ),
+                          child: Icon(
+                            LucideIcons.shapes,
+                            size: 18,
                             color: colors.actionText,
-                            width: 2,
                           ),
+                        )
+                      : CategoryDot(
+                          key: ValueKey(category!.id),
+                          category: movementCategoryPresentation(category!),
                         ),
-                        child: Icon(
-                          LucideIcons.shapes,
-                          size: 18,
-                          color: colors.actionText,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                      )
-                    : CategoryDot(
-                        key: ValueKey(category!.id),
-                        category: movementCategoryPresentation(category!),
                       ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      Text(
+                        missing
+                            ? 'Elige la categoría'
+                            : '${category!.name}${item.guessed ? ' ✦' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: missing
+                              ? colors.actionText
+                              : scheme.onSurfaceVariant,
+                          fontWeight: missing ? FontWeight.w700 : null,
+                        ),
                       ),
-                    ),
-                    Text(
-                      missing
-                          ? 'Elige la categoría'
-                          : '${category!.name}${item.guessed ? ' ✦' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: missing
-                            ? colors.actionText
-                            : scheme.onSurfaceVariant,
-                        fontWeight: missing ? FontWeight.w700 : null,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                amount,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: income ? colors.income : scheme.onSurface,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 8),
+                Text(
+                  amount,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: income ? colors.income : scheme.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

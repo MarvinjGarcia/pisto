@@ -5,35 +5,31 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/mascot/achievements.dart';
-import 'equilibrio/equilibrio_puzzle.dart';
-import 'puzzle_seed.dart';
-import 'ruta/ruta_puzzle.dart';
+import 'puzzle.dart';
 
-/// Los rompecabezas con partida del día.
-enum PuzzleGame {
-  equilibrio('Equilibrio', 'Cuadra ingresos y gastos', '¡Cuadró!'),
-  ruta('La ruta del pisto', 'Junta las monedas en orden', '¡Ruta completa!');
-
-  const PuzzleGame(this.title, this.tagline, this.cheer);
-  final String title, tagline, cheer;
-}
+export 'puzzle.dart' show PuzzleGame, PuzzleLevel;
 
 /// Lo que quedó de una partida ganada.
 class PuzzleWin {
   const PuzzleWin({
     required this.game,
-    required this.daily,
+    required this.day,
+    required this.level,
     required this.seconds,
     required this.hints,
     required this.previousBest,
     required this.streak,
     required this.week,
+    required this.today,
   });
   final PuzzleGame game;
-  final bool daily;
+
+  /// El día de su partida; `null` si fue una libre.
+  final DateTime? day;
+  final PuzzleLevel level;
   final int seconds, hints;
 
-  /// El mejor tiempo antes de esta partida (`null` la primera vez).
+  /// El mejor tiempo en ese nivel antes de esta partida (`null` la primera vez).
   final int? previousBest;
 
   /// Días seguidos con alguna partida del día resuelta.
@@ -42,7 +38,15 @@ class PuzzleWin {
   /// De lunes a domingo de esta semana: si ese día se resolvió alguna.
   final List<bool> week;
 
-  bool get record => previousBest == null || seconds < previousBest!;
+  /// El día de la semana en que se resolvió (0 = lunes).
+  final int today;
+
+  bool get daily => day != null;
+
+  /// Con pistas no cuenta como mejor tiempo.
+  bool get record =>
+      hints == 0 && (previousBest == null || seconds < previousBest!);
+  int? get best => record ? seconds : previousBest;
 }
 
 /// Racha, mejores tiempos y partidas del día resueltas, en este teléfono.
@@ -55,67 +59,150 @@ class GamesStore extends ChangeNotifier {
   static final instance = GamesStore();
   static const _key = 'pisto.games';
 
+  /// Los días que se guardan aunque ya no cuenten para la racha.
+  static const _keptDays = 60;
+
   final Future<SharedPreferences> Function() _prefs;
 
   /// Juego → días (aaaa-mm-dd) con su partida del día resuelta → segundos.
   final Map<PuzzleGame, Map<String, int>> _daily = {
     for (final game in PuzzleGame.values) game: {},
   };
-  final Map<PuzzleGame, int> _best = {};
-  bool _loaded = false;
 
-  Future<void> load() async {
-    if (_loaded) return;
+  /// Las pistas de esas partidas. Las de antes de contarlas no están.
+  final Map<PuzzleGame, Map<String, int>> _hints = {
+    for (final game in PuzzleGame.values) game: {},
+  };
+  final Map<(PuzzleGame, PuzzleLevel), int> _best = {};
+  final Set<PuzzleGame> _known = {};
+  int _bestStreak = 0;
+  PuzzleLevel _level = PuzzleLevel.normal;
+  Future<void>? _loading;
+
+  Future<void> load() => _loading ??= _read();
+
+  static String _bestKey(PuzzleLevel level) =>
+      level == PuzzleLevel.normal ? 'best' : 'best.${level.name}';
+
+  Future<void> _read() async {
     try {
       final raw = (await _prefs()).getString(_key);
       if (raw != null) {
         final data = jsonDecode(raw) as Map<String, dynamic>;
+        Map<String, int> days(Object? map) => {
+          for (final e in (map as Map<String, dynamic>? ?? const {}).entries)
+            e.key: (e.value as num).toInt(),
+        };
         for (final game in PuzzleGame.values) {
           final entry = data[game.name] as Map<String, dynamic>?;
           if (entry == null) continue;
-          final days = entry['days'] as Map<String, dynamic>? ?? const {};
-          _daily[game] = {
-            for (final e in days.entries) e.key: (e.value as num).toInt(),
-          };
-          final best = entry['best'];
-          if (best is num) _best[game] = best.toInt();
+          _daily[game] = days(entry['days']);
+          _hints[game] = days(entry['hints']);
+          for (final level in game.levels) {
+            final best = entry[_bestKey(level)];
+            if (best is num) _best[(game, level)] = best.toInt();
+          }
+          // Quien ya resolvió alguna sabe jugar, aunque sea de antes.
+          if (entry['known'] == true ||
+              _daily[game]!.isNotEmpty ||
+              entry['best'] != null) {
+            _known.add(game);
+          }
         }
+        _bestStreak = (data['bestStreak'] as num?)?.toInt() ?? 0;
+        _level =
+            PuzzleLevel.values.asNameMap()[data['level']] ?? PuzzleLevel.normal;
       }
     } catch (_) {
       // Datos dañados: se empieza de cero, sin romper la app.
     }
-    _loaded = true;
+    _bestStreak = math.max(_bestStreak, _longest(_anyDay));
     notifyListeners();
   }
 
   Future<void> _save() async {
+    // Los últimos días y, si la racha viene de antes, todos los suyos.
+    final days = _anyDay.toList()..sort();
+    var from = '';
+    if (days.isNotEmpty) {
+      final last = DateTime.parse(days.last);
+      final int kept = math.max(
+        _keptDays,
+        Achievements.streakEnding(last, days.toSet()),
+      );
+      from = Achievements.dayKey(
+        DateTime(last.year, last.month, last.day - kept + 1),
+      );
+    }
+    Map<String, int> recent(Map<String, int> map) => {
+      for (final e in map.entries)
+        if (e.key.compareTo(from) >= 0) e.key: e.value,
+    };
     try {
       await (await _prefs()).setString(
         _key,
         jsonEncode({
           for (final game in PuzzleGame.values)
             game.name: {
-              // Solo los últimos 60 días: suficiente para la racha.
-              'days': Map.fromEntries(
-                (_daily[game]!.entries.toList()
-                      ..sort((a, b) => a.key.compareTo(b.key)))
-                    .reversed
-                    .take(60),
-              ),
-              if (_best[game] != null) 'best': _best[game],
+              'days': recent(_daily[game]!),
+              'hints': recent(_hints[game]!),
+              for (final level in game.levels)
+                _bestKey(level): ?_best[(game, level)],
+              if (_known.contains(game)) 'known': true,
             },
+          'bestStreak': _bestStreak,
+          'level': _level.name,
         }),
       );
     } catch (_) {}
   }
 
-  int? best(PuzzleGame game) => _best[game];
+  int? best(PuzzleGame game, [PuzzleLevel level = PuzzleLevel.normal]) =>
+      _best[(game, level)];
+
+  /// La racha más larga que se ha tenido.
+  int get bestStreak => _bestStreak;
+
+  /// El nivel de la última partida libre que se empezó.
+  PuzzleLevel get level => _level;
+
+  /// Si ya se jugó alguna vez a [game]: no hace falta explicarlo otra vez.
+  bool knows(PuzzleGame game) => _known.contains(game);
+
+  Future<void> meet(PuzzleGame game) async {
+    await load();
+    if (_known.add(game)) await _save();
+  }
+
+  Future<void> useLevel(PuzzleLevel level) async {
+    await load();
+    if (level == _level) return;
+    _level = level;
+    await _save();
+  }
 
   /// Segundos de la partida del día de hoy, si ya se resolvió.
   int? solvedToday(PuzzleGame game, DateTime now) =>
       _daily[game]![Achievements.dayKey(now)];
 
+  /// Las pistas que se usaron en ella (`null` si no se sabe).
+  int? hintsToday(PuzzleGame game, DateTime now) =>
+      _hints[game]![Achievements.dayKey(now)];
+
   Set<String> get _anyDay => {for (final days in _daily.values) ...days.keys};
+
+  static int _longest(Set<String> days) {
+    var longest = 0;
+    for (final key in days) {
+      final day = DateTime.tryParse(key);
+      if (day == null) continue;
+      // Solo desde el último día de cada racha: así se cuenta una vez.
+      final next = DateTime(day.year, day.month, day.day + 1);
+      if (days.contains(Achievements.dayKey(next))) continue;
+      longest = math.max(longest, Achievements.streakEnding(day, days));
+    }
+    return longest;
+  }
 
   int streak(DateTime now) {
     final days = _anyDay;
@@ -140,98 +227,57 @@ class GamesStore extends ChangeNotifier {
     ];
   }
 
+  /// Anota una partida ganada. [day] es el día de la partida, no el de ahora: la
+  /// de ayer terminada pasada la medianoche cuenta para ayer. Sin [day] fue libre.
   Future<PuzzleWin> recordWin(
     PuzzleGame game, {
-    required bool daily,
+    required DateTime? day,
     required int seconds,
     required int hints,
     required DateTime now,
+    PuzzleLevel level = PuzzleLevel.normal,
   }) async {
-    final previous = _best[game];
+    await load();
+    final previous = _best[(game, level)];
     // Con pistas cuenta como resuelta, pero no como mejor tiempo.
     if (hints == 0 && (previous == null || seconds < previous)) {
-      _best[game] = seconds;
+      _best[(game, level)] = seconds;
     }
-    if (daily) {
-      final key = Achievements.dayKey(now);
+    _known.add(game);
+    if (day != null) {
+      final key = Achievements.dayKey(day);
       final before = _daily[game]![key];
-      _daily[game]![key] = before == null ? seconds : math.min(before, seconds);
+      if (before == null || seconds < before) {
+        _daily[game]![key] = seconds;
+        _hints[game]![key] = hints;
+      }
+      _bestStreak = math.max(_bestStreak, _longest(_anyDay));
     }
     notifyListeners();
     await _save();
     return PuzzleWin(
       game: game,
-      daily: daily,
+      day: day,
+      level: level,
       seconds: seconds,
       hints: hints,
       previousBest: previous,
       streak: streak(now),
       week: week(now),
+      today: now.weekday - 1,
     );
   }
 
   @visibleForTesting
   void reset() {
-    for (final days in _daily.values) {
-      days.clear();
+    for (final game in PuzzleGame.values) {
+      _daily[game] = {};
+      _hints[game] = {};
     }
     _best.clear();
-    _loaded = false;
-  }
-}
-
-/// Las partidas del día en curso mientras la app está abierta: empezar en la
-/// espera del arranque y seguir en Más da la misma partida, donde quedó.
-class PuzzleSessions {
-  PuzzleSessions._();
-
-  static String? _day;
-  static EquilibrioBoard? _equilibrio;
-  static RutaBoard? _ruta;
-  static final Map<PuzzleGame, Duration> _elapsed = {};
-
-  static void _roll(DateTime now) {
-    final key = Achievements.dayKey(now);
-    if (_day == key) return;
-    _day = key;
-    _equilibrio = null;
-    _ruta = null;
-    _elapsed.clear();
-  }
-
-  static EquilibrioBoard equilibrio(DateTime now) {
-    _roll(now);
-    return _equilibrio ??= EquilibrioBoard(
-      EquilibrioPuzzle.generate(dailyRandom('equilibrio', now)),
-    );
-  }
-
-  static RutaBoard ruta(DateTime now) {
-    _roll(now);
-    return _ruta ??= RutaBoard(RutaPuzzle.generate(dailyRandom('ruta', now)));
-  }
-
-  /// El tiempo ya jugado en la partida del día (para seguir el reloj).
-  static Duration elapsed(PuzzleGame game) => _elapsed[game] ?? Duration.zero;
-  static void keepElapsed(PuzzleGame game, Duration value) =>
-      _elapsed[game] = value;
-
-  /// Una partida del día ya ganada se cambia por una nueva al volver a jugar.
-  static void finish(PuzzleGame game) {
-    switch (game) {
-      case PuzzleGame.equilibrio:
-        _equilibrio = null;
-      case PuzzleGame.ruta:
-        _ruta = null;
-    }
-    _elapsed.remove(game);
-  }
-
-  @visibleForTesting
-  static void reset() {
-    _day = null;
-    _equilibrio = null;
-    _ruta = null;
-    _elapsed.clear();
+    _known.clear();
+    _bestStreak = 0;
+    _level = PuzzleLevel.normal;
+    _loading = null;
   }
 }

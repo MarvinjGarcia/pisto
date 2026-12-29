@@ -151,24 +151,16 @@ void main() {
     await tester.tap(find.text('Bosque'));
     await tester.pumpAndSettle();
     expect(theme.palette, 'bosque');
-    expect(
-      find.text(
-        PistoTokens.themes.firstWhere((t) => t.id == 'bosque').description,
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Hoy no toca ninguna'), findsOneWidget);
     // Elegir Septiembre patrio a mano, aunque hoy no toque.
     await tester.ensureVisible(find.text('Patrio'));
     await tester.tap(find.text('Patrio'));
     await tester.pumpAndSettle();
     expect(theme.season?.id, 'patrio');
     expect(theme.seasonFollowsCalendar, isFalse);
-    expect(
-      tester.widget<Switch>(find.byType(Switch)).value,
-      isFalse,
-      reason: 'elegir a mano apaga el calendario',
-    );
-    await tester.tap(find.byType(Switch));
+    // «Automática» es una temporada más, no un interruptor aparte.
+    expect(find.byType(Switch), findsNothing);
+    await tester.tap(find.text('Automática'));
     await tester.pumpAndSettle();
     expect(theme.seasonFollowsCalendar, isTrue);
     expect(theme.season, isNull);

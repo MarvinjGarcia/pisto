@@ -26,12 +26,18 @@ class MovementTypeSelector extends StatelessWidget {
     selected: selected,
     onSelected: onSelected,
     segments: [
-      for (final (kind, label) in const [
-        ('expense', 'Gasto'),
-        ('income', 'Ingreso'),
-        ('transfer', 'Transferencia'),
+      for (final (kind, label, spoken) in const [
+        ('expense', 'Gasto', null),
+        ('income', 'Ingreso', null),
+        // Comparte la fila con «Varios» y cerrar: en corto.
+        ('transfer', 'Transferir', 'Transferencia'),
       ])
-        PillSegment(kind, label, key: movementTypeOptionKey(kind)),
+        PillSegment(
+          kind,
+          label,
+          semanticLabel: spoken,
+          key: movementTypeOptionKey(kind),
+        ),
     ],
   );
 }

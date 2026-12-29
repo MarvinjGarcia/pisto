@@ -8,29 +8,87 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/widgets/pisto_nav_bar.dart';
 import 'package:money_manager/features/categories/category.dart';
-import 'package:money_manager/features/statistics/statistics_repository.dart';
 import 'package:money_manager/features/statistics/statistics_screen.dart';
 
-import 'statistics_test.dart'
-    show FakeStatistics, MultiFinance, reportJson, space, today;
+import 'package:money_manager/features/statistics/period_bars.dart';
+import 'package:money_manager/features/workspaces/finance_repository.dart';
+
+import 'statistics_ledger.dart';
+import 'statistics_test.dart' show space;
+import 'widget_test.dart' show FakeFinance;
 
 /// Vista previa de Estadísticas con datos variados. Con
 /// `--dart-define=STATISTICS_CAPTURES=<carpeta>` guarda las imágenes para
 /// revisarlas; sin él solo comprueba que se dibuja sin errores.
+final _today = DateTime(2026, 12, 28, 15);
+
 const _categories = [
-  ('home', 'Hogar', 'house', '#8a5a32', 916800),
-  ('shop', 'Compras', 'shopping-bag', '#6366f1', 281200),
-  ('food', 'Alimentación', 'utensils', '#d9622b', 195700),
-  ('transport', 'Transporte', 'car', '#2f6fb3', 118200),
-  ('health', 'Salud', 'heart', '#c2456b', 81400),
-  ('leisure', 'Ocio', 'film', '#8a5a9b', 60000),
-  ('misc', 'Varios', 'receipt', '#6b6b6b', 52700),
+  ('home', 'Hogar', 'house', '#8a5a32', 916800, 3),
+  ('shop', 'Supermercado', 'shopping-cart', '#6c8e23', 141000, 7),
+  ('food', 'Comida rápida', 'pizza', '#d9622b', 64500, 5),
+  ('transport', 'Gasolina', 'fuel', '#2f6fb3', 91700, 9),
+  ('net', 'Internet y Cable', 'wifi', '#6366f1', 109900, 12),
+  ('health', 'Salud', 'heart', '#c2456b', 81400, 14),
+  ('leisure', 'Ocio', 'film', '#8a5a9b', 60000, 20),
 ];
 
-class _PreviewFinance extends MultiFinance {
+/// Tres años de movimientos: cada mes lo mismo con algún cambio.
+List<LedgerEntry> _ledger() => [
+  for (
+    var month = DateTime(2024, 3);
+    month.isBefore(_today);
+    month = DateTime(month.year, month.month + 1)
+  ) ...[
+    earned(DateTime(month.year, month.month, 2), 2800000),
+    earned(
+      DateTime(month.year, month.month, 15),
+      315200,
+      category: 'other',
+      account: 'cash',
+    ),
+    for (final (i, (id, _, _, _, amount, day)) in _categories.indexed)
+      for (
+        var times = 0;
+        times < (id == 'food' || id == 'shop' ? 4 : 1);
+        times++
+      )
+        spent(
+          DateTime(month.year, month.month, day + times * 5),
+          amount + ((month.month * 7 + i * 3) % 5 - 2) * amount ~/ 12,
+          category: id,
+          account: ['bac', 'bank', 'cash', 'old'][(i + times) % 4],
+        ),
+  ],
+].where((e) => !e.day.isAfter(_today)).toList();
+
+Account _account(
+  String id,
+  String name,
+  String kind,
+  String color, {
+  bool archived = false,
+}) => Account(
+  id: id,
+  name: name,
+  currency: 'HNL',
+  balance: BigInt.from(100000),
+  included: true,
+  archived: archived,
+  kind: kind,
+  color: color,
+);
+
+class _PreviewFinance extends FakeFinance {
+  @override
+  Future<List<Account>> accounts(String id) async => [
+    _account('bac', 'BAC', 'credit', '#8b0000'),
+    _account('bank', 'Promerica', 'bank', '#14573a'),
+    _account('cash', 'Efectivo', 'cash', '#26302b'),
+    _account('old', 'Atlántida', 'bank', '#c4312f', archived: true),
+  ];
   @override
   Future<List<Category>> categories(String id) async => [
-    for (final (cid, name, icon, color, _) in _categories)
+    for (final (cid, name, icon, color, _, _) in _categories)
       Category(
         id: cid,
         name: name,
@@ -42,135 +100,6 @@ class _PreviewFinance extends MultiFinance {
   ];
 }
 
-class _PreviewStatistics extends FakeStatistics {
-  @override
-  Future<Statistics> statistics(
-    String workspace,
-    Map<String, String> filters,
-  ) async {
-    requests.add(Map.of(filters));
-    final data = reportJson(filters);
-    // «Gastos por mes»: seis meses que terminan en el del periodo.
-    if (!filters.containsKey('compare')) {
-      final to = DateTime.parse(filters['to']!);
-      const spent = [1560000, 1920000, 1400000, 2080000, 1760000, 1250500];
-      data['series'] = [
-        for (var i = 0; i < spent.length; i++)
-          {
-            'period':
-                '${DateTime(to.year, to.month - 5 + i).toIso8601String().substring(0, 7)}-01',
-            'currency': 'HNL',
-            'income': '3115200',
-            'expense': '${spent[i]}',
-            'net': '${3115200 - spent[i]}',
-          },
-      ];
-      return Statistics(data);
-    }
-    final from = DateTime.parse(filters['from']!);
-    String day(int i) =>
-        from.add(Duration(days: i)).toIso8601String().substring(0, 10);
-    const spend = [
-      0,
-      31200,
-      0,
-      18200,
-      29000,
-      0,
-      116800,
-      0,
-      0,
-      81400,
-      31300,
-      0,
-      14200,
-      52700,
-      0,
-      0,
-      60000,
-      19570,
-      0,
-      24800,
-      0,
-      88000,
-      0,
-      35000,
-      0,
-      41000,
-      0,
-      250000,
-      0,
-      20000,
-    ];
-    final expenses = [for (var i = 0; i < 30; i++) spend[i]];
-    final sum = expenses.fold<int>(0, (a, b) => a + b);
-    data['series'] = [
-      for (var i = 0; i < 30; i++)
-        {
-          'period': day(i),
-          'currency': 'HNL',
-          'income': i == 14 ? '315200' : (i == 1 ? '2800000' : '0'),
-          'expense': '${expenses[i]}',
-          'net': '${(i == 14 ? 315200 : (i == 1 ? 2800000 : 0)) - expenses[i]}',
-        },
-    ];
-    data['totals'] = [
-      {
-        'currency': 'HNL',
-        'income': '3115200',
-        'expense': '$sum',
-        'net': '${3115200 - sum}',
-        'count': 40,
-      },
-    ];
-    // Los gastos por categoría suman lo mismo que los de la serie.
-    final catSum = _categories.fold<int>(0, (a, c) => a + c.$5);
-    int scaled(int amount) => (amount * sum / catSum).round();
-    data['categories'] = [
-      for (final (id, name, _, _, amount) in _categories)
-        {
-          'currency': 'HNL',
-          'kind': 'expense',
-          'id': id,
-          'name': name,
-          'amount': '${scaled(amount)}',
-          'count': 4,
-        },
-      {
-        'currency': 'HNL',
-        'kind': 'income',
-        'id': 'salary',
-        'name': 'Salario',
-        'amount': '2800000',
-        'count': 1,
-      },
-    ];
-    if (data['previous'] != null) {
-      (data['previous'] as Map<String, dynamic>)['totals'] = [
-        {
-          'currency': 'HNL',
-          'income': '2800000',
-          'expense': '${(sum * .97).round()}',
-          'net': '${2800000 - (sum * .97).round()}',
-          'count': 38,
-        },
-      ];
-      (data['previous'] as Map<String, dynamic>)['categories'] = [
-        for (final (id, name, _, _, amount) in _categories)
-          {
-            'currency': 'HNL',
-            'kind': 'expense',
-            'id': id,
-            'name': name,
-            'amount': '${(scaled(amount) * .95).round()}',
-            'count': 4,
-          },
-      ];
-    }
-    return Statistics(data);
-  }
-}
-
 void main() {
   const canvas = ValueKey('statistics-preview');
   setUpAll(() async {
@@ -180,14 +109,20 @@ void main() {
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
     await fonts.load();
     await icons.load();
+    final lucide = FontLoader('packages/lucide_icons_flutter/Lucide')
+      ..addFont(
+        rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
+      );
+    await lucide.load();
   });
 
   Future<void> open(
     WidgetTester tester,
     Brightness brightness, {
     double scale = 1,
+    Size size = const Size(390, 844),
   }) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -215,8 +150,16 @@ void main() {
             body: StatisticsScreen(
               workspace: space,
               finance: _PreviewFinance(),
-              repository: _PreviewStatistics(),
-              clock: () => today,
+              repository: LedgerStatistics(
+                _ledger(),
+                names: {
+                  for (final (id, name, _, _, _, _) in _categories) id: name,
+                  'salary': 'Salario',
+                  'other': 'Otros ingresos',
+                },
+              ),
+              onOpenMovements: (_) {},
+              clock: () => _today,
             ),
             bottomNavigationBar: PistoNavBar(
               items: const [
@@ -254,27 +197,49 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets('statistics in ${brightness.name}', (tester) async {
-      await open(tester, brightness);
-      await capture(tester, '${brightness.name}-expense');
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -620));
+      await open(tester, brightness, size: const Size(390, 1180));
+      final name = brightness.name;
+      await capture(tester, '$name-month');
+      await tester.tap(find.text('Por cuenta'));
+      await tester.tap(find.byKey(periodBarKey(DateTime(2026, 11))));
       await tester.pumpAndSettle();
-      await capture(tester, '${brightness.name}-expense-categories');
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, 1500));
-      await tester.pumpAndSettle();
+      expect(find.text('BAC'), findsOneWidget);
+      await capture(tester, '$name-november-accounts');
       await tester.tap(find.text('Entró'));
-      await tester.pumpAndSettle();
-      await capture(tester, '${brightness.name}-income');
       await tester.tap(find.text('Año'));
       await tester.pumpAndSettle();
-      await capture(tester, '${brightness.name}-year');
+      await capture(tester, '$name-year-income');
+      await tester.tap(find.text('Salió'));
+      await tester.tap(find.text('Por categoría'));
+      await tester.tap(find.text('Semana'));
+      await tester.pumpAndSettle();
+      await capture(tester, '$name-week');
+      await tester.tap(find.byTooltip('Filtros'));
+      await tester.pumpAndSettle();
+      await capture(tester, '$name-filters');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final width in [320.0, 360.0]) {
+    testWidgets('everything fits on a phone $width wide', (tester) async {
+      await open(tester, Brightness.light, size: Size(width, 1180));
+      for (final tab in ['Semana', 'Año', 'Mes']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        await capture(tester, '${width.toInt()}-$tab');
+      }
       expect(tester.takeException(), isNull);
     });
   }
 
   testWidgets('large text fits on a narrow phone', (tester) async {
-    await open(tester, Brightness.light, scale: 2);
+    await open(tester, Brightness.light, scale: 2, size: const Size(360, 2600));
+    await capture(tester, 'large');
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Entró'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Por cuenta'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

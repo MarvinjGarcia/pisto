@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/api/server_warmup.dart';
 import 'package:money_manager/core/brand/junta_pisto.dart';
@@ -9,6 +10,9 @@ import 'package:money_manager/core/brand/pisto_loading.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/core/widgets/waking.dart';
+import 'package:money_manager/features/games/games_screen.dart';
+import 'package:money_manager/features/games/games_store.dart';
+import 'package:money_manager/features/games/puzzle_sessions.dart';
 import 'package:money_manager/features/junta_pisto/junta_pisto_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:money_manager/features/workspaces/workspace_shell.dart';
@@ -430,6 +434,94 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       },
     );
+
+    testWidgets('leaving in the middle of a round keeps the record', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      GamesStore.instance.reset();
+      PuzzleSessions.instance.reset();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pistoTheme(Brightness.light),
+          home: const Scaffold(body: GamesScreen()),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Junta pisto'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Jugar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final game = find.byType(JuntaPistoGame);
+      // Se oye como un juego, no como una espera.
+      expect(
+        find.bySemanticsLabel(RegExp('^Mueve la alcancía para juntar monedas')),
+        findsOneWidget,
+      );
+      tester.widget<JuntaPistoGame>(game).model!.score = 1200;
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(JuntaPistoModel.record, 1200);
+      expect(find.text('Récord: L 12.00'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('pisto.juntaPisto.record'), 1200);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('in Navidad the rules show the ornament that really falls', (
+      tester,
+    ) async {
+      final key = GlobalKey();
+      Future<Color> center(String? season) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: pistoTheme(Brightness.light, season: season),
+            home: Center(
+              child: RepaintBoundary(
+                key: key,
+                child: const JuntaItemMark(JuntaItemKind.coin),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return (await tester.runAsync(() async {
+          final image =
+              await (key.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage();
+          final bytes = (await image.toByteData())!;
+          final at = (image.height ~/ 2 * image.width + image.width ~/ 2) * 4;
+          return Color.fromARGB(
+            bytes.getUint8(at + 3),
+            bytes.getUint8(at),
+            bytes.getUint8(at + 1),
+            bytes.getUint8(at + 2),
+          );
+        }))!;
+      }
+
+      final ornament = await center('navidad');
+      expect(ornament.r, greaterThan(ornament.g * 2));
+      final coin = await center(null);
+      expect(coin.r, lessThan(.4));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: pistoTheme(Brightness.light, season: 'navidad'),
+          home: const Scaffold(body: JuntaPistoScreen()),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Esfera de Navidad'), findsOneWidget);
+      expect(find.text('Moneda'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('with reduced motion it says why it cannot be played', (
       tester,

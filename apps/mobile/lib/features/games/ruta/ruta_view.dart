@@ -9,33 +9,33 @@ import '../../../core/motion/haptics.dart';
 import '../../../core/motion/motion.dart';
 import '../../../core/theme/semantic_colors.dart';
 import '../game_widgets.dart';
+import '../puzzle_board_view.dart';
 import 'ruta_puzzle.dart';
 
 /// El tablero de La ruta del pisto. Se arrastra el dedo desde la moneda 1: el
 /// trazo dorado crece de casilla en casilla con la alcancía en la punta, las
 /// monedas se encienden al recogerlas y una que no toca se niega con un
-/// meneo. Volver sobre el trazo lo recorta. Al completar, un brillo recorre
-/// el camino de principio a fin.
+/// meneo y dice por qué. Volver sobre el trazo lo recorta. Al completar, un
+/// brillo recorre el camino de principio a fin.
 ///
-/// Sirve en su pantalla y en la espera del arranque ([compact]).
-class RutaBoardView extends StatefulWidget {
+/// Con un lector de pantalla cada casilla se oye y se toca por separado.
+class RutaBoardView extends PuzzleBoardView {
   const RutaBoardView({
     super.key,
     required this.board,
-    required this.onChanged,
-    required this.onSolved,
-    this.compact = false,
+    required super.onChanged,
+    required super.onWon,
+    required super.onCelebrated,
+    super.compact,
   });
 
   final RutaBoard board;
-  final VoidCallback onChanged, onSolved;
-  final bool compact;
 
   @override
   State<RutaBoardView> createState() => RutaBoardViewState();
 }
 
-class RutaBoardViewState extends State<RutaBoardView>
+class RutaBoardViewState extends PuzzleBoardViewState<RutaBoardView>
     with TickerProviderStateMixin {
   /// El tramo nuevo del trazo, creciendo (0 → 1).
   late final _grow = AnimationController(
@@ -57,6 +57,12 @@ class RutaBoardViewState extends State<RutaBoardView>
   );
 
   int? _denied;
+
+  /// Por qué no se pudo entrar a [_denied], hasta la siguiente jugada.
+  String? _refusal;
+
+  /// Lo que dijo la última pista, hasta la siguiente jugada.
+  String? _hint;
   int? _from;
   int? _lastCell;
 
@@ -77,7 +83,7 @@ class RutaBoardViewState extends State<RutaBoardView>
   void initState() {
     super.initState();
     _shine.addStatusListener((status) {
-      if (status == AnimationStatus.completed) widget.onSolved();
+      if (status == AnimationStatus.completed) widget.onCelebrated();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_board.moved && !reduceMotion(context)) {
@@ -95,6 +101,8 @@ class RutaBoardViewState extends State<RutaBoardView>
       _won = false;
       _from = null;
       _denied = null;
+      _refusal = null;
+      _hint = null;
       _lastCell = null;
       _finger = null;
       _grow.value = 1;
@@ -111,7 +119,7 @@ class RutaBoardViewState extends State<RutaBoardView>
     super.dispose();
   }
 
-  /// Deshace la última casilla.
+  @override
   void undo() {
     if (_won || !_board.undo()) return;
     _from = null;
@@ -119,15 +127,15 @@ class RutaBoardViewState extends State<RutaBoardView>
     _after();
   }
 
-  /// Corrige el trazo hasta donde iba bien y avanza una casilla.
+  @override
   void hint() {
     if (_won) return;
-    final removed = _board.hint();
-    if (removed == null) return;
+    final hint = _board.hint();
+    if (hint == null) return;
     Haptics.snap();
     _from = _board.path.length > 1 ? _board.path[_board.path.length - 2] : null;
     _animateGrow();
-    _after();
+    _after(hint: hint.message);
   }
 
   void _animateGrow() {
@@ -139,8 +147,9 @@ class RutaBoardViewState extends State<RutaBoardView>
   }
 
   /// El dedo está sobre [cell]: si salta casillas en línea recta, se recorre
-  /// una por una.
-  void _reach(int cell) {
+  /// una por una. Si fue un toque ([tapped]) y no se puede, siempre dice por qué;
+  /// arrastrando, solo en las monedas: el dedo roza muchas casillas al pasar.
+  void _reach(int cell, {bool tapped = false}) {
     if (_won) return;
     final path = _board.path;
     if (path.isNotEmpty && path.last != cell && !path.contains(cell)) {
@@ -149,17 +158,24 @@ class RutaBoardViewState extends State<RutaBoardView>
       final (r1, c1) = (cell ~/ RutaPuzzle.size, cell % RutaPuzzle.size);
       if ((r0 == r1 || c0 == c1) && !RutaPuzzle.adjacent(last, cell)) {
         final steps = math.max((r1 - r0).abs(), (c1 - c0).abs());
-        for (var k = 1; k <= steps; k++) {
-          final r = r0 + (r1 - r0).sign * k, c = c0 + (c1 - c0).sign * k;
-          if (!_step(r * RutaPuzzle.size + c)) return;
+        final line = [
+          for (var k = 1; k <= steps; k++)
+            (r0 + (r1 - r0).sign * k) * RutaPuzzle.size +
+                c0 +
+                (c1 - c0).sign * k,
+        ];
+        // Un toque llega o no llega: no deja el trazo a medio camino.
+        if (tapped && !_board.canFollow(line)) return _refuse(cell);
+        for (final next in line) {
+          if (!_step(next, tapped: tapped)) return;
         }
         return;
       }
     }
-    _step(cell);
+    _step(cell, tapped: tapped);
   }
 
-  bool _step(int cell) {
+  bool _step(int cell, {required bool tapped}) {
     final before = _board.path.isEmpty ? null : _board.path.last;
     final collected = _board.next;
     final move = _board.touch(cell);
@@ -167,16 +183,8 @@ class RutaBoardViewState extends State<RutaBoardView>
       case RutaMove.ignored:
         return true;
       case RutaMove.blocked:
-        if (_denied != cell || !_deny.isAnimating) {
-          if (_board.puzzle.numbers.containsKey(cell)) Haptics.snap();
-          _denied = cell;
-          if (reduceMotion(context)) {
-            _deny.value = 1;
-          } else {
-            _deny.forward(from: 0);
-          }
-          setState(() {});
-        }
+        final coin = _board.puzzle.numbers.containsKey(cell);
+        if (coin || tapped) _refuse(cell);
         return false;
       case RutaMove.backtracked:
         Haptics.selection();
@@ -198,18 +206,37 @@ class RutaBoardViewState extends State<RutaBoardView>
     }
   }
 
-  void _after() {
-    setState(() {});
+  /// «Ahí no»: la casilla se menea y se dice por qué.
+  void _refuse(int cell) {
+    if (_denied == cell && _deny.isAnimating) return;
+    Haptics.snap();
+    setState(() {
+      _denied = cell;
+      _refusal = _board.refusal(cell);
+    });
+    if (reduceMotion(context)) {
+      _deny.value = 1;
+    } else {
+      _deny.forward(from: 0);
+    }
+  }
+
+  void _after({String? hint}) {
+    setState(() {
+      _hint = hint;
+      _refusal = null;
+    });
     widget.onChanged();
     if (_board.solved && !_won) {
       _won = true;
       Haptics.saved();
+      widget.onWon();
       _shine.duration = motionDuration(
         context,
         const Duration(milliseconds: 1700),
       );
       if (_shine.duration == Duration.zero) {
-        widget.onSolved();
+        widget.onCelebrated();
       } else {
         _shine.forward(from: 0);
       }
@@ -229,11 +256,11 @@ class RutaBoardViewState extends State<RutaBoardView>
     return r * RutaPuzzle.size + c;
   }
 
-  void _pointer(Offset local, double cell, double gap) {
+  void _pointer(Offset local, double cell, double gap, {bool tapped = false}) {
     final hit = _cellAt(local, cell, gap);
     if (hit == null || hit == _lastCell) return;
     _lastCell = hit;
-    _reach(hit);
+    _reach(hit, tapped: tapped);
   }
 
   @override
@@ -259,6 +286,8 @@ class RutaBoardViewState extends State<RutaBoardView>
               final side = cell * size + gap * (size - 1);
               return Center(
                 child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
                   label:
                       'Tablero de 6 por 6. Llevas $count de 36 casillas; '
                       'sigue la moneda ${math.min(_board.next, _board.puzzle.last)}.',
@@ -278,7 +307,7 @@ class RutaBoardViewState extends State<RutaBoardView>
                         if (_finger != null) return;
                         _finger = e.pointer;
                         _lastCell = null;
-                        _pointer(e.localPosition, cell, gap);
+                        _pointer(e.localPosition, cell, gap, tapped: true);
                       },
                       onPointerMove: (e) {
                         if (e.pointer == _finger) {
@@ -328,22 +357,43 @@ class RutaBoardViewState extends State<RutaBoardView>
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          _won
-              ? '¡Todas las casillas y todas las monedas!'
-              : count == 0
-              ? 'Empieza en la moneda 1 y arrastra el dedo.'
-              : '$count de 36 casillas · sigue la moneda '
-                    '${math.min(_board.next, _board.puzzle.last)}',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: scheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
+        const SizedBox(height: 4),
+        switch ((_refusal, _hint)) {
+          (final refusal?, _) => GameMessage(
+            refusal,
+            tone: GameTone.error,
+            compact: compact,
           ),
-        ),
+          (_, final hint?) => GameMessage(
+            hint,
+            tone: GameTone.hint,
+            compact: compact,
+          ),
+          _ => GameMessage(
+            _won
+                ? '¡Todas las casillas y todas las monedas!'
+                : count == 0
+                ? 'Empieza en la moneda 1 y arrastra el dedo.'
+                : '$count de 36 casillas · sigue la moneda '
+                      '${math.min(_board.next, _board.puzzle.last)}',
+            compact: compact,
+          ),
+        },
       ],
     );
+  }
+
+  /// Lo que se oye de una casilla.
+  String _describe(int cell, int? order) {
+    final number = _board.puzzle.numbers[cell];
+    final what = number == null ? 'vacía' : 'moneda $number';
+    return 'Fila ${cell ~/ RutaPuzzle.size + 1}, '
+        'columna ${cell % RutaPuzzle.size + 1}: '
+        '${order == null
+            ? what
+            : order == _board.path.length - 1
+            ? '${number == null ? '' : '$what, '}aquí va el trazo'
+            : '${number == null ? '' : '$what, '}paso ${order + 1} del trazo'}';
   }
 
   Widget _layers(BuildContext context, double cell, double gap, double side) {
@@ -373,13 +423,26 @@ class RutaBoardViewState extends State<RutaBoardView>
             top: (i ~/ RutaPuzzle.size) * step,
             width: cell,
             height: cell,
-            child: _Tile(
-              lit: order.containsKey(i),
-              pop: shine == null
-                  ? 0
-                  : _popAt(shine, (order[i] ?? 0) / RutaPuzzle.cells),
-              won: _won,
-              radius: cell * .26,
+            child: Semantics(
+              container: true,
+              button: true,
+              label: _describe(i, order[i]),
+              onTap: () => _reach(i, tapped: true),
+              child: _Tile(
+                shake:
+                    _denied == i &&
+                        _deny.isAnimating &&
+                        !_board.puzzle.numbers.containsKey(i)
+                    ? _deny.value
+                    : null,
+                negative: colors.negative,
+                lit: order.containsKey(i),
+                pop: shine == null
+                    ? 0
+                    : _popAt(shine, (order[i] ?? 0) / RutaPuzzle.cells),
+                won: _won,
+                radius: cell * .26,
+              ),
             ),
           ),
         Positioned.fill(
@@ -403,15 +466,21 @@ class RutaBoardViewState extends State<RutaBoardView>
             top: (cell_ ~/ RutaPuzzle.size) * step + cell * .14,
             width: cell * .72,
             height: cell * .72,
-            child: _Number(
-              number: number,
-              collected: order.containsKey(cell_),
-              deny: _denied == cell_ && _deny.isAnimating ? _deny.value : null,
-              invite: number == 1 && path.isEmpty ? _invite.value : null,
-              ink: scheme.onSurface,
-              gold: scheme.primary,
-              paper: scheme.surface,
-              negative: colors.negative,
+            // Su casilla ya la dice.
+            child: ExcludeSemantics(
+              child: _Number(
+                number: number,
+                collected: order.containsKey(cell_),
+                deny: _denied == cell_ && _deny.isAnimating
+                    ? _deny.value
+                    : null,
+                invite: number == 1 && path.isEmpty ? _invite.value : null,
+                ink: scheme.onSurface,
+                gold: scheme.primary,
+                paper: scheme.surface,
+                onGold: scheme.onPrimary,
+                negative: colors.negative,
+              ),
             ),
           ),
         if (head != null)
@@ -420,7 +489,7 @@ class RutaBoardViewState extends State<RutaBoardView>
             top: head.dy - cell * .36,
             width: cell * .72,
             height: cell * .72,
-            child: IgnorePointer(
+            child: ExcludeSemantics(
               child: _Head(
                 size: cell * .72,
                 ring: scheme.primary,
@@ -449,19 +518,33 @@ class _Tile extends StatelessWidget {
     required this.pop,
     required this.won,
     required this.radius,
+    required this.shake,
+    required this.negative,
   });
   final bool lit, won;
   final double pop, radius;
 
+  /// El meneo de «ahí no» (0 → 1), si se acaba de tocar.
+  final double? shake;
+  final Color negative;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Transform.scale(
-      scale: 1 + .08 * pop,
+    final no = shake;
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.translationValues(
+        no == null ? 0 : math.sin(no * math.pi * 5) * 4 * (1 - no),
+        0,
+        0,
+      )..scaleByDouble(1 + .08 * pop, 1 + .08 * pop, 1, 1),
       child: AnimatedContainer(
         duration: motionDuration(context, PistoMotion.fast),
         decoration: BoxDecoration(
-          color: lit
+          color: no != null
+              ? negative.withValues(alpha: .3)
+              : lit
               ? scheme.primary.withValues(alpha: won ? .3 + .25 * pop : .2)
               : scheme.surfaceContainerHighest.withValues(alpha: .7),
           borderRadius: BorderRadius.circular(radius),
@@ -534,12 +617,13 @@ class _Number extends StatelessWidget {
     required this.ink,
     required this.gold,
     required this.paper,
+    required this.onGold,
     required this.negative,
   });
   final int number;
   final bool collected;
   final double? deny, invite;
-  final Color ink, gold, paper, negative;
+  final Color ink, gold, paper, onGold, negative;
 
   @override
   Widget build(BuildContext context) {
@@ -597,7 +681,7 @@ class _Number extends StatelessWidget {
               child: Text(
                 '$number',
                 style: theme.textTheme.titleSmall?.copyWith(
-                  color: collected ? ink : paper,
+                  color: collected ? onGold : paper,
                   fontWeight: FontWeight.w800,
                 ),
               ),

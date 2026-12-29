@@ -34,6 +34,10 @@ class BootCurtain extends StatefulWidget {
   /// tarjetas de la billetera) espera a que se abra.
   static final holding = ValueNotifier<bool>(false);
 
+  /// Mientras la cortina sigue en pantalla, aunque ya deje ver Inicio: lo que
+  /// se anuncia encima (el saludo de temporada) espera a que se haya ido.
+  static final showing = ValueNotifier<bool>(false);
+
   /// Si toca ponerla ahora. Se reserva: no vuelve a salir en esta apertura.
   static bool claim(BuildContext context) {
     if (!enabled || _used || !PistoBrandIntro.shown || reduceMotion(context)) {
@@ -41,13 +45,18 @@ class BootCurtain extends StatefulWidget {
     }
     _used = true;
     holding.value = true;
+    showing.value = true;
     return true;
   }
+
+  /// Tras iniciar sesión la app se abre de nuevo: vuelve a tocar.
+  static void again() => _used = false;
 
   @visibleForTesting
   static void reset() {
     _used = false;
     holding.value = false;
+    showing.value = false;
   }
 
   @override
@@ -90,6 +99,10 @@ class _BootCurtainState extends State<BootCurtain>
   void dispose() {
     PistoBrandIntro.progress.removeListener(_maybeLeave);
     BootCurtain.holding.value = false;
+    // Al acabar el cuadro: quien escucha puede reconstruirse.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => BootCurtain.showing.value = false,
+    );
     _exit.dispose();
     super.dispose();
   }

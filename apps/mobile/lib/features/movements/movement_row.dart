@@ -7,12 +7,14 @@ import '../../core/motion/flight.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
+import '../../core/widgets/row_card.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../categories/category_presentation.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/pressable.dart';
 
 /// La categoría de un ingreso o gasto tal como se dibuja: la guardada, con icono
 /// y color propuestos por nombre si le faltan. Transferencias y saldos
@@ -41,11 +43,13 @@ String movementTitle(Movement movement) {
 ///
 /// Con [showAccount] en falso (listas compactas como Inicio) la cuenta se omite
 /// cuando la categoría ya ocupa la línea; si no hay otra cosa que decir, se
-/// muestra igual. Con [accountElsewhere] la fila ya la escribe en otro sitio
+/// muestra igual. Sin [showCategory] no se repite la de la pantalla en que se está.
+/// Con [accountElsewhere] la fila ya la escribe en otro sitio
 /// (bajo el importe) y aquí no se repite nunca, aunque la línea quede vacía.
 String movementSubtitle(
   Movement movement, {
   bool showAccount = true,
+  bool showCategory = true,
   bool accountElsewhere = false,
 }) {
   final entries = movement.entries;
@@ -63,7 +67,7 @@ String movementSubtitle(
   final account = entries.isEmpty ? null : entries.first['account_name'];
   final category = movement.data['category_name'] as String?;
   final noteIsTitle = movement.note.trim().isNotEmpty;
-  final showsCategory = noteIsTitle && category != null;
+  final showsCategory = showCategory && noteIsTitle && category != null;
   return [
     if (showsCategory) category,
     if (!accountElsewhere && (showAccount || !showsCategory)) ?account,
@@ -289,61 +293,64 @@ class AdjustmentsRow extends StatelessWidget {
     return Semantics(
       button: true,
       expanded: open,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
-          child: Row(
-            children: [
-              const _SymbolBox(LucideIcons.scale),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Ajustes de saldo',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
+      child: Sinks(
+        scale: .97,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
+            child: Row(
+              children: [
+                const _SymbolBox(LucideIcons.scale),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Ajustes de saldo',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    Text(
-                      group.caption,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 12.5,
-                        color: theme.colorScheme.onSurfaceVariant,
+                      Text(
+                        group.caption,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              // Pegado a la derecha, como los demás importes.
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    net,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 10),
+                // Pegado a la derecha, como los demás importes.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      net,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Icon(
-                open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                size: 18,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 6),
+                Icon(
+                  open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -359,6 +366,7 @@ class MovementRow extends StatelessWidget {
     required this.onTap,
     this.hideAmount = false,
     this.showAccount = true,
+    this.showCategory = true,
     this.flightId,
     this.inset = 0,
     this.showDate = false,
@@ -379,6 +387,9 @@ class MovementRow extends StatelessWidget {
   /// Escribe la cuenta en la segunda línea; Inicio la omite (la ve quien abre el
   /// movimiento) para que cada fila diga solo qué fue y de qué categoría.
   final bool showAccount;
+
+  /// Escribe la categoría; sobra en la pantalla de esa categoría.
+  final bool showCategory;
 
   /// Margen a los lados, dentro de una tarjeta; el toque sigue cubriendo todo
   /// el ancho.
@@ -421,96 +432,108 @@ class MovementRow extends StatelessWidget {
       movementSubtitle(
         movement,
         showAccount: showAccount,
+        showCategory: showCategory,
         accountElsewhere: tagName != null,
       ),
       if (showDate) formatDay(movement.occurred),
     ].where((part) => part.isNotEmpty).join(' · ');
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
-        child: Row(
-          children: [
-            Opacity(
-              opacity: movement.cancelled ? .5 : 1,
-              child: flightId == null
-                  ? leading
-                  : FlightAnchor(id: flightId!, child: leading),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    movementTitle(movement),
+    // Con letra grande el importe va debajo: al lado no dejaría ver el nombre.
+    final large = largeText(context);
+    final figures = Column(
+      crossAxisAlignment: large
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            hideAmount || PrivacyScope.of(context).hideAmounts
+                ? maskedAmount
+                : movementAmount(movement),
+            style: amountStyle,
+          ),
+        ),
+        if (tagName != null)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: tagColor ?? muted,
+                    borderRadius: BorderRadius.circular(2.5),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    tagName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      decoration: movement.cancelled
-                          ? TextDecoration.lineThrough
-                          : null,
-                      color: movement.cancelled ? muted : null,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: muted,
                     ),
                   ),
-                  if (subtitle.isNotEmpty)
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 12.5,
-                        color: muted,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  hideAmount || PrivacyScope.of(context).hideAmounts
-                      ? maskedAmount
-                      : movementAmount(movement),
-                  style: amountStyle,
                 ),
-                if (tagName != null)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 120),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: tagColor ?? muted,
-                            borderRadius: BorderRadius.circular(2.5),
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            tagName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: muted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
               ],
             ),
-          ],
+          ),
+      ],
+    );
+    return Sinks(
+      scale: .97,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: inset),
+          child: Row(
+            children: [
+              Opacity(
+                opacity: movement.cancelled ? .5 : 1,
+                child: flightId == null
+                    ? leading
+                    : FlightAnchor(id: flightId!, child: leading),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      movementTitle(movement),
+                      maxLines: large ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        decoration: movement.cancelled
+                            ? TextDecoration.lineThrough
+                            : null,
+                        color: movement.cancelled ? muted : null,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty)
+                      Text(
+                        subtitle,
+                        maxLines: large ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12.5,
+                          color: muted,
+                        ),
+                      ),
+                    if (large) figures,
+                  ],
+                ),
+              ),
+              if (!large) ...[const SizedBox(width: 10), figures],
+            ],
+          ),
         ),
       ),
     );

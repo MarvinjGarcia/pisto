@@ -7,7 +7,7 @@ import 'package:money_manager/features/accounts/account_mini_card.dart';
 import 'package:money_manager/features/accounts/account_picker.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/amount_keypad.dart';
-import 'package:money_manager/features/movements/movement_category_picker.dart';
+import 'package:money_manager/features/movements/category_tiles.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 import 'package:money_manager/features/movements/movement_type_selector.dart';
 import 'package:money_manager/features/movements/movement_flow.dart';
@@ -80,7 +80,7 @@ class ScriptedMovements extends FakeMovements {
 /// Rechaza definitivamente (400) el primer intento.
 class RejectingMovements extends FakeMovements {
   @override
-  Future<void> saveMovement(
+  Future<String?> saveMovement(
     String workspace,
     Map<String, Object?> data, {
     String? id,
@@ -89,6 +89,7 @@ class RejectingMovements extends FakeMovements {
     if (saves.length == 1) {
       throw const ApiException('Datos no válidos', status: 400);
     }
+    return 'saved-${saves.length}';
   }
 }
 
@@ -190,13 +191,14 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    expect(find.text('Nuevo movimiento'), findsOneWidget);
+    expect(find.byKey(movementFlowScreenKey), findsOneWidget);
     expect(primary(tester).onPressed, isNull);
     await type(tester, '1250');
     // La cifra se lee con su separador de miles; debajo, el día.
     expect(shownInAmount(tester), '1,250');
     expect(find.text('Hoy'), findsOneWidget);
     expect(primary(tester).onPressed, isNull, reason: 'falta la categoría');
+    expect(find.text('Elige una categoría'), findsOneWidget);
     await tester.tap(find.text('Comida'));
     await tester.pump();
     expect(primary(tester).onPressed, isNotNull);
@@ -211,7 +213,7 @@ void main() {
     final when = DateTime.parse(saved['occurredAt'] as String);
     expect(DateTime.now().difference(when).inMinutes.abs(), lessThan(2));
     expect(result, isTrue);
-    expect(find.text('Nuevo movimiento'), findsNothing);
+    expect(find.byKey(movementFlowScreenKey), findsNothing);
   });
 
   testWidgets('one screen that goes straight to the amount, nothing to read', (
@@ -226,9 +228,10 @@ void main() {
     expect(find.text('Continuar'), findsNothing);
     expect(find.byTooltip('Atrás'), findsNothing);
     // La categoría, la fecha y la nota están en la misma pantalla.
-    expect(find.text('Categoría'), findsOneWidget);
+    expect(find.byType(CategoryTiles), findsOneWidget);
     expect(find.text('Hoy'), findsOneWidget);
-    expect(find.text('Guardar gasto'), findsOneWidget);
+    // El botón dice lo que falta en vez de quedarse apagado sin explicarlo.
+    expect(find.text('Escribe el importe'), findsOneWidget);
     expect(find.text('Y otro'), findsOneWidget);
     expect(find.bySemanticsLabel('Guardar y añadir otro'), findsOneWidget);
     semantics.dispose();
@@ -279,7 +282,8 @@ void main() {
         .properties
         .selected!;
     // Las cuentas de prueba se llaman como su id; la elegida por omisión es «cash».
-    expect(find.text('¿De qué cuenta sale?'), findsOneWidget);
+    final semantics = tester.ensureSemantics();
+    expect(find.bySemanticsLabel('¿De qué cuenta sale?'), findsOneWidget);
     expect(chosen('cash'), isTrue);
     expect(chosen('bank'), isFalse);
     // Sin abrir otra hoja: tocar la tarjeta la elige.
@@ -290,7 +294,8 @@ void main() {
     expect(chosen('cash'), isFalse);
     await tester.tap(find.byKey(movementTypeOptionKey('income')));
     await tester.pumpAndSettle();
-    expect(find.text('¿A qué cuenta entra?'), findsOneWidget);
+    expect(find.bySemanticsLabel('¿A qué cuenta entra?'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('the chosen movement type is ink on the sliding white pill', (
@@ -443,7 +448,7 @@ void main() {
     tester,
   ) async {
     finance = QuickFinance([
-      for (var i = 1; i <= 10; i++)
+      for (var i = 1; i <= 12; i++)
         cat('c$i', 'Cat ${i.toString().padLeft(2, '0')}'),
     ]);
     Map<String, dynamic> spent(String id) => record()..['category_id'] = id;
@@ -459,7 +464,7 @@ void main() {
     final second = tester.getTopLeft(find.text('Cat 09'));
     expect(first.dy, second.dy);
     expect(first.dx, lessThan(second.dx));
-    expect(find.text('Cat 07'), findsNothing);
+    expect(find.text('Cat 08'), findsNothing);
     // Las demás, en «Todas».
     await tester.tap(find.byKey(movementCategoryAllKey));
     await tester.pumpAndSettle();
@@ -468,23 +473,23 @@ void main() {
     expect(inSheet('Otras categorías'), findsOneWidget);
     await tester.tap(inSheet('Otras categorías'));
     await tester.pumpAndSettle();
-    expect(inSheet('Cat 07'), findsOneWidget);
+    expect(inSheet('Cat 08'), findsOneWidget);
     expect(inSheet('Cat 10'), findsOneWidget);
-    await tester.tap(inSheet('Cat 07'));
+    await tester.tap(inSheet('Cat 08'));
     await tester.pumpAndSettle();
-    // La elegida se trae al frente de la fila (y solo queda la hoja de Registrar).
+    // La elegida se ve, y las demás no se movieron de sitio (y solo queda la
+    // hoja de Registrar).
     expect(find.byType(BottomSheet), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('Cat 07')).dx,
-      lessThan(tester.getTopLeft(find.text('Cat 10')).dx),
-    );
+    expect(find.text('Cat 08'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Cat 10')), first);
+    expect(tester.getTopLeft(find.text('Cat 09')), second);
   });
 
   testWidgets('search finds categories that are not among the most used', (
     tester,
   ) async {
     finance = QuickFinance([
-      for (var i = 1; i <= 10; i++)
+      for (var i = 1; i <= 12; i++)
         cat('c$i', 'Cat ${i.toString().padLeft(2, '0')}'),
     ]);
     await open(tester);
@@ -495,10 +500,10 @@ void main() {
         find.descendant(of: topSheet, matching: find.text(text));
     await tester.tap(inSheet('Otras categorías'));
     await tester.pumpAndSettle();
-    expect(find.text('Cat 09'), findsNothing);
-    await tester.enterText(searchField, 'cat 09');
+    expect(find.text('Cat 12').hitTestable(), findsNothing);
+    await tester.enterText(searchField, 'cat 12');
     await tester.pump();
-    expect(inSheet('Cat 09'), findsOneWidget);
+    expect(inSheet('Cat 12'), findsOneWidget);
     expect(inSheet('Cat 01'), findsNothing);
     await tester.enterText(searchField, 'zzz');
     await tester.pump();
@@ -514,11 +519,17 @@ void main() {
       await tester.tap(find.text('Guardar gasto'));
       await tester.pumpAndSettle();
       expect(repository.saves.single['amountMinor'], '1250');
-      expect(find.text('Respuesta incierta'), findsOneWidget);
+      // Un solo aviso, que dice qué pasó y que reintentar es seguro.
+      expect(find.textContaining('No sabemos si llegó'), findsOneWidget);
+      expect(find.text('Respuesta incierta'), findsNothing);
       expect(find.text('Y otro'), findsNothing);
-      // Bloqueado: el importe ya no se puede cambiar, ni con el teclado de la hoja.
+      // Bloqueado: el importe ya no se puede cambiar, ni con el teclado de la
+      // hoja, que sigue en su sitio pero apagado.
       expect(tester.widget<TextField>(amountField).enabled, isFalse);
-      expect(find.byType(AmountKeypad), findsNothing);
+      expect(
+        tester.widget<AmountKeypad>(find.byType(AmountKeypad)).onKey,
+        isNull,
+      );
       expect(find.byIcon(LucideIcons.pencil), findsNothing);
       await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
@@ -551,7 +562,7 @@ void main() {
     'a transfer goes to another active account of the same currency',
     (tester) async {
       await open(tester);
-      await tester.tap(find.text('Transferencia'));
+      await tester.tap(find.text('Transferir'));
       await tester.pumpAndSettle();
       expect(find.text('Buscar categoría'), findsNothing);
       await type(tester, '5');
@@ -572,8 +583,8 @@ void main() {
     await fillMovement(tester, amount: '100');
     await tester.tap(find.text('Y otro'));
     await tester.pumpAndSettle();
-    expect(find.text('Guardado. Puedes añadir otro.'), findsOneWidget);
-    expect(find.text('Nuevo movimiento'), findsOneWidget);
+    expect(find.text('Guardado · Gasto de L 100.00 en cash'), findsOneWidget);
+    expect(find.byKey(movementFlowScreenKey), findsOneWidget);
     expect(primary(tester).onPressed, isNull);
     await fillMovement(tester, amount: '20');
     await tester.tap(find.text('Guardar gasto'));

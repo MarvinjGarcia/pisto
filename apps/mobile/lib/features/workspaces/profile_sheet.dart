@@ -1,35 +1,43 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/auth/session_controller.dart';
-import '../../core/avatar/avatar.dart';
 import '../../core/theme/theme_controller.dart';
+import '../profile/profile_screen.dart';
 import '../settings/settings_repository.dart';
 import 'finance_repository.dart';
+import 'space_style.dart';
+import '../../core/widgets/pressable.dart';
 
-/// Hoja de cuenta: identidad, cambio de espacio, tema y cierre de sesión.
+/// Lo que se eligió en [ProfileSheet]: se hace al cerrarse.
+enum ProfileChoice { profile, space, signOut }
+
+/// Hoja de cuenta, a mano desde cualquier pestaña: quién eres, cambiar de
+/// espacio, el tema y salir. Se cierra con lo que se eligió.
 class ProfileSheet extends StatelessWidget {
   const ProfileSheet({
     super.key,
-    required this.auth,
-    required this.settings,
+    required this.email,
+    required this.profile,
     required this.theme,
     required this.workspace,
-    this.onChangeSpace,
+    this.look,
+    this.canChangeSpace = false,
     this.protected = false,
-    required this.onSignOut,
   });
-  final AuthGateway auth;
-  final SettingsRepository? settings;
+  final String? email;
+
+  /// El perfil que la app ya conoce; si cambia, se ve.
+  final ValueListenable<ProfileSettings?> profile;
   final ThemeController theme;
   final Workspace? workspace;
-  final VoidCallback? onChangeSpace;
-  final bool protected;
-  final VoidCallback onSignOut;
+
+  /// El color y el icono del espacio.
+  final SpaceLook? look;
+  final bool canChangeSpace, protected;
 
   @override
   Widget build(BuildContext context) {
-    final email = auth.email;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -37,96 +45,32 @@ class ProfileSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            FutureBuilder<ProfileSettings?>(
-              future: _profile(),
-              builder: (context, snapshot) {
-                final name = snapshot.data?.displayName ?? '';
-                final title = name.isNotEmpty ? name : (email ?? 'Mi cuenta');
-                return Row(
-                  children: [
-                    // Tocarlo abre la hoja de avatares.
-                    Tooltip(
-                      message: 'Cambiar avatar',
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => showAvatarPicker(
-                          context,
-                          initial: avatarInitial(
-                            name.isNotEmpty ? name : email,
-                          ),
-                        ),
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            PistoAvatar(
-                              initial: avatarInitial(
-                                name.isNotEmpty ? name : email,
-                              ),
-                              size: 52,
-                            ),
-                            Positioned(
-                              right: -2,
-                              bottom: -2,
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerLowest,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .outlineVariant,
-                                  ),
-                                ),
-                                child: const Icon(LucideIcons.pencil, size: 12),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: Theme.of(context).textTheme.titleMedium,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (email != null && title != email)
-                            Text(
-                              email,
-                              style: Theme.of(context).textTheme.bodySmall,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              },
+            ValueListenableBuilder(
+              valueListenable: profile,
+              builder: (context, value, _) =>
+                  _Person(name: value?.displayName.trim() ?? '', email: email),
             ),
-            if (onChangeSpace != null) ...[
-              const SizedBox(height: 20),
+            if (canChangeSpace) ...[
+              const SizedBox(height: 16),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  protected ? LucideIcons.lock : LucideIcons.layers,
-                ),
+                leading: look == null
+                    ? const Icon(LucideIcons.layers)
+                    : SpaceTile(look!, size: 34),
                 title: const Text('Cambiar espacio'),
                 subtitle: workspace == null
                     ? null
                     : Text(
-                        '${workspace!.name} · ${workspace!.currency}',
+                        [
+                          workspace!.name,
+                          workspace!.currency,
+                          if (protected) 'Protegido',
+                        ].join(' · '),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                 trailing: const Icon(LucideIcons.chevronRight),
-                onTap: onChangeSpace,
+                onTap: () => Navigator.pop(context, ProfileChoice.space),
               ),
             ],
             const SizedBox(height: 20),
@@ -156,30 +100,72 @@ class ProfileSheet extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(LucideIcons.logOut),
               title: const Text('Cerrar sesión'),
-              onTap: () {
-                Navigator.pop(context);
-                onSignOut();
-              },
+              onTap: () => Navigator.pop(context, ProfileChoice.signOut),
             ),
           ],
         ),
       ),
     );
   }
-
-  Future<ProfileSettings?> _profile() async {
-    try {
-      return await settings?.profile();
-    } catch (_) {
-      return null; // El perfil es opcional: sin él se muestra el correo.
-    }
-  }
 }
 
-/// Inicial en mayúscula para el avatar; «P» si no hay texto.
-String avatarInitial(String? text) {
-  final trimmed = (text ?? '').trim();
-  return trimmed.isEmpty
-      ? 'P'
-      : String.fromCharCode(trimmed.runes.first).toUpperCase();
+/// El avatar (se cambia tocándolo) y, al lado, quién eres: abre «Mi perfil».
+class _Person extends StatelessWidget {
+  const _Person({required this.name, required this.email});
+  final String name;
+  final String? email;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final title = name.isNotEmpty ? name : (email ?? 'Mi cuenta');
+    return Row(
+      children: [
+        AvatarButton(
+          initial: avatarInitial(name.isNotEmpty ? name : email),
+          size: 52,
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Semantics(
+            button: true,
+            hint: 'Abrir mi perfil',
+            child: Sinks(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => Navigator.pop(context, ProfileChoice.profile),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: theme.textTheme.titleMedium,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (email != null && title != email)
+                              Text(
+                                email!,
+                                style: theme.textTheme.bodySmall,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(LucideIcons.chevronRight),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

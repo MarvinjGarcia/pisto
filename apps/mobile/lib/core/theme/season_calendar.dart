@@ -46,26 +46,34 @@ PistoSeasonTokens? activeSeason(DateTime now) {
   return null;
 }
 
-/// Las fechas de [season] dichas para una persona: «del 1 de septiembre al 30
-/// de septiembre» o «dos semanas antes de Pascua hasta una semana después».
-String seasonWhen(PistoSeasonTokens season) {
-  const months = [
-    'enero',
-    'febrero',
-    'marzo',
-    'abril',
-    'mayo',
-    'junio',
-    'julio',
-    'agosto',
-    'septiembre',
-    'octubre',
-    'noviembre',
-    'diciembre',
-  ];
-  if (season.easterBefore != null) {
-    return 'Alrededor de Semana Santa';
+/// El último día de [season], estando activa el día [now].
+DateTime seasonEnds(PistoSeasonTokens season, DateTime now) {
+  if (season.easterAfter case final after?) {
+    final easter = easterSunday(now.year);
+    return DateTime(easter.year, easter.month, easter.day + after);
   }
-  return 'Del ${season.fromDay} de ${months[season.fromMonth! - 1]} al '
-      '${season.toDay} de ${months[season.toMonth! - 1]}';
+  final end = DateTime(now.year, season.toMonth!, season.toDay!);
+  // Navidad termina el año que viene.
+  return end.isBefore(DateTime(now.year, now.month, now.day))
+      ? DateTime(now.year + 1, season.toMonth!, season.toDay!)
+      : end;
 }
+
+/// «6 de enero».
+String dayAndMonth(DateTime date) =>
+    '${date.day} de ${_months[date.month - 1]}';
+
+const _months = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -9,6 +10,20 @@ class BackupFile {
   final String name;
   final Uint8List bytes;
   bool get native => name.toLowerCase().endsWith('.pisto.json');
+
+  /// Cómo se llamaba el espacio al guardar esta copia; solo lo dicen las de Pisto.
+  String? get spaceName {
+    if (!native) return null;
+    try {
+      final data = jsonDecode(utf8.decode(bytes));
+      final space = data is Map ? data['workspace'] : null;
+      final name = space is Map ? space['name'] : null;
+      final text = name is String ? name.trim() : '';
+      return text.isEmpty ? null : text;
+    } catch (_) {
+      return null; // Si no se entiende, lo dirá quien lo analiza.
+    }
+  }
 }
 
 abstract interface class BackupFiles {
@@ -44,11 +59,16 @@ class DeviceBackupFiles implements BackupFiles {
   }
 
   @override
-  Future<bool> save(String name, Uint8List bytes) async =>
-      await FilePicker.saveFile(
-        dialogTitle: 'Guardar respaldo de Pisto',
-        fileName: name,
-        bytes: bytes,
-      ) !=
-      null;
+  Future<bool> save(String name, Uint8List bytes) async {
+    final sheet = name.endsWith('.csv');
+    return await FilePicker.saveFile(
+          dialogTitle: sheet
+              ? 'Guardar tus movimientos'
+              : 'Guardar respaldo de Pisto',
+          fileName: name,
+          bytes: bytes,
+          mimeType: sheet ? 'text/csv' : 'application/octet-stream',
+        ) !=
+        null;
+  }
 }

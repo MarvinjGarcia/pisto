@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/mascot/mascot.dart';
 import '../../core/api/server_warmup.dart';
 import '../../core/brand/junta_pisto.dart';
+import '../../core/brand/pisto_logo.dart';
 import '../../core/money_format.dart';
 import '../../core/motion/count_up.dart';
 import '../../core/motion/haptics.dart';
@@ -63,6 +64,20 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
     });
   }
 
+  /// Salir a media ronda no pierde lo juntado: si era récord, queda.
+  void _leave() {
+    final model = _model;
+    if (_phase != _Phase.playing || model == null) return;
+    _phase = _Phase.done;
+    JuntaPistoModel.saveScore(model.score);
+  }
+
+  @override
+  void dispose() {
+    _leave();
+    super.dispose();
+  }
+
   void _finish(int score) {
     final previous = JuntaPistoModel.saveScore(score);
     if (previous == null || score > previous) Haptics.saved();
@@ -91,6 +106,16 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
       ),
       _Phase.done => _done(context),
     };
+    return PopScope(
+      // Antes de volver: así Juegos ya enseña el récord nuevo.
+      onPopInvokedWithResult: (popped, _) {
+        if (popped) _leave();
+      },
+      child: _page(context, body),
+    );
+  }
+
+  Widget _page(BuildContext context, Widget body) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -129,6 +154,7 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
     final record = JuntaPistoModel.record;
     final seconds = widget.round.inSeconds;
     final still = reduceMotion(context);
+    final christmas = theme.extension<PistoBrandSeason>()?.id == 'navidad';
     return SingleChildScrollView(
       key: const ValueKey('intro'),
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 40),
@@ -159,20 +185,17 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
               child: Column(
                 children: [
                   _Rule(
-                    mark: const _CoinMark(),
-                    label: 'Moneda',
+                    mark: const JuntaItemMark(JuntaItemKind.coin),
+                    label: christmas ? 'Esfera de Navidad' : 'Moneda',
                     value: '+${_money(JuntaPistoModel.coinValue)}',
                   ),
                   _Rule(
-                    mark: const _BillMark(),
+                    mark: const JuntaItemMark(JuntaItemKind.bill, scale: .84),
                     label: 'Billete',
                     value: '+${_money(JuntaPistoModel.billValue)}',
                   ),
                   _Rule(
-                    mark: Icon(
-                      LucideIcons.receiptText,
-                      color: PistoColors.of(context).negative,
-                    ),
+                    mark: const JuntaItemMark(JuntaItemKind.receipt),
                     label: 'Factura: resta y corta la racha',
                     value: '−${_money(-JuntaPistoModel.receiptValue)}',
                     negative: true,
@@ -411,63 +434,6 @@ class _Rule extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// La moneda del juego: el punto de la i, tinta con un canto claro.
-class _CoinMark extends StatelessWidget {
-  const _CoinMark();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.onSurface,
-        shape: BoxShape.circle,
-      ),
-      alignment: Alignment.center,
-      child: Container(
-        width: 15,
-        height: 15,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: theme.scaffoldBackgroundColor.withValues(alpha: .55),
-            width: 1.6,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// El billete del juego, en el verde de los ingresos.
-class _BillMark extends StatelessWidget {
-  const _BillMark();
-
-  @override
-  Widget build(BuildContext context) {
-    final paper = Theme.of(context).scaffoldBackgroundColor;
-    return Container(
-      width: 36,
-      height: 20,
-      decoration: BoxDecoration(
-        color: PistoColors.of(context).income,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      alignment: Alignment.center,
-      child: Container(
-        width: 9,
-        height: 9,
-        decoration: BoxDecoration(
-          color: paper.withValues(alpha: .75),
-          shape: BoxShape.circle,
-        ),
       ),
     );
   }

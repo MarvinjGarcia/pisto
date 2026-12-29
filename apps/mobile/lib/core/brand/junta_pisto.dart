@@ -569,9 +569,11 @@ class _JuntaPistoGameState extends State<JuntaPistoGame>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Semantics(
-      label:
-          'Juego opcional mientras Pisto despierta: mueve la alcancía '
-          'para juntar monedas.',
+      container: true,
+      label: widget.round != null
+          ? 'Mueve la alcancía para juntar monedas.'
+          : 'Juego opcional mientras Pisto despierta: mueve la alcancía '
+                'para juntar monedas.',
       child: Column(
         children: [
           // El marcador en una tarjeta blanca, como el de los otros juegos.
@@ -654,18 +656,10 @@ class _JuntaPistoGameState extends State<JuntaPistoGame>
                   child: ClipRect(
                     child: CustomPaint(
                       size: box.biggest,
-                      painter: _JuntaPainter(
+                      painter: _JuntaPainter.of(
+                        context,
                         model: model,
                         repaint: _frame,
-                        ink: colors.onSurface,
-                        paper: theme.scaffoldBackgroundColor,
-                        surface: colors.surface,
-                        pistoColors: PistoColors.of(context),
-                        muted: colors.onSurfaceVariant,
-                        season: theme.extension<PistoBrandSeason>()?.id,
-                        currency: currency,
-                        textStyle:
-                            theme.textTheme.titleSmall ?? const TextStyle(),
                         round: _roundSeconds,
                       ),
                     ),
@@ -746,7 +740,80 @@ class _StreakMeter extends StatelessWidget {
   }
 }
 
+/// Lo que cae en el juego, quieto y dibujado igual: para las reglas y la portada.
+/// Así, en Navidad las reglas enseñan la esfera que de verdad cae.
+class JuntaItemMark extends StatelessWidget {
+  const JuntaItemMark(this.kind, {super.key, this.scale = 1});
+  final JuntaItemKind kind;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size:
+        switch (kind) {
+          JuntaItemKind.coin => const Size(28, 32),
+          JuntaItemKind.bill => const Size(44, 24),
+          JuntaItemKind.receipt => const Size(28, 36),
+        } *
+        scale,
+    painter: _MarkPainter(
+      kind,
+      scale,
+      _JuntaPainter.of(
+        context,
+        model: JuntaPistoModel(),
+        repaint: const AlwaysStoppedAnimation(0),
+      ),
+    ),
+  );
+}
+
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter(this.kind, this.scale, this.game);
+  final JuntaItemKind kind;
+  final double scale;
+  final _JuntaPainter game;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // La esfera lleva su gancho arriba: baja un poco para quedar centrada.
+    final hook = kind == JuntaItemKind.coin && game.season == 'navidad';
+    canvas
+      ..save()
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(scale);
+    game._item(canvas, kind, Offset(0, hook ? 2.5 : 0), 0);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) => true;
+}
+
 class _JuntaPainter extends CustomPainter {
+  /// Con los colores, la letra y la temporada de [context].
+  factory _JuntaPainter.of(
+    BuildContext context, {
+    required JuntaPistoModel model,
+    required Listenable repaint,
+    double? round,
+  }) {
+    final theme = Theme.of(context);
+    return _JuntaPainter(
+      model: model,
+      repaint: repaint,
+      ink: theme.colorScheme.onSurface,
+      paper: theme.scaffoldBackgroundColor,
+      surface: theme.colorScheme.surface,
+      pistoColors: PistoColors.of(context),
+      muted: theme.colorScheme.onSurfaceVariant,
+      season: theme.extension<PistoBrandSeason>()?.id,
+      currency: JuntaPistoModel.currency,
+      textStyle: theme.textTheme.titleSmall ?? const TextStyle(),
+      round: round,
+    );
+  }
+
   _JuntaPainter({
     required this.model,
     required Listenable repaint,
@@ -799,16 +866,7 @@ class _JuntaPainter extends CustomPainter {
     for (final item in model.items) {
       final center = Offset(item.x * size.width, item.y);
       _trail(canvas, center, item);
-      switch (item.kind) {
-        case JuntaItemKind.coin:
-          season == 'navidad'
-              ? _ornament(canvas, center, item.spin)
-              : _coin(canvas, center, item.spin);
-        case JuntaItemKind.bill:
-          _bill(canvas, center, item.spin);
-        case JuntaItemKind.receipt:
-          _receipt(canvas, center, item.spin);
-      }
+      _item(canvas, item.kind, center, item.spin);
     }
     _basket(canvas, size);
     for (final spark in model.sparks) {
@@ -816,6 +874,20 @@ class _JuntaPainter extends CustomPainter {
     }
     for (final pop in model.pops) {
       _pop(canvas, pop);
+    }
+  }
+
+  /// Una moneda (en Navidad, una esfera), un billete o una factura.
+  void _item(Canvas canvas, JuntaItemKind kind, Offset center, double spin) {
+    switch (kind) {
+      case JuntaItemKind.coin:
+        season == 'navidad'
+            ? _ornament(canvas, center, spin)
+            : _coin(canvas, center, spin);
+      case JuntaItemKind.bill:
+        _bill(canvas, center, spin);
+      case JuntaItemKind.receipt:
+        _receipt(canvas, center, spin);
     }
   }
 

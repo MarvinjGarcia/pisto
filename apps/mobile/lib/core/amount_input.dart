@@ -94,7 +94,8 @@ String groupAmount(String raw) => raw.isEmpty ? '' : formatTypedAmount(raw);
 /// («1250» se lee «1,250»). Las comas son solo de adorno: [ungroupAmount]
 /// devuelve lo que se tecleó, y borrar una borra la cifra que tiene delante.
 class GroupedAmountFormatter extends TextInputFormatter {
-  const GroupedAmountFormatter();
+  const GroupedAmountFormatter({this.maxIntegerDigits = 9});
+  final int maxIntegerDigits;
 
   @override
   TextEditingValue formatEditUpdate(
@@ -130,7 +131,11 @@ class GroupedAmountFormatter extends TextInputFormatter {
       candidate = raw.replaceRange(from, to, typed);
       tail = raw.length - to;
     }
-    final clean = sanitizeAmount(candidate, previous: raw);
+    final clean = sanitizeAmount(
+      candidate,
+      previous: raw,
+      maxIntegerDigits: maxIntegerDigits,
+    );
     if (clean == null) return oldValue;
     final shown = groupAmount(clean);
     // El cursor se queda tras la misma cifra, contando sin las comas.

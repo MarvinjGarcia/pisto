@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../motion/haptics.dart';
 import '../motion/motion.dart';
 import '../theme/tokens.g.dart';
+import '../motion/sheets.dart';
+import '../widgets/pressable.dart';
 
 /// Los dibujos que se pueden elegir para el avatar, además de la inicial: las
 /// tres mascotas, fauna de Honduras, comida y gustos. Cada uno es un sticker
@@ -148,6 +150,8 @@ class PistoAvatar extends StatelessWidget {
             ? Text(
                 initial,
                 key: ValueKey('initial:$initial'),
+                // Mide lo que su círculo: con letra grande se saldría de él.
+                textScaler: TextScaler.noScaling,
                 style: TextStyle(
                   fontFamily: PistoTokens.fontFamily,
                   fontSize: size * .4,
@@ -165,6 +169,7 @@ class PistoAvatar extends StatelessWidget {
                 // Si faltara el archivo, la inicial.
                 errorBuilder: (context, error, stack) => Text(
                   initial,
+                  textScaler: TextScaler.noScaling,
                   style: TextStyle(
                     fontSize: size * .4,
                     fontWeight: FontWeight.w800,
@@ -214,7 +219,7 @@ Future<void> showAvatarPicker(
   BuildContext context, {
   required String initial,
   AvatarStore? store,
-}) => showModalBottomSheet<void>(
+}) => showPistoSheet<void>(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
@@ -248,24 +253,26 @@ class AvatarPicker extends StatelessWidget {
               selected: selected,
               label: label,
               excludeSemantics: true,
-              child: InkWell(
-                key: key,
-                onTap: () {
-                  Haptics.selection();
-                  onTap();
-                },
-                customBorder: const CircleBorder(),
-                child: AnimatedContainer(
-                  duration: motionDuration(context, PistoMotion.fast),
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: selected ? scheme.onSurface : Colors.transparent,
-                      width: 2,
+              child: Sinks(
+                child: InkWell(
+                  key: key,
+                  onTap: () {
+                    Haptics.selection();
+                    onTap();
+                  },
+                  customBorder: const CircleBorder(),
+                  child: AnimatedContainer(
+                    duration: motionDuration(context, PistoMotion.fast),
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: selected ? scheme.onSurface : Colors.transparent,
+                        width: 2,
+                      ),
                     ),
+                    child: child,
                   ),
-                  child: child,
                 ),
               ),
             );

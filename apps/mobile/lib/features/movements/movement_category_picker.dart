@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'dart:math' as math;
-
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/text.dart';
@@ -12,6 +10,8 @@ import '../categories/category_dot.dart';
 import '../categories/category_icons.dart';
 import '../categories/category_suggestions.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/motion/sheets.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Visual sections reuse the existing icon catalog; they do not change the
 /// user's categories or create a new hierarchy in the database.
@@ -36,11 +36,15 @@ class MovementCategoryPicker extends StatefulWidget {
     required this.frequentIds,
     required this.selected,
     required this.onSelected,
+    this.onCreate,
   });
   final List<Category> categories;
   final Set<String> frequentIds;
   final String? selected;
   final ValueChanged<String>? onSelected;
+
+  /// Con él, lo que se busca y no existe se puede crear ahí mismo.
+  final ValueChanged<String>? onCreate;
 
   @override
   State<MovementCategoryPicker> createState() => _MovementCategoryPickerState();
@@ -111,6 +115,21 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
             const Text('No hay categorías para esa búsqueda.')
           else
             _grid(results),
+          if (widget.onCreate != null &&
+              !categories.any(
+                (c) => normalizeText(c.name.trim()) == query,
+              )) ...[
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () => widget.onCreate!(_query.trim()),
+              icon: const Icon(LucideIcons.plus, size: 18),
+              label: Text(
+                'Crear «${_query.trim()}»',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ] else ...[
           if (frequent.isNotEmpty) ...[
             Text('Más usadas', style: theme.textTheme.titleSmall),
@@ -127,52 +146,54 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
               Semantics(
                 button: true,
                 expanded: expanded == group.key,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
-                  onTap: () => setState(
-                    () => _openGroup = expanded == group.key ? '' : group.key,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 12,
-                      horizontal: 4,
+                child: Sinks(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(PistoTokens.radiusMd),
+                    onTap: () => setState(
+                      () => _openGroup = expanded == group.key ? '' : group.key,
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          categoryIconCatalog
-                              .firstWhere((icon) => icon.group == group.key)
-                              .icon,
-                          size: 22,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            group.key == 'General'
-                                ? 'Otras categorías'
-                                : group.key,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontWeight: expanded == group.key
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${group.value.length}',
-                          style: theme.textTheme.bodySmall?.copyWith(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            categoryIconCatalog
+                                .firstWhere((icon) => icon.group == group.key)
+                                .icon,
+                            size: 22,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          expanded == group.key
-                              ? LucideIcons.chevronUp
-                              : LucideIcons.chevronDown,
-                          size: 20,
-                        ),
-                      ],
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              group.key == 'General'
+                                  ? 'Otras categorías'
+                                  : group.key,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: expanded == group.key
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${group.value.length}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            expanded == group.key
+                                ? LucideIcons.chevronUp
+                                : LucideIcons.chevronDown,
+                            size: 20,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -188,6 +209,17 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
               ),
               Divider(height: 1, color: theme.colorScheme.outlineVariant),
             ],
+          ],
+          if (widget.onCreate != null) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => widget.onCreate!(''),
+                icon: const Icon(LucideIcons.plus, size: 18),
+                label: const Text('Nueva categoría'),
+              ),
+            ),
           ],
         ],
       ],
@@ -212,77 +244,79 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
                 selected: widget.selected == category.id,
                 label: category.name,
                 excludeSemantics: true,
-                child: Material(
-                  color: widget.selected == category.id
-                      ? theme.colorScheme.surfaceContainerHighest
-                      : Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
-                    side: widget.selected == category.id
-                        ? BorderSide(
-                            color: theme.colorScheme.onSurface,
-                            width: 1.5,
-                          )
-                        : BorderSide.none,
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: ValueKey('movement-category-${category.id}'),
-                    onTap: widget.onSelected == null
-                        ? null
-                        : () {
-                            FocusScope.of(context).unfocus();
-                            widget.onSelected!(category.id);
-                          },
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 14, 8, 12),
-                      child: Column(
-                        children: [
-                          Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              AnimatedScale(
-                                scale: widget.selected == category.id
-                                    ? 1.06
-                                    : 1,
-                                duration: motionDuration(
-                                  context,
-                                  const Duration(milliseconds: 180),
+                child: Sinks(
+                  child: Material(
+                    color: widget.selected == category.id
+                        ? theme.colorScheme.surfaceContainerHighest
+                        : Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
+                      side: widget.selected == category.id
+                          ? BorderSide(
+                              color: theme.colorScheme.onSurface,
+                              width: 1.5,
+                            )
+                          : BorderSide.none,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: ValueKey('movement-category-${category.id}'),
+                      onTap: widget.onSelected == null
+                          ? null
+                          : () {
+                              FocusScope.of(context).unfocus();
+                              widget.onSelected!(category.id);
+                            },
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 14, 8, 12),
+                        child: Column(
+                          children: [
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                AnimatedScale(
+                                  scale: widget.selected == category.id
+                                      ? 1.06
+                                      : 1,
+                                  duration: motionDuration(
+                                    context,
+                                    const Duration(milliseconds: 180),
+                                  ),
+                                  curve: PistoMotion.curve,
+                                  child: CategoryDot(
+                                    category: category,
+                                    size: 56,
+                                  ),
                                 ),
-                                curve: PistoMotion.curve,
-                                child: CategoryDot(
-                                  category: category,
-                                  size: 56,
-                                ),
-                              ),
-                              if (widget.selected == category.id)
-                                Positioned(
-                                  right: -5,
-                                  bottom: -3,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: theme.colorScheme.onSurface,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(3),
-                                      child: Icon(
-                                        LucideIcons.check,
-                                        size: 14,
-                                        color: theme.colorScheme.surface,
+                                if (widget.selected == category.id)
+                                  Positioned(
+                                    right: -5,
+                                    bottom: -3,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.onSurface,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(3),
+                                        child: Icon(
+                                          LucideIcons.check,
+                                          size: 14,
+                                          color: theme.colorScheme.surface,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            category.name,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.labelMedium,
-                          ),
-                        ],
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              category.name,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelMedium,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -295,113 +329,18 @@ class _MovementCategoryPickerState extends State<MovementCategoryPicker> {
   );
 }
 
-const movementCategoryAllKey = ValueKey<String>('movement-category-all');
-
-/// Las categorías en una fila de chips que se desliza, las más usadas primero,
-/// como en la hoja de Registrar. «Ver todas», junto al título, abre el selector
-/// completo con búsqueda y grupos.
-class CategoryChipRow extends StatelessWidget {
-  const CategoryChipRow({
-    super.key,
-    required this.categories,
-    required this.frequentIds,
-    required this.selected,
-    required this.onSelected,
-    this.label = 'Categoría',
-    this.shown = 8,
-  });
-
-  /// Ya ordenadas: las más usadas primero.
-  final List<Category> categories;
-  final Set<String> frequentIds;
-  final String? selected;
-  final ValueChanged<String>? onSelected;
-  final String label;
-  final int shown;
-
-  @override
-  Widget build(BuildContext context) {
-    final all = categories.map(movementCategoryPresentation).toList();
-    final row = all.take(shown).toList();
-    // La elegida desde «Todas» se trae al frente para que se vea.
-    final picked = all.where((c) => c.id == selected).firstOrNull;
-    if (picked != null && !row.contains(picked)) row.insert(0, picked);
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            if (all.length > row.length)
-              TextButton.icon(
-                key: movementCategoryAllKey,
-                onPressed: onSelected == null ? null : () => _openAll(context),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                icon: const Icon(LucideIcons.layoutGrid, size: 16),
-                label: Text('Ver todas (${all.length})'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        SizedBox(
-          // Crece con la letra grande para que los nombres no se corten.
-          height: math.max(44, MediaQuery.textScalerOf(context).scale(14) + 30),
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            children: [
-              for (final category in row) ...[
-                _CategoryChip(
-                  category: category,
-                  selected: category.id == selected,
-                  onTap: onSelected == null
-                      ? null
-                      : () {
-                          FocusScope.of(context).unfocus();
-                          onSelected!(category.id);
-                        },
-                ),
-                const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _openAll(BuildContext context) async {
-    final id = await showCategoryPicker(
-      context,
-      categories: categories,
-      frequentIds: frequentIds,
-      selected: selected,
-    );
-    if (id != null) onSelected?.call(id);
-  }
-}
-
 /// El selector completo de categorías (búsqueda, más usadas y grupos) en su
-/// hoja. Lo usan Registrar y el filtro de Movimientos. Devuelve la elegida.
+/// hoja. Lo usan Registrar y el filtro de Movimientos. Devuelve la elegida; con
+/// [onCreate] también se puede crear una sin salir de aquí, y es la que devuelve.
 Future<String?> showCategoryPicker(
   BuildContext context, {
   required List<Category> categories,
   required Set<String> frequentIds,
   required String? selected,
+  Future<String?> Function(String name)? onCreate,
 }) {
   FocusScope.of(context).unfocus();
-  return showModalBottomSheet<String>(
+  return showPistoSheet<String>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -420,65 +359,15 @@ Future<String?> showCategoryPicker(
             frequentIds: frequentIds,
             selected: selected,
             onSelected: (id) => Navigator.pop(sheet, id),
+            onCreate: onCreate == null
+                ? null
+                : (name) async {
+                    final id = await onCreate(name);
+                    if (id != null && sheet.mounted) Navigator.pop(sheet, id);
+                  },
           ),
         ],
       ),
     ),
   );
-}
-
-class _CategoryChip extends StatelessWidget {
-  const _CategoryChip({
-    required this.category,
-    required this.selected,
-    required this.onTap,
-  });
-  final Category category;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: category.name,
-      excludeSemantics: true,
-      child: AnimatedContainer(
-        duration: motionDuration(context, const Duration(milliseconds: 160)),
-        decoration: BoxDecoration(
-          // La elegida, en tinta; las demás, blancas sobre el papel.
-          color: selected ? scheme.onSurface : scheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            key: ValueKey('movement-category-${category.id}'),
-            borderRadius: BorderRadius.circular(999),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CategoryDot(category: category, size: 30),
-                  const SizedBox(width: 8),
-                  Text(
-                    category.name,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: selected ? scheme.surface : scheme.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

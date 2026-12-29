@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Un apartado de Configuración en su tarjeta blanca, como los días de
-/// Movimientos o los módulos de Más: icono en un cuadro tonal, título, una línea
+/// Un apartado de «Acerca de» en su tarjeta blanca, como los días de
+/// Movimientos: icono en un cuadro tonal, título, una línea
 /// que explica para qué sirve y, debajo, sus controles. Entre tarjetas, aire.
 class SettingsSection extends StatelessWidget {
   const SettingsSection({

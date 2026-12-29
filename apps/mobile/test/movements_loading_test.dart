@@ -335,7 +335,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Corregir'));
       await tester.pumpAndSettle();
-      expect(find.text('Corregir movimiento'), findsOneWidget);
+      expect(find.text('Corregir gasto'), findsOneWidget);
       server.gate!.complete();
       await tester.pumpAndSettle();
     });

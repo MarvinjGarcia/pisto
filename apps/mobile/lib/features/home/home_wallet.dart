@@ -5,6 +5,8 @@ import 'package:flutter/semantics.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/brand/boot_curtain.dart';
+import '../../core/brand/pisto_loading.dart' show PeekingCards;
+import '../../core/motion/flight.dart';
 import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/privacy.dart';
@@ -15,6 +17,7 @@ import '../accounts/account_wallet.dart';
 import '../accounts/account_style.dart';
 import '../movements/movement_repository.dart' show MoneyFlow;
 import '../workspaces/finance_repository.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Cuántas cuentas asoman detrás de la de delante: cuatro tarjetas a la vista.
 /// Las demás llegan deslizando.
@@ -390,73 +393,77 @@ class _HomeWalletState extends State<HomeWallet> {
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth;
-        return AnimatedContainer(
-          duration: motionDuration(context, PistoMotion.standard),
-          curve: PistoMotion.curve,
-          height: stacked?.height ?? fanned!.height,
-          child: Semantics(
-            container: open,
-            explicitChildNodes: open,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                ...?fanned?.notes,
-                for (final (position, spot) in spots.indexed)
-                  AnimatedPositioned(
-                    key: ValueKey(spot.account.id),
-                    duration: duration,
-                    curve: PistoMotion.spring,
-                    left: 0,
-                    right: 0,
-                    top: spot.top,
-                    height: spot.height,
-                    onEnd: spot.leaving && _leaving.isNotEmpty
-                        ? () => setState(() => _leaving = const {})
-                        : null,
-                    child: IgnorePointer(
-                      ignoring: spot.leaving,
-                      child: ExcludeSemantics(
-                        excluding: spot.leaving,
-                        // Abierto se lee de arriba abajo, cada título antes que sus
-                        // tarjetas.
-                        child: Semantics(
-                          container: open,
-                          sortKey: open ? OrdinalSortKey(spot.top) : null,
-                          child: _card(
-                            spot.account,
-                            width: width,
-                            frontHeight: frontHeight,
-                            front: !open && spot.account.id == frontId,
-                            order: !open
-                                ? position
-                                : peeking.contains(spot.account.id)
-                                ? 0
-                                : arriving++,
-                            // Mientras se arrastra, las de atrás bajan un poco.
-                            advance: open || spot.account.id == frontId
-                                ? 0
-                                : _advance(width) * step * .5,
+        // Adonde vuelan las tarjetas de la pantalla de espera al abrir la app.
+        return FlightAnchor(
+          id: PeekingCards.walletAnchor,
+          child: AnimatedContainer(
+            duration: motionDuration(context, PistoMotion.standard),
+            curve: PistoMotion.curve,
+            height: stacked?.height ?? fanned!.height,
+            child: Semantics(
+              container: open,
+              explicitChildNodes: open,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ...?fanned?.notes,
+                  for (final (position, spot) in spots.indexed)
+                    AnimatedPositioned(
+                      key: ValueKey(spot.account.id),
+                      duration: duration,
+                      curve: PistoMotion.spring,
+                      left: 0,
+                      right: 0,
+                      top: spot.top,
+                      height: spot.height,
+                      onEnd: spot.leaving && _leaving.isNotEmpty
+                          ? () => setState(() => _leaving = const {})
+                          : null,
+                      child: IgnorePointer(
+                        ignoring: spot.leaving,
+                        child: ExcludeSemantics(
+                          excluding: spot.leaving,
+                          // Abierto se lee de arriba abajo, cada título antes que sus
+                          // tarjetas.
+                          child: Semantics(
+                            container: open,
+                            sortKey: open ? OrdinalSortKey(spot.top) : null,
+                            child: _card(
+                              spot.account,
+                              width: width,
+                              frontHeight: frontHeight,
+                              front: !open && spot.account.id == frontId,
+                              order: !open
+                                  ? position
+                                  : peeking.contains(spot.account.id)
+                                  ? 0
+                                  : arriving++,
+                              // Mientras se arrastra, las de atrás bajan un poco.
+                              advance: open || spot.account.id == frontId
+                                  ? 0
+                                  : _advance(width) * step * .5,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                // Encima de todo: la que se lanzó sale por el lado.
-                if (_gone != null)
-                  Positioned(
-                    key: ValueKey('gone-${_gone!.serial}'),
-                    left: 0,
-                    right: 0,
-                    top: (stacked?.height ?? frontHeight) - frontHeight,
-                    height: frontHeight,
-                    child: _FlyAway(
-                      from: _gone!.dx,
-                      width: width,
-                      onDone: () => setState(() => _gone = null),
-                      child: _gone!.card,
+                  // Encima de todo: la que se lanzó sale por el lado.
+                  if (_gone != null)
+                    Positioned(
+                      key: ValueKey('gone-${_gone!.serial}'),
+                      left: 0,
+                      right: 0,
+                      top: (stacked?.height ?? frontHeight) - frontHeight,
+                      height: frontHeight,
+                      child: _FlyAway(
+                        from: _gone!.dx,
+                        width: width,
+                        onDone: () => setState(() => _gone = null),
+                        child: _gone!.card,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -653,84 +660,86 @@ class _WalletStrip extends StatelessWidget {
             ),
           ],
         ),
-        child: Material(
-          color: base,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(_radius),
-            side: BorderSide(color: Colors.white.withValues(alpha: .14)),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            child: Ink(
-              decoration: BoxDecoration(
-                gradient: gradient
-                    ? LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [base, end],
-                      )
-                    : null,
-              ),
-              child: CustomPaint(
-                painter: accountCardPatterned(account.cardDesign)
-                    ? AccountCardPattern(ink, account.cardDesign)
-                    : null,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: AnimatedPadding(
-                    duration: motionDuration(context, PistoMotion.standard),
-                    curve: PistoMotion.curve,
-                    padding: EdgeInsets.fromLTRB(18, roomy ? 18 : 11, 18, 0),
-                    child: LayoutBuilder(
-                      builder: (context, box) => Row(
-                        children: [
-                          Icon(
-                            accountDisplayIcon(account.kind, account.icon),
-                            size: 18,
-                            color: ink,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              account.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
+        child: Sinks(
+          child: Material(
+            color: base,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(_radius),
+              side: BorderSide(color: Colors.white.withValues(alpha: .14)),
+            ),
+            child: InkWell(
+              onTap: onTap,
+              child: Ink(
+                decoration: BoxDecoration(
+                  gradient: gradient
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [base, end],
+                        )
+                      : null,
+                ),
+                child: CustomPaint(
+                  painter: accountCardPatterned(account.cardDesign)
+                      ? AccountCardPattern(ink, account.cardDesign)
+                      : null,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: AnimatedPadding(
+                      duration: motionDuration(context, PistoMotion.standard),
+                      curve: PistoMotion.curve,
+                      padding: EdgeInsets.fromLTRB(18, roomy ? 18 : 11, 18, 0),
+                      child: LayoutBuilder(
+                        builder: (context, box) => Row(
+                          children: [
+                            Icon(
+                              accountDisplayIcon(account.kind, account.icon),
+                              size: 18,
+                              color: ink,
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          if (current) ...[
-                            Icon(LucideIcons.check, size: 16, color: ink),
-                            const SizedBox(width: 6),
-                          ],
-                          // Un saldo largo se encoge antes que dejar sin sitio
-                          // al nombre.
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: box.maxWidth * .6,
-                            ),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerRight,
+                            const SizedBox(width: 8),
+                            Expanded(
                               child: Text(
-                                balance,
+                                account.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: ink,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            if (current) ...[
+                              Icon(LucideIcons.check, size: 16, color: ink),
+                              const SizedBox(width: 6),
+                            ],
+                            // Un saldo largo se encoge antes que dejar sin sitio
+                            // al nombre.
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: box.maxWidth * .6,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  balance,
+                                  style: TextStyle(
+                                    color: ink,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -794,31 +803,33 @@ class _ArchivedLine extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final sum = accounts.fold(BigInt.zero, (sum, a) => sum + a.balance);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Row(
-          children: [
-            Icon(LucideIcons.archive, size: 15, color: style?.color),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                accounts.length == 1
-                    ? '1 archivada que aún suma'
-                    : '${accounts.length} archivadas que aún suman',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style,
+    return Sinks(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
+            children: [
+              Icon(LucideIcons.archive, size: 15, color: style?.color),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  accounts.length == 1
+                      ? '1 archivada que aún suma'
+                      : '${accounts.length} archivadas que aún suman',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              PrivacyScope.of(context).total(sum, currency),
-              style: style?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Text(
+                PrivacyScope.of(context).total(sum, currency),
+                style: style?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
         ),
       ),
     );

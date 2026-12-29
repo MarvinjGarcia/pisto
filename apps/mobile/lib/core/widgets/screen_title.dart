@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'title_bar.dart';
+import 'whole_words.dart';
 
 /// Título de un módulo: dice dónde estás. Inicio no lo lleva (ahí manda el
 /// saldo); las demás pantallas lo ponen arriba, a la izquierda, con una
@@ -92,7 +93,7 @@ class _ScreenTitleState extends State<ScreenTitle> {
             children: [
               Semantics(
                 header: true,
-                child: Text(title, style: theme.textTheme.headlineSmall),
+                child: WholeWords(title, style: theme.textTheme.headlineSmall),
               ),
               if (hint != null) ...[
                 const SizedBox(height: 4),

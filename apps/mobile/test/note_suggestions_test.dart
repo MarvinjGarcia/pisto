@@ -268,7 +268,7 @@ void main() {
       expect(find.text('Fantasma'), findsNothing);
       expect(find.textContaining('frase demasiado larga'), findsNothing);
       expect(find.text('Uber'), findsNothing);
-      expect(noted(tester), 'Añadir nota');
+      expect(noted(tester), 'Nota');
       expect(noteField, findsNothing);
     });
 
@@ -292,7 +292,7 @@ void main() {
       await pick(tester, 'Pizza');
       await tester.tap(find.byTooltip('Quitar nota'));
       await tester.pumpAndSettle();
-      expect(noted(tester), 'Añadir nota');
+      expect(noted(tester), 'Nota');
       expect(chip('Pizza'), findsOneWidget);
     });
 
@@ -451,7 +451,7 @@ void main() {
         expect(repository.suggestionCalls, hasLength(2));
         expect(chip('Tacos'), findsOneWidget);
         // La nota del movimiento anterior no se arrastra.
-        expect(noted(tester), 'Añadir nota');
+        expect(noted(tester), 'Nota');
         expect(chip('Pupusas'), findsOneWidget);
       });
 
@@ -466,7 +466,7 @@ void main() {
             'transfer|': ['Pago de tarjeta'],
           },
         );
-        await tester.tap(find.text('Transferencia'));
+        await tester.tap(find.text('Transferir'));
         await typeAmount(tester, '20');
         final bank = find.descendant(
           of: find.byKey(const ValueKey('transfer-destinations')),
@@ -487,7 +487,7 @@ void main() {
     ) async {
       await open(tester, [move('', category: 'food')]);
       expect(find.text('Anotado antes'), findsNothing);
-      expect(find.text('Añadir nota'), findsOneWidget);
+      expect(find.text('Nota'), findsOneWidget);
     });
 
     testWidgets('they are locked once a save needs to be retried as it was', (

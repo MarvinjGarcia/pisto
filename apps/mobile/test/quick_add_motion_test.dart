@@ -8,6 +8,10 @@ import 'package:money_manager/features/movements/quick_add_sheet.dart';
 import 'amount_helpers.dart';
 
 import 'movements_test.dart' show FakeMovements, record, space;
+
+import 'package:money_manager/core/motion/staggered_entry.dart';
+import 'package:money_manager/features/movements/movement_flow.dart';
+
 import 'quick_add_test.dart'
     show QuickFinance, RejectingMovements, ScriptedMovements;
 
@@ -40,7 +44,11 @@ void main() {
         .setMockMethodCallHandler(SystemChannels.platform, null);
   });
 
-  Future<void> open(WidgetTester tester, FakeMovements repository) async {
+  Future<void> open(
+    WidgetTester tester,
+    FakeMovements repository, {
+    bool settle = true,
+  }) async {
     tester.view.physicalSize = const Size(900, 2200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -64,12 +72,67 @@ void main() {
       ),
     );
     await tester.tap(find.text('Abrir'));
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   Future<void> fill(WidgetTester tester, {String keys = '5'}) async {
     await fillMovement(tester, amount: keys);
   }
+
+  testWidgets('the sheet arrives in parts: amount, form, keypad, buttons', (
+    tester,
+  ) async {
+    await open(tester, FakeMovements(), settle: false);
+    await tester.pump();
+    await tester.pump();
+    final parts = find.descendant(
+      of: find.byType(MovementFlow),
+      matching: find.byType(StaggeredEntry),
+    );
+    List<StaggeredEntry> entries() =>
+        tester.widgetList<StaggeredEntry>(parts).toList();
+    // De arriba abajo, cada una un turno después que la anterior.
+    expect([for (final part in entries()) part.index], [2, 3, 4, 5]);
+    double shown(int at) => tester
+        .widget<Opacity>(
+          find
+              .descendant(of: parts.at(at), matching: find.byType(Opacity))
+              .first,
+        )
+        .opacity;
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(shown(0), greaterThan(shown(3)));
+    expect(shown(3), lessThan(1));
+    // Ya se puede teclear aunque aún estén llegando.
+    await tester.pumpAndSettle();
+    expect([for (var i = 0; i < 4; i++) shown(i)], everyElement(1));
+    // Después nada vuelve a entrar: lo que se monte luego aparece en su sitio.
+    await fill(tester);
+    await tester.pumpAndSettle();
+    expect(entries().every((part) => !part.enabled), isTrue);
+  });
+
+  testWidgets('with reduced motion the sheet is whole from the start', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await open(tester, FakeMovements(), settle: false);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.descendant(
+          of: find.byType(MovementFlow),
+          matching: find.byType(StaggeredEntry),
+        ),
+        matching: find.byType(Opacity),
+      ),
+      findsNothing,
+    );
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('saving gives one medium tap, and again for "añadir otro"', (
     tester,

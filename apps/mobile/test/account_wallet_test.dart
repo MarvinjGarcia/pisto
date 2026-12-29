@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/core/privacy.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
+import 'package:money_manager/features/accounts/account_mini_card.dart';
 import 'package:money_manager/features/accounts/account_wallet.dart';
 import 'package:money_manager/features/accounts/account_picker.dart';
 import 'package:money_manager/features/movements/movement_filters.dart';
@@ -80,7 +80,7 @@ class _PendingAccountSave extends CatalogFake {
 
 void main() {
   testWidgets(
-    'sheet keeps save visible above the keyboard and preserves tabs',
+    'sheet keeps save visible above the keyboard and keeps what was typed',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -97,9 +97,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AccountWalletCard), findsNothing);
       expect(tester.getBottomLeft(find.text('Guardar')).dy, lessThan(544));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Diseño'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cuenta'));
+      expect(find.text('Personalizar'), findsOneWidget);
+      await tester.tap(find.text('Listo'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -253,40 +256,6 @@ void main() {
       'MaterialIcons',
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
   });
-  testWidgets('stack supports touch, swipes to the card behind and wraps', (
-    tester,
-  ) async {
-    var selected = 'bank';
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) => AccountWalletStack(
-              accounts: accounts(),
-              selected: selected,
-              onSelected: (id) => setState(() => selected = id),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Efectivo').first);
-    await tester.pumpAndSettle();
-    expect(selected, 'cash');
-    await tester.drag(find.byType(AccountWalletStack), const Offset(-200, 0));
-    await tester.pumpAndSettle();
-    expect(selected, 'credit');
-    await tester.drag(find.byType(AccountWalletStack), const Offset(-200, 0));
-    await tester.pumpAndSettle();
-    expect(selected, 'bank');
-    // Hacia la derecha también: la de delante se va al fondo y pasa la de
-    // detrás, como en una pila de verdad.
-    await tester.drag(find.byType(AccountWalletStack), const Offset(200, 0));
-    await tester.pumpAndSettle();
-    expect(selected, 'cash');
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('the account filter in Movimientos keeps the type', (
     tester,
   ) async {
@@ -333,40 +302,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('wallet masks balances and fits large text without animation', (
-    tester,
-  ) async {
-    final privacy = PrivacyController()..setHideTotals(true);
-    addTearDown(privacy.dispose);
-    tester.view.physicalSize = const Size(320, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: const TextScaler.linear(2),
-            disableAnimations: true,
-          ),
-          child: PrivacyScope(controller: privacy, child: child!),
-        ),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: AccountWalletStack(
-              accounts: accounts(),
-              selected: 'bank',
-              onSelected: (_) {},
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('L 22,080.00'), findsNothing);
-    expect(find.text('••••'), findsNWidgets(3));
-    expect(tester.takeException(), isNull);
-  });
-
   for (final brightness in Brightness.values) {
     for (final module in [
       'accounts',
@@ -402,8 +337,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         if (module == 'editor' || module == 'design' || module == 'colors') {
-          await tester.scrollUntilVisible(find.text('Editar cuenta'), 150);
-          await tester.tap(find.text('Editar cuenta'));
+          await tester.tap(find.byType(AccountThumb).first);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Editar'));
           await tester.pumpAndSettle();
           if (module == 'design' || module == 'colors') {
             await tester.tap(find.text('Diseño'));

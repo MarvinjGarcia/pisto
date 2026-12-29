@@ -4,9 +4,18 @@ import '../motion/motion.dart';
 
 /// Una opción de [PillSegments].
 class PillSegment<T> {
-  const PillSegment(this.value, this.label, {this.semanticLabel, this.key});
+  const PillSegment(
+    this.value,
+    this.label, {
+    this.detail,
+    this.semanticLabel,
+    this.key,
+  });
   final T value;
   final String label;
+
+  /// Un dato bajo el nombre («L 14,890.00»).
+  final String? detail;
 
   /// Lo que se lee en voz alta si [label] va abreviado («Transf.»).
   final String? semanticLabel;
@@ -83,6 +92,7 @@ class PillSegments<T> extends StatelessWidget {
                     child: _Option(
                       semanticsKey: segment.key,
                       label: segment.label,
+                      detail: segment.detail,
                       semanticLabel: segment.semanticLabel,
                       selected: segment.value == selected,
                       onTap: onSelected == null
@@ -103,13 +113,14 @@ class _Option extends StatelessWidget {
   const _Option({
     required this.semanticsKey,
     required this.label,
+    required this.detail,
     required this.semanticLabel,
     required this.selected,
     required this.onTap,
   });
   final Key? semanticsKey;
   final String label;
-  final String? semanticLabel;
+  final String? detail, semanticLabel;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -122,7 +133,7 @@ class _Option extends StatelessWidget {
       button: true,
       selected: selected,
       enabled: onTap != null,
-      label: semanticLabel ?? label,
+      label: [semanticLabel ?? label, ?detail].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       child: Opacity(
@@ -133,22 +144,38 @@ class _Option extends StatelessWidget {
             onTap: onTap,
             borderRadius: BorderRadius.circular(12),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: BoxConstraints(minHeight: detail == null ? 40 : 52),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Center(
                   widthFactor: 1,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: selected
-                            ? scheme.onSurface
-                            : scheme.onSurfaceVariant,
-                      ),
+                    child: Column(
+                      children: [
+                        Text(
+                          label,
+                          maxLines: 1,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: selected
+                                ? scheme.onSurface
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (detail != null)
+                          Text(
+                            detail!,
+                            maxLines: 1,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),

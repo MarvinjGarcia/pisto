@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/brand/boot_curtain.dart';
 import '../../core/brand/season_scene.dart';
 import '../../core/widgets/pisto_nav_bar.dart';
 import '../../core/widgets/pisto_refresh.dart';
@@ -64,6 +65,7 @@ class HomeScreen extends StatefulWidget {
     this.onTransfer,
     this.onNewAccount,
     this.onDataChanged,
+    this.onRecorded,
     this.usage,
     this.onFrontAccount,
     this.clock,
@@ -97,6 +99,9 @@ class HomeScreen extends StatefulWidget {
 
   /// Se corrigió o anuló un movimiento aquí: las demás pestañas quedan atrás.
   final VoidCallback? onDataChanged;
+
+  /// Se registró algo nuevo aquí («Repetir»): cuenta para la racha.
+  final VoidCallback? onRecorded;
 
   /// Recuerda la cuenta que va delante.
   final UsageStore? usage;
@@ -137,7 +142,8 @@ typedef _HomeData = ({
   String? wallet,
 });
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   List<Account>? _accounts;
   List<Category> _categories = const [];
 
@@ -191,9 +197,40 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Lo jalado al recargar: lo cuenta la mascota, junto al total.
   final _pull = RefreshProgress();
 
+  /// El paso del esqueleto al contenido: un fundido corto entre los dos, para
+  /// que no lo sustituya de golpe. Fuera de ese momento está en 1 y no hace nada.
+  late final AnimationController _arrival =
+      AnimationController(vsync: this, duration: PistoMotion.standard, value: 1)
+        ..addStatusListener((status) {
+          // Ya llegó: el esqueleto que se apagaba encima se quita.
+          if (status == AnimationStatus.completed && mounted) {
+            setState(() => _waited = false);
+          }
+        });
+
+  /// La tarjeta de espera llegó a verse sobre el esqueleto. Entonces este no
+  /// se apaga encima del contenido: iría sin ella, con todo movido de sitio.
+  bool _waited = false;
+  late final CurvedAnimation _arrived = CurvedAnimation(
+    parent: _arrival,
+    curve: PistoMotion.curve,
+  );
+
+  /// Llegaron los datos con el esqueleto en pantalla. No se repite al recargar:
+  /// entonces ya hay contenido. Con «reducir animaciones» no hay fundido, ni
+  /// con la cortina del arranque encima: ella es la que destapa Inicio, y lo que
+  /// entra con movimiento (la billetera, la cifra) la espera por su cuenta.
+  void _arrive() {
+    if (reduceMotion(context) || BootCurtain.holding.value) {
+      _waited = false;
+      return;
+    }
+    _arrival.forward(from: 0);
+  }
+
   DateTime get _now => widget.clock?.call() ?? DateTime.now();
 
-  /// Saldos y totales ocultos (el ojo de esta pantalla y Configuración › Privacidad).
+  /// Saldos y totales ocultos (el ojo de esta pantalla y Más › Seguridad).
   bool get _hidden => _privacy.hideTotals;
 
   @override
@@ -202,6 +239,7 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.refresh?.addListener(_onRefresh);
     _wait
       ..scrolled(0)
+      ..addListener(_noteWait)
       ..warmup.addListener(_serverChanged);
     _load();
   }
@@ -226,6 +264,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     widget.refresh?.removeListener(_onRefresh);
     _generation++;
+    _wait.removeListener(_noteWait);
     _wait.warmup.removeListener(_serverChanged);
     if (widget.wait == null) {
       _wait.dispose();
@@ -233,7 +272,14 @@ class _HomeScreenState extends State<HomeScreen> {
       _wait.home(loading: false, failed: false, saved: false);
     }
     _pull.dispose();
+    _arrived.dispose();
+    _arrival.dispose();
     super.dispose();
+  }
+
+  /// La tarjeta de espera se vio sobre el esqueleto (ver [_waited]).
+  void _noteWait() {
+    if (_accounts == null && _wait.stage != WaitStage.none) _waited = true;
   }
 
   void _onRefresh() {
@@ -459,6 +505,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final copy = await fromSnapshot(_fetch);
       if (copy != null && mounted && generation == _generation) {
         setState(() => _show(copy, copy: true));
+        _arrive();
         _tellFrontAccount();
         _tellWait();
       }
@@ -466,7 +513,10 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final data = await _fetch();
       if (!mounted || generation != _generation) return;
+      // Sin nada todavía, lo que se ve es el esqueleto.
+      final first = _accounts == null;
       setState(() => _show(data, copy: false));
+      if (first) _arrive();
       _tellFrontAccount();
     } catch (error) {
       if (!mounted || generation != _generation) return;
@@ -544,6 +594,7 @@ class _HomeScreenState extends State<HomeScreen> {
       workspace: widget.workspace,
       finance: widget.finance,
       repository: widget.movements!,
+      usage: widget.usage,
       movement: movement,
     );
     // Siempre: tras una respuesta incierta el servidor pudo guardar.
@@ -552,7 +603,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Abre el registro con los mismos datos y fecha de hoy.
   Future<void> _repeat(Movement movement) async {
-    String? saved;
+    SavedMovement? saved;
     await showQuickAdd(
       context,
       workspace: widget.workspace,
@@ -563,9 +614,14 @@ class _HomeScreenState extends State<HomeScreen> {
       onSaved: (summary) => saved = summary,
     );
     if (mounted && saved != null) {
-      ScaffoldMessenger.maybeOf(context)
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(movementSavedSnackBar(saved!));
+      widget.onRecorded?.call();
+      showMovementSaved(
+        context,
+        saved!,
+        repository: widget.movements!,
+        workspaceId: widget.workspace.id,
+        onUndone: _changed,
+      );
     }
     // Siempre: tras una respuesta incierta el servidor pudo guardar.
     await _changed();
@@ -633,7 +689,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _accounts == null) return _HomeSkeleton(top: _waitCard());
+    if (_loading && _accounts == null) {
+      return _HomeSkeleton(top: _waitCard());
+    }
     if (_error != null || _accounts == null) {
       return Center(
         child: ErrorPanel(
@@ -863,7 +921,32 @@ class _HomeScreenState extends State<HomeScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _fan) setState(() => _fan = false);
       },
-      child: page,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          // Los lectores de pantalla no esperan al fundido.
+          FadeTransition(
+            key: const ValueKey('home-arrival'),
+            opacity: _arrived,
+            alwaysIncludeSemantics: true,
+            child: page,
+          ),
+          // Los dos se funden: el esqueleto se apaga encima, sin tocarse ni
+          // leerse, mientras el contenido aparece.
+          if (!_waited && _arrival.isAnimating)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: FadeTransition(
+                    key: const ValueKey('home-skeleton-leaving'),
+                    opacity: ReverseAnimation(_arrived),
+                    child: const _HomeSkeleton(top: SizedBox.shrink()),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 

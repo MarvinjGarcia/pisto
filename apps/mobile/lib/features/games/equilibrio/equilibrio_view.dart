@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -7,39 +8,37 @@ import '../../../core/motion/haptics.dart';
 import '../../../core/motion/motion.dart';
 import '../../../core/theme/semantic_colors.dart';
 import '../game_widgets.dart';
+import '../puzzle_board_view.dart';
 import 'equilibrio_puzzle.dart';
 
 /// El tablero de Equilibrio, con todo su movimiento: la moneda gira al
 /// cambiar, las casillas con un error se marcan y tiemblan una vez, la pista
-/// se ilumina, cada fila y columna dice cuántos lleva (y se pone en verde al
-/// cuadrar) y, al resolverlo, las monedas saltan en ola de una esquina a la
-/// otra. Debajo, el error explicado o cómo se juega.
-///
-/// Sirve en su pantalla y en la espera del arranque ([compact]).
-class EquilibrioBoardView extends StatefulWidget {
+/// se ilumina con las monedas en que se apoya, cada fila y columna dice cuántos
+/// lleva (y se pone en verde al cuadrar) y, al resolverlo, las monedas saltan en
+/// ola de una esquina a la otra. Debajo, el error explicado, la pista o cómo se
+/// juega.
+class EquilibrioBoardView extends PuzzleBoardView {
   const EquilibrioBoardView({
     super.key,
     required this.board,
-    required this.onChanged,
-    required this.onSolved,
-    this.compact = false,
+    required super.onChanged,
+    required super.onWon,
+    required super.onCelebrated,
+    super.compact,
   });
 
   final EquilibrioBoard board;
-
-  /// Después de cada jugada (para el reloj y los botones de afuera).
-  final VoidCallback onChanged;
-
-  /// Cuando queda resuelto y terminó la ola.
-  final VoidCallback onSolved;
-  final bool compact;
 
   @override
   State<EquilibrioBoardView> createState() => EquilibrioBoardViewState();
 }
 
-class EquilibrioBoardViewState extends State<EquilibrioBoardView>
+class EquilibrioBoardViewState extends PuzzleBoardViewState<EquilibrioBoardView>
     with TickerProviderStateMixin {
+  /// Para llegar a «gasto» se pasa por «ingreso»: un error nuevo se dice cuando
+  /// la persona deja de tocar, no a medio camino.
+  static const _patience = Duration(milliseconds: 650);
+
   late final _shake = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 420),
@@ -56,9 +55,13 @@ class EquilibrioBoardViewState extends State<EquilibrioBoardView>
   /// La casilla dada que se tocó (se niega con un meneo).
   int? _refused;
 
-  /// La casilla que llenó la pista.
-  int? _hinted;
+  /// La última pista, hasta la siguiente jugada.
+  EquilibrioHint? _hint;
+
+  /// Lo que está mal y ya se dijo.
+  EquilibrioIssue? _issue;
   Set<int> _errors = {};
+  Timer? _scolding;
   bool _won = false;
 
   EquilibrioBoard get _board => widget.board;
@@ -66,9 +69,9 @@ class EquilibrioBoardViewState extends State<EquilibrioBoardView>
   @override
   void initState() {
     super.initState();
-    _errors = _board.issues().cells;
+    _review();
     _wave.addStatusListener((status) {
-      if (status == AnimationStatus.completed) widget.onSolved();
+      if (status == AnimationStatus.completed) widget.onCelebrated();
     });
   }
 
@@ -77,16 +80,25 @@ class EquilibrioBoardViewState extends State<EquilibrioBoardView>
     super.didUpdateWidget(oldWidget);
     // Otro tablero (una partida nueva): de cero, sin la ola de la anterior.
     if (oldWidget.board != widget.board) {
+      _scolding?.cancel();
       _wave.reset();
       _won = false;
-      _hinted = null;
+      _hint = null;
       _refused = null;
-      _errors = _board.issues().cells;
+      _review();
     }
+  }
+
+  /// Marca todo lo que hoy está mal.
+  void _review() {
+    final issues = _board.issues();
+    _errors = issues.cells;
+    _issue = issues.first;
   }
 
   @override
   void dispose() {
+    _scolding?.cancel();
     _shake.dispose();
     _glow.dispose();
     _wave.dispose();
@@ -102,22 +114,22 @@ class EquilibrioBoardViewState extends State<EquilibrioBoardView>
       return;
     }
     Haptics.selection();
-    _after(null);
+    _after(patient: true);
   }
 
-  /// Deshace la última jugada.
+  @override
   void undo() {
     if (_won || _board.undo() == null) return;
-    _after(null);
+    _after();
   }
 
-  /// Pide una pista: la casilla se ilumina.
+  @override
   void hint() {
     if (_won) return;
-    final cell = _board.hint();
-    if (cell == null) return;
+    final hint = _board.hint();
+    if (hint == null) return;
     Haptics.snap();
-    _after(cell);
+    _after(hint: hint);
     _play(_glow);
   }
 
@@ -129,39 +141,50 @@ class EquilibrioBoardViewState extends State<EquilibrioBoardView>
     }
   }
 
-  void _after(int? hinted) {
-    final errors = _board.issues().cells;
-    final fresh = errors.difference(_errors).isNotEmpty;
+  /// Después de una jugada. Lo que se arregló se desmarca en el acto; lo nuevo
+  /// que esté mal, si fue un toque ([patient]), espera a que se deje de tocar.
+  void _after({EquilibrioHint? hint, bool patient = false}) {
+    _scolding?.cancel();
+    final now = _board.issues();
+    final fresh = now.cells.difference(_errors).isNotEmpty;
     setState(() {
-      _hinted = hinted;
+      _hint = hint;
       _refused = null;
-      _errors = errors;
+      if (fresh && patient) {
+        _errors = _errors.intersection(now.cells);
+        if (!(_issue?.cells.every(_errors.contains) ?? true)) _issue = null;
+      } else {
+        _review();
+      }
     });
-    if (fresh) {
-      Haptics.snap();
-      _play(_shake);
-    }
+    if (fresh) patient ? _scolding = Timer(_patience, _scold) : _scold();
     widget.onChanged();
     if (_board.solved) {
       setState(() => _won = true);
       Haptics.saved();
+      widget.onWon();
       _wave.duration = motionDuration(
         context,
         const Duration(milliseconds: 1500),
       );
       if (_wave.duration == Duration.zero) {
-        widget.onSolved();
+        widget.onCelebrated();
       } else {
         _wave.forward(from: 0);
       }
     }
   }
 
+  void _scold() {
+    if (!mounted) return;
+    setState(_review);
+    if (_errors.isEmpty) return;
+    Haptics.snap();
+    _play(_shake);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final issue = _board.issues().first;
     final compact = widget.compact;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -224,64 +247,26 @@ class EquilibrioBoardViewState extends State<EquilibrioBoardView>
             },
           ),
         ),
-        SizedBox(height: compact ? 8 : 12),
-        // El error explicado, o cómo se juega: el mismo alto, sin saltos.
-        SizedBox(
-          height: 22,
-          child: AnimatedSwitcher(
-            duration: motionDuration(context, PistoMotion.fast),
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween(
-                  begin: const Offset(0, .4),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-            child: Semantics(
-              key: ValueKey(issue?.message ?? 'help'),
-              liveRegion: issue != null,
-              child: Row(
-                mainAxisAlignment: issue == null
-                    ? MainAxisAlignment.center
-                    : MainAxisAlignment.start,
-                children: [
-                  if (issue != null) ...[
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: PistoColors.of(context).negative,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Flexible(
-                    child: Text(
-                      issue?.message ??
-                          (_won
-                              ? '¡Todo cuadra!'
-                              : 'Toca una casilla: vacía → ingreso → gasto.'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: issue != null
-                            ? PistoColors.of(context).negative
-                            : scheme.onSurfaceVariant,
-                        fontWeight: issue != null
-                            ? FontWeight.w800
-                            : FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        SizedBox(height: compact ? 6 : 10),
+        // La pista recién pedida va primero: lo que siga mal sigue marcado.
+        switch ((_hint, _issue)) {
+          (final hint?, _) => GameMessage(
+            hint.message,
+            tone: GameTone.hint,
+            compact: compact,
           ),
-        ),
+          (_, final issue?) => GameMessage(
+            issue.message,
+            tone: GameTone.error,
+            compact: compact,
+          ),
+          _ => GameMessage(
+            _won
+                ? '¡Todo cuadra!'
+                : 'Toca una casilla: vacía → ingreso → gasto.',
+            compact: compact,
+          ),
+        },
       ],
     );
   }
@@ -331,7 +316,8 @@ class EquilibrioBoardViewState extends State<EquilibrioBoardView>
             mark: mark,
             given: given,
             error: error,
-            glow: _hinted == i ? _glow : null,
+            glow: _hint?.cell == i ? _glow : null,
+            reason: _hint?.because.contains(i) ?? false,
             won: _won,
             size: size,
           ),
@@ -349,12 +335,18 @@ class _CellFace extends StatelessWidget {
     required this.given,
     required this.error,
     required this.glow,
+    required this.reason,
     required this.won,
     required this.size,
   });
   final EquilibrioMark mark;
   final bool given, error, won;
+
+  /// La casilla de la pista.
   final Animation<double>? glow;
+
+  /// La pista se apoya en esta casilla.
+  final bool reason;
   final double size;
 
   @override
@@ -369,10 +361,18 @@ class _CellFace extends StatelessWidget {
       decoration: BoxDecoration(
         color: won
             ? colors.income.withValues(alpha: .12)
+            : error
+            ? colors.negative.withValues(alpha: .14)
+            : reason || glow != null
+            ? scheme.primary.withValues(alpha: .3)
             : scheme.surfaceContainerHighest.withValues(alpha: .7),
         borderRadius: radius,
         border: Border.all(
-          color: error ? colors.negative : Colors.transparent,
+          color: error
+              ? colors.negative
+              : glow != null && !won
+              ? scheme.primary
+              : Colors.transparent,
           width: 2.5,
         ),
       ),
@@ -479,8 +479,7 @@ class _Coin extends StatelessWidget {
       child: Icon(
         income ? LucideIcons.plus : LucideIcons.minus,
         size: size * .5,
-        color: Colors.white,
-        weight: 800,
+        color: inkOn(context, fill),
       ),
     );
   }

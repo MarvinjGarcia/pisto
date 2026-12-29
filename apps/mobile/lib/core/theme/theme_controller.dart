@@ -53,6 +53,9 @@ class ThemeController extends ChangeNotifier {
   /// ¿La temporada sigue al calendario?
   bool get seasonFollowsCalendar => seasonSetting == seasonAuto;
 
+  /// El día de hoy, según el reloj de la app.
+  DateTime get today => _clock();
+
   /// La temporada que toca hoy por fecha, se esté usando o no.
   PistoSeasonTokens? get seasonToday => activeSeason(_clock());
 

@@ -1,12 +1,29 @@
 import 'package:flutter/material.dart';
 
+import '../../core/motion/haptics.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/semantic_colors.dart';
+import 'movement_repository.dart';
+
+/// Lo que se guardó en la hoja de registrar, para el aviso de después.
+class SavedMovement {
+  const SavedMovement(this.text, {this.id});
+
+  /// «Gasto de L 150.00 en Efectivo», «3 movimientos guardados».
+  final String text;
+
+  /// El movimiento, si fue uno solo: es lo que «Deshacer» anula.
+  final String? id;
+}
+
+/// «1 movimiento guardado», «3 movimientos guardados».
+String savedMovementsText(int count) =>
+    count == 1 ? '1 movimiento guardado' : '$count movimientos guardados';
 
 /// El aviso al guardar un movimiento: una palomita que se dibuja dentro de un
 /// círculo verde y qué se guardó, con el monto y la cuenta («Gasto de L 150.00
-/// en Efectivo»).
-SnackBar movementSavedSnackBar(String text) => SnackBar(
+/// en Efectivo»). Con [onUndo] ofrece «Deshacer» y dura un poco más.
+SnackBar movementSavedSnackBar(String text, {VoidCallback? onUndo}) => SnackBar(
   content: Row(
     children: [
       const DrawnCheck(),
@@ -14,7 +31,50 @@ SnackBar movementSavedSnackBar(String text) => SnackBar(
       Expanded(child: Text(text)),
     ],
   ),
+  duration: Duration(seconds: onUndo == null ? 4 : 6),
+  // Con un botón, Flutter lo dejaría puesto hasta que se tocara.
+  persist: false,
+  action: onUndo == null
+      ? null
+      : SnackBarAction(label: 'Deshacer', onPressed: onUndo),
 );
+
+/// Enseña el aviso de [saved]. «Deshacer» anula el movimiento (queda entre los
+/// anulados, como al anularlo desde la lista) y avisa con [onUndone].
+void showMovementSaved(
+  BuildContext context,
+  SavedMovement saved, {
+  required MovementRepository repository,
+  required String workspaceId,
+  VoidCallback? onUndone,
+}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  final id = saved.id;
+  Future<void> undo() async {
+    String text;
+    try {
+      await repository.cancelMovement(workspaceId, id!);
+      Haptics.cancelled();
+      text = 'Movimiento anulado';
+    } catch (_) {
+      text = 'No pudimos deshacerlo. Revisa la lista antes de reintentar.';
+    }
+    if (messenger.mounted) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(text)));
+    }
+    // Siempre: aunque no llegara la respuesta, pudo haberse anulado.
+    onUndone?.call();
+  }
+
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      movementSavedSnackBar(saved.text, onUndo: id == null ? null : undo),
+    );
+}
 
 /// Una palomita que se traza de un lado al otro mientras su círculo aparece
 /// con un pequeño rebote. Con «reducir animaciones», ya dibujada.

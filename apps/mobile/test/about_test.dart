@@ -25,10 +25,10 @@ void main() {
     // Lo de abajo puede quedar fuera de una pantalla baja: se baja hasta ello.
     await tester.scrollUntilVisible(find.text('Hecho por Marvin García'), 200);
     expect(find.text('Hecho por Marvin García'), findsOneWidget);
-    expect(
-      find.textContaining('no guarda importes ni movimientos'),
-      findsOneWidget,
-    );
+    // Lo que de verdad guarda el teléfono, y cuándo se borra.
+    expect(find.textContaining('guarda una copia cifrada'), findsOneWidget);
+    expect(find.textContaining('se borra al cerrar sesión'), findsOneWidget);
+    expect(find.textContaining('no guarda importes'), findsNothing);
     handle.dispose();
   });
 
