@@ -64,8 +64,7 @@ function cssColors(c, { charts = null } = {}) {
 }
 const cssTheme = (mode) => cssColors(base[mode], { charts: mode });
 
-// Otros temas y las temporadas, por atributo en <html> (la web los usará al
-// tener selector; ya quedan generados para no hacer doble trabajo).
+// Otros temas y las temporadas, por atributo en <html> (los pone stores/theme.ts).
 const cssVariants = [
   ...themes
     .filter(([id]) => id !== tokens.defaultTheme)
@@ -83,7 +82,7 @@ const css = `/* GENERADO por tools/design-tokens/build.mjs desde design/tokens.j
 :root {
   color-scheme: light;
 ${cssTheme('light')}
-  --font-sans: 'Figtree Variable', ${tokens.font.fallback};
+  --font-sans: '${tokens.font.family} Variable', ${tokens.font.fallback};
 ${Object.entries(tokens.radius)
   .map(([name, value]) => `  --radius-${name}: ${value}px;`)
   .join('\n')}
@@ -97,6 +96,77 @@ ${Object.entries(tokens.radius)
 ${cssTheme('dark')}
 }
 ${cssVariants}
+`;
+
+// ---------------------------------------------------------------- TypeScript (web)
+// Lo que el selector de Apariencia necesita: nombres, fechas y los colores de las vistas previas.
+// El resto de los colores vive solo en el CSS.
+const previewKeys = ['bg', 'surface', 'line', 'text', 'textMuted', 'income', 'action', 'onAction'];
+const seasonPreviewKeys = ['action', 'onAction'];
+const pick = (colors, wanted) => `{ ${wanted.map((k) => `${k}: '${colors[k]}'`).join(', ')} }`;
+const tsString = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+const ts = `// GENERADO por tools/design-tokens/build.mjs desde design/tokens.json. No editar a mano.
+
+export interface PreviewColors {
+${previewKeys.map((k) => `  ${k}: string`).join('\n')}
+}
+export interface AccentColors {
+${seasonPreviewKeys.map((k) => `  ${k}: string`).join('\n')}
+}
+export interface PistoTheme {
+  id: string
+  name: string
+  description: string
+  light: PreviewColors
+  dark: PreviewColors
+}
+/** Una temporada con fechas fijas (mes y día; pueden cruzar el año) o que va con la Pascua. */
+export type PistoSeason = {
+  id: string
+  name: string
+  description: string
+  light: AccentColors
+  dark: AccentColors
+} & (
+  | { from: readonly [number, number]; to: readonly [number, number]; easter?: undefined }
+  | { easter: { before: number; after: number } }
+)
+
+export const defaultTheme = ${tsString(tokens.defaultTheme)}
+
+export const themes: readonly PistoTheme[] = [
+${themes
+  .map(
+    ([id, theme]) => `  {
+    id: ${tsString(id)},
+    name: ${tsString(theme.name)},
+    description: ${tsString(theme.description)},
+    light: ${pick(theme.light, previewKeys)},
+    dark: ${pick(theme.dark, previewKeys)},
+  },`,
+  )
+  .join('\n')}
+]
+
+export const seasons: readonly PistoSeason[] = [
+${seasons
+  .map(
+    ([id, season]) => `  {
+    id: ${tsString(id)},
+    name: ${tsString(season.name)},
+    description: ${tsString(season.description)},
+${
+  season.easter
+    ? `    easter: { before: ${season.easter.before}, after: ${season.easter.after} },`
+    : `    from: [${season.from.split('-').map(Number).join(', ')}],
+    to: [${season.to.split('-').map(Number).join(', ')}],`
+}
+    light: ${pick(season.light, seasonPreviewKeys)},
+    dark: ${pick(season.dark, seasonPreviewKeys)},
+  },`,
+  )
+  .join('\n')}
+]
 `;
 
 // ---------------------------------------------------------------- Dart (móvil)
@@ -242,6 +312,7 @@ ${Object.entries(tokens.radius)
 
 const outputs = [
   ['apps/web/src/assets/tokens.generated.css', css],
+  ['apps/web/src/assets/themes.generated.ts', ts],
   ['apps/mobile/lib/core/theme/tokens.g.dart', dart],
 ];
 

@@ -15,10 +15,17 @@ export const prefersReducedMotion = () =>
  * Es solo visual: en cada cuadro se enseña una fracción exacta (`bigint`) y el último cuadro es
  * exactamente `target`. Sin animación si `enabled` es falso, el valor es cero o la persona pidió
  * reducir el movimiento. Quien lo muestre debe dejar el valor final en su etiqueta accesible.
+ *
+ * Con `follow`, cada cambio de `target` cuenta desde lo que se estaba viendo hasta el nuevo valor.
  */
 export function useCountUp(
   target: Ref<bigint>,
-  options: { enabled?: Ref<boolean>; restart?: Ref<unknown>; duration?: number } = {},
+  options: {
+    enabled?: Ref<boolean>
+    restart?: Ref<unknown>
+    duration?: number
+    follow?: boolean
+  } = {},
 ) {
   const shown = ref(target.value)
   let frame = 0
@@ -28,11 +35,11 @@ export function useCountUp(
     if (frame) cancelAnimationFrame(frame)
     frame = 0
   }
-  function run() {
+  function run(from = 0n) {
     stop()
     const animate =
       (options.enabled?.value ?? true) &&
-      target.value !== 0n &&
+      target.value !== from &&
       !prefersReducedMotion() &&
       typeof requestAnimationFrame !== 'undefined'
     if (!animate) {
@@ -40,11 +47,11 @@ export function useCountUp(
       return
     }
     const start = performance.now()
-    shown.value = 0n
+    shown.value = from
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / duration)
       // easeOutCubic
-      shown.value = fraction(target.value, 1 - (1 - t) ** 3)
+      shown.value = from + fraction(target.value - from, 1 - (1 - t) ** 3)
       frame = t < 1 ? requestAnimationFrame(step) : 0
     }
     frame = requestAnimationFrame(step)
@@ -52,9 +59,14 @@ export function useCountUp(
 
   // Un cambio de valor sin reinicio (p. ej. tras guardar) actualiza el número sin contar de nuevo.
   watch(target, (value) => {
-    if (!frame) shown.value = value
+    if (options.follow) run(shown.value)
+    else if (!frame) shown.value = value
   })
-  watch(() => [options.restart?.value, options.enabled?.value], run, { immediate: true })
+  watch(
+    () => [options.restart?.value, options.enabled?.value],
+    () => run(),
+    { immediate: true },
+  )
   onBeforeUnmount(stop)
   return shown
 }

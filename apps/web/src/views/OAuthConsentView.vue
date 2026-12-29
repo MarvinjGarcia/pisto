@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import AuthCard from '../components/auth/AuthCard.vue'
 import { requireSupabase } from '../lib/supabase'
 
 const route = useRoute()
@@ -58,46 +59,35 @@ async function decide(approve: boolean) {
 </script>
 
 <template>
-  <section class="consent-card" aria-labelledby="consent-title">
-    <h1 id="consent-title">Conectar Pisto</h1>
-    <p v-if="busy && !clientName">Cargando solicitud…</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+  <AuthCard
+    :title="clientName ? `¿Conectar con ${clientName}?` : 'Conectar Pisto'"
+    :lead="
+      clientName
+        ? 'Podrá ver tus espacios, cuentas, saldos y movimientos. No puede cambiar ni borrar nada.'
+        : undefined
+    "
+  >
+    <p v-if="busy && !clientName" class="muted" role="status">Cargando la solicitud…</p>
     <template v-if="clientName">
-      <p>
-        <strong>{{ clientName }}</strong> solicita acceso a tu cuenta de Pisto.
-      </p>
-      <p>
-        Esta conexión permite consultar tus espacios, cuentas, saldos y movimientos financieros. El
-        servidor MCP de Pisto solo ofrece consultas de lectura.
-      </p>
-      <p><strong>Destino:</strong> {{ redirectUri }}</p>
-      <p><strong>Permisos OAuth solicitados:</strong> {{ scopes || 'Acceso de usuario' }}</p>
-      <div class="consent-actions">
-        <button class="btn btn-outline" type="button" :disabled="busy" @click="decide(false)">
-          Rechazar
-        </button>
-        <button class="btn btn-primary" type="button" :disabled="busy" @click="decide(true)">
-          Autorizar conexión
-        </button>
-      </div>
+      <dl class="consent-facts">
+        <div>
+          <dt>Al terminar vuelves a</dt>
+          <dd>{{ redirectUri }}</dd>
+        </div>
+        <div>
+          <dt>Permisos que pide</dt>
+          <dd>{{ scopes || 'Acceso de usuario' }}</dd>
+        </div>
+      </dl>
     </template>
-  </section>
+    <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+    <div v-if="clientName" class="consent-actions">
+      <button class="btn btn-primary" type="button" :disabled="busy" @click="decide(true)">
+        Autorizar
+      </button>
+      <button class="btn btn-ghost" type="button" :disabled="busy" @click="decide(false)">
+        Rechazar
+      </button>
+    </div>
+  </AuthCard>
 </template>
-
-<style scoped>
-.consent-card {
-  width: min(36rem, calc(100% - 2rem));
-  margin: 4rem auto;
-  padding: 2rem;
-  background: var(--color-surface, white);
-  border-radius: 1.5rem;
-  box-shadow: 0 1rem 3rem #0002;
-}
-.consent-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  margin-top: 2rem;
-  flex-wrap: wrap;
-}
-</style>

@@ -1,50 +1,44 @@
 <script setup lang="ts">
-import { Search } from '@lucide/vue'
-import MovementRow from '../MovementRow.vue'
-import { categories, sampleMovement } from './sample'
+import { ChevronDown, Search, X } from '@lucide/vue'
+import { groupByDay } from '../../lib/movementView'
+import DayCard from '../movements/DayCard.vue'
+import { accounts, categories, sampleMovement } from './sample'
+import SampleFrame from './SampleFrame.vue'
 
-// «Movimientos» con datos de ejemplo: lista por día, un movimiento anulado y el aviso «Deshacer».
-const entry = (...args: Parameters<typeof sampleMovement>) => ({
-  movement: sampleMovement(...args),
-  category: args[1],
-})
-const today = [
-  entry('1', categories.market, 'Supermercado', '-125000', 'Efectivo'),
-  entry('2', categories.coffee, '', '-4500', 'Efectivo'),
-  entry('3', categories.taxi, 'Taxi al trabajo', '-8000', 'Efectivo', 0, true),
-]
-const yesterday = [
-  entry('4', categories.salary, 'Pago quincenal', '1400000', 'Banco', 1),
-  entry('5', categories.fuel, 'Tanque lleno', '-60000', 'Tarjeta', 1),
-]
+// «Movimientos» con datos de ejemplo: los filtros, una tarjeta por día y el aviso con «Deshacer».
+const days = groupByDay([
+  sampleMovement('coffee', '', '-4500', 'cash'),
+  sampleMovement('market', 'Supermercado', '-125000', 'cash'),
+  sampleMovement('salary', 'Pago quincenal', '1400000', 'bank', 1),
+  sampleMovement('fuel', 'Tanque lleno', '-90000', 'card', 1),
+])
 </script>
 
 <template>
-  <figure class="shot" aria-hidden="true" inert>
-    <div class="search-field wide">
-      <Search :size="18" />
-      <span class="shot-placeholder">Buscar por nota, categoría o cuenta</span>
+  <SampleFrame>
+    <div class="filter-track">
+      <span class="filter-search-open"><Search :size="18" /></span>
+      <span class="filter-chip is-set">
+        <span class="filter-open"><span>Este mes</span></span>
+        <span class="filter-clear"><X :size="16" /></span>
+      </span>
+      <span v-for="name in ['Tipo', 'Cuenta', 'Categoría']" :key="name" class="filter-chip">
+        <span class="filter-open">{{ name }} <ChevronDown :size="16" /></span>
+      </span>
     </div>
-    <div class="chip-row shot-chips">
-      <span class="chip is-selected">Todos</span>
-      <span class="chip">Gastos</span>
-      <span class="chip">Ingresos</span>
+    <DayCard
+      v-for="(group, index) in days"
+      :key="index"
+      class="shot-in"
+      :style="{ '--n': index }"
+      :group="group"
+      complete
+      :categories="categories"
+      :accounts="accounts"
+    />
+    <div class="toast shot-toast">
+      <span class="toast-text">Movimiento anulado.</span>
+      <span class="toast-action">Deshacer</span>
     </div>
-    <h2 class="day-head"><span>Hoy</span><span class="tabular muted">−L 1,295.00</span></h2>
-    <ul class="movement-list">
-      <li v-for="row in today" :key="row.movement.id">
-        <MovementRow :movement="row.movement" :category="row.category" />
-      </li>
-    </ul>
-    <h2 class="day-head"><span>Ayer</span><span class="tabular muted">+L 13,400.00</span></h2>
-    <ul class="movement-list">
-      <li v-for="row in yesterday" :key="row.movement.id">
-        <MovementRow :movement="row.movement" :category="row.category" />
-      </li>
-    </ul>
-    <div class="shot-toast">
-      <span>Movimiento anulado.</span>
-      <strong>Deshacer</strong>
-    </div>
-  </figure>
+  </SampleFrame>
 </template>

@@ -5,7 +5,10 @@ import { formatAmount, splitAmount } from '../../lib/money'
 
 // El saldo grande: símbolo y decimales en un tono suave, cifra en negrita. «Cuenta» desde cero al
 // aparecer o al cambiar de moneda; el lector de pantalla oye siempre el valor final.
-const props = defineProps<{ minor: bigint; currency: string; hidden: boolean }>()
+const props = withDefaults(
+  defineProps<{ minor: bigint; currency: string; hidden: boolean; label?: string }>(),
+  { label: 'Saldo total' },
+)
 const shown = useCountUp(toRef(props, 'minor'), {
   enabled: computed(() => !props.hidden),
   restart: toRef(props, 'currency'),
@@ -13,7 +16,9 @@ const shown = useCountUp(toRef(props, 'minor'), {
 const parts = computed(() => splitAmount(shown.value, props.currency))
 const negative = computed(() => props.minor < 0n && !props.hidden)
 const spoken = computed(() =>
-  props.hidden ? 'Saldo total oculto' : `Saldo total ${formatAmount(props.minor, props.currency)}`,
+  props.hidden
+    ? `${props.label} oculto`
+    : `${props.label} ${formatAmount(props.minor, props.currency)}`,
 )
 </script>
 

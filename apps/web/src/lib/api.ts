@@ -17,6 +17,17 @@ export class ApiError extends Error {
   }
 }
 
+/** El servidor dijo que no: es seguro que no guardó nada y se puede corregir. Sin respuesta no se sabe. */
+export const wasRejected = (cause: unknown) =>
+  cause instanceof ApiError && cause.status >= 400 && cause.status < 500
+
+/**
+ * ¿Queda la duda de si llegó a crearse? Tras no recibir respuesta, solo un «esos datos no valen» asegura
+ * que no; un permiso caducado o un conflicto al repetirlo no dice nada de la primera vez.
+ */
+export const maybeCreated = (cause: unknown, before: boolean) =>
+  !wasRejected(cause) || (before && ![400, 422].includes((cause as ApiError).status))
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},

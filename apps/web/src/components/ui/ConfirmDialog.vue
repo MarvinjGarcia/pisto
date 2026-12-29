@@ -22,7 +22,7 @@ function onOpenChange(open: boolean) {
 <template>
   <AlertDialogRoot :open="confirm.state !== null" @update:open="onOpenChange">
     <AlertDialogPortal>
-      <AlertDialogOverlay class="overlay" />
+      <AlertDialogOverlay class="overlay is-question" />
       <AlertDialogContent v-if="confirm.state" class="dialog">
         <AlertDialogTitle class="dialog-title">{{ confirm.state.title }}</AlertDialogTitle>
         <AlertDialogDescription class="dialog-text">{{

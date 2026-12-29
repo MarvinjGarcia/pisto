@@ -8,12 +8,15 @@ export function useWorkspace() {
   return workspace
 }
 
-/** Quién está usando la app (nombre y correo), para saludar y para el menú de cuenta. */
+/** Quién está usando la app: para saludar, para el menú de cuenta y para su perfil. */
 export interface Profile {
   name: string
   email: string
+  timezone: string
 }
 export const profileKey: InjectionKey<ComputedRef<Profile>> = Symbol('profile')
+/** Cerrar la sesión, que pregunta antes. La cierra quien arma la pantalla. */
+export const signOutKey: InjectionKey<() => Promise<void>> = Symbol('signOut')
 export function useProfile() {
   const profile = inject(profileKey)
   if (!profile) throw new Error('Los módulos financieros requieren WorkspaceLayout.')

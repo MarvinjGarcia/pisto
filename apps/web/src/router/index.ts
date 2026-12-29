@@ -32,26 +32,23 @@ const router = createRouter({
       meta: { requiresAuth: true },
       children: [
         {
+          // Anidadas: al traer uno, «Respaldos» sigue marcado en el menú.
           path: 'backups',
-          component: () => import('../modules/finance/backups/BackupsView.vue'),
           children: [
             {
               path: '',
               name: 'backups',
-              component: () => import('../modules/finance/backups/BackupHome.vue'),
+              component: () => import('../modules/finance/backups/BackupsView.vue'),
             },
             {
               path: 'import',
               name: 'backup-import',
-              component: () => import('../modules/finance/imports/ImportsView.vue'),
-            },
-            {
-              path: 'export',
-              name: 'backup-export',
-              component: () => import('../modules/finance/backups/ExportBackupView.vue'),
+              component: () => import('../modules/finance/backups/ImportView.vue'),
             },
           ],
         },
+        // Direcciones de antes, por si alguien las guardó.
+        { path: 'backups/export', redirect: '/dashboard/backups' },
         {
           path: 'spaces',
           name: 'spaces',
@@ -67,21 +64,22 @@ const router = createRouter({
           name: 'settings',
           component: () => import('../modules/finance/settings/SettingsView.vue'),
         },
-        {
-          path: 'imports',
-          name: 'imports',
-          redirect: '/dashboard/backups/import',
-        },
+        { path: 'imports', redirect: '/dashboard/backups/import' },
         { path: '', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
         {
-          path: 'accounts',
+          path: 'accounts/:id?',
           name: 'accounts',
           component: () => import('../modules/finance/accounts/AccountsView.vue'),
         },
         {
-          path: 'categories',
+          path: 'categories/:id?',
           name: 'categories',
           component: () => import('../modules/finance/categories/CategoriesView.vue'),
+        },
+        {
+          path: 'pending',
+          name: 'pending',
+          component: () => import('../modules/finance/inbox/PendingView.vue'),
         },
         {
           path: 'transactions',

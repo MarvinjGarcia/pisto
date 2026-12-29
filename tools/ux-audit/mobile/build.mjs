@@ -12,7 +12,7 @@ const work = path('../../../output/ux-audit/mobile/.build/');
 
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
-// `assets/` lleva la tipografía (Figtree), que pubspec.yaml declara.
+// `assets/` lleva la tipografía (Gabarito), que pubspec.yaml declara.
 for (const entry of ['lib', 'assets', 'pubspec.yaml', 'pubspec.lock', 'analysis_options.yaml'])
   cpSync(`${source}${entry}`, `${work}${entry}`, { recursive: true });
 writeFileSync(`${work}dart-defines.local.json`, '{}'); // declared as an asset in pubspec.yaml

@@ -52,10 +52,10 @@ describe('how a movement reads in the list', () => {
     expect(movementTitle(movement({ kind: 'opening_balance' }))).toBe('Saldo inicial')
   })
   it('puts the category on the second line only when the note is the title', () => {
-    expect(movementSubtitle(movement())).toBe('Comida · Efectivo')
-    expect(movementSubtitle(movement({ note: '' }))).toBe('Efectivo')
+    expect(movementSubtitle(movement())).toBe('Comida')
+    expect(movementSubtitle(movement({ note: '' }))).toBe('')
     expect(movementSubtitle(movement({ deleted_at: '2026-10-10T00:00:00Z' }))).toBe(
-      'Comida · Efectivo · Anulado',
+      'Comida · Anulado',
     )
   })
   it('shows a transfer as origin → destination, without sign', () => {

@@ -89,7 +89,8 @@ conviene repetirla con la base real. Las consultas filtran por `workspace_id` y 
 
 ## Configuración
 
-- Ruta web `/dashboard/settings`.
+- Ruta web `/dashboard/settings`: perfil, seguridad y apariencia. El nombre y la moneda del espacio se cambian
+  en `/dashboard/spaces`, como en la app.
 - `PATCH /api/v1/me/settings`: `displayName` y `timezone` IANA válida para Node
   y PostgreSQL. Cada usuario modifica únicamente su propio perfil.
 - `PATCH /api/v1/workspaces/:id/settings`: `name` y `baseCurrency`.
@@ -102,5 +103,5 @@ conviene repetirla con la base real. Las consultas filtran por `workspace_id` y 
 - En la app no hay una pantalla «Configuración»: el nombre, la zona y la contraseña están en Más → Mi perfil;
   el espacio, en Espacios; el tema, en Apariencia (ver `docs/mobile-architecture.md`, «Más y Mi perfil»).
 - No incluye cambio de correo, gestión de miembros ni eliminación
-  de datos. Esas funciones requieren un flujo separado. En la web la
-  contraseña solo se cambia con el enlace de recuperación.
+  de datos. Esas funciones requieren un flujo separado. La
+  contraseña se cambia con la sesión abierta, en web y app, después de comprobar la actual.

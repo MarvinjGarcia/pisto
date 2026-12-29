@@ -2,22 +2,29 @@
 import { RouterLink } from 'vue-router'
 import { ArrowRight } from '@lucide/vue'
 import { tagline } from '../lib/brand'
+import { categoryIconCatalog } from '../lib/categoryIcons'
+import { categoryPalette } from '../lib/categoryPalette'
 import { useAuthStore } from '../stores/auth'
 import PistoLogo from '../components/PistoLogo.vue'
 import AccountsShot from '../components/landing/AccountsShot.vue'
 import BiteCoin from '../components/landing/BiteCoin.vue'
 import CategoryStrip from '../components/landing/CategoryStrip.vue'
+import HeroArt from '../components/landing/HeroArt.vue'
 import MovementsShot from '../components/landing/MovementsShot.vue'
-import PhoneMock from '../components/landing/PhoneMock.vue'
-import ProductMock from '../components/landing/ProductMock.vue'
+import NoticesShot from '../components/landing/NoticesShot.vue'
 import StatsShot from '../components/landing/StatsShot.vue'
 
 const auth = useAuthStore()
 const extras = [
-  ['Claro u oscuro', 'Sigue al sistema o elige el tuyo con un toque.'],
+  ['A tu gusto', 'Papel, Grafito o Bosque, en claro o en oscuro.'],
+  [
+    'Espacios separados',
+    'Lo tuyo por un lado y lo del negocio por otro, cada uno con sus cuentas.',
+  ],
+  ['Tus datos son tuyos', 'Guarda un respaldo, o baja tus movimientos y ábrelos en Excel.'],
+  ['Trae lo que ya tenías', 'Un respaldo de Pisto o de Money Manager entra a un espacio nuevo.'],
   ['Ctrl + K', 'Salta a cualquier pantalla o registra un gasto sin soltar el teclado.'],
-  ['Importa tu respaldo', 'Trae tus datos de la app anterior a un espacio nuevo, sin mezclarlos.'],
-  ['También en el celular', 'La misma pantalla, pensada para usarse con una mano.'],
+  ['También en el celular', 'La misma cuenta en tu teléfono, para usarse con una mano.'],
 ]
 </script>
 
@@ -44,24 +51,16 @@ const extras = [
         <p class="hero-note muted">Lempiras, dólares o euros · en tu navegador y en el celular</p>
       </div>
 
-      <div class="hero-art">
-        <BiteCoin class="hero-coin" />
-        <ProductMock />
-        <PhoneMock />
-        <p class="scribble hero-scribble" aria-hidden="true">
-          <span>cuatro toques y listo</span>
-          <svg viewBox="0 0 110 70" width="110" height="70" focusable="false">
-            <path d="M6 8 C 38 2, 82 20, 94 54" />
-            <path d="M80 44 L 95 58 L 100 38" />
-          </svg>
-        </p>
-      </div>
+      <HeroArt />
     </section>
 
     <section class="strip" aria-labelledby="strip-title">
       <h2 id="strip-title" class="strip-title">
         Tus categorías, con tu color y tu icono
-        <span class="muted">69 iconos y 16 colores para que cada gasto se reconozca de lejos.</span>
+        <span class="muted">
+          {{ categoryIconCatalog.length }} iconos y {{ categoryPalette.length }} colores para que
+          cada gasto se reconozca de lejos.
+        </span>
       </h2>
       <CategoryStrip />
     </section>
@@ -76,8 +75,8 @@ const extras = [
         </p>
         <ul class="ticks">
           <li>Las categorías que más usas salen primero.</li>
+          <li>¿Se te juntaron? Anota varios de una vez.</li>
           <li>Busca por nota, categoría o cuenta, sin importar tildes.</li>
-          <li>Anular no borra: el movimiento se puede restaurar.</li>
         </ul>
       </div>
       <div class="feature-art"><MovementsShot /></div>
@@ -85,32 +84,49 @@ const extras = [
 
     <section class="feature is-flip" aria-labelledby="feature-2">
       <div class="feature-copy">
-        <p class="scribble kicker" aria-hidden="true">cada cosa en su lugar</p>
-        <h2 id="feature-2">Cada moneda, en su sitio.</h2>
+        <p class="scribble kicker" aria-hidden="true">llega solo</p>
+        <h2 id="feature-2">Lo que avisa tu banco, casi anotado.</h2>
         <p>
-          Lempiras, dólares y euros viven en cuentas separadas y nunca se mezclan en un total. Marca
-          qué cuentas cuentan y cuáles no, y archiva las que ya no uses sin perder su historial.
+          Con un pequeño script en tu Gmail, los avisos de compra de tu banco caen en Por confirmar,
+          con su categoría sugerida. Tú decides cuáles se guardan.
         </p>
         <ul class="ticks">
-          <li>Efectivo, banco o tarjeta, cada uno con su icono.</li>
-          <li>Saldo inicial, también si es una deuda.</li>
+          <li>Lee avisos de BAC, Promerica, Ficohsa, Atlántida y Kash.</li>
+          <li>Te dice si algo parece repetido antes de guardarlo.</li>
+          <li>Pisto no entra a tu correo: solo recibe esos avisos.</li>
+        </ul>
+      </div>
+      <div class="feature-art"><NoticesShot /></div>
+    </section>
+
+    <section class="feature" aria-labelledby="feature-3">
+      <div class="feature-copy">
+        <p class="scribble kicker" aria-hidden="true">cada cosa en su lugar</p>
+        <h2 id="feature-3">Cada moneda, en su sitio.</h2>
+        <p>
+          Tus cuentas son tarjetas en una billetera. Lempiras, dólares y euros nunca se mezclan en
+          un total, y tú dices qué cuentas suman y cuáles van aparte.
+        </p>
+        <ul class="ticks">
+          <li>Efectivo, banco, cooperativa o tarjeta, con el color y el fondo que elijas.</li>
+          <li>Tu tarjeta de crédito dice cuánto debes.</li>
           <li>Oculta los saldos con un toque cuando alguien mira.</li>
         </ul>
       </div>
       <div class="feature-art"><AccountsShot /></div>
     </section>
 
-    <section class="feature" aria-labelledby="feature-3">
+    <section class="feature is-flip" aria-labelledby="feature-4">
       <div class="feature-copy">
         <p class="scribble kicker" aria-hidden="true">sin sustos a fin de mes</p>
-        <h2 id="feature-3">Tu mes, de un vistazo.</h2>
+        <h2 id="feature-4">Tu mes, de un vistazo.</h2>
         <p>
-          Compara lo que gastaste con el período anterior, mira en qué categorías se fue y toca una
-          para ver sus movimientos.
+          Mira cómo vas contra el mes pasado, día a día, y en qué se fue. Toca una categoría para
+          ver el detalle, nota por nota.
         </p>
         <ul class="ticks">
-          <li>Los últimos 7 o 30 días, este mes o el rango que quieras.</li>
-          <li>Las gráficas se pueden leer como tabla, sin depender del color.</li>
+          <li>Por semana, mes o año, o entre las fechas que quieras.</li>
+          <li>Repartido por categoría o por cuenta.</li>
           <li>Cifras exactas, sin redondeos raros.</li>
         </ul>
       </div>

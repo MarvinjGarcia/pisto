@@ -104,9 +104,38 @@ ${Object.entries(marks)
   .join('\n\n')}
 `;
 
+// Los accesorios de temporada, en capas con su propio color sobre la p. Van en su propio archivo
+// para que la web solo los descargue cuando hay una temporada puesta.
+const seasonLayers = (() => {
+  const file = readFileSync(new URL(`${KIT}/integration/web/brand-v3.generated.ts`, root), 'utf8');
+  const { seasons } = JSON.parse(file.slice(file.indexOf('{'), file.lastIndexOf('}') + 1));
+  for (const [id, layers] of Object.entries(seasons)) {
+    for (const { d, color } of layers) {
+      if (/[^MQLZ0-9.,\s-]/.test(d)) throw new Error(`Temporada ${id}: el trazo usa comandos que el lector no admite.`);
+      if (!/^#[0-9A-F]{6}$/i.test(color)) throw new Error(`Temporada ${id}: color inesperado (${color}).`);
+    }
+  }
+  return seasons;
+})();
+// Un decimal sobra: la p mide unas 400 unidades de alto y se dibuja a 32–52 px. Con tres pesaban casi el doble.
+const tenth = (d) => d.replace(/-?\d*\.\d+/g, (v) => String(Math.round(v * 10) / 10));
+const seasonsTs = `// GENERADO por tools/brand/build.mjs desde ${KIT}/integration/web. No editar a mano.
+// Accesorios de temporada sobre la p, de atrás hacia delante, con sus propios colores y relleno
+// par-impar. Están en coordenadas del isotipo; en el logotipo bajan \`wordmarkShift\`.
+
+export const wordmarkShift = 112
+
+export const seasonLayers: Record<string, readonly { d: string; color: string }[]> = {
+${Object.entries(seasonLayers)
+  .map(([id, layers]) => `  ${id}: [\n${layers.map(({ d, color }) => `    { color: '${color}', d: '${tenth(d.trim())}' },`).join('\n')}\n  ],`)
+  .join('\n')}
+}
+`;
+
 const outputs = [
   ['apps/mobile/lib/core/brand/brand_paths.g.dart', dart],
   ['apps/web/src/assets/brand.generated.ts', ts],
+  ['apps/web/src/assets/brandSeasons.generated.ts', seasonsTs],
 ];
 
 // ---------------------------------------------------------------- archivos del kit

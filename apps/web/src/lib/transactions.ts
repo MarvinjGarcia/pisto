@@ -62,6 +62,20 @@ export function listMovements(workspace: string, filters: MovementFilters, signa
     if (value !== undefined && value !== '') query.set(key, String(value))
   return apiRequest<MovementPage>(`${path(workspace)}?${query}`, { signal })
 }
+/** Las notas que ya se escribieron en movimientos de ese tipo y categoría, las más usadas primero. */
+export async function getNoteSuggestions(
+  workspace: string,
+  filters: { kind: string; categoryId?: string },
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const query = new URLSearchParams({ kind: filters.kind })
+  if (filters.categoryId) query.set('categoryId', filters.categoryId)
+  const data = await apiRequest<{ items: { note: string }[] }>(
+    `${path(workspace)}/note-suggestions?${query}`,
+    { signal },
+  )
+  return data.items.map((item) => item.note)
+}
 export function createMovement(
   workspace: string,
   data: MovementChanges & { operationId: string },

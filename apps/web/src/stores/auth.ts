@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { Session } from '@supabase/supabase-js'
+import type { Session } from '@supabase/auth-js'
 import { requireSupabase, supabase } from '../lib/supabase'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -54,6 +54,18 @@ export const useAuthStore = defineStore('auth', () => {
     if (error) throw error
   }
 
+  /** Con la sesión abierta: comprueba la actual antes de cambiarla. */
+  async function changePassword(current: string, next: string) {
+    await signIn(session.value?.user.email ?? '', current)
+    await updatePassword(next)
+  }
+
+  /** Cierra la cuenta en los otros teléfonos y navegadores; aquí sigue abierta. */
+  async function signOutOthers() {
+    const { error } = await requireSupabase().auth.signOut({ scope: 'others' })
+    if (error) throw error
+  }
+
   async function signOut() {
     const { error } = await requireSupabase().auth.signOut({ scope: 'local' })
     if (error) throw error
@@ -69,6 +81,8 @@ export const useAuthStore = defineStore('auth', () => {
     signUp,
     sendPasswordReset,
     updatePassword,
+    changePassword,
+    signOutOthers,
     signOut,
   }
 })

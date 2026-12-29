@@ -2,7 +2,7 @@
 // Control segmentado accesible: un grupo de botones de radio con aspecto de píldora. El
 // seleccionado va en tinta (no en amarillo: el amarillo es solo para actuar).
 defineProps<{
-  options: readonly { value: T; label: string }[]
+  options: readonly { value: T; label: string; detail?: string }[]
   modelValue: T
   label: string
   name: string
@@ -28,6 +28,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
         @change="emit('update:modelValue', option.value)"
       />
       {{ option.label }}
+      <small v-if="option.detail" class="tabular">{{ option.detail }}</small>
     </label>
   </fieldset>
 </template>

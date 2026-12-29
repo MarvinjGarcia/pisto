@@ -1,91 +1,112 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Eye, EyeOff } from '@lucide/vue'
 import { useRouter } from 'vue-router'
+import { ChevronDown, ChevronUp } from '@lucide/vue'
 import { listAccounts, type Account } from '../lib/accounts'
 import { listCategories, type Category } from '../lib/categories'
-import { apiDate, formatRange, formatWeekday } from '../lib/format'
+import { monthName } from '../lib/dateRanges'
+import { apiDate, formatDay, formatWeekday, startOfDay } from '../lib/format'
 import { formatAmount } from '../lib/money'
-import { listMovements, type Movement } from '../lib/transactions'
+import { dateBoundary, listMovements, type Movement } from '../lib/transactions'
 import {
   balanceOf,
-  categoriesFor,
   getBalanceSeries,
   getStatistics,
   lastBalance,
-  seriesFor,
   totalsFor,
   type BalanceSeries,
-  type CategoryTotal,
   type Statistics,
 } from '../lib/statistics'
+import {
+  defaultFront,
+  flowIn,
+  frontAccount,
+  lastAccount,
+  payingAccount,
+  saveFrontAccount,
+  type MoneyFlow,
+} from '../lib/wallet'
 import { useHideBalances } from '../composables/useHideBalances'
+import { useMovementDetail } from '../composables/useMovementDetail'
 import { useUiStore } from '../stores/ui'
-import { useProfile, useWorkspace } from '../modules/finance/workspace'
-import CategoryBreakdown from '../components/charts/CategoryBreakdown.vue'
-import DailyBars from '../components/charts/DailyBars.vue'
+import { useWorkspace } from '../modules/finance/workspace'
 import SparklineChart from '../components/charts/SparklineChart.vue'
-import StatTrio from '../components/charts/StatTrio.vue'
+import PendingBanner from '../components/inbox/PendingBanner.vue'
+import MovementDetail from '../components/MovementDetail.vue'
 import MovementRow from '../components/MovementRow.vue'
 import BalanceFigure from '../components/ui/BalanceFigure.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
+import HideBalancesButton from '../components/ui/HideBalancesButton.vue'
 import SegmentedControl from '../components/ui/SegmentedControl.vue'
+import WalletStack from '../components/wallet/WalletStack.vue'
+
+/** Cuántos movimientos de la cuenta de delante se enseñan. */
+const recentLimit = 8
 
 const workspace = useWorkspace()
-const profile = useProfile()
 const ui = useUiStore()
 const router = useRouter()
-const { hidden, toggle } = useHideBalances()
+const { hidden } = useHideBalances()
+const { detail, busy, correct, repeat, cancel, restore } = useMovementDetail(
+  () => workspace.value?.id,
+)
 const abort = new AbortController()
 
 const accounts = ref<Account[] | null>(null)
 const categories = ref<Category[]>([])
 const month = ref<Statistics | null>(null)
-const days = ref<Statistics | null>(null)
 const balance = ref<BalanceSeries | null>(null)
-const recent = ref<Movement[]>([])
 const currency = ref('')
+const frontId = ref('')
+const expanded = ref(false)
 const loading = ref(true)
 const error = ref('')
 const partial = ref(false)
 let request = 0
 
-const now = () => new Date()
-const today = () => {
-  const d = now()
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
-}
+const today = () => startOfDay(new Date())
 const monthStart = () => new Date(today().getFullYear(), today().getMonth(), 1)
 const thirtyDays = () => new Date(today().getFullYear(), today().getMonth(), today().getDate() - 29)
+/** «dic»: el mes, corto, para las tarjetas. */
+const shortMonth = computed(() => formatDay(monthStart()).replace(/^\d+\s/, ''))
 
-const greeting = computed(() => profile.value.name.split(/\s+/)[0] || workspace.value?.name || '')
-const included = computed(() => (accounts.value ?? []).filter((a) => a.include_in_total))
+const canWrite = computed(() => ['owner', 'admin', 'member'].includes(workspace.value?.role ?? ''))
 const totals = computed(() => {
   const result: Record<string, bigint> = {}
-  for (const account of included.value)
+  for (const account of (accounts.value ?? []).filter((a) => a.include_in_total))
     result[account.currency] = (result[account.currency] ?? 0n) + BigInt(account.balance_minor)
   return result
 })
 const codes = computed(() => Object.keys(totals.value).sort())
-const activeAccounts = computed(() => (accounts.value ?? []).filter((a) => !a.archived_at))
-const monthTotals = computed(() =>
-  month.value ? totalsFor(month.value, currency.value) : undefined,
-)
-const previous = computed(() =>
-  month.value?.previous?.totals.find((t) => t.currency === currency.value),
-)
-const daily = computed(() => (days.value ? seriesFor(days.value, currency.value) : []))
-const dailyTotal = computed(() => daily.value.reduce((sum, point) => sum + point.expense, 0n))
-const currencyBalance = computed(() =>
-  balance.value ? balanceOf(balance.value, currency.value) : undefined,
-)
-const expenseRows = computed(() =>
-  month.value ? categoriesFor(month.value, currency.value, 'expense') : [],
-)
+const wallet = computed(() => (accounts.value ?? []).filter((a) => !a.archived_at))
+const accountById = computed(() => new Map((accounts.value ?? []).map((a) => [a.id, a])))
 const categoryById = computed(() => new Map(categories.value.map((c) => [c.id, c])))
-const delta = computed(() => {
-  const series = currencyBalance.value
-  return series ? lastBalance(series) - series.start : null
+/** Archivadas que siguen sumando: el mazo abierto las nombra para que el total cuadre. */
+const archived = computed(() =>
+  (accounts.value ?? []).filter(
+    (a) =>
+      a.archived_at &&
+      a.include_in_total &&
+      a.currency === currency.value &&
+      BigInt(a.balance_minor) !== 0n,
+  ),
+)
+const front = computed(
+  () =>
+    wallet.value.find((a) => a.id === frontId.value) ??
+    defaultFront(wallet.value, workspace.value?.base_currency ?? ''),
+)
+
+/** Lo que te queda del mes; con los saldos ocultos, o sin movimientos, no se dice. */
+const monthLeft = computed(() => {
+  const row = month.value ? totalsFor(month.value, currency.value) : undefined
+  if (!row || hidden.value || (row.income === 0n && row.expense === 0n)) return null
+  const left = row.income - row.expense
+  const amount = formatAmount(left < 0n ? -left : left, currency.value)
+  const name = monthName(monthStart())
+  return left < 0n
+    ? { over: true, text: `Te pasaste ${amount} en ${name}` }
+    : { over: false, text: `Te quedan ${amount} de ${name}` }
 })
 
 async function optional<T>(load: () => Promise<T>): Promise<T | null> {
@@ -103,59 +124,121 @@ async function load(silent = false) {
   loading.value = true
   if (!silent) error.value = ''
   const to = apiDate(today())
+  // Todo se pide a la vez y cada cosa sale en cuanto llega; solo las cuentas pueden hacer fallar la
+  // pantalla.
+  const extras = Promise.all([
+    optional(() => listCategories(ws, abort.signal, 'all')),
+    optional(() =>
+      getStatistics(ws, { from: apiDate(monthStart()), to, granularity: 'month' }, abort.signal),
+    ),
+    optional(() =>
+      getBalanceSeries(ws, { from: apiDate(thirtyDays()), to, granularity: 'day' }, abort.signal),
+    ),
+  ])
   try {
-    // Todo se pide a la vez; solo las cuentas pueden hacer fallar la pantalla.
-    const accountsRequest = listAccounts(ws, abort.signal, 'all')
-    const [cats, monthStats, dayStats, series, page] = await Promise.all([
-      optional(() => listCategories(ws, abort.signal, 'all')),
-      optional(() =>
-        getStatistics(
-          ws,
-          { from: apiDate(monthStart()), to, granularity: 'month', compare: 'previous' },
-          abort.signal,
-        ),
-      ),
-      optional(() =>
-        getStatistics(ws, { from: apiDate(thirtyDays()), to, granularity: 'day' }, abort.signal),
-      ),
-      optional(() =>
-        getBalanceSeries(ws, { from: apiDate(thirtyDays()), to, granularity: 'day' }, abort.signal),
-      ),
-      optional(() => listMovements(ws, { offset: 0, limit: 5 }, abort.signal)),
-    ])
-    const list = await accountsRequest
+    const list = await listAccounts(ws, abort.signal, 'all')
     if (id !== request) return
     accounts.value = list
-    categories.value = cats ?? []
-    month.value = monthStats
-    days.value = dayStats
-    balance.value = series
-    recent.value = page?.items ?? []
-    partial.value = !monthStats || !dayStats || !series
+    const base = workspace.value?.base_currency ?? ''
     if (!codes.value.includes(currency.value))
-      currency.value = codes.value.includes(workspace.value?.base_currency ?? '')
-        ? (workspace.value?.base_currency ?? '')
-        : (codes.value[0] ?? '')
+      currency.value = codes.value.includes(base) ? base : (codes.value[0] ?? base)
+    if (!frontId.value) frontId.value = frontAccount(ws)
     error.value = ''
   } catch (cause) {
     if (!abort.signal.aborted && id === request && !(silent && accounts.value))
-      error.value = cause instanceof Error ? cause.message : 'No pudimos cargar el resumen.'
+      error.value = cause instanceof Error ? cause.message : 'No pudimos cargar tus cuentas.'
   } finally {
     if (id === request) loading.value = false
   }
+  const [cats, monthStats, series] = await extras
+  if (id !== request) return
+  categories.value = cats ?? categories.value
+  month.value = monthStats
+  balance.value = series
+  partial.value = !monthStats || !series
 }
 
-function openCategory(row: CategoryTotal) {
-  void router.push({
-    path: '/dashboard/transactions',
-    query: {
-      kind: 'expense',
-      categoryId: row.id ?? undefined,
-      from: apiDate(monthStart()),
-      to: apiDate(today()),
-    },
-  })
+// ------------------------------------------------------------------ la cuenta de delante
+interface FrontData {
+  items: Movement[]
+  total: number
+  flow?: MoneyFlow
 }
+/** Lo ya pedido de cada cuenta, para que volver a una sea al instante. */
+const seen = ref(new Map<string, FrontData>())
+const frontFailed = ref(false)
+let frontRequest = 0
+const frontData = computed(() => (front.value ? seen.value.get(front.value.id) : undefined))
+
+async function loadFront(account: Account) {
+  const ws = workspace.value?.id
+  if (!ws) return
+  const id = ++frontRequest
+  frontFailed.value = false
+  const [page, flow] = await Promise.all([
+    optional(() => listMovements(ws, { limit: recentLimit, accountId: account.id }, abort.signal)),
+    optional(() =>
+      listMovements(
+        ws,
+        {
+          limit: 1,
+          accountId: account.id,
+          from: dateBoundary(apiDate(monthStart())),
+          includeCancelled: false,
+        },
+        abort.signal,
+      ),
+    ),
+  ])
+  if (page)
+    seen.value.set(account.id, {
+      items: page.items,
+      total: page.total,
+      flow: flow ? flowIn(flow.summary, account.currency) : undefined,
+    })
+  if (id === frontRequest) frontFailed.value = !page && !abort.signal.aborted
+}
+watch(
+  () => front.value?.id,
+  () => {
+    frontFailed.value = false
+    if (front.value && !frontData.value) void loadFront(front.value)
+  },
+)
+
+function select(id: string) {
+  frontId.value = id
+  if (workspace.value) saveFrontAccount(workspace.value.id, id)
+}
+
+// ------------------------------------------------------------------ el atajo de la tarjeta
+/**
+ * Una tarjeta de crédito con deuda se paga. Con los saldos ocultos se ofrece siempre: que cambiara
+ * diría si debes algo.
+ */
+const pays = (account: Account) =>
+  account.kind === 'credit' && (BigInt(account.balance_minor) < 0n || hidden.value)
+const action = computed(() =>
+  front.value && canWrite.value && payingAccount(wallet.value, front.value)
+    ? pays(front.value)
+      ? 'Pagar'
+      : 'Transferir'
+    : undefined,
+)
+function act(account: Account) {
+  if (!pays(account)) return ui.startMovement({ kind: 'transfer', accountId: account.id })
+  const from = payingAccount(wallet.value, account, lastAccount(workspace.value?.id ?? ''))
+  if (from) ui.startMovement({ kind: 'transfer', accountId: from.id, destinationId: account.id })
+}
+
+// ------------------------------------------------------------------ la línea de 30 días
+const currencyBalance = computed(() =>
+  balance.value ? balanceOf(balance.value, currency.value) : undefined,
+)
+const delta = computed(() => {
+  const series = currencyBalance.value
+  return series ? lastBalance(series) - series.start : null
+})
 const money = (value: bigint) => (hidden.value ? '••••' : formatAmount(value, currency.value))
 const trendLabel = computed(() => {
   const series = currencyBalance.value
@@ -168,181 +251,236 @@ const sparkAt = (i: number) => {
   const point = currencyBalance.value?.points[i]
   return point ? `${formatWeekday(point.period)} · ${money(point.balance)}` : ''
 }
-const dailyAt = (i: number) => {
-  const point = daily.value[i]
-  return point ? `${formatWeekday(point.period)} · ${money(point.expense)}` : ''
-}
 
 onMounted(() => void load())
 onUnmounted(() => abort.abort())
 watch(
   () => ui.dataVersion,
-  () => void load(true),
+  () => {
+    void load(true)
+    // Lo que se ve se actualiza en su sitio; lo de las demás se vuelve a pedir al traerlas.
+    const current = front.value
+    for (const id of seen.value.keys()) if (id !== current?.id) seen.value.delete(id)
+    if (current) void loadFront(current)
+  },
 )
 </script>
 
 <template>
   <section class="page home">
-    <header class="page-head">
-      <h1>{{ greeting ? `Hola, ${greeting}` : 'Inicio' }}</h1>
-      <div class="page-tools">
-        <button
-          type="button"
-          class="icon-button"
-          :aria-label="hidden ? 'Mostrar saldos' : 'Ocultar saldos'"
-          :aria-pressed="hidden"
-          @click="toggle"
-        >
-          <component :is="hidden ? EyeOff : Eye" :size="20" aria-hidden="true" />
-        </button>
-      </div>
-    </header>
+    <h1 class="visually-hidden">Billetera</h1>
 
     <div
       v-if="loading && !accounts"
-      class="skeleton-stack"
+      class="home-grid"
       role="status"
-      aria-label="Cargando tu resumen"
+      aria-label="Cargando tu billetera"
     >
-      <span class="skeleton" style="width: 90px; height: 14px" />
-      <span class="skeleton" style="width: 260px; height: 56px; border-radius: 12px" />
-      <span class="skeleton" style="width: 180px; height: 16px" />
-      <span class="skeleton" style="width: 100%; height: 72px; border-radius: 12px" />
+      <div class="home-column">
+        <div class="skeleton-stack">
+          <span class="skeleton" style="width: 110px; height: 14px" />
+          <span class="skeleton" style="width: 260px; height: 50px; border-radius: 12px" />
+        </div>
+        <span class="skeleton wallet-skeleton" />
+      </div>
+      <div class="home-column">
+        <div class="skeleton-list" aria-hidden="true">
+          <div v-for="n in 5" :key="n" class="skeleton-row">
+            <span class="skeleton" style="width: 40px; height: 40px" />
+            <span class="skeleton-lines">
+              <span
+                class="skeleton"
+                :style="{ width: `${120 + (n % 3) * 40}px`, height: '14px' }"
+              />
+              <span class="skeleton" :style="{ width: `${80 + (n % 2) * 40}px`, height: '10px' }" />
+            </span>
+          </div>
+        </div>
+      </div>
     </div>
     <div v-else-if="error || !accounts" class="notice-error" role="alert">
       <p>{{ error || 'No pudimos cargar los saldos.' }}</p>
       <button type="button" class="btn btn-outline btn-small" @click="load()">Reintentar</button>
     </div>
 
-    <template v-else>
-      <EmptyState
-        v-if="!currency"
-        title="Aún no tienes cuentas en este espacio."
-        message="Crea tu primera cuenta (efectivo, banco o tarjeta) y empieza a registrar tu dinero."
+    <EmptyState
+      v-else-if="!front"
+      title="Aún no tienes cuentas en este espacio."
+      :message="
+        canWrite
+          ? 'Crea tu primera cuenta (efectivo, banco o tarjeta) y empieza a registrar tu dinero.'
+          : 'Cuando alguien cree una cuenta en este espacio, la verás aquí.'
+      "
+    >
+      <RouterLink
+        v-if="canWrite"
+        class="btn btn-primary"
+        :to="{ path: '/dashboard/accounts', query: { create: '1' } }"
+        >Crear mi primera cuenta</RouterLink
       >
-        <RouterLink class="btn btn-primary" to="/dashboard/accounts">Ir a Cuentas</RouterLink>
-      </EmptyState>
+    </EmptyState>
 
-      <template v-else>
-        <div class="home-grid">
-          <section class="home-main" aria-labelledby="balance-title">
-            <h2 id="balance-title" class="muted small">Saldo total</h2>
+    <!-- La billetera a un lado y sus movimientos al otro; en pantallas angostas, uno tras otro, con la
+         línea de 30 días al final. -->
+    <div v-else class="home-grid">
+      <div class="home-column">
+        <header class="home-total">
+          <div class="home-total-head">
+            <p class="muted">Tienes en total</p>
+            <SegmentedControl
+              v-if="codes.length > 1"
+              v-model="currency"
+              name="currency"
+              label="Moneda"
+              :options="codes.map((code) => ({ value: code, label: code }))"
+            />
+            <HideBalancesButton />
+          </div>
+          <RouterLink class="home-figure" to="/dashboard/accounts" title="Ver tus cuentas">
             <BalanceFigure :minor="totals[currency] ?? 0n" :currency="currency" :hidden="hidden" />
-            <div class="balance-row">
-              <p
-                v-if="delta !== null"
-                class="balance-delta tabular"
-                :class="{ 'is-up': delta > 0n && !hidden }"
-              >
-                <template v-if="delta === 0n">Sin cambios en 30 días</template>
-                <template v-else
-                  >{{ delta > 0n ? '↑' : '↓' }}
-                  {{ hidden ? '••••' : formatAmount(delta < 0n ? -delta : delta, currency) }} en 30
-                  días</template
-                >
-              </p>
-              <SegmentedControl
-                v-if="codes.length > 1"
-                v-model="currency"
-                name="currency"
-                label="Moneda"
-                :options="codes.map((code) => ({ value: code, label: code }))"
+          </RouterLink>
+          <Transition name="month-pill">
+            <RouterLink
+              v-if="monthLeft"
+              class="month-pill tabular"
+              :class="{ 'is-over': monthLeft.over }"
+              to="/dashboard/statistics"
+            >
+              <component
+                :is="monthLeft.over ? ChevronDown : ChevronUp"
+                :size="16"
+                aria-hidden="true"
               />
-            </div>
-            <SparklineChart
-              v-if="sparkValues.length > 1"
-              :values="sparkValues"
-              :caption="'Saldo de los últimos 30 días'"
-              :caption-at="sparkAt"
-              :label="trendLabel"
-            />
-            <p v-if="partial" class="muted small">
-              No pudimos cargar todas las gráficas.
-              <button type="button" class="btn btn-ghost btn-small" @click="load()">
-                Reintentar
-              </button>
+              {{ monthLeft.text }}
+            </RouterLink>
+          </Transition>
+        </header>
+
+        <WalletStack
+          v-model:expanded="expanded"
+          :accounts="wallet"
+          :front="front.id"
+          :currency="currency"
+          :hidden="hidden"
+          :month="shortMonth"
+          :flow="frontData?.flow"
+          :action="action"
+          :archived="archived"
+          :can-create="canWrite"
+          @select="select"
+          @open="router.push(`/dashboard/accounts/${front.id}`)"
+          @act="act"
+        />
+
+        <section
+          v-if="sparkValues.length > 1 || partial"
+          class="card home-trend"
+          aria-labelledby="trend-title"
+        >
+          <div class="section-head">
+            <h2 id="trend-title">Tu saldo en 30 días</h2>
+            <p
+              v-if="delta !== null"
+              class="balance-delta tabular small"
+              :class="{ 'is-up': delta > 0n && !hidden }"
+            >
+              <template v-if="delta === 0n">Sin cambios</template>
+              <template v-else
+                >{{ hidden ? '' : delta > 0n ? '↑ ' : '↓ '
+                }}{{ money(delta < 0n ? -delta : delta) }}</template
+              >
             </p>
-          </section>
-
-          <section v-if="monthTotals" class="home-side" aria-labelledby="month-title">
-            <div class="section-head">
-              <h2 id="month-title">Este mes</h2>
-              <span class="muted small">{{ formatRange(monthStart(), today()) }}</span>
-            </div>
-            <StatTrio
-              :totals="monthTotals"
-              :previous="previous"
-              :currency="currency"
-              :hidden="hidden"
-            />
-          </section>
-        </div>
-
-        <div class="home-grid">
-          <section v-if="daily.length && dailyTotal > 0n" aria-labelledby="daily-title">
-            <div class="section-head">
-              <h2 id="daily-title">Gasto diario</h2>
-              <span class="muted small">Últimos 30 días</span>
-            </div>
-            <DailyBars
-              :values="daily.map((p) => p.expense)"
-              :caption="`${money(dailyTotal)} en gastos`"
-              :caption-at="dailyAt"
-              :label="`Gasto diario de los últimos 30 días, ${money(dailyTotal)} en total`"
-            />
-          </section>
-          <section v-if="expenseRows.length" aria-labelledby="cats-title">
-            <div class="section-head">
-              <h2 id="cats-title">En qué gastas</h2>
-              <span class="muted small">Este mes</span>
-            </div>
-            <CategoryBreakdown
-              :rows="expenseRows"
-              :currency="currency"
-              kind="expense"
-              compact
-              @select="openCategory"
-            />
-          </section>
-        </div>
-
-        <section v-if="activeAccounts.length" aria-labelledby="accounts-title">
-          <div class="section-head">
-            <h2 id="accounts-title">Cuentas</h2>
-            <RouterLink class="btn btn-ghost btn-small" to="/dashboard/accounts"
-              >Ver todas</RouterLink
-            >
           </div>
-          <ul class="account-strip">
-            <li v-for="account in activeAccounts" :key="account.id">
-              <span class="muted small">{{ account.name }}</span>
-              <strong class="tabular">{{
-                hidden ? '••••' : formatAmount(account.balance_minor, account.currency)
-              }}</strong>
-            </li>
-          </ul>
+          <SparklineChart
+            v-if="sparkValues.length > 1"
+            :values="sparkValues"
+            :caption="`${formatWeekday(thirtyDays())} – hoy`"
+            :caption-at="sparkAt"
+            :label="trendLabel"
+          />
+          <p v-if="partial" class="muted small">
+            No pudimos cargar todo el resumen.
+            <button type="button" class="btn btn-ghost btn-small" @click="load(true)">
+              Reintentar
+            </button>
+          </p>
         </section>
+      </div>
 
-        <section v-if="recent.length" aria-labelledby="recent-title">
-          <div class="section-head">
-            <h2 id="recent-title">Últimos movimientos</h2>
-            <RouterLink class="btn btn-ghost btn-small" to="/dashboard/transactions"
-              >Ver todos</RouterLink
-            >
-          </div>
-          <ul class="movement-list">
-            <li v-for="movement in recent" :key="movement.id">
+      <section class="home-column home-recent" aria-labelledby="recent-title">
+        <PendingBanner class="home-pending" />
+        <div class="section-head">
+          <h2 id="recent-title">Últimos movimientos</h2>
+          <RouterLink
+            v-if="frontData && frontData.total > 0"
+            class="btn btn-ghost btn-small"
+            :to="{ path: '/dashboard/transactions', query: { accountId: front.id } }"
+            :aria-label="`Ver los ${frontData.total} movimientos de ${front.name}`"
+            >{{ frontData.total > 1 ? `Ver los ${frontData.total}` : 'Ver' }}</RouterLink
+          >
+        </div>
+        <p class="muted small home-recent-of">{{ front.name }}</p>
+        <Transition name="recent" mode="out-in">
+          <ul
+            v-if="frontData && frontData.items.length"
+            :key="front.id"
+            class="movement-list"
+            :aria-label="`Últimos movimientos de ${front.name}`"
+          >
+            <li v-for="movement in frontData.items" :key="movement.id">
               <MovementRow
                 :movement="movement"
                 :category="
                   movement.category_id ? categoryById.get(movement.category_id) : undefined
                 "
-                @open="router.push('/dashboard/transactions')"
+                :accounts="accountById"
+                without-account
+                :hidden="hidden"
+                @open="detail = movement"
               />
             </li>
           </ul>
-        </section>
-      </template>
-    </template>
+          <p v-else-if="frontData" :key="`${front.id}-none`" class="card muted home-none">
+            Aún no hay movimientos en esta cuenta.
+          </p>
+          <p v-else-if="frontFailed" key="failed" class="card muted home-none" role="alert">
+            No pudimos cargar los movimientos.
+            <button type="button" class="btn btn-ghost btn-small" @click="loadFront(front)">
+              Reintentar
+            </button>
+          </p>
+          <div v-else key="wait" class="skeleton-list" role="status" aria-label="Cargando">
+            <div v-for="n in 4" :key="n" class="skeleton-row" aria-hidden="true">
+              <span class="skeleton" style="width: 40px; height: 40px" />
+              <span class="skeleton-lines">
+                <span
+                  class="skeleton"
+                  :style="{ width: `${110 + (n % 3) * 40}px`, height: '14px' }"
+                />
+                <span
+                  class="skeleton"
+                  :style="{ width: `${70 + (n % 2) * 40}px`, height: '10px' }"
+                />
+              </span>
+            </div>
+          </div>
+        </Transition>
+      </section>
+    </div>
+
+    <MovementDetail
+      :movement="detail"
+      :category="detail?.category_id ? categoryById.get(detail.category_id) : undefined"
+      :accounts="accountById"
+      :can-write="canWrite"
+      :workspace-id="workspace?.id ?? ''"
+      :busy="busy"
+      @close="detail = null"
+      @correct="detail && correct(detail)"
+      @repeat="detail && repeat(detail)"
+      @cancel="detail && cancel(detail)"
+      @restore="detail && restore(detail)"
+      @filter="(query) => router.push({ path: '/dashboard/transactions', query })"
+    />
   </section>
 </template>

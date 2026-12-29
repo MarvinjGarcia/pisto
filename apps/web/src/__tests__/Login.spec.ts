@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import LoginView from '../views/LoginView.vue'
 
@@ -34,6 +35,7 @@ const fill = async (email = 'test@example.com', password = 'password123') => {
 describe('Acceso', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    setActivePinia(createPinia())
   })
   afterEach(() => {
     wrapper?.unmount()

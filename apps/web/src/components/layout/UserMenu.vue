@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, LogOut, Monitor, Moon, Settings, Sun } from '@lucide/vue'
+import { Check, LogOut, Monitor, Moon, Palette, Settings, Sun } from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -19,16 +19,14 @@ import { useThemeStore } from '../../stores/theme'
 const props = defineProps<{
   name: string
   email: string
-  workspaces: { id: string; name: string; base_currency: string }[]
-  selected: string
   signingOut?: boolean
 }>()
-const emit = defineEmits<{ select: [id: string]; signOut: [] }>()
+const emit = defineEmits<{ signOut: [] }>()
 const router = useRouter()
 const theme = useThemeStore()
 theme.initialize()
 const initial = computed(() => (props.name || props.email || '?').trim().charAt(0).toUpperCase())
-const themes = [
+const modes = [
   { value: 'system', label: 'Sistema', icon: Monitor },
   { value: 'light', label: 'Claro', icon: Sun },
   { value: 'dark', label: 'Oscuro', icon: Moon },
@@ -47,34 +45,11 @@ const themes = [
           <span>{{ email }}</span>
         </DropdownMenuLabel>
 
-        <template v-if="workspaces.length > 1">
-          <DropdownMenuSeparator class="menu-separator" />
-          <DropdownMenuLabel class="menu-heading">Espacio</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            :model-value="selected"
-            @update:model-value="(value) => emit('select', String(value))"
-          >
-            <DropdownMenuRadioItem
-              v-for="space in workspaces"
-              :key="space.id"
-              :value="space.id"
-              class="menu-item"
-            >
-              <span class="menu-icon">
-                <DropdownMenuItemIndicator
-                  ><Check :size="16" aria-hidden="true"
-                /></DropdownMenuItemIndicator>
-              </span>
-              {{ space.name }} · {{ space.base_currency }}
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </template>
-
         <DropdownMenuSeparator class="menu-separator" />
-        <DropdownMenuLabel class="menu-heading">Tema</DropdownMenuLabel>
+        <DropdownMenuLabel class="menu-heading">Modo</DropdownMenuLabel>
         <DropdownMenuRadioGroup v-model="theme.preference">
           <DropdownMenuRadioItem
-            v-for="option in themes"
+            v-for="option in modes"
             :key="option.value"
             :value="option.value"
             class="menu-item"
@@ -88,6 +63,11 @@ const themes = [
             {{ option.label }}
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
+
+        <DropdownMenuItem class="menu-item" @select="router.push('/dashboard/settings#apariencia')">
+          <span class="menu-icon"><Palette :size="16" aria-hidden="true" /></span>
+          Tema y temporada
+        </DropdownMenuItem>
 
         <DropdownMenuSeparator class="menu-separator" />
         <DropdownMenuItem class="menu-item" @select="router.push('/dashboard/settings')">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, ChevronDown, Layers, Plus, Settings2 } from '@lucide/vue'
+import { Check, ChevronDown, Plus, Settings2 } from '@lucide/vue'
 import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
@@ -10,19 +10,23 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from 'reka-ui'
+import { useSpaceStyles } from '../../lib/spaceStyle'
+import SpaceMark from '../SpaceMark.vue'
+
 const props = defineProps<{
   spaces: { id: string; name: string; base_currency: string }[]
   selected: string
   disabled: boolean
 }>()
 defineEmits<{ select: [id: string] }>()
+const styles = useSpaceStyles()
 const active = computed(() => props.spaces.find((s) => s.id === props.selected))
 </script>
 
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger class="workspace-trigger" aria-label="Espacio activo" :disabled="disabled">
-      <span class="workspace-mark"><Layers :size="18" aria-hidden="true" /></span>
+      <SpaceMark v-if="active" :look="styles.look(active, spaces)" :size="32" />
       <span class="workspace-trigger-copy"
         ><span class="workspace-caption">Espacio activo</span
         ><strong>{{ active?.name ?? 'Sin espacios' }}</strong></span
@@ -47,12 +51,12 @@ const active = computed(() => props.spaces.find((s) => s.id === props.selected))
             :disabled="disabled"
             @select="$emit('select', space.id)"
           >
-            <span class="workspace-mark"><Layers :size="17" aria-hidden="true" /></span>
+            <SpaceMark :look="styles.look(space, spaces)" :size="36" />
             <span class="workspace-option-copy"
               ><strong>{{ space.name }}</strong
               ><span
                 >{{ space.base_currency }} ·
-                {{ space.id === selected ? 'Espacio activo' : 'Cambiar a este espacio' }}</span
+                {{ space.id === selected ? 'En uso' : 'Cambiar a este espacio' }}</span
               ></span
             >
             <Check v-if="space.id === selected" :size="18" aria-label="Seleccionado" />
@@ -60,7 +64,7 @@ const active = computed(() => props.spaces.find((s) => s.id === props.selected))
         </div>
         <DropdownMenuSeparator class="menu-separator" />
         <DropdownMenuItem class="menu-item" :disabled="disabled" @select="$emit('select', 'create')"
-          ><Plus :size="18" aria-hidden="true" />Crear espacio</DropdownMenuItem
+          ><Plus :size="18" aria-hidden="true" />Nuevo espacio</DropdownMenuItem
         >
         <DropdownMenuItem class="menu-item" :disabled="disabled" @select="$emit('select', 'manage')"
           ><Settings2 :size="18" aria-hidden="true" />Gestionar espacios</DropdownMenuItem
@@ -77,9 +81,9 @@ const active = computed(() => props.spaces.find((s) => s.id === props.selected))
   gap: 0.65rem;
   min-height: 48px;
   max-width: min(24rem, 100%);
-  padding: 0.4rem 0.7rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  padding: 0.4rem 0.9rem 0.4rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-pill);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
@@ -89,23 +93,9 @@ const active = computed(() => props.spaces.find((s) => s.id === props.selected))
 .workspace-trigger[data-state='open'] {
   background: var(--color-surface-muted);
 }
-.workspace-trigger:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 3px;
-}
 .workspace-trigger:disabled {
   opacity: 0.5;
   cursor: wait;
-}
-.workspace-mark {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--color-active);
-  color: var(--color-accent);
 }
 .workspace-trigger-copy {
   display: grid;
@@ -164,7 +154,19 @@ const active = computed(() => props.spaces.find((s) => s.id === props.selected))
     display: none;
   }
   .workspace-trigger {
-    gap: 0.4rem;
+    gap: 0.5rem;
+    min-height: 44px;
+  }
+}
+@media (max-width: 379px) {
+  .workspace-trigger .space-mark {
+    display: none;
+  }
+  .workspace-trigger {
+    padding-inline: 0.8rem 0.6rem;
+  }
+  .workspace-trigger-copy strong {
+    font-size: 0.8rem;
   }
 }
 </style>

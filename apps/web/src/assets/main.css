@@ -3,5 +3,10 @@
 @import './layout.css';
 @import './components.css';
 @import './charts.css';
+@import './statistics.css';
+@import './wallet.css';
+@import './movements.css';
+@import './entry.css';
+@import './inbox.css';
 @import './manage.css';
 @import './public.css';

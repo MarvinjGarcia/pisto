@@ -1,24 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Check, Search } from '@lucide/vue'
 import type { Category, CategoryChanges, CategoryKind } from '../lib/categories'
-import {
-  categoryIcon,
-  categoryIconCatalog,
-  categoryIconGroups,
-  genericCategoryIcon,
-} from '../lib/categoryIcons'
-import {
-  categoryPalette,
-  defaultCategoryColor,
-  isHexColor,
-  paletteName,
-} from '../lib/categoryPalette'
-import { foldText } from '../lib/search'
+import { categoryIcon, genericCategoryIcon } from '../lib/categoryIcons'
+import { categoryPalette, defaultCategoryColor, isHexColor } from '../lib/categoryPalette'
+import { categoryNamed } from '../lib/categoryRules'
+import { suggestCategory } from '../lib/categorySuggestions'
+import { useConfirm } from '../stores/confirm'
 import CategoryDot from './CategoryDot.vue'
-import SegmentedControl from './ui/SegmentedControl.vue'
+import IconChoices from './categories/IconChoices.vue'
+import ColorSwatches from './ui/ColorSwatches.vue'
 import SideSheet from './ui/SideSheet.vue'
 
+// Crear o editar una categoría. El nombre de una nueva propone su icono y su color hasta que se elige uno
+// a mano, y si ya hay una igual se dice: la archivada se puede recuperar con su historial.
 export type CategoryDraft = CategoryChanges & { kind: CategoryKind }
 
 const props = defineProps<{
@@ -27,10 +21,25 @@ const props = defineProps<{
   category: Category | null
   /** Tipo con el que empieza una categoría nueva (el de la pestaña que se está viendo). */
   initialKind: CategoryKind
+  /** Desde un movimiento el tipo ya está decidido. */
+  fixedKind?: boolean
+  /** Lo que se buscaba y no existía: con eso empieza la nueva. */
+  initialName?: string
+  /** Todas las del espacio, también las archivadas: para avisar si ya hay una igual. */
+  existing: Category[]
+  stacked?: boolean
   busy: boolean
+  /** Se pidió crearla y no se sabe si llegó: solo se puede repetir lo mismo. */
+  unsure?: boolean
   error?: string
 }>()
-const emit = defineEmits<{ 'update:open': [value: boolean]; save: [data: CategoryDraft] }>()
+const emit = defineEmits<{
+  'update:open': [value: boolean]
+  save: [data: CategoryDraft]
+  /** La archivada que ya se llamaba así, en vez de otra igual. */
+  restore: [category: Category]
+}>()
+const confirm = useConfirm()
 
 const kinds = [
   { value: 'expense', label: 'Gasto' },
@@ -40,47 +49,79 @@ const name = ref('')
 const kind = ref<CategoryKind>('expense')
 const color = ref(defaultCategoryColor)
 const icon = ref(genericCategoryIcon)
-const search = ref('')
+/** Se eligió icono o color a mano: el nombre deja de proponerlos. */
+const chosen = ref(false)
 const problem = ref('')
-const editing = computed(() => props.category !== null)
+const first = ref({ name: '', color: '', icon: '' })
+
+const creating = computed(() => props.category === null)
+const locked = computed(() => props.busy || !!props.unsure)
+const dirty = computed(
+  () =>
+    name.value.trim() !== first.value.name.trim() ||
+    (creating.value
+      ? chosen.value
+      : icon.value !== first.value.icon || color.value !== first.value.color),
+)
+/** La que se está creando puede haber llegado ya: no es «otra igual». */
+const twin = computed(() =>
+  props.unsure || (!creating.value && !dirty.value)
+    ? undefined
+    : categoryNamed(name.value, kind.value, props.existing, props.category?.id),
+)
 
 watch(
   () => props.open,
   (open) => {
     if (!open) return
-    name.value = props.category?.name ?? ''
+    name.value = props.category?.name ?? props.initialName ?? ''
     kind.value = props.category?.kind ?? props.initialKind
     color.value = isHexColor(props.category?.color)
       ? props.category.color.toLowerCase()
       : defaultCategoryColor
     icon.value = categoryIcon(props.category?.icon).id
-    search.value = ''
+    chosen.value = false
     problem.value = ''
+    first.value = { name: name.value, color: color.value, icon: icon.value }
+    suggest()
   },
   { immediate: true },
 )
+function suggest() {
+  if (!creating.value || chosen.value) return
+  const guess = suggestCategory(name.value, kind.value)
+  icon.value = guess?.icon ?? genericCategoryIcon
+  color.value = guess?.color ?? defaultCategoryColor
+}
+function setKind(value: CategoryKind) {
+  kind.value = value
+  suggest()
+}
 
-// Un color que no es de la paleta (de una categoría antigua) se conserva como una opción más.
-const colors = computed(() =>
-  categoryPalette.some((c) => c.hex === color.value)
-    ? categoryPalette
-    : [{ hex: color.value, name: 'Actual' }, ...categoryPalette],
-)
-const matches = computed(() => {
-  const query = foldText(search.value.trim())
-  return categoryIconCatalog.filter(
-    (item) => !query || foldText(`${item.label} ${item.group} ${item.keywords}`).includes(query),
+function onAutoFocus(event: Event) {
+  if (!creating.value) return
+  event.preventDefault()
+  document.getElementById('category-name')?.focus()
+}
+async function close() {
+  if (props.busy) return
+  if (
+    (props.unsure || dirty.value) &&
+    !(await confirm({
+      title: props.unsure ? '¿Salir sin confirmar?' : '¿Salir sin guardar?',
+      message: props.unsure
+        ? `No sabemos si «${name.value.trim()}» llegó a crearse. Mírala en la lista antes de crearla otra vez.`
+        : creating.value
+          ? 'La categoría aún no se ha creado.'
+          : `Los cambios de «${props.category!.name}» no se han guardado.`,
+      confirmLabel: props.unsure ? 'Salir' : 'Descartar',
+      cancelLabel: 'Seguir aquí',
+      tone: 'danger',
+    }))
   )
-})
-const sections = computed(() =>
-  search.value.trim()
-    ? [{ title: '', icons: matches.value }]
-    : categoryIconGroups.map((group) => ({
-        title: group,
-        icons: categoryIconCatalog.filter((item) => item.group === group),
-      })),
-)
-
+    return
+  emit('update:open', false)
+}
 function submit() {
   if (props.busy) return
   if (!name.value.trim()) {
@@ -88,7 +129,8 @@ function submit() {
     document.getElementById('category-name')?.focus()
     return
   }
-  problem.value = ''
+  // Sin cambios no hay nada que guardar.
+  if (!creating.value && !dirty.value) return emit('update:open', false)
   emit('save', { name: name.value.trim(), kind: kind.value, color: color.value, icon: icon.value })
 }
 </script>
@@ -96,128 +138,106 @@ function submit() {
 <template>
   <SideSheet
     :open="open"
-    :title="editing ? 'Editar categoría' : 'Nueva categoría'"
-    description="Nombre, tipo, color e icono de la categoría."
-    @update:open="(value) => emit('update:open', value)"
+    :title="creating ? 'Nueva categoría' : 'Editar categoría'"
+    description="Nombre, tipo, icono y color de la categoría."
+    :stacked="stacked"
+    @update:open="(value) => !value && close()"
+    @auto-focus="onAutoFocus"
   >
-    <form class="movement-form" novalidate @submit.prevent="submit">
-      <div class="category-preview">
-        <CategoryDot :icon="icon" :color="color" :size="48" />
-        <strong>{{ name.trim() || 'Vista previa' }}</strong>
+    <form class="movement-form" novalidate @submit.prevent.stop="submit">
+      <div class="category-name">
+        <CategoryDot :icon="icon" :color="color" :name="name.trim() || '?'" :size="56" />
+        <label class="field">
+          <span>Nombre</span>
+          <input
+            id="category-name"
+            v-model="name"
+            maxlength="100"
+            autocomplete="off"
+            placeholder="Ej. Alimentación o Salario"
+            :disabled="locked"
+            :aria-invalid="problem ? 'true' : undefined"
+            :aria-describedby="problem ? 'category-name-error' : undefined"
+            @input="((problem = ''), suggest())"
+          />
+          <small v-if="problem" id="category-name-error" class="field-error">{{ problem }}</small>
+        </label>
+      </div>
+      <div v-if="twin" class="notice twin-notice" role="status">
+        <p>
+          {{
+            twin.archived_at
+              ? `Ya tienes «${twin.name.trim()}», archivada.`
+              : creating
+                ? `Ya tienes «${twin.name.trim()}». Si la creas, habrá dos iguales.`
+                : `Ya tienes otra «${twin.name.trim()}».`
+          }}
+        </p>
+        <button
+          v-if="twin.archived_at && creating"
+          type="button"
+          class="link-button"
+          :disabled="busy"
+          @click="emit('restore', twin)"
+        >
+          Restaurar
+        </button>
       </div>
 
-      <label class="field">
-        <span>Nombre</span>
-        <input
-          id="category-name"
-          v-model="name"
-          maxlength="100"
-          autocomplete="off"
-          placeholder="Ej. Alimentación o Salario"
-          :disabled="busy"
-          :aria-invalid="problem ? 'true' : undefined"
-          :aria-describedby="problem ? 'category-name-error' : undefined"
-        />
-        <small v-if="problem" id="category-name-error" class="field-error">{{ problem }}</small>
-      </label>
-
-      <div v-if="!editing" class="field">
-        <span class="group-label">Tipo</span>
-        <SegmentedControl
-          v-model="kind"
-          :options="kinds"
-          label="Tipo de categoría"
-          name="category-kind"
-          :disabled="busy"
-        />
-      </div>
+      <fieldset v-if="creating && !fixedKind" class="chip-choice" :disabled="locked">
+        <legend class="visually-hidden">Tipo de categoría</legend>
+        <label
+          v-for="option in kinds"
+          :key="option.value"
+          class="chip"
+          :class="{ 'is-selected': kind === option.value }"
+        >
+          <input
+            type="radio"
+            class="visually-hidden"
+            name="category-kind"
+            :value="option.value"
+            :checked="kind === option.value"
+            @change="setKind(option.value)"
+          />
+          {{ option.label }}
+        </label>
+      </fieldset>
       <p v-else class="muted small">
-        Tipo: {{ category?.kind === 'income' ? 'ingreso' : 'gasto' }}. No se cambia para proteger el
-        historial.
+        {{ kind === 'income' ? 'De ingresos.' : 'De gastos.' }}
+        {{ creating ? '' : 'El tipo no se puede cambiar.' }}
       </p>
 
-      <fieldset class="swatches" :disabled="busy">
-        <legend class="group-label">Color · {{ paletteName(color) }}</legend>
-        <div class="swatch-grid">
-          <label
-            v-for="option in colors"
-            :key="option.hex"
-            class="color-swatch"
-            :class="{ 'is-selected': color === option.hex }"
-            :style="{ '--swatch': option.hex }"
-          >
-            <input
-              v-model="color"
-              type="radio"
-              class="visually-hidden"
-              name="category-color"
-              :value="option.hex"
-              :aria-label="option.name"
-            />
-            <Check v-if="color === option.hex" :size="18" aria-hidden="true" />
-          </label>
-        </div>
-      </fieldset>
-
-      <div class="field">
-        <span class="group-label">Icono · {{ categoryIcon(icon).label }}</span>
-        <div class="search-field">
-          <Search :size="18" aria-hidden="true" />
-          <label class="visually-hidden" for="icon-search">Buscar un icono</label>
-          <input
-            id="icon-search"
-            v-model="search"
-            type="search"
-            placeholder="Buscar: comida, auto, salud…"
-            autocomplete="off"
-            :disabled="busy"
-            @keydown.enter.prevent
-          />
-        </div>
-        <fieldset class="icon-picker" :disabled="busy">
-          <legend class="visually-hidden">Icono de la categoría</legend>
-          <p v-if="!matches.length" class="muted small" role="status">
-            No hay iconos para «{{ search.trim() }}».
-          </p>
-          <template v-for="section in sections" :key="section.title">
-            <h3 v-if="section.title && section.icons.length" class="icon-group">
-              {{ section.title }}
-            </h3>
-            <div class="icon-grid">
-              <label
-                v-for="item in section.icons"
-                :key="item.id"
-                class="icon-option"
-                :class="{ 'is-selected': icon === item.id }"
-                :style="{ '--dot': color }"
-                :title="item.label"
-              >
-                <input
-                  v-model="icon"
-                  type="radio"
-                  class="visually-hidden"
-                  name="category-icon"
-                  :value="item.id"
-                  :aria-label="item.label"
-                />
-                <component :is="item.component" :size="22" aria-hidden="true" />
-              </label>
-            </div>
-          </template>
-        </fieldset>
-      </div>
+      <IconChoices
+        v-model="icon"
+        name="category-icon"
+        :kind="kind"
+        :color="color"
+        :disabled="locked"
+        @pick="chosen = true"
+      />
+      <ColorSwatches
+        v-model="color"
+        :palette="categoryPalette"
+        name="category-color"
+        :disabled="locked"
+        @pick="chosen = true"
+      />
 
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <div class="sheet-actions">
         <button type="submit" class="btn btn-primary" :disabled="busy" :aria-busy="busy">
-          {{ busy ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear categoría' }}
+          {{
+            busy
+              ? 'Guardando…'
+              : unsure
+                ? 'Reintentar'
+                : creating
+                  ? 'Crear categoría'
+                  : 'Guardar cambios'
+          }}
         </button>
-        <button
-          type="button"
-          class="btn btn-ghost"
-          :disabled="busy"
-          @click="emit('update:open', false)"
-        >
+        <button type="button" class="btn btn-ghost" :disabled="busy" @click="close">
           Cancelar
         </button>
       </div>

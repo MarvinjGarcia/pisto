@@ -1,0 +1,511 @@
+/* La billetera: tarjetas de cuenta, el mazo que las apila y la pantalla de Inicio. Las tarjetas usan el
+   color que la persona eligió; lo demás, los tokens. Todo lo que se mueve recorre un buen tramo y se
+   apaga con «reducir movimiento». */
+
+/* ------------------------------------------------------------------ la tarjeta */
+.account-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 24px;
+  color: var(--card-ink);
+  background: linear-gradient(135deg, var(--card), var(--card-end));
+}
+.card-pattern {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.card-pattern path,
+.card-pattern circle {
+  fill: none;
+  stroke: var(--card-ink);
+  stroke-opacity: 0.1;
+}
+.card-pattern .is-solid,
+.card-pattern text {
+  fill: var(--card-ink);
+  fill-opacity: 0.1;
+  stroke: none;
+}
+.card-pattern text {
+  font-size: 22px;
+  font-weight: 800;
+}
+/* Un reflejo que cruza la tarjeta de delante al aparecer: una sola vez. */
+.is-front .account-card::after {
+  content: '';
+  position: absolute;
+  inset: -40% 0;
+  background: linear-gradient(
+    90deg,
+    transparent 30%,
+    color-mix(in srgb, var(--card-ink) 26%, transparent) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%) rotate(14deg);
+  pointer-events: none;
+  animation: card-shine 1.5s 0.35s ease-in-out;
+}
+@keyframes card-shine {
+  to {
+    transform: translateX(120%) rotate(14deg);
+  }
+}
+.account-card button {
+  color: inherit;
+}
+/* El toque que abre la cuenta ocupa toda la tarjeta; el contador y el atajo van encima. */
+.card-open {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+.card-open:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--card-ink) 5%, transparent);
+}
+.account-card button:focus-visible {
+  outline-color: var(--card-ink);
+  outline-offset: -6px;
+}
+.card-top,
+.card-balance,
+.card-foot {
+  position: relative;
+  pointer-events: none;
+}
+.card-top button,
+.card-foot button {
+  pointer-events: auto;
+}
+.card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.9rem 0.9rem 0 1.1rem;
+}
+.card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--card-ink) 16%, transparent);
+}
+.card-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 650;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--card-ink) 14%, transparent);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.card-pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--card-ink) 24%, transparent);
+}
+.card-soft {
+  opacity: 0.82;
+}
+.card-balance {
+  margin-top: auto;
+  padding: 0 1.1rem;
+}
+.card-balance > .card-soft {
+  font-size: 0.85rem;
+}
+.card-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  overflow: hidden;
+  font-size: 1.15rem;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.card-figure strong {
+  font-size: clamp(1.7rem, 7.5vw, 2.15rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.card-figure > :last-child:not(strong) {
+  margin-left: -0.2rem;
+}
+.card-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3.65rem;
+  margin-top: 0.5rem;
+  padding: 0 0.9rem 0.9rem 1.1rem;
+  font-size: 0.85rem;
+}
+.card-foot dl {
+  display: flex;
+  gap: 1.1rem;
+  min-width: 0;
+  margin: 0;
+}
+.card-foot dt {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  opacity: 0.82;
+  white-space: nowrap;
+}
+.card-foot dd {
+  margin: 0;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.account-card .card-action {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 0.4rem;
+  min-height: 40px;
+  margin-left: auto;
+  padding: 0 0.95rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: #fff;
+  color: #1c1914;
+  font-weight: 650;
+}
+.account-card .card-action:hover:not(:disabled) {
+  background: #ece8e0;
+}
+.account-card .card-action:focus-visible {
+  outline-offset: 2px;
+}
+.card-flow-enter-active {
+  transition:
+    opacity 320ms var(--ease-standard),
+    transform 320ms var(--ease-standard);
+}
+.card-flow-enter-from {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.card-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  height: 2.5rem;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.9rem;
+}
+/* Toda la franja (y la tarjeta que asoma) responde al toque, no solo su renglón. */
+.card-strip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.card-strip:hover:not(:disabled) {
+  background: transparent;
+}
+.card-strip .tabular {
+  font-weight: 650;
+}
+.account-card.is-strip:hover {
+  filter: brightness(1.08);
+}
+
+/* ------------------------------------------------------------------ el mazo */
+.wallet {
+  position: relative;
+  /* La que sale volando no pasa por encima del menú ni de la barra. */
+  isolation: isolate;
+  transition: height 460ms var(--ease-standard);
+}
+.wallet ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wallet-slot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  border-radius: 24px;
+  transform-origin: 50% 100%;
+  transition:
+    transform 460ms cubic-bezier(0.34, 1.36, 0.64, 1),
+    height 460ms var(--ease-standard),
+    opacity 240ms var(--ease-standard);
+}
+.wallet:not(.is-expanded) .wallet-slot {
+  touch-action: pan-y;
+}
+.is-dragging .wallet-slot {
+  transition: none;
+}
+.wallet-slot.is-away {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Una sombra corta hacia arriba separa cada tarjeta de la que tiene detrás; la de delante, además, deja
+   su color en el papel. */
+.wallet-slot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 -3px 10px rgb(0 0 0 / 16%);
+  pointer-events: none;
+}
+.wallet-slot.is-front::before {
+  box-shadow:
+    0 -3px 10px rgb(0 0 0 / 16%),
+    0 14px 28px -12px rgb(0 0 0 / 38%);
+}
+.is-expanded .wallet-slot:hover {
+  z-index: 1;
+}
+.is-expanded .card-strip {
+  height: 3.4rem;
+}
+.wallet-note {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.wallet-note h2 {
+  color: var(--color-muted);
+  font-size: 0.95rem;
+}
+.wallet-note a.small {
+  text-decoration: none;
+}
+.wallet-note a.small:hover {
+  text-decoration: underline;
+}
+.wallet-new {
+  width: 100%;
+  min-height: 52px;
+  border: 1.5px dashed var(--color-input-border);
+  border-radius: 20px;
+  color: var(--color-text);
+}
+.wallet-new:hover {
+  background: var(--color-surface-muted);
+}
+.wallet-note-enter-active,
+.wallet-note-leave-active {
+  transition:
+    opacity 320ms var(--ease-standard),
+    transform 420ms var(--ease-standard);
+}
+.wallet-note-enter-from,
+.wallet-note-leave-to {
+  opacity: 0;
+  transform: translateY(-24px);
+}
+.wallet-note-leave-active {
+  pointer-events: none;
+}
+/* El importe de un movimiento nuevo cae sobre su tarjeta. */
+.wallet-landing {
+  position: absolute;
+  z-index: 40;
+  top: 50%;
+  left: 50%;
+  padding: 0.4rem 0.95rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-toast-bg);
+  color: var(--color-toast-text);
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: wallet-landing 1.5s var(--ease-standard) both;
+}
+.wallet-landing.is-up {
+  background: #1f7a44;
+  color: #fff;
+}
+@keyframes wallet-landing {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -190px) scale(1.15);
+  }
+  30%,
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+}
+.is-landing .account-card {
+  animation: card-press 460ms 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes card-press {
+  40% {
+    transform: scale(0.96) translateY(6px);
+  }
+}
+.wallet-skeleton {
+  height: 20rem;
+  border-radius: 24px;
+}
+
+/* La cuenta, en miniatura: su color junto a su nombre. */
+.account-mark {
+  display: inline-block;
+  flex: none;
+  width: 15px;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, var(--card), var(--card-end));
+  box-shadow: inset 0 0 0 1px rgb(128 128 128 / 28%);
+}
+
+/* ------------------------------------------------------------------ Inicio */
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem);
+}
+.home-column {
+  display: grid;
+  gap: 1.4rem;
+  min-width: 0;
+}
+.home-total {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+}
+.home-total-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+}
+.home-total-head > p {
+  margin-right: auto;
+}
+.home-total-head .segmented label {
+  min-height: 36px;
+}
+.home-figure {
+  max-width: 100%;
+  color: inherit;
+  border-radius: var(--radius-md);
+  text-decoration: none;
+}
+.home-figure .balance-figure {
+  flex-wrap: wrap;
+}
+.month-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.2rem 0.85rem 0.2rem 0.6rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-income) 12%, var(--color-bg));
+  color: var(--color-income);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.month-pill.is-over {
+  background: color-mix(in srgb, var(--color-negative) 12%, var(--color-bg));
+  color: var(--color-negative);
+}
+.month-pill:active {
+  transform: scale(0.95);
+}
+.month-pill-enter-active {
+  transition:
+    opacity 320ms var(--ease-standard),
+    transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.month-pill-enter-from {
+  opacity: 0;
+  transform: translateX(-48px);
+}
+.home-recent {
+  gap: 0;
+}
+.home-recent .section-head {
+  margin-bottom: 0;
+}
+.home-recent-of {
+  margin-bottom: 0.6rem;
+}
+.home-none {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.home-trend .section-head {
+  margin-bottom: 0.6rem;
+}
+.recent-enter-active {
+  transition:
+    opacity 280ms var(--ease-standard),
+    transform 420ms var(--ease-standard);
+}
+.recent-leave-active {
+  transition: opacity 90ms linear;
+}
+.recent-enter-from {
+  opacity: 0;
+  transform: translateX(56px);
+}
+.recent-leave-to {
+  opacity: 0;
+}
+@media (max-width: 899px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-grid > .home-column:first-child {
+    display: contents;
+  }
+  .home-trend {
+    order: 1;
+  }
+}
+@media (max-width: 379px) {
+  .card-foot dl {
+    gap: 0.7rem;
+  }
+}

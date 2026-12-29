@@ -1,9 +1,11 @@
-import { apiRequest } from './api'
+import { ApiError, apiRequest } from './api'
+import { formatTime } from './format'
+import type { PistoBackup } from './movementsSheet'
+
 export function exportBackup(workspace: string, signal?: AbortSignal) {
-  return apiRequest<Record<string, unknown>>(
-    `/workspaces/${encodeURIComponent(workspace)}/imports/export`,
-    { signal },
-  )
+  return apiRequest<PistoBackup>(`/workspaces/${encodeURIComponent(workspace)}/imports/export`, {
+    signal,
+  })
 }
 export interface BackupAccount {
   id: string
@@ -27,6 +29,7 @@ export interface BackupMovement {
   amountMinor: string
   occurredAt: string
   note: string
+  cancelled?: boolean
 }
 export interface BackupPreview {
   previewId: string
@@ -38,39 +41,120 @@ export interface BackupPreview {
   samples: BackupMovement[]
   existingWorkspaceId: string | null
 }
-export interface ImportResult {
-  workspaceId: string
-  accounts: number
-  categories: number
-  movements: number
+export const maxBackupBytes = 8 * 1024 * 1024
+export const isNative = (file: File) => /\.pisto\.json$/i.test(file.name)
+export const isBackup = (file: File) =>
+  file.size > 0 && file.size <= maxBackupBytes && /\.(mmbackup|pisto\.json)$/i.test(file.name)
+
+/** Cómo se llamaba el espacio al guardar la copia; solo lo dicen las de Pisto. */
+export async function spaceNameIn(file: File): Promise<string> {
+  if (!isNative(file)) return ''
+  try {
+    const name: unknown = JSON.parse(await file.text())?.workspace?.name
+    return typeof name === 'string' ? name.trim() : ''
+  } catch {
+    return '' // Si no se entiende, lo dirá quien lo analiza.
+  }
 }
-export function previewBackup(
+
+const path = (workspace: string, action: string) =>
+  `/workspaces/${encodeURIComponent(workspace)}/imports/${action}`
+
+/**
+ * Las revisiones que el servidor sigue guardando: quince minutos, y solo dos por persona. Volver a mirar el
+ * mismo archivo usa la que ya se tiene en vez de gastar otra. Se cuenta desde que llegó, no con la hora del
+ * servidor: con el reloj de aquí adelantado parecería caducada siempre.
+ */
+interface Kept {
+  workspace: string
+  offset: string
+  file: File
+  preview: BackupPreview
+  until: number
+}
+let kept: Kept[] = []
+const same = (a: File, b: File) =>
+  a === b || (a.name === b.name && a.size === b.size && a.lastModified === b.lastModified)
+
+/** Qué trae el archivo. No guarda nada. */
+export async function reviewBackup(
   workspace: string,
-  backupBase64: string,
-  dateOffset: string,
-  signal?: AbortSignal,
-) {
-  return apiRequest<BackupPreview>(
-    `/workspaces/${encodeURIComponent(workspace)}/imports/preview`,
-    { method: 'POST', body: JSON.stringify({ backupBase64, dateOffset }), signal },
-    true,
+  file: File,
+  zone: string,
+): Promise<BackupPreview> {
+  const offset = isNative(file) ? '+00:00' : zone
+  kept = kept.filter((item) => item.until > Date.now())
+  const known = kept.find(
+    (item) => item.workspace === workspace && item.offset === offset && same(item.file, file),
   )
+  if (known) return known.preview
+  try {
+    const preview = await apiRequest<BackupPreview>(
+      path(workspace, 'preview'),
+      {
+        method: 'POST',
+        body: JSON.stringify({ backupBase64: await fileBase64(file), dateOffset: offset }),
+      },
+      true,
+    )
+    // Medio minuto de margen: si va justo, se pide otra.
+    kept.push({ workspace, offset, file, preview, until: Date.now() + 14.5 * 60_000 })
+    return preview
+  } catch (cause) {
+    if (!(cause instanceof ApiError)) throw cause
+    if (cause.message.includes('dos vistas previas')) {
+      const next = Math.min(...kept.map((item) => item.until))
+      throw new ApiError(
+        `Ya revisaste dos respaldos seguidos. Podrás revisar otro ${
+          Number.isFinite(next)
+            ? `a las ${formatTime(new Date(next + 90_000))}`
+            : 'en unos 15 minutos'
+        }.`,
+        400,
+      )
+    }
+    throw cause.status
+      ? cause
+      : new ApiError('No pudimos conectar con el servidor. Revisa tu conexión.', 0)
+  }
 }
-export function confirmBackup(
+
+/**
+ * Crea el espacio y devuelve su id. Si el servidor ya no guarda la revisión, se vuelve a analizar el mismo
+ * archivo y se sigue; si un intento anterior sí llegó, devuelve el espacio que creó.
+ */
+export async function importBackup(
   workspace: string,
-  previewId: string,
+  file: File,
+  zone: string,
   name: string,
-  signal?: AbortSignal,
-) {
-  return apiRequest<ImportResult>(
-    `/workspaces/${encodeURIComponent(workspace)}/imports/confirm`,
-    { method: 'POST', body: JSON.stringify({ previewId, name, confirm: true }), signal },
-    true,
-  )
+): Promise<string> {
+  for (let renewed = false; ; renewed = true) {
+    const preview = await reviewBackup(workspace, file, zone)
+    if (preview.existingWorkspaceId) return preview.existingWorkspaceId
+    const forget = () => (kept = kept.filter((item) => item.preview !== preview))
+    try {
+      const created = await apiRequest<{ workspaceId: string }>(
+        path(workspace, 'confirm'),
+        {
+          method: 'POST',
+          body: JSON.stringify({ previewId: preview.previewId, name, confirm: true }),
+        },
+        true,
+      )
+      // Ya no dice la verdad: ese respaldo ahora sí tiene un espacio.
+      forget()
+      return created.workspaceId
+    } catch (cause) {
+      const gone =
+        cause instanceof ApiError && cause.status === 400 && cause.message.includes('caducada')
+      if (gone) forget()
+      if (renewed || !gone) throw cause
+    }
+  }
 }
-export function fileBase64(file: File): Promise<string> {
-  if (file.size > 8 * 1024 * 1024 || !/\.(mmbackup|pisto\.json)$/i.test(file.name))
-    return Promise.reject(new Error('Selecciona un archivo .mmbackup o .pisto.json de hasta 8 MB.'))
+
+function fileBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')

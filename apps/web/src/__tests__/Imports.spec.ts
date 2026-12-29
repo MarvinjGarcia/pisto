@@ -1,22 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { computed, defineComponent, h } from 'vue'
-import ImportsView from '../modules/finance/imports/ImportsView.vue'
+import { computed, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { ApiError } from '../lib/api'
+import ImportView from '../modules/finance/backups/ImportView.vue'
 import { workspaceKey } from '../modules/finance/workspace'
-import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
-import type { BackupPreview, ImportResult } from '../lib/imports'
+import { workspaceManagerKey } from '../modules/finance/workspaces/manager'
+import { useToastStore } from '../stores/toasts'
+import type { BackupPreview } from '../lib/imports'
 
 const mocks = vi.hoisted(() => ({
-  previewBackup:
-    vi.fn<
-      (ws: string, base64: string, offset: string, signal?: AbortSignal) => Promise<BackupPreview>
-    >(),
-  confirmBackup:
-    vi.fn<(ws: string, id: string, name: string, signal?: AbortSignal) => Promise<ImportResult>>(),
-  fileBase64: vi.fn<(file: File) => Promise<string>>(),
+  request: vi.fn<(path: string, init: { method: string; body: string }) => Promise<unknown>>(),
 }))
-vi.mock('../lib/imports', () => mocks)
+vi.mock('../lib/api', async (original) => ({
+  ...(await original<typeof import('../lib/api')>()),
+  apiRequest: mocks.request,
+}))
 
 const preview: BackupPreview = {
   previewId: 'preview',
@@ -49,57 +49,89 @@ const preview: BackupPreview = {
 }
 
 let wrapper: VueWrapper | undefined
-function render(role = 'owner') {
-  wrapper = mount(defineComponent({ setup: () => () => [h(ImportsView), h(ConfirmDialog)] }), {
-    attachTo: document.body,
-    global: {
-      provide: {
-        [workspaceKey as symbol]: computed(() => ({
-          id: 'ws',
-          name: 'Personal',
-          base_currency: 'HNL',
-          role,
-        })),
+let router: ReturnType<typeof createRouter>
+const refresh = vi.fn<(preferred?: string) => Promise<void>>()
+const spaces = [
+  { id: 'ws', name: 'Personal', base_currency: 'HNL', role: 'owner' },
+  { id: 'before', name: 'Mi copia', base_currency: 'HNL', role: 'owner' },
+]
+async function render(role = 'owner') {
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/dashboard/backups/import', name: 'backup-import', component: ImportView },
+      { path: '/:all(.*)*', component: { template: '<div />' } },
+    ],
+  })
+  await router.push('/dashboard/backups/import')
+  wrapper = mount(
+    { template: '<RouterView />' },
+    {
+      attachTo: document.body,
+      global: {
+        plugins: [router],
+        provide: {
+          [workspaceKey as symbol]: computed(() => ({ ...spaces[0]!, role })),
+          [workspaceManagerKey as symbol]: {
+            spaces: ref(spaces),
+            active: ref('ws'),
+            refresh,
+            select: () => Promise.resolve(),
+            busy: ref(false),
+          },
+        },
       },
     },
-  })
-  return wrapper
+  )
+  await flushPromises()
 }
-const body = () => document.body
-const text = () => body().textContent ?? ''
+/** Un archivo distinto cada vez: lo ya revisado se recuerda entre pruebas. */
+let stamp = 0
+const backup = (name = 'sample.mmbackup', content: BlobPart = 'sample') =>
+  new File([content], name, { lastModified: ++stamp })
+/** Leer el archivo no es solo una promesa: hay que esperar a que termine. */
+const settle = async () => {
+  await vi.waitFor(() => {
+    if (document.querySelector('[aria-busy="true"]')) throw new Error('Sigue trabajando')
+  })
+  await flushPromises()
+}
 async function pick(file: File) {
-  const input = body().querySelector<HTMLInputElement>('input[type="file"]')!
+  const input = wrapper!.get<HTMLInputElement>('input[type="file"]').element
   Object.defineProperty(input, 'files', { value: [file], configurable: true })
+  // En jsdom `value` no se puede vaciar con un archivo puesto a mano.
+  Object.defineProperty(input, 'value', { value: '', writable: true, configurable: true })
   input.dispatchEvent(new Event('change', { bubbles: true }))
   await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve))
+  await settle()
 }
-const backup = (name = 'sample.mmbackup', size = 9) => new File([new Uint8Array(size)], name)
-const click = async (label: string | RegExp, scope: ParentNode = body()) => {
-  const node = [...scope.querySelectorAll<HTMLElement>('button, a')].find((n) =>
-    typeof label === 'string' ? n.textContent?.trim() === label : label.test(n.textContent ?? ''),
-  )
-  if (!node) throw new Error(`No hay un botón «${String(label)}»`)
-  node.click()
-  await flushPromises()
+async function submit() {
+  await wrapper!.get('form').trigger('submit')
+  await settle()
 }
-const submitFirst = async () => {
-  body()
-    .querySelector('form')!
-    .dispatchEvent(new Event('submit', { cancelable: true }))
-  await flushPromises()
-}
+const button = () => wrapper!.get('button[type="submit"]').text()
+const calls = (action: string) =>
+  mocks.request.mock.calls
+    .filter(([path]) => path.endsWith(`/imports/${action}`))
+    .map(([, init]) => JSON.parse(init.body))
+let previews: (() => Promise<unknown>)[] = []
+let confirms: (() => Promise<unknown>)[] = []
+const answer = (value: unknown) => () => Promise.resolve(value)
+const fail = (message: string, status: number) => () =>
+  Promise.reject(new ApiError(message, status))
 
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.resetAllMocks()
-  mocks.fileBase64.mockResolvedValue('synthetic-base64')
-  mocks.previewBackup.mockResolvedValue(preview)
-  mocks.confirmBackup.mockResolvedValue({
-    workspaceId: 'imported',
-    accounts: 1,
-    categories: 0,
-    movements: 1,
-  })
+  refresh.mockResolvedValue()
+  previews = []
+  confirms = []
+  mocks.request.mockImplementation((path) =>
+    path.endsWith('/preview')
+      ? (previews.shift() ?? answer({ ...preview }))()
+      : (confirms.shift() ?? answer({ workspaceId: 'imported' }))(),
+  )
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -107,159 +139,143 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('Importar respaldo', () => {
-  it('starts with a drop zone and no technical wording', async () => {
-    render()
-    await flushPromises()
-    expect(text()).toContain('Arrastra aquí tu archivo')
-    expect(text()).not.toMatch(/backend|Git|Storage/)
-    expect(body().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
-  })
-
-  it('shows the chosen file with its size, and lets it be removed', async () => {
-    render()
-    await pick(backup('mi-respaldo.mmbackup', 3 * 1024 * 1024))
-    expect(body().querySelector('.file-card')!.textContent).toContain('mi-respaldo.mmbackup')
-    expect(body().querySelector('.file-card')!.textContent).toContain('3.0 MB')
-    expect(body().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false)
-    body().querySelector<HTMLElement>('[aria-label="Quitar el archivo"]')!.click()
-    await flushPromises()
-    expect(body().querySelector('.file-card')).toBeNull()
-    expect(text()).toContain('Arrastra aquí tu archivo')
+describe('Traer un respaldo', () => {
+  it('reads the file as soon as it is chosen, and writes nothing yet', async () => {
+    await render()
+    expect(wrapper!.text()).toContain('Suelta aquí tu archivo')
+    await pick(backup())
+    expect(calls('preview')).toEqual([{ backupBase64: btoa('sample'), dateOffset: '-06:00' }])
+    expect(calls('confirm')).toEqual([])
+    for (const text of ['1 cuenta', 'Efectivo de ejemplo', 'L 90.00', 'Almuerzo'])
+      expect(wrapper!.text()).toContain(text)
+    // Los avisos de otra app van a la vista.
+    expect(wrapper!.get('.is-warning').attributes('open')).toBeDefined()
+    expect(wrapper!.get<HTMLInputElement>('#import-name').element.value).toBe('Money Manager')
   })
 
   it('takes a dropped file', async () => {
-    render()
-    await flushPromises()
-    const zone = body().querySelector('.dropzone')!
+    await render()
     const drop = new Event('drop', { bubbles: true, cancelable: true })
     Object.defineProperty(drop, 'dataTransfer', { value: { files: [backup('soltado.mmbackup')] } })
-    zone.dispatchEvent(drop)
-    await flushPromises()
-    expect(body().querySelector('.file-card')!.textContent).toContain('soltado.mmbackup')
+    wrapper!.get('.dropzone').element.dispatchEvent(drop)
+    await vi.waitFor(() => expect(wrapper!.text()).toContain('soltado.mmbackup'))
+    await settle()
   })
 
   it('rejects a wrong extension or an oversized file right away', async () => {
-    render()
+    await render()
     await pick(backup('foto.png'))
-    expect(body().querySelector('[role="alert"]')!.textContent).toContain(
-      '.mmbackup o .pisto.json de hasta 8 MB',
-    )
-    expect(body().querySelector('.file-card')).toBeNull()
-    await pick(backup('grande.mmbackup', 8 * 1024 * 1024 + 1))
-    expect(body().querySelector('[role="alert"]')!.textContent).toContain('hasta 8 MB')
-    expect(mocks.previewBackup).not.toHaveBeenCalled()
+    expect(wrapper!.get('[role="alert"]').text()).toContain('hasta 8 MB')
+    await pick(backup('grande.mmbackup', new Uint8Array(8 * 1024 * 1024 + 1)))
+    expect(wrapper!.get('[role="alert"]').text()).toContain('hasta 8 MB')
+    expect(mocks.request).not.toHaveBeenCalled()
   })
 
-  it('accepts Pisto backups without reinterpreting their dates', async () => {
-    render()
-    await pick(backup('synthetic.pisto.json'))
-    expect(text()).toContain('conserva las fechas exactas')
-    await submitFirst()
-    expect(mocks.previewBackup).toHaveBeenCalledWith(
-      'ws',
-      'synthetic-base64',
-      '+00:00',
-      expect.anything(),
-    )
-    expect(mocks.confirmBackup).not.toHaveBeenCalled()
+  it('keeps the dates of a Pisto file and suggests its name, marked as the backup', async () => {
+    await render()
+    await pick(backup('a.pisto.json', JSON.stringify({ workspace: { name: 'Personal' } })))
+    expect(calls('preview')[0].dateOffset).toBe('+00:00')
+    expect(wrapper!.find('[name="import-zone"]').exists()).toBe(false)
+    expect(wrapper!.get<HTMLInputElement>('#import-name').element.value).toBe('Personal (respaldo)')
   })
 
-  it('reviews the file first and writes nothing until it is confirmed', async () => {
-    render()
+  it('reads it again when the time zone changes, but not twice the same', async () => {
+    await render()
     await pick(backup())
-    await submitFirst()
-    expect(mocks.previewBackup).toHaveBeenCalledWith(
-      'ws',
-      'synthetic-base64',
-      '-06:00',
-      expect.anything(),
-    )
-    expect(mocks.confirmBackup).not.toHaveBeenCalled()
-    expect(text()).toContain('Todavía no se ha importado nada')
-    expect(text()).toContain('Efectivo de ejemplo')
-    expect(text()).toContain('L 90.00')
-    expect(text()).toContain('Ajuste inicial L 100.00')
-    expect(text()).toContain('Verifica los importes.')
-    expect(text()).toContain('Almuerzo')
-    expect(body().querySelector('.trio')!.textContent).toContain('Movimientos1')
+    const zone = (value: string) => wrapper!.get(`[name="import-zone"][value="${value}"]`)
+    await zone('+00:00').setValue()
+    await new Promise((resolve) => setTimeout(resolve))
+    await settle()
+    await zone('-06:00').setValue()
+    await settle()
+    expect(calls('preview').map((body) => body.dateOffset)).toEqual(['-06:00', '+00:00'])
   })
 
-  it('needs the review to be accepted and asks once more before importing', async () => {
-    render()
+  it('creates the space with one click and opens it', async () => {
+    await render()
     await pick(backup())
-    await submitFirst()
-    const forms = body().querySelectorAll('form')
-    const confirmation = forms[forms.length - 1]!
-    const importButton = confirmation.querySelector<HTMLButtonElement>('button[type="submit"]')!
-    expect(importButton.disabled).toBe(true)
-    confirmation.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()
-    await flushPromises()
-    expect(importButton.disabled).toBe(false)
-    confirmation.dispatchEvent(new Event('submit', { cancelable: true }))
-    await flushPromises()
-    expect(text()).toContain('¿Importar el respaldo?')
-    expect(mocks.confirmBackup).not.toHaveBeenCalled()
-    await click('Volver')
-    expect(mocks.confirmBackup).not.toHaveBeenCalled()
-    confirmation.dispatchEvent(new Event('submit', { cancelable: true }))
-    await flushPromises()
-    await click('Importar', body().querySelector('[role="alertdialog"]') as HTMLElement)
-    expect(mocks.confirmBackup).toHaveBeenCalledWith(
-      'ws',
-      'preview',
-      'Respaldo personal',
-      expect.anything(),
-    )
-    expect(text()).toContain('Importación completada')
-    expect(body().querySelector('a.btn')!.getAttribute('href')).toBe(
-      '/dashboard?workspace=imported',
-    )
+    await wrapper!.get('#import-name').setValue(' ')
+    await submit()
+    expect(wrapper!.get('[role="alert"]').text()).toContain('Escribe un nombre')
+    await wrapper!.get('#import-name').setValue('Mi historial')
+    await submit()
+    expect(calls('confirm')).toEqual([
+      { previewId: 'preview', name: 'Mi historial', confirm: true },
+    ])
+    expect(refresh).toHaveBeenCalledWith('imported')
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard?workspace=imported')
+    expect(useToastStore().toasts.map((t) => t.message)).toContain('«Mi historial» ya está listo.')
   })
 
-  it('says so when the backup was already imported', async () => {
-    mocks.previewBackup.mockResolvedValue({ ...preview, existingWorkspaceId: 'before' })
-    render()
+  it('offers to open the space when that backup was already brought', async () => {
+    previews = [answer({ ...preview, existingWorkspaceId: 'before' })]
+    await render()
     await pick(backup())
-    await submitFirst()
-    expect(text()).toContain('Este respaldo ya se importó')
-    expect(text()).toContain('Abrir la importación existente')
+    expect(wrapper!.text()).toContain('Este respaldo ya lo trajiste')
+    expect(button()).toBe('Abrir «Mi copia»')
+    await submit()
+    expect(calls('confirm')).toEqual([])
+    expect(refresh).toHaveBeenCalledWith('before')
   })
 
-  it('goes back to choose another file', async () => {
-    render()
+  it('renews an expired review by itself', async () => {
+    previews = [answer({ ...preview }), answer({ ...preview, previewId: 'second' })]
+    confirms = [fail('Vista previa caducada. Vuelve a analizar.', 400)]
+    await render()
     await pick(backup())
-    await submitFirst()
-    await click('Elegir otro archivo')
-    expect(text()).toContain('Arrastra aquí tu archivo')
-    expect(body().querySelector('.file-card')).toBeNull()
+    await submit()
+    expect(calls('confirm').map((body) => body.previewId)).toEqual(['preview', 'second'])
+    expect(refresh).toHaveBeenCalledWith('imported')
   })
 
-  it('explains a failed review and a failed import', async () => {
-    mocks.previewBackup.mockRejectedValueOnce(new Error('El archivo no es un respaldo válido.'))
-    render()
+  it('locks the name when the answer never came, and finds the space on the next try', async () => {
+    previews = [answer({ ...preview })]
+    confirms = [fail('Sin respuesta', 0)]
+    await render()
     await pick(backup())
-    await submitFirst()
-    expect(body().querySelector('[role="alert"]')!.textContent).toContain(
-      'no es un respaldo válido',
-    )
-    mocks.confirmBackup.mockRejectedValueOnce(new Error('Falló la importación.'))
-    await submitFirst()
-    const forms = body().querySelectorAll('form')
-    const confirmation = forms[forms.length - 1]!
-    confirmation.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()
-    await flushPromises()
-    confirmation.dispatchEvent(new Event('submit', { cancelable: true }))
-    await flushPromises()
-    await click('Importar', body().querySelector('[role="alertdialog"]') as HTMLElement)
-    expect(body().querySelector('[role="alert"]')!.textContent).toContain('Falló la importación.')
-    expect(text()).not.toContain('Importación completada')
+    await submit()
+    expect(wrapper!.get('[role="alert"]').text()).toContain('no se duplica nada')
+    expect(wrapper!.get('#import-name').attributes('disabled')).toBeDefined()
+    expect(button()).toBe('Intentar otra vez')
+    await submit()
+    expect(calls('confirm').map((body) => body.previewId)).toEqual(['preview', 'preview'])
+    expect(refresh).toHaveBeenCalledWith('imported')
   })
 
-  it('provides read-only guidance for viewer roles', async () => {
-    render('viewer')
+  it('explains a file it cannot read, and lets you try again', async () => {
+    previews = [fail('El archivo no es un respaldo válido.', 400)]
+    await render()
+    await pick(backup())
+    expect(wrapper!.get('[role="alert"]').text()).toContain('no es un respaldo válido')
+    expect(button()).toBe('Analizar otra vez')
+    await submit()
+    expect(button()).toBe('Crear espacio')
+  })
+
+  it('says when another one can be reviewed after two in a row', async () => {
+    previews = [fail('Ya tienes dos vistas previas activas.', 400)]
+    await render()
+    await pick(backup())
+    expect(wrapper!.get('[role="alert"]').text()).toMatch(/Podrás revisar otro (a las|en unos)/)
+  })
+
+  it('does not leave while the space is being created', async () => {
+    let finish: (value: unknown) => void = () => {}
+    confirms = [() => new Promise((resolve) => (finish = resolve))]
+    await render()
+    await pick(backup())
+    await wrapper!.get('form').trigger('submit')
     await flushPromises()
-    expect(body().querySelector('input[type="file"]')).toBeNull()
-    expect(text()).toContain('no puedes importar')
+    await router.push('/dashboard')
+    expect(router.currentRoute.value.name).toBe('backup-import')
+    finish({ workspaceId: 'imported' })
+    await settle()
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
+
+  it('tells viewers to go to a space of their own', async () => {
+    await render('viewer')
+    expect(wrapper!.find('form').exists()).toBe(false)
+    expect(wrapper!.text()).toContain('cambia a un espacio tuyo')
   })
 })

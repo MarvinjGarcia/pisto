@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Account } from '../lib/accounts'
 import type { Category } from '../lib/categories'
+import { listPending, type PendingMovement } from '../lib/inbox'
 import {
   parseBalanceSeries,
   parseStatistics,
@@ -14,7 +15,8 @@ import {
 } from '../lib/statistics'
 import type { Movement, MovementFilters, MovementPage } from '../lib/transactions'
 import DashboardView from '../views/DashboardView.vue'
-import { profileKey, workspaceKey } from '../modules/finance/workspace'
+import { workspaceKey } from '../modules/finance/workspace'
+import { useInboxStore } from '../stores/inbox'
 import { useUiStore } from '../stores/ui'
 
 const mocks = vi.hoisted(() => ({
@@ -35,6 +37,10 @@ vi.mock('../lib/categories', async (importOriginal) => ({
 vi.mock('../lib/transactions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/transactions')>()),
   listMovements: mocks.listMovements,
+}))
+vi.mock('../lib/inbox', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/inbox')>()),
+  listPending: vi.fn<typeof listPending>(),
 }))
 vi.mock('../lib/statistics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/statistics')>()),
@@ -71,25 +77,6 @@ const month = () =>
     categories: [
       { currency: 'HNL', kind: 'expense', id: 'home', name: 'Hogar', amount: '900000', count: 2 },
     ],
-    previous: {
-      from: '2026-09-01',
-      to: '2026-09-10',
-      totals: [{ currency: 'HNL', income: '2800000', expense: '300000', net: '2500000', count: 4 }],
-      categories: [],
-    },
-  })
-const days = () =>
-  parseStatistics({
-    timezone: 'America/Tegucigalpa',
-    from: '2026-09-11',
-    to: '2026-10-10',
-    granularity: 'day',
-    totals: [{ currency: 'HNL', income: '0', expense: '300000', net: '-300000', count: 3 }],
-    series: [
-      { period: '2026-10-09', currency: 'HNL', income: '0', expense: '100000', net: '-100000' },
-      { period: '2026-10-10', currency: 'HNL', income: '0', expense: '200000', net: '-200000' },
-    ],
-    categories: [],
     previous: null,
   })
 const balance = () =>
@@ -120,13 +107,15 @@ const recent: Movement = {
 
 let wrapper: VueWrapper | undefined
 let router: ReturnType<typeof createRouter>
-async function mountView(name = 'Marvin García') {
+async function mountView() {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/dashboard', component: { template: '<div />' } },
       { path: '/dashboard/transactions', component: { template: '<div />' } },
       { path: '/dashboard/accounts', component: { template: '<div />' } },
+      { path: '/dashboard/statistics', component: { template: '<div />' } },
+      { path: '/dashboard/pending', component: { template: '<div />' } },
     ],
   })
   await router.push('/dashboard')
@@ -136,7 +125,6 @@ async function mountView(name = 'Marvin García') {
       plugins: [router],
       provide: {
         [workspaceKey as symbol]: computed(() => workspace),
-        [profileKey as symbol]: computed(() => ({ name, email: 'a@b.invalid' })),
       },
     },
   })
@@ -145,6 +133,7 @@ async function mountView(name = 'Marvin García') {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 10, 9) })
   setActivePinia(createPinia())
   vi.clearAllMocks()
   localStorage.clear()
@@ -163,75 +152,159 @@ beforeEach(() => {
     offset: 0,
     summary: [],
   })
-  mocks.getStatistics.mockImplementation(async (_ws, filters) =>
-    filters.granularity === 'day' ? days() : month(),
-  )
+  mocks.getStatistics.mockResolvedValue(month())
   mocks.getBalanceSeries.mockResolvedValue(balance())
 })
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
+  vi.useRealTimers()
 })
 
-describe('Inicio', () => {
-  it('greets by first name and totals only what is included, per currency', async () => {
+describe('Billetera', () => {
+  const figure = () => wrapper!.get('.balance-figure').attributes('aria-label')
+  const front = () => wrapper!.get('.wallet-slot.is-front').text()
+  const press = async (label: string) => {
+    await wrapper!
+      .findAll('button')
+      .find((b) => b.text() === label)!
+      .trigger('click')
+    await flushPromises()
+  }
+
+  it('totals only what is included, per currency, and says how the month is going', async () => {
     await mountView()
-    expect(wrapper!.get('h1').text()).toBe('Hola, Marvin')
     // 100.00 + 2,500.00 + 50.00 de la cuenta archivada; «Aparte» no suma.
-    expect(wrapper!.get('.balance-figure').attributes('aria-label')).toBe('Saldo total L 2,650.00')
-    expect(wrapper!.get('.balance-delta').text()).toBe('↑ L 2,441.00 en 30 días')
+    expect(figure()).toBe('Saldo total L 2,650.00')
+    expect(wrapper!.get('.month-pill').text()).toBe('Te quedan L 19,000.00 de octubre')
+    expect(wrapper!.get('.balance-delta').text()).toBe('↑ L 2,441.00')
+    expect(mocks.getStatistics.mock.calls[0]![1]).toMatchObject({
+      from: '2026-10-01',
+      to: '2026-10-10',
+    })
   })
 
   it('switches currency without mixing balances', async () => {
     await mountView()
     await wrapper!.findAll('input[name="currency"]')[1]!.setValue(true)
-    expect(wrapper!.get('.balance-figure').attributes('aria-label')).toBe('Saldo total $1,200.00')
+    expect(figure()).toBe('Saldo total $1,200.00')
   })
 
-  it('shows the month with its variation, the daily bars, the categories and the accounts', async () => {
+  it('puts in front the account with the most money, and remembers the one you pick', async () => {
     await mountView()
-    expect(wrapper!.get('.trio').text()).toContain('L 28,000.00')
-    expect(wrapper!.get('.trio').text()).toContain('↑ 200.0 %')
-    expect(wrapper!.text()).toContain('L 3,000.00 en gastos')
-    expect(wrapper!.get('.donut').attributes('aria-label')).toContain('Hogar 100.0 %')
-    const strip = wrapper!.get('.account-strip').text()
-    expect(strip).toContain('Efectivo')
-    expect(strip).not.toContain('Vieja')
+    expect(front()).toContain('Banco')
+    expect(front()).toContain('2,500.00')
+    expect(wrapper!.get('.wallet').text()).not.toContain('Vieja')
+    expect(wrapper!.get('.home-recent-of').text()).toBe('Banco')
+    await wrapper!
+      .findAll('.card-strip')
+      .find((b) => b.text().includes('Efectivo'))!
+      .trigger('click')
+    await flushPromises()
+    expect(front()).toContain('Efectivo')
+    expect(localStorage.getItem('pisto.frontAccount.ws')).toBe('cash')
+    expect(mocks.listMovements.mock.calls.some(([, f]) => f.accountId === 'cash')).toBe(true)
+    expect(wrapper!.get('.home-recent-of').text()).toBe('Efectivo')
   })
 
-  it('lists the latest movements and opens the full list', async () => {
+  it('moves the deck with the arrows and opens it to see them all', async () => {
+    await mountView()
+    const before = front()
+    await wrapper!.get('.is-front .card-open').trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(front()).not.toBe(before)
+    await wrapper!.get('.is-front .card-pill').trigger('click')
+    await flushPromises()
+    expect(wrapper!.get('.wallet').classes()).toContain('is-expanded')
+    expect(wrapper!.text()).toContain('Nueva cuenta')
+    expect(wrapper!.text()).toContain('Una archivada también suma: L 50.00')
+    await wrapper!.get('.wallet').trigger('keydown', { key: 'Escape' })
+    expect(wrapper!.get('.wallet').classes()).not.toContain('is-expanded')
+  })
+
+  it('starts a transfer from the account in front', async () => {
+    await mountView()
+    await press('Transferir')
+    const ui = useUiStore()
+    expect(ui.sheetOpen).toBe(true)
+    expect(ui.sheetPreset).toMatchObject({ kind: 'transfer', accountId: 'bank' })
+  })
+
+  it('pays a credit card from another account', async () => {
+    mocks.listAccounts.mockResolvedValue([
+      account('visa', 'Visa', 'HNL', '-5000', { kind: 'credit' }),
+      account('bank', 'Banco', 'HNL', '250000'),
+    ])
+    localStorage.setItem('pisto.frontAccount.ws', 'visa')
+    await mountView()
+    expect(front()).toContain('Visa')
+    await press('Pagar')
+    expect(useUiStore().sheetPreset).toEqual({
+      kind: 'transfer',
+      accountId: 'bank',
+      destinationId: 'visa',
+    })
+  })
+
+  it('lists its latest movements and opens the one you tap, without leaving', async () => {
     await mountView()
     expect(wrapper!.get('.movement-list').text()).toContain('Alquiler')
     expect(wrapper!.get('.movement-list').text()).toContain('−L 8,000.00')
     await wrapper!.get('.movement-row').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/dashboard/transactions')
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+    const receipt = document.body.querySelector('.receipt')!
+    expect(receipt.querySelector('.receipt-amount')!.textContent).toContain('−L 8,000.00')
+    ;[...receipt.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Corregir')!
+      .click()
+    await flushPromises()
+    expect(useUiStore().sheetMovement?.id).toBe('m1')
+  })
+
+  it('announces the bank notices, with what they add up to, only when there are any', async () => {
+    await mountView()
+    expect(wrapper!.find('.pending-banner').exists()).toBe(false)
+    const item = { kind: 'expense', amount_minor: '80000', currency: 'HNL' } as PendingMovement
+    vi.mocked(listPending).mockResolvedValue([
+      { ...item, id: 'a' },
+      { ...item, id: 'b', amount_minor: '1000' },
+      { ...item, id: 'c', amount_minor: '500', currency: 'USD' },
+      { ...item, id: 'd', kind: 'income' },
+    ])
+    await useInboxStore().refresh('ws')
+    await flushPromises()
+    const banner = wrapper!.get('.pending-banner')
+    expect(banner.text()).toContain('4 movimientos por confirmar')
+    expect(banner.text()).toContain('L 810.00 en gastos')
+    await wrapper!.get('[aria-label="Ocultar saldos"]').trigger('click')
+    expect(banner.text()).toContain('•••• en gastos')
+    await wrapper!.get('[aria-label="Mostrar saldos"]').trigger('click')
+    await banner.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/dashboard/pending')
   })
 
   it('hides every amount on request, and remembers it', async () => {
     await mountView()
     await wrapper!.get('[aria-label="Ocultar saldos"]').trigger('click')
-    expect(wrapper!.get('.balance-figure').attributes('aria-label')).toBe('Saldo total oculto')
-    expect(wrapper!.text()).not.toContain('2,650')
-    expect(wrapper!.get('.trio').text()).toContain('••••')
-    expect(localStorage.getItem('pisto.hideBalances')).toBe('1')
-    await wrapper!.get('[aria-label="Mostrar saldos"]').trigger('click')
-    expect(wrapper!.get('.balance-figure').attributes('aria-label')).toBe('Saldo total L 2,650.00')
+    try {
+      expect(figure()).toBe('Saldo total oculto')
+      // Ni en los textos ni en lo que lee el lector de pantalla queda un importe.
+      expect(wrapper!.html()).not.toMatch(/(?:L\s|\$)\d[\d,]*\.\d\d/)
+      expect(localStorage.getItem('pisto.hideBalances')).toBe('1')
+    } finally {
+      await wrapper!.get('[aria-label="Mostrar saldos"]').trigger('click') // es global
+    }
+    expect(figure()).toBe('Saldo total L 2,650.00')
   })
 
-  it('opens a category in Movimientos filtered by this month', async () => {
-    await mountView()
-    await wrapper!.get('.breakdown-row').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query).toMatchObject({ kind: 'expense', categoryId: 'home' })
-  })
-
-  it('keeps the rest of the screen when a chart cannot load', async () => {
+  it('keeps the rest of the screen when the summary cannot load', async () => {
     mocks.getBalanceSeries.mockRejectedValue(new Error('x'))
     await mountView()
-    expect(wrapper!.get('.balance-figure').attributes('aria-label')).toBe('Saldo total L 2,650.00')
-    expect(wrapper!.text()).toContain('No pudimos cargar todas las gráficas.')
+    expect(figure()).toBe('Saldo total L 2,650.00')
+    expect(wrapper!.text()).toContain('No pudimos cargar todo el resumen.')
     expect(wrapper!.find('.sparkline').exists()).toBe(false)
   })
 
@@ -239,18 +312,16 @@ describe('Inicio', () => {
     mocks.listAccounts.mockResolvedValue([])
     await mountView()
     expect(wrapper!.text()).toContain('Aún no tienes cuentas en este espacio.')
-    expect(wrapper!.get('a[href="/dashboard/accounts"]').text()).toBe('Ir a Cuentas')
+    expect(wrapper!.get('a[href="/dashboard/accounts?create=1"]').text()).toBe(
+      'Crear mi primera cuenta',
+    )
   })
 
   it('reports a failure of the accounts, with a retry', async () => {
     mocks.listAccounts.mockRejectedValueOnce(new Error('Tu sesión no es válida.'))
     await mountView()
     expect(wrapper!.get('[role="alert"]').text()).toContain('Tu sesión no es válida.')
-    await wrapper!
-      .findAll('button')
-      .find((b) => b.text() === 'Reintentar')!
-      .trigger('click')
-    await flushPromises()
+    await press('Reintentar')
     expect(wrapper!.find('.balance-figure').exists()).toBe(true)
   })
 
@@ -259,15 +330,13 @@ describe('Inicio', () => {
     mocks.listAccounts.mockRejectedValueOnce(new Error('Sin conexión'))
     useUiStore().notifyChanged()
     await flushPromises()
-    expect(wrapper!.get('.balance-figure').attributes('aria-label')).toBe('Saldo total L 2,650.00')
+    expect(figure()).toBe('Saldo total L 2,650.00')
     expect(wrapper!.find('[role="alert"]').exists()).toBe(false)
   })
 
-  it('draws a pair of exact figures from huge balances', async () => {
+  it('keeps huge balances exact', async () => {
     mocks.listAccounts.mockResolvedValue([account('big', 'Grande', 'HNL', '9007199254740991')])
     await mountView()
-    expect(wrapper!.get('.balance-figure').attributes('aria-label')).toBe(
-      'Saldo total L 90,071,992,547,409.91',
-    )
+    expect(figure()).toBe('Saldo total L 90,071,992,547,409.91')
   })
 })

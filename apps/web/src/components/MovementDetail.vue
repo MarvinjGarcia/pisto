@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { ArrowLeftRight, Flag, X } from '@lucide/vue'
+import { computed, ref, toRef, watch } from 'vue'
+import { ArrowLeftRight, ChevronRight, Flag, Repeat2, Scale, X } from '@lucide/vue'
 import {
   DialogClose,
   DialogContent,
@@ -10,9 +10,18 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
+import { useCountUp } from '../composables/useCountUp'
+import { useHideBalances } from '../composables/useHideBalances'
+import type { Account } from '../lib/accounts'
+import { categoryIcon } from '../lib/categoryIcons'
 import { formatDateTime } from '../lib/format'
 import { formatAmount } from '../lib/money'
-import { movementAmount, movementTitle } from '../lib/movementView'
+import {
+  isBalanceAdjustment,
+  movementAmount,
+  movementTitle,
+  transferEnds,
+} from '../lib/movementView'
 import {
   getMovementRevisions,
   movementKinds,
@@ -20,16 +29,27 @@ import {
   type MovementRevision,
 } from '../lib/transactions'
 import type { Category } from '../lib/categories'
-import CategoryDot from './CategoryDot.vue'
+import AccountMark from './AccountMark.vue'
+
+/** Lo que se toca en el recibo para ver solo sus movimientos. */
+export type ReceiptFilter = { accountId: string } | { categoryId: string; kind: string }
 
 const props = defineProps<{
   movement: Movement | null
   category?: Category
+  accounts?: Map<string, Account>
   canWrite: boolean
   workspaceId: string
   busy?: boolean
 }>()
-const emit = defineEmits<{ close: []; correct: []; cancel: []; restore: [] }>()
+const emit = defineEmits<{
+  close: []
+  correct: []
+  repeat: []
+  cancel: []
+  restore: []
+  filter: [filter: ReceiptFilter]
+}>()
 
 const revisions = ref<MovementRevision[] | null>(null)
 const revisionError = ref('')
@@ -46,14 +66,56 @@ const editable = computed(
   () => props.canWrite && !!props.movement && props.movement.kind !== 'opening_balance',
 )
 const cancelled = computed(() => !!props.movement?.deleted_at)
-const plain = computed(
-  () => props.movement?.kind === 'transfer' || props.movement?.kind === 'opening_balance',
+const adjustment = computed(() => !!props.movement && isBalanceAdjustment(props.movement))
+const icon = computed(() =>
+  props.movement?.kind === 'transfer'
+    ? ArrowLeftRight
+    : props.movement?.kind === 'opening_balance'
+      ? Flag
+      : adjustment.value
+        ? Scale
+        : categoryIcon(props.category?.icon).component,
+)
+const color = computed(() => props.category?.color ?? undefined)
+
+// El importe «cuenta» al abrirse; el lector de pantalla oye el definitivo.
+const main = computed(() => {
+  const movement = props.movement
+  if (!movement?.entries.length) return null
+  const entry = transferEnds(movement)?.to ?? movement.entries[0]!
+  return { minor: BigInt(entry.amount_minor), currency: entry.currency }
+})
+const { amountsHidden } = useHideBalances()
+const counting = useCountUp(
+  computed(() => main.value?.minor ?? 0n),
+  { restart: computed(() => props.movement?.id), duration: 620 },
+)
+const shownAmount = computed(() =>
+  amountsHidden.value
+    ? '••••'
+    : main.value
+      ? formatAmount(counting.value, main.value.currency, {
+          signed: props.movement?.kind !== 'transfer',
+        })
+      : '',
 )
 
-function account(negative: boolean) {
-  const entries = props.movement?.entries ?? []
-  return (entries.find((e) => BigInt(e.amount_minor) < 0n === negative) ?? entries[0])?.account_name
-}
+const lines = computed(() => {
+  const movement = props.movement
+  if (!movement) return []
+  const ends = transferEnds(movement)
+  return ends
+    ? [
+        { label: 'Origen', entry: ends.from },
+        { label: 'Destino', entry: ends.to },
+      ]
+    : movement.entries.slice(0, 1).map((entry) => ({ label: 'Cuenta', entry }))
+})
+/** La nota solo se repite si no es ya el título. */
+const note = computed(() => {
+  const text = props.movement?.note.trim() ?? ''
+  return props.movement && text !== movementTitle(props.movement) ? text : ''
+})
 
 async function showRevisions() {
   if (!props.movement || loadingRevisions.value) return
@@ -75,72 +137,84 @@ async function showRevisions() {
 const revisionLabel = (action: MovementRevision['action']) =>
   ({ cancel: 'Anulación', restore: 'Restauración', edit: 'Corrección' })[action]
 const revisionAmounts = (revision: MovementRevision) =>
-  revision.snapshot.entries.map((e) => formatAmount(e.amount_minor, e.currency)).join(' · ')
+  amountsHidden.value
+    ? '••••'
+    : revision.snapshot.entries.map((e) => formatAmount(e.amount_minor, e.currency)).join(' · ')
+const spoken = toRef(() =>
+  amountsHidden.value ? 'Importe oculto' : props.movement ? movementAmount(props.movement) : '',
+)
 </script>
 
 <template>
   <DialogRoot :open="!!movement" @update:open="(open) => !open && emit('close')">
     <DialogPortal>
       <DialogOverlay class="overlay" />
-      <DialogContent v-if="movement" class="sheet sheet-side">
-        <div class="sheet-head">
-          <DialogTitle class="sheet-title">Movimiento</DialogTitle>
-          <DialogClose class="icon-button" aria-label="Cerrar">
+      <DialogContent v-if="movement" class="sheet sheet-side receipt">
+        <header class="receipt-head" :style="{ '--dot': color }">
+          <DialogClose class="icon-button receipt-close" aria-label="Cerrar">
             <X :size="20" aria-hidden="true" />
           </DialogClose>
-        </div>
-        <DialogDescription class="visually-hidden">
-          Datos del movimiento y acciones para corregirlo, anularlo o restaurarlo.
-        </DialogDescription>
-
-        <div class="detail-hero">
-          <span
-            v-if="plain"
-            class="category-dot plain-dot"
-            aria-hidden="true"
-            style="width: 52px; height: 52px"
+          <span class="receipt-icon" aria-hidden="true"><component :is="icon" :size="28" /></span>
+          <p
+            class="receipt-amount tabular"
+            :class="{
+              'is-cancelled': cancelled,
+              'is-income': movement.kind === 'income' && !cancelled && !amountsHidden,
+            }"
           >
-            <component :is="movement.kind === 'transfer' ? ArrowLeftRight : Flag" :size="26" />
-          </span>
-          <CategoryDot v-else :icon="category?.icon" :color="category?.color" :size="52" />
-          <div>
-            <p class="detail-amount tabular" :class="{ 'is-cancelled': cancelled }">
-              {{ movementAmount(movement) }}
-            </p>
-            <p class="muted">{{ movementTitle(movement) }}</p>
-          </div>
-        </div>
+            <span class="visually-hidden">{{ spoken }}</span>
+            <span aria-hidden="true">{{ shownAmount }}</span>
+          </p>
+          <DialogTitle class="receipt-title">{{ movementTitle(movement) }}</DialogTitle>
+          <DialogDescription class="visually-hidden">
+            Datos del movimiento y acciones para corregirlo, repetirlo, anularlo o restaurarlo.
+          </DialogDescription>
+        </header>
 
-        <dl class="detail-list">
+        <dl class="receipt-lines">
           <div>
             <dt>Tipo</dt>
             <dd>{{ movementKinds[movement.kind] }}</dd>
           </div>
           <div v-if="movement.category_name">
             <dt>Categoría</dt>
-            <dd>{{ movement.category_name }}</dd>
+            <dd>
+              <button
+                v-if="movement.category_id"
+                type="button"
+                class="receipt-link"
+                :aria-label="`${movement.category_name}. Ver solo sus movimientos`"
+                @click="emit('filter', { categoryId: movement.category_id, kind: movement.kind })"
+              >
+                <span class="receipt-dot" :style="{ background: color }" aria-hidden="true" />
+                <span>{{ movement.category_name }}</span>
+                <ChevronRight :size="16" aria-hidden="true" />
+              </button>
+              <template v-else>{{ movement.category_name }}</template>
+            </dd>
           </div>
-          <template v-if="movement.kind === 'transfer'">
-            <div>
-              <dt>Origen</dt>
-              <dd>{{ account(true) }}</dd>
-            </div>
-            <div>
-              <dt>Destino</dt>
-              <dd>{{ account(false) }}</dd>
-            </div>
-          </template>
-          <div v-else-if="movement.entries.length">
-            <dt>Cuenta</dt>
-            <dd>{{ account(true) }}</dd>
+          <div v-for="line in lines" :key="line.label">
+            <dt>{{ line.label }}</dt>
+            <dd>
+              <button
+                type="button"
+                class="receipt-link"
+                :aria-label="`${line.entry.account_name}. Ver solo sus movimientos`"
+                @click="emit('filter', { accountId: line.entry.account_id })"
+              >
+                <AccountMark :account="accounts?.get(line.entry.account_id)" />
+                <span>{{ line.entry.account_name }}</span>
+                <ChevronRight :size="16" aria-hidden="true" />
+              </button>
+            </dd>
           </div>
           <div>
             <dt>Fecha</dt>
             <dd>{{ formatDateTime(new Date(movement.occurred_at)) }}</dd>
           </div>
-          <div v-if="movement.note.trim()">
+          <div v-if="note">
             <dt>Nota</dt>
-            <dd>{{ movement.note }}</dd>
+            <dd>{{ note }}</dd>
           </div>
           <div v-if="cancelled">
             <dt>Estado</dt>
@@ -148,27 +222,23 @@ const revisionAmounts = (revision: MovementRevision) =>
           </div>
         </dl>
 
-        <div class="detail-actions">
+        <div class="receipt-actions">
+          <template v-if="editable && !cancelled">
+            <button
+              v-if="!adjustment"
+              type="button"
+              class="btn btn-outline"
+              :disabled="busy"
+              @click="emit('repeat')"
+            >
+              <Repeat2 :size="18" aria-hidden="true" /> Repetir
+            </button>
+            <button type="button" class="btn btn-primary" :disabled="busy" @click="emit('correct')">
+              Corregir
+            </button>
+          </template>
           <button
-            v-if="editable && !cancelled"
-            type="button"
-            class="btn btn-primary"
-            :disabled="busy"
-            @click="emit('correct')"
-          >
-            Corregir
-          </button>
-          <button
-            v-if="editable && !cancelled"
-            type="button"
-            class="btn btn-danger"
-            :disabled="busy"
-            @click="emit('cancel')"
-          >
-            Anular
-          </button>
-          <button
-            v-if="editable && cancelled"
+            v-else-if="editable"
             type="button"
             class="btn btn-primary"
             :disabled="busy"
@@ -176,7 +246,23 @@ const revisionAmounts = (revision: MovementRevision) =>
           >
             Restaurar
           </button>
-          <button type="button" class="btn btn-ghost" @click="showRevisions">
+        </div>
+        <div class="receipt-more">
+          <button
+            v-if="editable && !cancelled"
+            type="button"
+            class="btn btn-ghost btn-small is-danger"
+            :disabled="busy"
+            @click="emit('cancel')"
+          >
+            Anular
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-small"
+            :aria-expanded="!!revisions"
+            @click="showRevisions"
+          >
             {{ revisions ? 'Ocultar cambios' : 'Cambios' }}
           </button>
         </div>
