@@ -8,8 +8,8 @@ enum StatMetric { expense, income, net }
 
 /// «Entró / Salió / Quedó»: lo que entró, lo que salió y lo que quedó en el
 /// periodo, en tres columnas sin caja propia (van dentro de la tarjeta del
-/// resumen). Entró y Salió eligen además qué cuentan las tarjetas de debajo;
-/// la elegida lleva su rótulo en tinta en lugar de apagado.
+/// resumen). Entró y Salió eligen además qué cuentan las barras, la gráfica y el
+/// desglose; la elegida va subrayada en tinta, como una pestaña.
 class StatTrio extends StatelessWidget {
   const StatTrio({
     super.key,
@@ -29,8 +29,9 @@ class StatTrio extends StatelessWidget {
   final StatMetric selected;
   final ValueChanged<StatMetric> onSelected;
 
-  /// La frase de la comparación con el periodo anterior de cada cifra («↑ 25.0 %
-  /// más · vs. 12 ago – 10 sept»), que sale en la ayuda de su columna.
+  /// La comparación con el periodo anterior de las cifras que no están elegidas
+  /// («L 500.00 más que en noviembre»), que sale en la ayuda de su columna. La de
+  /// la elegida se ve debajo.
   final Map<StatMetric, String?> comparisons;
   final bool hidden;
 
@@ -101,20 +102,38 @@ class StatTrio extends StatelessWidget {
             );
       final message = comparisons[metric];
       if (message != null) body = Tooltip(message: message, child: body);
-      return Expanded(child: body);
+      return Expanded(
+        child: Container(
+          padding: EdgeInsets.only(
+            bottom: 6,
+            right: metric == StatMetric.net ? 0 : 8,
+          ),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: chosen ? scheme.onSurface : colors.surfaceMuted,
+                width: 2,
+              ),
+            ),
+          ),
+          child: body,
+        ),
+      );
     }
 
     return Semantics(
       container: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          column(StatMetric.income, 'Entró', income),
-          const SizedBox(width: 8),
-          column(StatMetric.expense, 'Salió', expense),
-          const SizedBox(width: 8),
-          column(StatMetric.net, 'Quedó', net),
-        ],
+      // Con letra grande un importe se encoge más que otro: el subrayado queda a la
+      // misma altura en los tres.
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            column(StatMetric.income, 'Entró', income),
+            column(StatMetric.expense, 'Salió', expense),
+            column(StatMetric.net, 'Quedó', net),
+          ],
+        ),
       ),
     );
   }

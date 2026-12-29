@@ -30,11 +30,13 @@ const categoryPalette = <PaletteColor>[
 /// Color por omisión de una categoría nueva.
 const defaultCategoryColor = '#6366f1';
 
-/// El nombre del color si pertenece a la paleta; si no, el propio hexadecimal.
+/// El nombre del color si pertenece a la paleta. Uno de fuera (las categorías con
+/// que empieza un espacio, por ejemplo) es «Actual»: su código no le dice nada a
+/// nadie.
 String paletteName(String? hex) {
   final value = hex?.toLowerCase();
   for (final color in categoryPalette) {
     if (color.hex == value) return color.name;
   }
-  return hex ?? 'Sin color';
+  return hex == null ? 'Sin color' : 'Actual';
 }

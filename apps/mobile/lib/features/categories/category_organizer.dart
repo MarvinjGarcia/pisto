@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/apply_bar.dart';
 import '../../core/widgets/error_panel.dart';
+import '../../core/widgets/row_card.dart';
 import '../../core/widgets/tinted_dot.dart';
 import '../workspaces/finance_repository.dart';
 import 'category.dart';
@@ -32,17 +33,25 @@ class _Row {
   bool get decided => icon != genericCategoryIcon;
 }
 
+/// Lo que se guardó al organizar y lo que quedó sin guardar de lo elegido.
+typedef CategoriesOrganized = ({int applied, int left});
+
 /// Asistente para ponerle icono y color a las categorías que siguen con el
 /// genérico (las importadas, por ejemplo). Propone según el nombre; el usuario
-/// revisa, cambia lo que quiera y aplica. Nada se guarda hasta «Aplicar».
+/// revisa, cambia lo que quiera y aplica. Nada se guarda hasta «Aplicar». Se cierra
+/// con [CategoriesOrganized], o con nada si no se intentó guardar.
 class CategoryOrganizerScreen extends StatefulWidget {
   const CategoryOrganizerScreen({
     super.key,
     required this.workspace,
     required this.repository,
+    this.onSaved,
   });
   final Workspace workspace;
   final FinanceRepository repository;
+
+  /// Cada una según se guarda.
+  final ValueChanged<Category>? onSaved;
   @override
   State<CategoryOrganizerScreen> createState() =>
       _CategoryOrganizerScreenState();
@@ -53,6 +62,12 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
   bool _loading = true, _applying = false;
   String? _error;
   int _done = 0, _total = 0, _applied = 0;
+
+  /// Se intentó guardar algo: al salir hay que decir cómo quedó.
+  bool _attempted = false;
+
+  /// Se pidió salir mientras guardaba: se termina la que va y se sale.
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -97,6 +112,7 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
       name: row.category.name,
       icon: row.icon,
       color: row.color,
+      kind: row.category.kind,
     );
     if (style == null || !mounted) return;
     setState(() {
@@ -108,10 +124,29 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
     });
   }
 
-  Future<void> _apply() async {
+  /// Sale contando lo guardado. Mientras guarda no corta a medias: espera a la que
+  /// va, y las demás quedan como estaban.
+  void _leave() {
+    if (_applying) {
+      setState(() => _leaving = true);
+      return;
+    }
+    Navigator.pop<CategoriesOrganized>(
+      context,
+      _attempted
+          ? (applied: _applied, left: _rows.where((r) => r.selected).length)
+          : null,
+    );
+  }
+
+  /// Guarda las elegidas, o solo [one] si se reintenta una.
+  Future<void> _apply([_Row? one]) async {
     if (_applying) return;
-    final chosen = _rows.where((r) => r.selected).toList();
+    final chosen = one == null
+        ? _rows.where((r) => r.selected).toList()
+        : [one..selected = true];
     if (chosen.isEmpty) return;
+    _attempted = true;
     setState(() {
       _applying = true;
       _done = 0;
@@ -120,13 +155,15 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
     });
     var failures = 0;
     for (final row in chosen) {
+      if (_leaving) break;
       try {
-        await widget.repository.saveCategory(widget.workspace.id, {
-          'name': row.category.name,
-          'color': row.color,
-          'icon': row.icon,
-        }, id: row.category.id);
+        final saved = await widget.repository.saveCategory(
+          widget.workspace.id,
+          {'name': row.category.name, 'color': row.color, 'icon': row.icon},
+          id: row.category.id,
+        );
         _applied++;
+        widget.onSaved?.call(saved);
         if (mounted) {
           setState(() {
             _rows.remove(row);
@@ -152,19 +189,21 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
             '$failures ${failures == 1 ? 'categoría no se pudo actualizar' : 'categorías no se pudieron actualizar'}. Revisa tu conexión y vuelve a aplicar.';
       }
     });
-    if (failures == 0) Navigator.pop(context, _applied);
+    // Al reintentar una sola pueden quedar otras por aplicar.
+    if (_leaving || (failures == 0 && !_rows.any((r) => r.selected))) _leave();
   }
 
   Widget _tile(_Row row) {
     final theme = Theme.of(context);
     final info = categoryIconFor(row.icon);
+    final large = largeText(context);
     return MergeSemantics(
       child: Semantics(
         button: true,
         label:
-            '${row.category.name}, ${row.decided ? info.label : 'sin icono'}. Toca para cambiar.',
+            '${row.category.name}, ${row.failed ? 'no se pudo guardar. Toca para reintentar.' : '${row.decided ? info.label : 'sin icono'}. Toca para cambiar.'}',
         child: InkWell(
-          onTap: _applying ? null : () => _edit(row),
+          onTap: _applying ? null : () => row.failed ? _apply(row) : _edit(row),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
@@ -190,8 +229,8 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
                     children: [
                       Text(
                         row.category.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        maxLines: large ? null : 2,
+                        overflow: large ? null : TextOverflow.ellipsis,
                         style: theme.textTheme.bodyLarge,
                       ),
                       Text(
@@ -200,8 +239,6 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
                             : row.decided
                             ? '${info.label} · ${paletteName(row.color)} · ${row.category.kind == 'income' ? 'ingreso' : 'gasto'}'
                             : 'Toca para elegir icono y color',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: row.failed
                               ? theme.colorScheme.error
@@ -212,7 +249,7 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
                   ),
                 ),
                 Icon(
-                  LucideIcons.chevronRight,
+                  row.failed ? LucideIcons.rotateCw : LucideIcons.chevronRight,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ],
@@ -229,100 +266,110 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
     final proposed = _rows.where((r) => r.suggestion != null).toList();
     final others = _rows.where((r) => r.suggestion == null).toList();
     final pending = _rows.where((r) => r.selected).length;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Organizar categorías')),
-      body: SafeArea(
-        child: _loading
-            ? const Center(child: PistoLoader())
-            : _error != null && _rows.isEmpty
-            ? Center(
-                child: ErrorPanel(message: _error!, retry: _load),
-              )
-            : _rows.isEmpty
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Todas tus categorías ya tienen icono. Puedes cambiar cualquiera desde la lista.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge,
+    return PopScope(
+      canPop: !_applying && !_attempted,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Organizar categorías')),
+        body: SafeArea(
+          child: _loading
+              ? const Center(child: PistoLoader())
+              : _error != null && _rows.isEmpty
+              ? Center(
+                  child: ErrorPanel(message: _error!, retry: _load),
+                )
+              : _rows.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Todas tus categorías ya tienen icono. Puedes cambiar cualquiera desde la lista.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge,
+                    ),
                   ),
-                ),
-              )
-            : Column(
-                children: [
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                          child: Text(
-                            'Estas categorías tienen el icono genérico. Te proponemos uno según su nombre: revisa, cambia lo que quieras y aplica. Nada se guarda hasta que aplicas.',
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ),
-                        if (_error != null)
+                )
+              : Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                        children: [
                           Padding(
                             padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                            child: Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                _error!,
-                                style: TextStyle(
-                                  color: theme.colorScheme.error,
+                            child: Text(
+                              'Estas categorías tienen el icono genérico. Te proponemos uno según su nombre: revisa, cambia lo que quieras y aplica. Nada se guarda hasta que aplicas.',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ),
+                          if (_error != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  _error!,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.error,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (proposed.isNotEmpty) ...[
-                          _Header('Con propuesta (${proposed.length})'),
-                          for (final row in proposed) _tile(row),
-                        ],
-                        if (others.isNotEmpty) ...[
-                          _Header('Sin propuesta (${others.length})'),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                            child: Text(
-                              'No reconocimos estos nombres: elige un icono o déjalos como están.',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                          if (proposed.isNotEmpty) ...[
+                            _Header('Con propuesta (${proposed.length})'),
+                            for (final row in proposed) _tile(row),
+                          ],
+                          if (others.isNotEmpty) ...[
+                            _Header('Sin propuesta (${others.length})'),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                              child: Text(
+                                'No reconocimos estos nombres: elige un icono o déjalos como están.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
-                          ),
-                          for (final row in others) _tile(row),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (_applying)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          LinearProgressIndicator(
-                            value: _total == 0 ? null : _done / _total,
-                          ),
-                          const SizedBox(height: 4),
-                          Semantics(
-                            liveRegion: true,
-                            child: Text('Guardando $_done de $_total…'),
-                          ),
+                            for (final row in others) _tile(row),
+                          ],
                         ],
                       ),
                     ),
-                  ApplyBar(
-                    onDismiss: _applying
-                        ? null
-                        : () => Navigator.pop(context, _applied),
-                    onApply: _applying || pending == 0 ? null : _apply,
-                    applyLabel: pending == 0
-                        ? 'Aplicar'
-                        : 'Aplicar $pending ${pending == 1 ? 'cambio' : 'cambios'}',
-                  ),
-                ],
-              ),
+                    if (_applying)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            LinearProgressIndicator(
+                              value: _total == 0 ? null : _done / _total,
+                            ),
+                            const SizedBox(height: 4),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _leaving
+                                    ? 'Terminando la que va…'
+                                    : 'Guardando $_done de $_total…',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ApplyBar(
+                      onDismiss: _applying ? null : _leave,
+                      onApply: _applying || pending == 0
+                          ? null
+                          : () => _apply(),
+                      applyLabel: pending == 0
+                          ? 'Aplicar'
+                          : 'Aplicar $pending ${pending == 1 ? 'cambio' : 'cambios'}',
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

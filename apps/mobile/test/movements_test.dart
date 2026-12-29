@@ -66,7 +66,7 @@ class FakeMovements implements MovementRepository {
   }
 
   @override
-  Future<void> saveMovement(
+  Future<String?> saveMovement(
     String workspace,
     Map<String, Object?> data, {
     String? id,
@@ -77,6 +77,7 @@ class FakeMovements implements MovementRepository {
       fail = false;
       throw const ApiException('Respuesta incierta', status: 503);
     }
+    return id ?? 'saved-${saves.length}';
   }
 
   @override

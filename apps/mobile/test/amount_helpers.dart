@@ -11,9 +11,9 @@ Finder get amountField => find.byKey(amountFieldKey);
 /// también es una hoja, así que la de arriba es la última.
 Finder get topSheet => find.byType(BottomSheet).last;
 
-/// Escribe en el importe carácter a carácter. Al crear, con el teclado de la
-/// hoja ([AmountKeypad]); si no está (al corregir, o sin cuentas), como lo haría
-/// el teclado del dispositivo. Cada cambio pasa por el mismo filtro que en la app.
+/// Escribe en el importe carácter a carácter con el teclado de la hoja
+/// ([AmountKeypad]); si no está (sin cuentas), como lo haría el teclado del
+/// dispositivo. Cada cambio pasa por el mismo filtro que en la app.
 Future<void> typeAmount(WidgetTester tester, String keys) async {
   for (final key in keys.split('')) {
     final button = find.byKey(amountKeypadKey(key));

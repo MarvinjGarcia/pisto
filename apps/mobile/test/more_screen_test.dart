@@ -1,249 +1,544 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:money_manager/core/theme/pisto_theme.dart';
-import 'package:money_manager/core/theme/semantic_colors.dart';
-import 'package:money_manager/features/workspaces/more_screen.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:money_manager/core/avatar/avatar.dart';
+import 'package:money_manager/core/theme/pisto_theme.dart';
+import 'package:money_manager/features/categories/category.dart';
+import 'package:money_manager/features/categories/category_dot.dart';
+import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:money_manager/features/workspaces/more_screen.dart';
+import 'package:money_manager/features/workspaces/more_tiles.dart';
+
+Account _account(String id, String color, {bool archived = false}) => Account(
+  id: id,
+  name: id,
+  currency: 'HNL',
+  balance: BigInt.from(250000),
+  included: true,
+  archived: archived,
+  kind: 'bank',
+  color: color,
+);
+
+Category _category(int i, {bool archived = false}) => Category(
+  id: '$i',
+  name: 'Categoría $i',
+  kind: i.isEven ? 'expense' : 'income',
+  color: const ['#d9622b', '#2e7d4f', '#1f3fa0', '#8e2f5a'][i % 4],
+  icon: const ['house', 'shopping-cart', 'pizza', 'fuel'][i % 4],
+  archived: archived,
+);
+
+final accounts = [
+  _account('BAC', '#8b0000'),
+  _account('Ahorro', '#14573a'),
+  _account('Efectivo', '#3b4742'),
+  _account('Vieja', '#6a3fc4', archived: true),
+];
+
+/// La letra de la app, para medir como se verá; con [icons], también los iconos.
+Future<void> loadFonts({bool icons = false}) async {
+  final text = FontLoader('Gabarito');
+  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+    text.addFont(rootBundle.load('assets/fonts/Gabarito-$weight.ttf'));
+  }
+  await text.load();
+  if (!icons) return;
+  await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
+        rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
+      ))
+      .load();
+}
 
 void main() {
+  final taps = <String>[];
+  setUp(taps.clear);
+
+  MoreScreen screen({
+    Future<List<Account>> Function()? loadAccounts,
+    Future<List<Category>> Function()? loadCategories,
+    int? notices = 0,
+    Listenable? refresh,
+  }) => MoreScreen(
+    refresh: refresh,
+    profile: MoreProfile(
+      name: 'Mario López',
+      detail: 'mario@ejemplo.com',
+      initial: 'M',
+      onTap: () => taps.add('perfil'),
+    ),
+    notices: notices == null
+        ? null
+        : MoreNotices(
+            count: () async => notices,
+            onTap: () => taps.add('avisos'),
+          ),
+    accounts: loadAccounts ?? () async => accounts,
+    categories:
+        loadCategories ??
+        () async => [
+          for (var i = 0; i < 20; i++) _category(i),
+          _category(99, archived: true),
+        ],
+    onAccounts: () => taps.add('cuentas'),
+    onCategories: () => taps.add('categorías'),
+    options: [
+      for (final (icon, title, status) in [
+        (LucideIcons.palette, 'Apariencia', 'Papel · Navidad'),
+        (LucideIcons.fingerprint, 'Seguridad', 'Bloqueo activado'),
+        (LucideIcons.archive, 'Respaldos', 'Hace 12 días'),
+        (LucideIcons.puzzle, 'Juegos', 'Racha de 4 días'),
+        (LucideIcons.info, 'Acerca de Pisto', '1.0.0'),
+      ])
+        MoreOption(
+          icon: icon,
+          title: title,
+          status: (_) => status,
+          onTap: () => taps.add(title),
+        ),
+    ],
+  );
+
   Future<void> render(
     WidgetTester tester,
-    List<MoreEntry> entries, {
-    VoidCallback? onSignOut,
+    MoreScreen more, {
+    Size size = const Size(390, 844),
+    double scale = 1,
     Brightness brightness = Brightness.light,
+    GlobalKey? capture,
   }) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        debugShowCheckedModeBanner: false,
         theme: pistoTheme(brightness),
-        home: Scaffold(
-          body: MoreScreen(entries: entries, onSignOut: onSignOut),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: RepaintBoundary(
+          key: capture,
+          child: Scaffold(body: more),
         ),
       ),
     );
+    await tester.pumpAndSettle();
   }
 
-  /// Las entradas tal como las pasa hoy el shell: sin ficha explícita, con los
-  /// iconos y textos de la lista de antes.
-  List<MoreEntry> legacy(List<String> taps) => [
-    for (final (icon, title, subtitle) in [
-      (LucideIcons.wallet, 'Cuentas', 'Saldos, tipos y archivado'),
-      (LucideIcons.tag, 'Categorías', 'Ingresos y gastos, colores e iconos'),
-      (LucideIcons.layers, 'Espacios', 'Crear, editar y cambiar de espacio'),
-      (LucideIcons.upload, 'Exportar respaldo', 'Guardar un archivo'),
-      (LucideIcons.download, 'Importar respaldo', 'Restaurar un archivo'),
-      (LucideIcons.settings, 'Configuración', 'Perfil, apariencia…'),
-      (LucideIcons.piggyBank, 'Junta pisto', 'El minijuego de la espera'),
-      (LucideIcons.info, 'Acerca de Pisto', 'Versión, lema y tus datos'),
-    ])
-      MoreEntry(
-        group: 'Un grupo',
-        icon: icon,
-        title: title,
-        subtitle: subtitle,
-        onTap: () => taps.add(title),
-      ),
-  ];
-
-  testWidgets('Más is titled and shows the board tiles, two by two', (
+  testWidgets('only Cuentas and Categorías are tiles; the rest is one list', (
     tester,
   ) async {
-    await render(tester, legacy([]));
-    expect(find.text('Más'), findsOneWidget);
-    const board = [
-      'Cuentas',
-      'Categorías',
-      'Espacios',
-      'Respaldos',
-      'Apariencia',
-      'Juegos',
-      'Acerca de',
-    ];
-    for (final title in board) {
-      expect(find.text(title), findsOneWidget, reason: title);
-    }
-    // Detalles cortos del tablero, una línea cada uno.
-    expect(find.text('Exportar o importar'), findsOneWidget);
-    expect(find.text('La partida del día'), findsOneWidget);
-    // Los nombres de grupo ya no se dibujan.
-    expect(find.text('Un grupo'), findsNothing);
-    // Dos columnas: Cuentas y Categorías comparten fila; Espacios baja.
+    await render(tester, screen());
     double top(String text) => tester.getTopLeft(find.text(text)).dy;
-    double left(String text) => tester.getTopLeft(find.text(text)).dx;
     expect(top('Cuentas'), top('Categorías'));
-    expect(left('Cuentas'), left('Espacios'));
-    expect(left('Categorías'), greaterThan(left('Cuentas') + 100));
-    expect(top('Espacios'), greaterThan(top('Cuentas')));
-    expect(find.byType(Divider), findsNothing);
-    expect(find.byType(Card), findsNothing);
-  });
-
-  testWidgets('each tile opens its destination', (tester) async {
-    final taps = <String>[];
-    await render(tester, legacy(taps));
-    for (final (tile, destination) in [
-      ('Cuentas', 'Cuentas'),
-      ('Categorías', 'Categorías'),
-      ('Espacios', 'Espacios'),
-      ('Apariencia', 'Configuración'),
-      ('Juegos', 'Junta pisto'),
-      ('Acerca de', 'Acerca de Pisto'),
-    ]) {
-      await tester.ensureVisible(find.text(tile));
-      await tester.tap(find.text(tile));
-      await tester.pumpAndSettle();
-      expect(taps.last, destination, reason: tile);
+    // Una debajo de otra, en este orden y a la misma distancia del borde.
+    final rows = [
+      'Avisos del banco',
+      'Apariencia',
+      'Seguridad',
+      'Respaldos',
+      'Juegos',
+      'Acerca de Pisto',
+    ];
+    for (var i = 0; i < rows.length; i++) {
+      final above = i == 0 ? 'Cuentas' : rows[i - 1];
+      expect(top(rows[i]), greaterThan(top(above)), reason: rows[i]);
+      expect(
+        tester.getTopLeft(find.text(rows[i])).dx,
+        tester.getTopLeft(find.text(rows[0])).dx,
+      );
     }
-  });
-
-  testWidgets('Respaldos offers export and import in a sheet', (tester) async {
-    final taps = <String>[];
-    await render(tester, legacy(taps));
-    await tester.tap(find.text('Respaldos'));
-    await tester.pumpAndSettle();
-    expect(taps, isEmpty);
-    expect(find.byType(BottomSheet), findsOneWidget);
-    expect(find.text('Exportar respaldo'), findsOneWidget);
-    expect(find.text('Importar respaldo'), findsOneWidget);
-    await tester.tap(find.text('Importar respaldo'));
-    await tester.pumpAndSettle();
-    // La hoja se cierra antes de abrir el destino.
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(taps, ['Importar respaldo']);
-
-    await tester.tap(find.text('Respaldos'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Exportar respaldo'));
-    await tester.pumpAndSettle();
-    expect(taps, ['Importar respaldo', 'Exportar respaldo']);
-  });
-
-  testWidgets('with a single backup action the tile opens it directly', (
-    tester,
-  ) async {
-    final taps = <String>[];
-    await render(
-      tester,
-      legacy(taps).where((e) => e.title != 'Importar respaldo').toList(),
-    );
-    // El detalle dice cuál es la única acción.
-    expect(find.text('Exportar respaldo'), findsOneWidget);
-    await tester.tap(find.text('Respaldos'));
-    await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(taps, ['Exportar respaldo']);
-  });
-
-  testWidgets('an explicit tile keeps its own words and joins its kind', (
-    tester,
-  ) async {
-    final taps = <String>[];
-    await render(tester, [
-      MoreEntry(
-        tile: MoreTile.spaces,
-        icon: LucideIcons.users,
-        title: 'Espacios',
-        subtitle: 'Personal',
-        onTap: () => taps.add('espacios'),
-      ),
-      MoreEntry(
-        tile: MoreTile.security,
-        icon: LucideIcons.fingerprint,
-        title: 'Seguridad',
-        subtitle: 'Huella activa',
-        onTap: () => taps.add('seguridad'),
-      ),
-      MoreEntry(
-        icon: LucideIcons.star,
-        title: 'Suelta',
-        subtitle: 'Sin ficha conocida',
-        onTap: () => taps.add('suelta'),
-      ),
-    ]);
-    expect(find.text('Personal'), findsOneWidget);
-    expect(find.text('Huella activa'), findsOneWidget);
-    // Una entrada sin ficha conocida también es una ficha, con sus textos.
-    expect(find.text('Suelta'), findsOneWidget);
-    expect(find.text('Sin ficha conocida'), findsOneWidget);
-    await tester.tap(find.text('Seguridad'));
-    await tester.tap(find.text('Suelta'));
-    expect(taps, ['seguridad', 'suelta']);
-  });
-
-  testWidgets('the icon square is tinted with its tile colour', (tester) async {
-    await render(tester, legacy([]));
-    final square = tester.widget<Container>(
-      find
-          .ancestor(
-            of: find.byIcon(MoreTile.accounts.icon),
-            matching: find.byType(Container),
-          )
-          .first,
-    );
-    expect((square.decoration! as BoxDecoration).color, MoreTile.accounts.soft);
-    expect(
-      tester.widget<Icon>(find.byIcon(MoreTile.accounts.icon)).color,
-      MoreTile.accounts.strong,
-    );
-  });
-
-  testWidgets('dark mode keeps the tiles legible', (tester) async {
-    await render(tester, legacy([]), brightness: Brightness.dark);
-    final icon = tester.widget<Icon>(find.byIcon(MoreTile.accounts.icon));
-    // Un trazo más claro que el de papel sobre la superficie oscura.
-    expect(
-      icon.color!.computeLuminance(),
-      greaterThan(MoreTile.accounts.strong.computeLuminance()),
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('sign out sits at the end, in the negative red', (tester) async {
-    var signOuts = 0;
-    await render(tester, legacy([]), onSignOut: () => signOuts++);
-    final button = find.widgetWithText(TextButton, 'Cerrar sesión');
-    await tester.scrollUntilVisible(
-      button,
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
-    expect(
-      tester.getTopLeft(button).dy,
-      greaterThan(tester.getTopLeft(find.text('Acerca de')).dy),
-    );
-    final context = tester.element(button);
-    final style = tester.widget<TextButton>(button).style!;
-    expect(
-      style.foregroundColor!.resolve({}),
-      PistoColors.of(context).negative,
-    );
-    await tester.tap(button);
-    expect(signOuts, 1);
-  });
-
-  testWidgets('without onSignOut there is no sign-out button', (tester) async {
-    await render(tester, legacy([]));
-    await tester.scrollUntilVisible(
-      find.text('Acerca de'),
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
+    // Una línea fina entre filas, no una caja por opción.
+    expect(find.byType(Divider), findsNWidgets(rows.length - 1));
+    // Cómo está cada cosa, a la derecha de su nombre.
+    for (final (name, status) in [
+      ('Apariencia', 'Papel · Navidad'),
+      ('Seguridad', 'Bloqueo activado'),
+      ('Respaldos', 'Hace 12 días'),
+      ('Juegos', 'Racha de 4 días'),
+      ('Acerca de Pisto', '1.0.0'),
+    ]) {
+      final row = tester.getRect(find.text(name));
+      final value = tester.getRect(find.text(status));
+      expect(value.center.dy, closeTo(row.center.dy, 2), reason: name);
+      expect(value.left, greaterThan(row.right), reason: name);
+    }
+    // La sesión se cierra en el perfil.
     expect(find.text('Cerrar sesión'), findsNothing);
   });
 
-  testWidgets('tiles are buttons for screen readers', (tester) async {
+  testWidgets('everything opens its own destination', (tester) async {
+    await render(tester, screen());
+    for (final (text, destination) in [
+      ('Mario López', 'perfil'),
+      ('Cuentas', 'cuentas'),
+      ('Categorías', 'categorías'),
+      ('Avisos del banco', 'avisos'),
+      ('Apariencia', 'Apariencia'),
+      ('Seguridad', 'Seguridad'),
+      ('Respaldos', 'Respaldos'),
+      ('Juegos', 'Juegos'),
+      ('Acerca de Pisto', 'Acerca de Pisto'),
+    ]) {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+      expect(taps.last, destination, reason: text);
+    }
+    expect(taps, hasLength(9));
+  });
+
+  testWidgets('the tiles draw the real cards and icons, with honest counts', (
+    tester,
+  ) async {
+    await render(tester, screen());
+    // Tres activas; la archivada ni se cuenta ni se dibuja. Son cuentas, no
+    // tarjetas: el efectivo también.
+    expect(find.text('3 cuentas'), findsOneWidget);
+    expect(find.textContaining('tarjeta'), findsNothing);
+    LinearGradient card(String id) =>
+        (tester
+                        .widget<DecoratedBox>(
+                          find.descendant(
+                            of: find.byKey(ValueKey('more-card-$id')),
+                            matching: find.byType(DecoratedBox),
+                          ),
+                        )
+                        .decoration
+                    as BoxDecoration)
+                .gradient!
+            as LinearGradient;
+    expect(card('BAC').colors.first, const Color(0xFF8B0000));
+    expect(card('Ahorro').colors.first, const Color(0xFF14573A));
+    expect(find.byKey(const ValueKey('more-card-Vieja')), findsNothing);
+    // La primera va delante: su borde de arriba queda más abajo.
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('more-card-BAC'))).dy,
+      greaterThan(
+        tester.getTopLeft(find.byKey(const ValueKey('more-card-Ahorro'))).dy,
+      ),
+    );
+    // Siete iconos y cuántas faltan para las 20.
+    expect(find.text('20 categorías'), findsOneWidget);
+    expect(find.byType(CategoryDot), findsNWidgets(7));
+    expect(find.text('+13'), findsOneWidget);
+    // Sin importes: no hay nada que ocultar.
+    expect(find.textContaining('L '), findsNothing);
+  });
+
+  testWidgets('each card says which account it is', (tester) async {
+    Finder inCard(String id, Finder what) => find.descendant(
+      of: find.byKey(ValueKey('more-card-$id')),
+      matching: what,
+    );
+    Rect card(String id) =>
+        tester.getRect(find.byKey(ValueKey('more-card-$id')));
+    final wallet = Account(
+      id: 'Billetera',
+      name: 'Billetera',
+      currency: 'HNL',
+      balance: BigInt.zero,
+      included: true,
+      archived: false,
+      kind: 'cash',
+      color: '#f5e6a8',
+    );
+    await render(
+      tester,
+      screen(loadAccounts: () async => [accounts[0], wallet]),
+    );
+    for (final (id, icon) in [
+      ('BAC', LucideIcons.landmark),
+      ('Billetera', LucideIcons.banknote),
+    ]) {
+      expect(inCard(id, find.text(id)), findsOneWidget);
+      expect(inCard(id, find.byIcon(icon)), findsOneWidget, reason: id);
+    }
+    // El nombre de la de detrás se ve entero: la de delante no lo tapa.
+    expect(
+      tester.getRect(find.text('Billetera')).bottom,
+      lessThanOrEqualTo(card('BAC').top),
+    );
+    // Ni aplastado: la franja da para su letra.
+    expect(tester.getSize(find.text('Billetera')).height, greaterThan(12));
+    expect(card('Billetera').bottom, lessThan(card('BAC').bottom));
+    // Con la tinta que contrasta con cada color.
+    Color ink(String id) => tester.widget<Text>(find.text(id)).style!.color!;
+    expect(ink('BAC'), Colors.white);
+    expect(ink('Billetera'), Colors.black);
+
+    // Con tres, de la última solo asoma el color; con una, va a todo lo alto.
+    await tester.pumpWidget(const SizedBox());
+    await render(tester, screen());
+    expect(inCard('BAC', find.text('BAC')), findsOneWidget);
+    expect(
+      tester.getRect(find.text('Ahorro')).bottom,
+      lessThanOrEqualTo(card('BAC').top),
+    );
+    expect(tester.getSize(find.text('Ahorro')).height, greaterThan(12));
+    expect(find.text('Efectivo'), findsNothing);
+    expect(card('Efectivo').top, lessThan(card('Ahorro').top));
+    await tester.pumpWidget(const SizedBox());
+    await render(
+      tester,
+      screen(loadAccounts: () async => accounts.take(1).toList()),
+    );
+    expect(card('BAC').height, 58);
+  });
+
+  testWidgets('a long account name is shortened, not squeezed out', (
+    tester,
+  ) async {
+    const long = 'Cooperativa Sagrada Familia de Tegucigalpa';
+    await render(
+      tester,
+      screen(
+        loadAccounts: () async => [_account(long, '#0f6e73'), accounts[0]],
+      ),
+      size: const Size(320, 844),
+      scale: 2,
+    );
+    expect(tester.takeException(), isNull);
+    final name = tester.getRect(find.text(long));
+    final card = tester.getRect(find.byKey(const ValueKey('more-card-$long')));
+    expect(name.right, lessThanOrEqualTo(card.right));
+    expect(name.height, lessThan(20), reason: 'una sola línea');
+  });
+
+  testWidgets('with few categories every icon shows and nothing is left', (
+    tester,
+  ) async {
+    await render(
+      tester,
+      screen(
+        loadAccounts: () async => accounts.take(1).toList(),
+        loadCategories: () async => [for (var i = 0; i < 8; i++) _category(i)],
+      ),
+    );
+    expect(find.text('1 cuenta'), findsOneWidget);
+    expect(find.byType(CategoryDot), findsNWidgets(8));
+    expect(find.textContaining('+'), findsNothing);
+  });
+
+  testWidgets('empty, loading and failed tiles still open their module', (
+    tester,
+  ) async {
+    await render(
+      tester,
+      screen(loadAccounts: () async => [], loadCategories: () async => []),
+    );
+    expect(find.text('Crea la primera'), findsNWidgets(2));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: screen(
+            loadAccounts: () => Completer<List<Account>>().future,
+            loadCategories: () async => throw Exception('sin red'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Saldos y movimientos'), findsOneWidget);
+    expect(find.text('Ingresos y gastos'), findsOneWidget);
+    await tester.tap(find.text('Cuentas'));
+    await tester.tap(find.text('Categorías'));
+    expect(taps, ['cuentas', 'categorías']);
+  });
+
+  testWidgets('the amber strip shows how many notices wait, only if any', (
+    tester,
+  ) async {
+    await render(tester, screen(notices: 3));
+    final strip = find.text('3 avisos del banco por confirmar');
+    expect(strip, findsOneWidget);
+    // Lo primero, sobre las fichas; y una sola puerta a los avisos.
+    expect(
+      tester.getTopLeft(strip).dy,
+      lessThan(tester.getTopLeft(find.text('Cuentas')).dy),
+    );
+    expect(find.text('Avisos del banco'), findsNothing);
+    await tester.tap(strip);
+    expect(taps, ['avisos']);
+
+    await tester.pumpWidget(const SizedBox());
+    await render(tester, screen(notices: 1));
+    expect(find.text('1 aviso del banco por confirmar'), findsOneWidget);
+
+    // Sin ninguno no hay franja, pero se siguen pudiendo conectar.
+    await tester.pumpWidget(const SizedBox());
+    await render(tester, screen(notices: 0));
+    expect(find.textContaining('avisos del banco por'), findsNothing);
+    expect(find.text('Al día'), findsOneWidget);
+
+    // Quien no puede anotar no los ve.
+    await tester.pumpWidget(const SizedBox());
+    await render(tester, screen(notices: null));
+    expect(find.text('Avisos del banco'), findsNothing);
+  });
+
+  testWidgets('a refresh keeps what is on screen until the new data arrives', (
+    tester,
+  ) async {
+    final refresh = ValueNotifier(0);
+    addTearDown(refresh.dispose);
+    var next = Future.value(accounts);
+    await render(tester, screen(refresh: refresh, loadAccounts: () => next));
+    final pending = Completer<List<Account>>();
+    next = pending.future;
+    refresh.value++;
+    await tester.pump();
+    expect(find.text('3 cuentas'), findsOneWidget);
+    pending.complete(accounts.take(2).toList());
+    await tester.pumpAndSettle();
+    expect(find.text('2 cuentas'), findsOneWidget);
+    // Un fallo al ponerlas al día tampoco las quita.
+    next = Future.error(Exception('sin red'))..ignore();
+    refresh.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('2 cuentas'), findsOneWidget);
+  });
+
+  testWidgets('the profile row has the avatar, the name and the email', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
-    await render(tester, legacy([]));
+    await render(tester, screen());
+    expect(find.text('mario@ejemplo.com'), findsOneWidget);
+    expect(tester.getSize(find.byType(PistoAvatar)), const Size(46, 46));
+    expect(
+      find.bySemanticsLabel('Mi perfil: Mario López, mario@ejemplo.com'),
+      findsOneWidget,
+    );
     expect(
       tester.getSemantics(find.text('Cuentas')),
       matchesSemantics(
-        label: 'Cuentas\nSaldos y tarjetas',
+        // Lo que se ve en las tarjetas también se oye.
+        label: 'Cuentas\n3 cuentas: BAC, Ahorro y 1 más',
         isButton: true,
         hasTapAction: true,
       ),
     );
     semantics.dispose();
+  });
+
+  /// Ningún texto se recorta: ni con puntos suspensivos ni partido a media
+  /// palabra.
+  void expectWholeTexts(WidgetTester tester, String reason) {
+    for (final element in find.byType(RichText).evaluate()) {
+      final paragraph = element.renderObject! as RenderParagraph;
+      final text = paragraph.text.toPlainText();
+      expect(
+        paragraph.didExceedMaxLines,
+        isFalse,
+        reason: '$reason: «$text» se corta',
+      );
+      // Un correo largo no tiene espacios: baja de línea donde quepa.
+      if (text.contains('@')) continue;
+      final longest = text
+          .split(RegExp(r'\s+'))
+          .map((word) {
+            final painter = TextPainter(
+              text: TextSpan(text: word, style: paragraph.text.style),
+              textDirection: TextDirection.ltr,
+              textScaler: paragraph.textScaler,
+            )..layout();
+            return painter.width;
+          })
+          .reduce((a, b) => a > b ? a : b);
+      expect(
+        longest,
+        lessThanOrEqualTo(paragraph.size.width + .5),
+        reason: '$reason: «$text» se parte a media palabra',
+      );
+    }
+  }
+
+  group('with the real font', () {
+    setUpAll(loadFonts);
+    for (final width in [320.0, 360.0, 412.0]) {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        testWidgets('nothing is cut at ${width.toInt()} px and ${scale}x', (
+          tester,
+        ) async {
+          await render(
+            tester,
+            screen(notices: 3),
+            size: Size(width, 1600),
+            scale: scale,
+          );
+          expect(tester.takeException(), isNull);
+          expectWholeTexts(tester, '$width px, ${scale}x');
+        });
+      }
+    }
+  });
+
+  testWidgets('dark mode keeps the strip and the tiles legible', (
+    tester,
+  ) async {
+    await render(tester, screen(notices: 3), brightness: Brightness.dark);
+    final ink = tester
+        .widget<Text>(find.text('3 avisos del banco por confirmar'))
+        .style!
+        .color!;
+    expect(ink.computeLuminance(), greaterThan(.4));
+    expect(tester.takeException(), isNull);
+  });
+
+  // `--dart-define=MORE_CAPTURES=<carpeta>` guarda imágenes para mirarlas.
+  const captures = String.fromEnvironment('MORE_CAPTURES');
+  for (final (name, brightness, size, scale, notices) in [
+    ('claro', Brightness.light, const Size(390, 760), 1.0, 3),
+    ('oscuro', Brightness.dark, const Size(390, 760), 1.0, 3),
+    ('chico', Brightness.light, const Size(320, 760), 1.0, 0),
+    ('grande', Brightness.light, const Size(360, 1180), 2.0, 3),
+  ]) {
+    testWidgets('capture $name', skip: captures.isEmpty, (tester) async {
+      await tester.runAsync(() => loadFonts(icons: true));
+      final key = GlobalKey();
+      await render(
+        tester,
+        screen(notices: notices),
+        size: size,
+        scale: scale,
+        brightness: brightness,
+        capture: key,
+      );
+      await tester.runAsync(() async {
+        final image =
+            await (key.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage(pixelRatio: 2);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await File('$captures/mas-$name.png')
+            .writeAsBytes(bytes!.buffer.asUint8List());
+      });
+    });
+  }
+
+  testWidgets('a tile sinks a little while pressed', (tester) async {
+    await render(tester, screen());
+    final tile = find.descendant(
+      of: find.byType(AccountsTile),
+      matching: find.byType(AnimatedScale),
+    );
+    final gesture = await tester.press(find.text('Cuentas'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.widget<AnimatedScale>(tile).scale, lessThan(1));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedScale>(tile).scale, 1);
   });
 }

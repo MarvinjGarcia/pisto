@@ -343,6 +343,8 @@ class FakeAuth implements AuthGateway {
   @override
   Future<void> updatePassword(String password) async {}
   @override
+  Future<void> signOutOthers() async {}
+  @override
   Future<void> signOut() async {
     _id = null;
     _changes.add(null);
@@ -537,11 +539,11 @@ class FakeMovements implements MovementRepository {
   }
 
   @override
-  Future<void> saveMovement(
+  Future<String?> saveMovement(
     String w,
     Map<String, Object?> d, {
     String? id,
-  }) async {}
+  }) async => null;
   @override
   Future<void> cancelMovement(String w, String id) async {
     for (final m in data.movements.where((m) => m['id'] == id)) {
@@ -1024,6 +1026,12 @@ class _MemoryBiometric implements BiometricPreferences {
   Future<bool> read(String user) async => _values[user] ?? false;
   @override
   Future<void> write(String user, bool value) async => _values[user] = value;
+  final _grace = <String, int>{};
+  @override
+  Future<int?> readGrace(String user) async => _grace[user];
+  @override
+  Future<void> writeGrace(String user, int minutes) async =>
+      _grace[user] = minutes;
 }
 
 class _MemoryProtection implements WorkspaceProtectionPreferences {

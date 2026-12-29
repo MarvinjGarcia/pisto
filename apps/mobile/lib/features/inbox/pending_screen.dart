@@ -78,10 +78,14 @@ class PendingScreen extends StatefulWidget {
     required this.inbox,
     this.movements,
     this.now,
+    this.onChanged,
   });
   final Workspace workspace;
   final FinanceRepository finance;
   final InboxRepository inbox;
+
+  /// Un aviso se confirmó, se descartó o se recuperó, o pudo pasar.
+  final VoidCallback? onChanged;
 
   /// El historial con que se sugieren las categorías; sin él, por nombre.
   final MovementRepository? movements;
@@ -232,6 +236,7 @@ class _PendingScreenState extends State<PendingScreen> {
       if (mounted && !quiet) _toast(_failure(error, 'confirmar'));
       return false;
     } finally {
+      widget.onChanged?.call();
       if (mounted) setState(() => _busy.remove(item.id));
     }
   }
@@ -284,6 +289,7 @@ class _PendingScreenState extends State<PendingScreen> {
     } catch (error) {
       if (mounted) _toast(_failure(error, 'descartar'));
     } finally {
+      widget.onChanged?.call();
       if (mounted) setState(() => _busy.remove(item.id));
     }
   }
@@ -299,6 +305,8 @@ class _PendingScreenState extends State<PendingScreen> {
       });
     } catch (error) {
       if (mounted) _toast(_failure(error, 'recuperar'));
+    } finally {
+      widget.onChanged?.call();
     }
   }
 

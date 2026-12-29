@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/features/movements/movement_flow.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/movements/batch/batch_add_sheet.dart';
@@ -54,7 +55,7 @@ class BatchFinance extends FakeFinance {
 /// Guarda el primero y falla en el segundo.
 class _SecondFails extends FakeMovements {
   @override
-  Future<void> saveMovement(
+  Future<String?> saveMovement(
     String workspace,
     Map<String, Object?> data, {
     String? id,
@@ -252,6 +253,110 @@ void main() {
     expect(repository.saves, isEmpty);
   });
 
+  group('going back to the text after a partial save', () {
+    Future<void> halfway(
+      WidgetTester tester,
+      String text,
+      int count, {
+      String back = 'Volver a escribir',
+    }) async {
+      repository = _SecondFails();
+      await open(tester);
+      await write(tester, text);
+      await tester.tap(find.text('Revisar $count movimientos'));
+      await tester.pumpAndSettle();
+      await save(tester, 'Guardar $count movimientos');
+      expect(find.text('Reintentar (${count - 1})'), findsOneWidget);
+      await tester.tap(find.text(back));
+      await tester.pumpAndSettle();
+    }
+
+    String written(WidgetTester tester) =>
+        tester.widget<TextField>(find.byKey(batchTextKey)).controller!.text;
+
+    testWidgets('what was saved is not saved again', (tester) async {
+      await halfway(tester, '150 almuerzo\n800 gasolina', 2);
+      expect(written(tester), '800 gasolina');
+      await write(tester, '800 gasolina\n90 taxi casa');
+      await tester.tap(find.text('Revisar 2 movimientos'));
+      await tester.pumpAndSettle();
+      // El guardado sigue en la lista, a la vista y aparte.
+      expect(find.text('Almuerzo'), findsOneWidget);
+      await save(tester, 'Guardar 2 movimientos');
+      expect(result, 3);
+      final amounts = [
+        for (final data in repository.saves) data['amountMinor'],
+      ];
+      expect(amounts, ['15000', '80000', '80000', '9000']);
+      // El que se quedó en duda va con su mismo identificador.
+      expect(
+        repository.saves[2]['operationId'],
+        repository.saves[1]['operationId'],
+      );
+      expect({
+        for (final data in repository.saves) data['operationId'],
+      }, hasLength(3));
+    });
+
+    testWidgets('also from "Corregir el texto", to fix a line', (tester) async {
+      await halfway(
+        tester,
+        '150 almuerzo\n800 gasolina\npan',
+        2,
+        back: 'Corregir el texto',
+      );
+      expect(written(tester), '800 gasolina\npan');
+      await write(tester, '800 gasolina\n25 pan');
+      await tester.tap(find.text('Revisar 2 movimientos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Almuerzo'), findsOneWidget);
+      expect(find.text('Gasolina'), findsWidgets);
+    });
+
+    testWidgets('the day of a heading still counts for what is left', (
+      tester,
+    ) async {
+      await halfway(tester, 'ayer\n150 almuerzo\n800 gasolina', 2);
+      expect(written(tester), 'ayer\n800 gasolina');
+      await tester.tap(find.text('Revisar 1 movimiento'));
+      await tester.pumpAndSettle();
+      await save(tester, 'Guardar 1 movimiento');
+      expect(result, 2);
+      final days = {
+        for (final data in repository.saves)
+          DateTime.parse(data['occurredAt']! as String).toLocal().day,
+      };
+      expect(days, {12});
+    });
+
+    testWidgets('leaving from the text still counts what was saved', (
+      tester,
+    ) async {
+      await halfway(tester, '150 almuerzo\n800 gasolina', 2);
+      await tester.tap(find.byTooltip('Cerrar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descartar'));
+      await tester.pumpAndSettle();
+      expect(result, 1);
+    });
+  });
+
+  testWidgets('what was removed while reviewing does not come back', (
+    tester,
+  ) async {
+    await open(tester);
+    await write(tester, '150 almuerzo\n800 gasolina');
+    await tester.tap(find.text('Revisar 2 movimientos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Almuerzo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Volver a escribir'));
+    await tester.pumpAndSettle();
+    expect(find.text('800 gasolina'), findsOneWidget);
+  });
+
   group('closing', () {
     final question = find.text('¿Salir sin guardar?');
 
@@ -367,9 +472,9 @@ void main() {
     );
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Varios'));
+    await tester.tap(find.byTooltip('Anotar varios'));
     await tester.pumpAndSettle();
     expect(batch, isTrue);
-    expect(find.text('Nuevo movimiento'), findsNothing);
+    expect(find.byKey(movementFlowScreenKey), findsNothing);
   });
 }

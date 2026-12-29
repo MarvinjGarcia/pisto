@@ -5,6 +5,7 @@ import 'core/api/response_snapshot.dart';
 import 'core/auth/session_controller.dart';
 import 'core/auth/biometric_lock.dart';
 import 'core/auth/biometric_gate.dart';
+import 'core/auth/recents_cover.dart';
 import 'core/auth/workspace_protection.dart';
 import 'core/auth/workspace_protection_gate.dart';
 import 'core/format.dart';
@@ -16,6 +17,7 @@ import 'core/theme/theme_controller.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/new_password_screen.dart';
 import 'features/workspaces/finance_repository.dart';
+import 'features/workspaces/space_style.dart';
 import 'features/workspaces/workspace_shell.dart';
 import 'features/workspaces/workspace_repository.dart';
 import 'features/workspaces/workspace_selection.dart';
@@ -41,6 +43,7 @@ class MoneyManagerApp extends StatefulWidget {
     this.shortcuts,
     this.clock,
     this.biometricLock,
+    this.recents,
     this.backups,
     this.backupFiles,
     this.workspaces,
@@ -68,6 +71,9 @@ class MoneyManagerApp extends StatefulWidget {
   final AppShortcuts? shortcuts;
   final DateTime Function()? clock;
   final BiometricLock? biometricLock;
+
+  /// Lo que se ve de la app en las recientes; sin él no se ofrece taparla.
+  final RecentsCover? recents;
   final BackupRepository? backups;
   final BackupFiles? backupFiles;
   final WorkspaceRepository? workspaces;
@@ -83,6 +89,9 @@ class MoneyManagerApp extends StatefulWidget {
 class _MoneyManagerAppState extends State<MoneyManagerApp> {
   late final PrivacyController _privacy =
       widget.privacy ?? PrivacyController(widget.usage);
+
+  /// Los comparten la app y la pantalla de bloqueo, que va por encima.
+  late final _spaceStyles = SpaceStyles(widget.usage ?? MemoryUsageStore());
 
   @override
   void initState() {
@@ -105,6 +114,7 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
   void dispose() {
     widget.session.removeListener(_syncBiometricUser);
     if (widget.privacy == null) _privacy.dispose();
+    _spaceStyles.dispose();
     super.dispose();
   }
 
@@ -143,13 +153,15 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
         color: Theme.of(context).scaffoldBackgroundColor,
         child: PrivacyScope(
           controller: _privacy,
-          child: widget.biometricLock == null
-              ? _protectWorkspaces(child!)
-              : BiometricGate(
-                  lock: widget.biometricLock!,
-                  session: widget.session,
-                  child: _protectWorkspaces(child!),
-                ),
+          child: _coverRecents(
+            widget.biometricLock == null
+                ? _protectWorkspaces(child!)
+                : BiometricGate(
+                    lock: widget.biometricLock!,
+                    session: widget.session,
+                    child: _protectWorkspaces(child!),
+                  ),
+          ),
         ),
       ),
       home: widget.session.userId == null
@@ -183,6 +195,7 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
               workspaceSelection: widget.workspaceSelection,
               protection: widget.workspaceProtection,
               privacy: _privacy,
+              styles: _spaceStyles,
               usage: widget.usage,
               shortcuts: widget.shortcuts,
               clock: widget.clock,
@@ -190,11 +203,20 @@ class _MoneyManagerAppState extends State<MoneyManagerApp> {
     ),
   );
 
+  Widget _coverRecents(Widget child) => widget.recents == null
+      ? child
+      : RecentsScope(controller: widget.recents!, child: child);
+
   Widget _protectWorkspaces(Widget child) => widget.workspaceProtection == null
       ? child
       : WorkspaceProtectionGate(
           controller: widget.workspaceProtection!,
           session: widget.session,
+          spaceIcon: (id, name, size) => ListenableBuilder(
+            listenable: _spaceStyles,
+            builder: (context, _) =>
+                SpaceTile(_spaceStyles.look(id, name), size: size),
+          ),
           child: child,
         );
 }

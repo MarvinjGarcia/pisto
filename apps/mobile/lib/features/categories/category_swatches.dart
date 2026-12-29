@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -14,11 +16,15 @@ class CategorySwatches extends StatelessWidget {
     required this.onSelected,
     this.enabled = true,
     this.palette = categoryPalette,
+    this.cell,
   });
   final String selected;
   final ValueChanged<String> onSelected;
   final bool enabled;
   final List<PaletteColor> palette;
+
+  /// El ancho de cada color, pegado al siguiente; sin él, 44 y separados.
+  final double? cell;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +35,7 @@ class CategorySwatches extends StatelessWidget {
       ...palette,
     ];
     return Wrap(
-      spacing: 4,
+      spacing: cell == null ? 4 : 0,
       runSpacing: 4,
       children: [
         for (final color in colors)
@@ -40,8 +46,9 @@ class CategorySwatches extends StatelessWidget {
             child: InkResponse(
               radius: 24,
               onTap: enabled ? () => onSelected(color.hex) : null,
-              child: SizedBox.square(
-                dimension: 44,
+              child: SizedBox(
+                width: cell ?? 44,
+                height: 44,
                 child: Center(
                   child: ExcludeSemantics(
                     child: Container(
@@ -73,4 +80,62 @@ class CategorySwatches extends StatelessWidget {
       ],
     );
   }
+}
+
+/// La paleta entera en las menos filas que se pueda: los colores se acercan hasta
+/// donde el dedo todavía acierta.
+class SwatchGrid extends StatelessWidget {
+  const SwatchGrid({
+    super.key,
+    required this.selected,
+    required this.onSelected,
+    this.enabled = true,
+  });
+  final String selected;
+  final ValueChanged<String> onSelected;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => CategorySwatches(
+      selected: selected,
+      enabled: enabled,
+      cell: (box.maxWidth / (box.maxWidth / 38).floor()).floorToDouble(),
+      onSelected: onSelected,
+    ),
+  );
+}
+
+/// Una paleta corta en una sola fila si cabe; si no, en dos. Nunca queda un color
+/// cortado o fuera de la vista.
+class SwatchRow extends StatelessWidget {
+  const SwatchRow({
+    super.key,
+    required this.palette,
+    required this.selected,
+    required this.onSelected,
+    this.enabled = true,
+  });
+  final List<PaletteColor> palette;
+  final String selected;
+  final ValueChanged<String> onSelected;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final known = palette.any((c) => c.hex == selected.toLowerCase());
+      final share = (box.maxWidth / (palette.length + (known ? 0 : 1)))
+          .floorToDouble();
+      // Más juntos que esto ya cuesta acertar con el dedo.
+      final fits = share >= 40;
+      return CategorySwatches(
+        palette: palette,
+        selected: selected,
+        enabled: enabled,
+        cell: fits ? min(share, 52) : null,
+        onSelected: onSelected,
+      );
+    },
+  );
 }

@@ -5,17 +5,22 @@ import '../../core/widgets/tinted_dot.dart';
 import '../../core/text.dart';
 import '../categories/category.dart';
 import '../categories/category_icons.dart';
+import '../categories/category_palette.dart';
 
 /// Tipos de cuenta que acepta la API, con el aspecto con que se muestran.
 class AccountKindStyle {
   const AccountKindStyle(
     this.label,
+    this.short,
     this.icon,
     this.color,
     this.iconId,
     this.colorHex,
   );
   final String label;
+
+  /// En una palabra, para elegirlo o acompañar al nombre: «Banco», «Tarjeta».
+  final String short;
   final IconData icon;
   final Color color;
   final String iconId, colorHex;
@@ -24,6 +29,7 @@ class AccountKindStyle {
 const accountKindStyles = <String, AccountKindStyle>{
   'cash': AccountKindStyle(
     'Efectivo',
+    'Efectivo',
     LucideIcons.banknote,
     Color(0xFF2E7D4F),
     'banknote',
@@ -31,12 +37,14 @@ const accountKindStyles = <String, AccountKindStyle>{
   ),
   'bank': AccountKindStyle(
     'Cuenta bancaria',
+    'Banco',
     LucideIcons.landmark,
     Color(0xFF1F3FA0),
     'landmark',
     '#1f3fa0',
   ),
   'cooperative': AccountKindStyle(
+    'Cooperativa',
     'Cooperativa',
     LucideIcons.users,
     Color(0xFF0F6E73),
@@ -45,12 +53,14 @@ const accountKindStyles = <String, AccountKindStyle>{
   ),
   'credit': AccountKindStyle(
     'Tarjeta de crédito',
+    'Tarjeta',
     LucideIcons.creditCard,
     Color(0xFF2E3038),
     'credit-card',
     '#2e3038',
   ),
   'other': AccountKindStyle(
+    'Otra',
     'Otra',
     LucideIcons.wallet,
     Color(0xFF6A3FC4),
@@ -141,17 +151,26 @@ final _cooperativeWords = [
   'credit union',
 ];
 
-bool _hasWord(String text, List<String> words) => words.any(
-  (word) => RegExp('(^|[^a-z0-9])${RegExp.escape(word)}').hasMatch(text),
-);
-
 /// Tipo de cuenta que sugiere su nombre, o nulo si no se reconoce.
 String? suggestAccountKind(String name) {
   final text = normalizeText(name.trim());
   if (text.isEmpty) return null;
-  if (_hasWord(text, _creditWords)) return 'credit';
-  if (_hasWord(text, _cashWords)) return 'cash';
-  if (_hasWord(text, _cooperativeWords)) return 'cooperative';
-  if (_hasWord(text, _bankWords)) return 'bank';
+  if (hasWord(text, _creditWords)) return 'credit';
+  if (hasWord(text, _cashWords)) return 'cash';
+  if (hasWord(text, _cooperativeWords)) return 'cooperative';
+  if (hasWord(text, _bankWords)) return 'bank';
   return null;
 }
+
+/// Los colores de tarjeta del diseño, también los de los espacios: todos llevan el texto blanco con
+/// contraste de 4,5:1 o más.
+const cardPalette = [
+  PaletteColor('#1f3fa0', 'Atlántico'),
+  PaletteColor('#6a3fc4', 'Violeta'),
+  PaletteColor('#2e7d4f', 'Bosque'),
+  PaletteColor('#2e3038', 'Grafito'),
+  PaletteColor('#b5532e', 'Terracota'),
+  PaletteColor('#0f6e73', 'Petróleo'),
+  PaletteColor('#8e2f5a', 'Ciruela'),
+  PaletteColor('#8a6a12', 'Bronce'),
+];

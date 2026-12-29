@@ -1,35 +1,43 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/mascot/mascot.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/screen_title.dart';
+import 'group_title.dart';
 import 'mascot_picker.dart';
-import 'privacy_section.dart';
-import 'settings_section.dart';
 import 'theme_picker.dart';
 
+/// «Papel · Navidad»: el tema de color y, si hay una puesta, la temporada.
+String appearanceSummary(ThemeController theme) =>
+    [theme.theme.name, ?theme.season?.name].join(' · ');
+
+/// «Apariencia»: cómo se ve Pisto en este teléfono. Todo a la vista y cada opción
+/// con la pinta de lo que hace; la app entera cambia al tocarla, así que no hace
+/// falta una muestra aparte.
 class AppearanceScreen extends StatelessWidget {
-  const AppearanceScreen({super.key, required this.theme});
+  const AppearanceScreen({super.key, required this.theme, this.mascots});
   final ThemeController theme;
+
+  /// Sin él, la mascota de la app.
+  final MascotStore? mascots;
+
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
     children: [
       const ScreenTitle('Apariencia'),
-      SettingsSection(
-        first: true,
-        icon: LucideIcons.palette,
-        title: 'Tema y modo',
-        subtitle: 'Tema, modo y temporadas. Se guarda en este dispositivo.',
-        child: AppearanceControls(theme: theme),
+      const SizedBox(height: 18),
+      AppearanceControls(theme: theme),
+      const SizedBox(height: 26),
+      const GroupTitle('Mascota'),
+      MascotPicker(store: mascots),
+      const SizedBox(height: 22),
+      Text(
+        'Se guarda en este teléfono.',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
-      const SettingsSection(
-        icon: LucideIcons.pawPrint,
-        title: 'Mascota',
-        subtitle: 'Quién te acompaña en la app. Se guarda en este dispositivo.',
-        child: MascotPicker(),
-      ),
-      const PrivacySection(),
     ],
   );
 }

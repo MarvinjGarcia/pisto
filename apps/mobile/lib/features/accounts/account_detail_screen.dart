@@ -3,23 +3,30 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/format.dart';
 import '../../core/money_format.dart';
+import '../../core/api/api_client.dart';
 import '../../core/motion/content_transition.dart';
 import '../../core/privacy.dart';
+import '../../core/theme/pisto_theme.dart';
 import '../../core/theme/semantic_colors.dart';
+import '../../core/usage_store.dart';
+import '../../core/widgets/archive_confirmation.dart';
+import '../../core/widgets/detail_page.dart';
 import '../../core/widgets/pisto_refresh.dart';
-import '../../core/widgets/title_bar.dart';
+import '../../core/widgets/row_card.dart';
 import '../categories/category.dart';
+import '../movements/movement_actions.dart';
 import '../movements/movement_groups.dart';
 import '../movements/movement_repository.dart';
 import '../movements/movement_row.dart';
 import '../workspaces/finance_repository.dart';
 import 'account_form.dart';
 import 'account_front_card.dart';
+import 'account_style.dart';
 
 /// Una cuenta por dentro: su tarjeta en grande, qué parte de tu dinero es,
-/// accesos para registrar o ver sus movimientos, lo que entró y salió este mes
-/// y sus últimos movimientos por día. Se abre al tocar la tarjeta de delante en
-/// Inicio.
+/// accesos para registrar o editarla, lo que entró y salió este mes y sus últimos
+/// movimientos por día, que abren su recibo aquí mismo. También se archiva y se
+/// restaura desde aquí. Es la misma desde la Billetera y desde Cuentas.
 class AccountDetailScreen extends StatefulWidget {
   const AccountDetailScreen({
     super.key,
@@ -31,6 +38,9 @@ class AccountDetailScreen extends StatefulWidget {
     this.onTransfer,
     this.onOpenMovements,
     this.onAnalyze,
+    this.onChanged,
+    this.onRecorded,
+    this.usage,
     this.clock,
   });
   final Workspace workspace;
@@ -50,13 +60,21 @@ class AccountDetailScreen extends StatefulWidget {
 
   /// Estadísticas de solo esta cuenta.
   final ValueChanged<Account>? onAnalyze;
+
+  /// La cuenta cambió aquí, o pudo cambiar.
+  final VoidCallback? onChanged;
+
+  /// Se registró un movimiento al repetir otro.
+  final VoidCallback? onRecorded;
+  final UsageStore? usage;
   final DateTime Function()? clock;
 
   @override
   State<AccountDetailScreen> createState() => _AccountDetailScreenState();
 }
 
-class _AccountDetailScreenState extends State<AccountDetailScreen> {
+class _AccountDetailScreenState extends State<AccountDetailScreen>
+    with MovementActions {
   static const _limit = 20;
   late Account _account = widget.account;
   List<Account> _all = const [];
@@ -139,14 +157,107 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
       workspace: widget.workspace,
       repository: widget.finance,
       account: _account,
+      usage: widget.usage,
     );
     if (!mounted) return;
     setState(() => _editing = false);
-    if (saved == true) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Cuenta guardada.')));
-      await _load();
+    if (saved == false) return;
+    if (saved == true) toast('Cuenta guardada.');
+    await _changed();
+  }
+
+  // -------------------------------------------------------------- archivar
+
+  /// Lo que pasa con su saldo: sigue sumando al total aunque ya no se vea.
+  String get _archiveNote {
+    final account = _account;
+    const kept = 'Se conserva su historial y deja de ofrecerse al registrar.';
+    if (!account.included || account.balance == BigInt.zero) return kept;
+    final privacy = PrivacyScope.of(context);
+    return privacy.hideTotals
+        ? '$kept Su saldo seguirá contando en tu total.'
+        : '$kept Su saldo de ${privacy.total(account.balance, account.currency)} seguirá contando en tu total.';
+  }
+
+  Future<void> _archive() async {
+    if (_editing) return;
+    if (!await confirmArchive(
+          context,
+          name: _account.name,
+          resource: 'cuenta',
+          note: _archiveNote,
+        ) ||
+        !mounted) {
+      return;
     }
+    await _setArchived(true);
+  }
+
+  /// También desde el «Deshacer» del aviso, que sigue ahí al salir de la cuenta.
+  Future<void> _setArchived(bool archived) async {
+    if (_editing) return;
+    if (mounted) setState(() => _editing = true);
+    SnackBar notice;
+    try {
+      final saved = await widget.finance.archiveAccount(
+        widget.workspace.id,
+        _account.id,
+        archived,
+      );
+      _account = saved;
+      notice = SnackBar(
+        content: Text(archived ? 'Cuenta archivada.' : 'Cuenta restaurada.'),
+        duration: Duration(seconds: archived ? 6 : 4),
+        // Con un botón, Flutter lo dejaría puesto hasta que se tocara.
+        persist: false,
+        action: archived
+            ? SnackBarAction(
+                label: 'Deshacer',
+                onPressed: () => _setArchived(false),
+              )
+            : null,
+      );
+    } catch (error) {
+      notice = SnackBar(
+        content: Text(
+          error is ApiException
+              ? error.message
+              : 'No pudimos ${archived ? 'archivarla' : 'restaurarla'}. Inténtalo de nuevo.',
+        ),
+      );
+    }
+    _editing = false;
+    if (mounted) setState(() {});
+    showNotice(notice);
+    // Aunque fallara: el servidor pudo archivarla.
+    await _changed();
+  }
+
+  // ----------------------------------------------------------- movimientos
+
+  @override
+  Workspace get receiptWorkspace => widget.workspace;
+  @override
+  FinanceRepository get receiptFinance => widget.finance;
+  @override
+  MovementRepository? get receiptMovements => widget.movements;
+  @override
+  UsageStore? get receiptUsage => widget.usage;
+  @override
+  List<Account> get receiptAccounts => _all.isEmpty ? [_account] : _all;
+  @override
+  Map<String, Category> get receiptCategories => _categories;
+  @override
+  String get flightScope => 'account';
+  @override
+  VoidCallback? get onMovementRecorded => widget.onRecorded;
+  @override
+  Future<void> movementChanged() => _changed();
+
+  /// Algo cambió, o pudo cambiar: se avisa aunque ya se haya salido de aquí.
+  Future<void> _changed() async {
+    widget.onChanged?.call();
+    if (mounted) await _load();
   }
 
   /// Qué parte de tu dinero (en su moneda) está en esta cuenta: su saldo entre
@@ -180,6 +291,39 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final share = privacy.hideTotals ? null : _share;
+    final large = largeText(context);
+    // Qué es y cuánto pesa; «Otra» no dice nada de ella.
+    final footer = [
+      if (account.kind != 'other') accountKindStyle(account.kind).short,
+      if (share != null) '$share % de todo tu dinero',
+    ].join(' · ');
+    final figures = _month == null
+        ? null
+        : [
+            _Figure(
+              label: 'Entró en ${formatMonthShort(_now)}.',
+              value: privacy.hideAmounts
+                  ? maskedAmount
+                  : formatAmount(
+                      _month!.income,
+                      account.currency,
+                      signed: _month!.income > BigInt.zero,
+                    ),
+              color: _month!.income > BigInt.zero
+                  ? PistoColors.of(context).income
+                  : null,
+            ),
+            _Figure(
+              label: 'Salió en ${formatMonthShort(_now)}.',
+              value: privacy.hideAmounts
+                  ? maskedAmount
+                  : formatAmount(
+                      -_month!.expense,
+                      account.currency,
+                      signed: _month!.expense > BigInt.zero,
+                    ),
+            ),
+          ];
     final items = _items;
     // Se puede transferir si hay otra cuenta abierta en la misma moneda.
     final canTransfer = _all.any(
@@ -230,7 +374,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
         children: [
-          _Header(
+          DetailHeader(
             title: 'Cuenta',
             barTitle: account.name,
             menu: [
@@ -239,7 +383,10 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                   'Ver todos sus movimientos',
                   () => widget.onOpenMovements!(account),
                 ),
-              if (canWrite && !_editing) ('Editar cuenta', _edit),
+              if (canWrite && !_editing) ...[
+                ('Editar cuenta', _edit),
+                ('Archivar cuenta', _archive),
+              ],
             ],
           ),
           const SizedBox(height: 16),
@@ -250,68 +397,65 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                       0,
                       double.infinity,
                     ) *
-                    6,
+                    8,
             child: AccountCardFlight(
               id: account.id,
               child: AccountFrontCard(
                 account: account,
-                footer: share == null ? null : '$share % de todo tu dinero',
+                footer: footer.isEmpty ? null : footer,
+                nameLines: large ? 2 : 1,
+                // Su sitio es del nombre; el símbolo ya va con el saldo.
+                showCurrency: !large,
               ),
             ),
           ),
           // Si no suma al total, ya lo dice la tarjeta junto al saldo.
           if (account.archived) ...[
-            const SizedBox(height: 12),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: _Chip(label: 'Archivada'),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const DetailChip('Archivada'),
+                if (widget.workspace.canWrite)
+                  FilledButton.icon(
+                    style: compactButtonStyle,
+                    onPressed: _editing ? null : () => _setArchived(false),
+                    icon: const Icon(LucideIcons.archiveRestore, size: 18),
+                    label: const Text('Restaurar cuenta'),
+                  ),
+              ],
             ),
           ],
           if (actions.isNotEmpty) ...[
             SizedBox(height: account.archived ? 16 : 28),
-            Row(
-              children: [
-                for (final (index, action) in actions.indexed) ...[
-                  if (index > 0) const SizedBox(width: 10),
-                  Expanded(child: action),
+            // Con letra grande no caben cuatro en fila sin cortar su nombre.
+            if (large)
+              Wrap(spacing: 20, runSpacing: 8, children: actions)
+            else
+              Row(
+                children: [
+                  for (final (index, action) in actions.indexed) ...[
+                    if (index > 0) const SizedBox(width: 10),
+                    Expanded(child: action),
+                  ],
                 ],
-              ],
-            ),
+              ),
           ],
-          if (_month != null) ...[
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _Figure(
-                    label: 'Entró en ${formatMonthShort(_now)}.',
-                    value: privacy.hideAmounts
-                        ? maskedAmount
-                        : formatAmount(
-                            _month!.income,
-                            account.currency,
-                            signed: _month!.income > BigInt.zero,
-                          ),
-                    color: _month!.income > BigInt.zero
-                        ? PistoColors.of(context).income
-                        : null,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _Figure(
-                    label: 'Salió en ${formatMonthShort(_now)}.',
-                    value: privacy.hideAmounts
-                        ? maskedAmount
-                        : formatAmount(
-                            -_month!.expense,
-                            account.currency,
-                            signed: _month!.expense > BigInt.zero,
-                          ),
-                  ),
-                ),
-              ],
-            ),
+          if (figures != null) ...[
+            const SizedBox(height: 20),
+            if (large)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: figures,
+              )
+            else
+              Row(
+                spacing: 16,
+                children: [for (final f in figures) Expanded(child: f)],
+              ),
           ],
           if (widget.movements != null) ...[
             const SizedBox(height: 24),
@@ -388,14 +532,28 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                                 hideAmount: privacy.hideAmounts,
                                 showAccount: false,
                                 inset: 14,
-                                onTap: widget.onOpenMovements == null
-                                    ? () {}
-                                    : () => widget.onOpenMovements!(account),
+                                flightId: flightOf(movement),
+                                onTap: () => openReceipt(movement),
                               ),
                             ),
                         ],
                       ],
                     ),
+            ),
+          ],
+          if (canWrite) ...[
+            const SizedBox(height: 20),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.onSurfaceVariant,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                onPressed: _editing ? null : _archive,
+                icon: const Icon(LucideIcons.archive, size: 18),
+                label: const Text('Archivar cuenta'),
+              ),
             ),
           ],
         ],
@@ -404,7 +562,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
   }
 }
 
-/// Un acceso de la cuenta: icono en un cuadro blanco y su nombre debajo.
+/// Un acceso de la cuenta: icono en un cuadro blanco y su nombre debajo (al lado,
+/// con letra grande).
 class _Action extends StatelessWidget {
   const _Action({required this.icon, required this.label, this.onTap});
   final IconData icon;
@@ -414,6 +573,27 @@ class _Action extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final large = largeText(context);
+    final children = [
+      Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Icon(icon, size: 22, color: theme.colorScheme.onSurface),
+      ),
+      const SizedBox(width: 10, height: 6),
+      Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ];
     return Semantics(
       button: true,
       label: label,
@@ -423,56 +603,16 @@ class _Action extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Icon(icon, size: 22, color: theme.colorScheme.onSurface),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
+          child: large
+              ? Row(mainAxisSize: MainAxisSize.min, children: children)
+              : Column(children: children),
         ),
       ),
     );
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label});
-  final String label;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
+/// Lo que entró o salió en el mes, directo sobre el papel.
 class _Figure extends StatelessWidget {
   const _Figure({required this.label, required this.value, this.color});
   final String label, value;
@@ -480,106 +620,29 @@ class _Figure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: color,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// La cabecera del diseño: atrás en un círculo blanco, el título al centro y
-/// «⋯» con lo demás. Al bajar, la barra fija de la página muestra el nombre.
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.title,
-    required this.barTitle,
-    required this.menu,
-  });
-  final String title;
-
-  /// Lo que dice la barra fija al bajar.
-  final String barTitle;
-  final List<(String, VoidCallback)> menu;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final circle = IconButton.styleFrom(
-      fixedSize: const Size.square(44),
-      backgroundColor: scheme.surfaceContainerLowest,
-      foregroundColor: scheme.onSurface,
-    );
-    final canPop = ModalRoute.of(context)?.canPop ?? false;
-    final bar = TitleBarScope.maybeOf(context);
-    if (bar != null && bar.title.value != barTitle) {
-      // Fuera de la construcción: avisar a la barra la reconstruye a ella.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) bar.title.value = barTitle;
-      });
-    }
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (canPop)
-          IconButton(
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            style: circle,
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(LucideIcons.chevronLeft, size: 22),
-          )
-        else
-          const SizedBox(width: 44),
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontSize: 15, fontWeight: FontWeight.w800),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: color,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),
-        if (menu.isEmpty)
-          const SizedBox(width: 44)
-        else
-          PopupMenuButton<int>(
-            tooltip: 'Más opciones',
-            style: circle,
-            icon: const Icon(LucideIcons.ellipsis, size: 22),
-            onSelected: (index) => menu[index].$2(),
-            itemBuilder: (context) => [
-              for (final (index, (label, _)) in menu.indexed)
-                PopupMenuItem(value: index, child: Text(label)),
-            ],
-          ),
       ],
     );
   }

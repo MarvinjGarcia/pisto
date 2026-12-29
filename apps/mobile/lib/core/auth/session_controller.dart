@@ -12,6 +12,9 @@ abstract interface class AuthGateway {
   Future<bool> signUp(String email, String password);
   Future<void> signOut();
 
+  /// Cierra la sesión en todos los demás teléfonos y navegadores; aquí sigue.
+  Future<void> signOutOthers();
+
   /// Envía el correo con el enlace para crear una contraseña nueva. Por
   /// privacidad no revela si el correo existe: la respuesta es la misma.
   Future<void> sendPasswordReset(String email);
@@ -21,6 +24,17 @@ abstract interface class AuthGateway {
   Stream<void> get recoveries;
   Future<void> updatePassword(String password);
 }
+
+/// Por qué no se pudo cambiar la contraseña con la sesión abierta.
+String passwordFailure(Object error) =>
+    switch (error is AuthException ? error.code : null) {
+      'invalid_credentials' => 'La contraseña actual no es esa.',
+      'same_password' => 'Elige una distinta de la actual.',
+      'weak_password' => 'Esa contraseña es fácil de adivinar. Usa una más larga o con números y símbolos.',
+      'over_request_rate_limit' =>
+        'Demasiados intentos seguidos. Espera unos minutos.',
+      _ => 'No pudimos cambiar la contraseña. Revisa tu conexión e inténtalo de nuevo.',
+    };
 
 class SupabaseAuthGateway implements AuthGateway {
   SupabaseAuthGateway(this.client, {this.redirectTo});
@@ -67,6 +81,14 @@ class SupabaseAuthGateway implements AuthGateway {
 
   @override
   Future<void> signOut() => client.auth.signOut(scope: SignOutScope.local);
+  @override
+  Future<void> signOutOthers() async {
+    // Con el permiso de aquí caducado, Supabase no cierra nada y la librería se lo
+    // calla: se renueva antes.
+    await accessToken();
+    await client.auth.signOut(scope: SignOutScope.others);
+  }
+
   @override
   Future<void> sendPasswordReset(String email) =>
       client.auth.resetPasswordForEmail(email.trim(), redirectTo: redirectTo);

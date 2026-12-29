@@ -38,6 +38,15 @@ class FakeAuth implements AuthGateway {
     events.add(null);
   }
 
+  /// Veces que se cerró la sesión en los demás teléfonos.
+  int othersClosed = 0;
+  bool failOthers = false;
+  @override
+  Future<void> signOutOthers() async {
+    if (failOthers) throw Exception('Private sign-out error');
+    othersClosed++;
+  }
+
   /// Correos a los que se pidió un enlace de restablecimiento.
   final resets = <String>[];
   bool failReset = false;
@@ -242,6 +251,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cerrar sesión'));
       await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Cerrar sesión'));
+      await tester.pumpAndSettle();
       expect(find.text('Iniciar sesión'), findsOneWidget);
       expect(find.text('L 25.00'), findsNothing);
     },
@@ -261,11 +272,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Nueva cuenta'));
     await tester.pumpAndSettle();
-    expect(find.text('Saldo inicial'), findsOneWidget);
+    expect(find.text('¿Cuánto hay hoy?'), findsOneWidget);
+    // Aunque haya algo escrito: con la sesión caducada no se pregunta.
+    await tester.enterText(find.byType(TextFormField).first, 'BAC');
+    await tester.pumpAndSettle();
     auth.userId = null;
     auth.events.add(null);
     await tester.pumpAndSettle();
     expect(find.text('Iniciar sesión'), findsOneWidget);
-    expect(find.text('Saldo inicial'), findsNothing);
+    expect(find.text('¿Cuánto hay hoy?'), findsNothing);
+    expect(find.text('BAC'), findsNothing);
   });
 }

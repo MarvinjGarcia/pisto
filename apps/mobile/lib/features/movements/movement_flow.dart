@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/theme/semantic_colors.dart';
-
 const movementFlowScreenKey = ValueKey<String>('movement-flow-screen');
 
-/// El marco de la hoja para registrar: el título con el espacio, el contenido
-/// que se desliza y, abajo, los botones, que siguen a la vista con el teclado
-/// del dispositivo abierto.
+/// El marco de la hoja para registrar: una fila arriba con el título (o, al
+/// registrar, el tipo de movimiento) y cerrar, el contenido que se desliza y,
+/// abajo, los botones, que siguen a la vista con el teclado del dispositivo
+/// abierto.
 ///
 /// Con [pinned] y [keypad] (Registrar) el importe queda fijo arriba y el teclado
 /// de la hoja, entero, abajo: solo se desliza lo de en medio, si no cabe. Las
@@ -16,22 +15,29 @@ const movementFlowScreenKey = ValueKey<String>('movement-flow-screen');
 class MovementFlow extends StatefulWidget {
   const MovementFlow({
     super.key,
-    required this.workspace,
+    required this.label,
+    required this.header,
     required this.content,
     required this.actions,
     required this.onClose,
-    this.title = 'Nuevo movimiento',
     this.trailing,
     this.pinned,
     this.keypad,
-    this.notice,
   });
 
-  final String workspace, title;
+  /// Cómo se llama la hoja para los lectores de pantalla.
+  final String label;
+
+  /// Lo que va a la izquierda de cerrar, en la misma fila.
+  final Widget header;
 
   /// Junto al botón de cerrar (por ejemplo, «Varios»).
   final Widget? trailing;
-  final Widget content, actions;
+
+  /// Lo de en medio. Con `compact` hay poco alto (un teléfono bajo) y debe
+  /// ocupar menos.
+  final Widget Function(bool compact) content;
+  final Widget actions;
   final VoidCallback? onClose;
 
   /// Lo que no se desliza, encima del contenido.
@@ -39,9 +45,6 @@ class MovementFlow extends StatefulWidget {
 
   /// El teclado de la hoja, con el alto que le toca a cada tecla.
   final Widget Function(double keyHeight)? keypad;
-
-  /// Un aviso breve en lugar del nombre del espacio («Guardado…»).
-  final String? notice;
 
   @override
   State<MovementFlow> createState() => _MovementFlowState();
@@ -52,16 +55,19 @@ class _MovementFlowState extends State<MovementFlow> {
   // con estas claves los campos se mudan sin perder el foco ni lo escrito.
   final _pinnedKey = GlobalKey(), _contentKey = GlobalKey();
 
-  /// Lo que ocupan, a tamaño normal, lo fijo y lo de en medio.
-  static const _fields = 382.0;
+  /// Lo que ocupan, a tamaño normal, lo fijo y lo de en medio (entero y en su
+  /// versión corta, con los márgenes).
+  static const _fixed = 130.0, _full = 268.0, _short = 186.0;
+  static const _minKey = 42.0, _maxKey = 58.0;
   static const _side = 20.0;
 
   Widget _body(BuildContext context, BoxConstraints box) {
-    final content = KeyedSubtree(key: _contentKey, child: widget.content);
+    Widget content(bool compact) =>
+        KeyedSubtree(key: _contentKey, child: widget.content(compact));
     if (widget.pinned == null) {
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(_side, 12, _side, 16),
-        child: content,
+        child: content(false),
       );
     }
     final pinned = KeyedSubtree(key: _pinnedKey, child: widget.pinned!);
@@ -71,37 +77,41 @@ class _MovementFlowState extends State<MovementFlow> {
         box.maxHeight >= (keypad == null ? 240 : 400);
     if (!fits) {
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(_side, 10, _side, 12),
+        padding: const EdgeInsets.fromLTRB(_side, 0, _side, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             pinned,
             const SizedBox(height: 14),
-            content,
-            if (keypad != null) ...[const SizedBox(height: 14), keypad(48)],
+            content(false),
+            if (keypad != null) ...[const SizedBox(height: 14), keypad(52)],
           ],
         ),
       );
     }
+    final left = box.maxHeight - _fixed;
+    final compact = keypad != null && left - _full < _minKey * 4;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(_side, 10, _side, 0),
+          padding: const EdgeInsets.symmetric(horizontal: _side),
           child: pinned,
         ),
         Expanded(
           child: ClipRect(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(_side, 12, _side, 6),
-              child: content,
+              padding: const EdgeInsets.fromLTRB(_side, 14, _side, 6),
+              child: content(compact),
             ),
           ),
         ),
         if (keypad != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(_side, 6, _side, 2),
-            child: keypad(((box.maxHeight - _fields - 32) / 4).clamp(40, 54)),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: keypad(
+              ((left - (compact ? _short : _full)) / 4).clamp(_minKey, _maxKey),
+            ),
           ),
       ],
     );
@@ -109,76 +119,93 @@ class _MovementFlowState extends State<MovementFlow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final notice = widget.notice;
-    return Scaffold(
-      key: movementFlowScreenKey,
-      resizeToAvoidBottomInset: false,
-      body: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 16, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.title,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Semantics(
-                            liveRegion: notice != null,
-                            child: Text(
-                              notice ?? widget.workspace,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: notice == null
-                                    ? colors.onSurfaceVariant
-                                    : PistoColors.of(context).actionText,
-                              ),
-                            ),
-                          ),
-                        ],
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      label: widget.label,
+      child: Scaffold(
+        key: movementFlowScreenKey,
+        resizeToAvoidBottomInset: false,
+        body: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 12, 2),
+                  child: Row(
+                    children: [
+                      Expanded(child: widget.header),
+                      const SizedBox(width: 6),
+                      ?widget.trailing,
+                      IconButton.filledTonal(
+                        tooltip: 'Cerrar',
+                        onPressed: widget.onClose,
+                        style: movementFlowButtonStyle(colors),
+                        icon: const Icon(LucideIcons.x, size: 20),
                       ),
-                    ),
-                    if (widget.trailing != null) ...[
-                      widget.trailing!,
-                      const SizedBox(width: 8),
                     ],
-                    IconButton.filledTonal(
-                      tooltip: 'Cerrar',
-                      onPressed: widget.onClose,
-                      style: IconButton.styleFrom(
-                        backgroundColor: colors.surfaceContainerHighest,
-                        foregroundColor: colors.onSurface,
-                      ),
-                      icon: const Icon(LucideIcons.x),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              Expanded(child: LayoutBuilder(builder: _body)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-                child: widget.actions,
-              ),
-            ],
+                Expanded(child: LayoutBuilder(builder: _body)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                  child: widget.actions,
+                ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Los botones redondos de la fila de arriba (cerrar, «Varios»).
+ButtonStyle movementFlowButtonStyle(ColorScheme colors) => IconButton.styleFrom(
+  backgroundColor: colors.surfaceContainerHighest,
+  foregroundColor: colors.onSurface,
+);
+
+/// El título de la hoja, cuando arriba no va el tipo de movimiento: qué se hace
+/// y, debajo, el espacio.
+class MovementFlowTitle extends StatelessWidget {
+  const MovementFlowTitle(this.title, {super.key, this.detail});
+  final String title;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        if (detail case final detail?)
+          Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
     );
   }
 }

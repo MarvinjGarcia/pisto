@@ -6,36 +6,34 @@ import '../../core/motion/motion.dart';
 import '../../core/theme/season_calendar.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/theme/tokens.g.dart';
+import '../../core/widgets/pill_segments.dart';
+import '../../core/widgets/row_card.dart';
+import '../../core/widgets/whole_words.dart';
+import 'group_title.dart';
 
-/// Todo lo de la apariencia: el tema de color, el modo y las temporadas.
+/// Los colores de la app: el tema con su modo, y la temporada.
 class AppearanceControls extends StatelessWidget {
   const AppearanceControls({super.key, required this.theme});
   final ThemeController theme;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Tema', style: text.labelLarge),
-        const SizedBox(height: 10),
-        PalettePicker(theme: theme),
-        const SizedBox(height: 22),
-        Text('Modo', style: text.labelLarge),
-        const SizedBox(height: 10),
-        ThemePicker(theme: theme),
-        const SizedBox(height: 22),
-        Text('Temporada', style: text.labelLarge),
-        const SizedBox(height: 10),
-        SeasonPicker(theme: theme),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const GroupTitle('Tema'),
+      PalettePicker(theme: theme),
+      const SizedBox(height: 14),
+      ThemePicker(theme: theme),
+      const SizedBox(height: 26),
+      const GroupTitle('Temporada'),
+      SeasonPicker(theme: theme),
+    ],
+  );
 }
 
-/// El tema de color (Papel, Grafito, Bosque…) como miniaturas de la app en sus
-/// colores, en el modo que se está viendo. Se elige viendo cómo queda.
+/// El tema de color (Papel, Grafito, Bosque…) como pantallitas de Pisto: cada una
+/// con los colores que tendría la app al elegirla, en el modo que se está viendo y
+/// con la temporada puesta.
 class PalettePicker extends StatelessWidget {
   const PalettePicker({super.key, required this.theme});
   final ThemeController theme;
@@ -45,405 +43,217 @@ class PalettePicker extends StatelessWidget {
     listenable: theme,
     builder: (context, _) {
       final dark = Theme.of(context).brightness == Brightness.dark;
-      final chosen = theme.theme;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      final season = theme.season;
+      PistoPalette dressed(PistoPalette base) => season == null
+          ? base
+          : (dark ? season.dark : season.light).apply(base);
+      return Row(
         children: [
-          Row(
-            children: [
-              for (final (index, option) in PistoTokens.themes.indexed) ...[
-                if (index > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: _Option(
-                    label: option.name,
-                    semantics: 'Tema ${option.name}',
-                    selected: option.id == theme.palette,
-                    preview: _Mock(palette: dark ? option.dark : option.light),
-                    onTap: () {
-                      if (option.id == theme.palette) return;
-                      Haptics.selection();
-                      theme.setPalette(option.id);
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            chosen.description,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+          for (final (index, option) in PistoTokens.themes.indexed) ...[
+            if (index > 0) const SizedBox(width: 10),
+            Expanded(
+              child: _ThemeOption(
+                option: option,
+                palette: dressed(dark ? option.dark : option.light),
+                selected: option.id == theme.palette,
+                onTap: () {
+                  if (option.id == theme.palette) return;
+                  Haptics.selection();
+                  theme.setPalette(option.id);
+                },
+              ),
             ),
-          ),
+          ],
         ],
       );
     },
   );
 }
 
-/// El modo (Sistema, Claro, Oscuro) como un control segmentado: una ficha
-/// que se desliza con un resorte hasta el elegido. Sin miniaturas, para que no
-/// repita el selector de tema de arriba.
+/// El modo: el del teléfono, claro u oscuro.
 class ThemePicker extends StatelessWidget {
   const ThemePicker({super.key, required this.theme});
   final ThemeController theme;
 
-  static const _modes = [
-    (ThemeMode.system, 'Sistema', LucideIcons.sunMoon),
-    (ThemeMode.light, 'Claro', LucideIcons.sun),
-    (ThemeMode.dark, 'Oscuro', LucideIcons.moon),
-  ];
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: theme,
-    builder: (context, _) {
-      final scheme = Theme.of(context).colorScheme;
-      final p = theme.paletteFor(Theme.of(context).brightness);
-      final chosen = _modes.indexWhere((m) => m.$1 == theme.mode);
-      return Container(
-        height: 50,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: p.surfaceMuted,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Stack(
-          children: [
-            AnimatedAlign(
-              alignment: Alignment(chosen - 1.0, 0),
-              duration: motionDuration(context, PistoMotion.springDuration),
-              curve: PistoMotion.spring,
-              child: FractionallySizedBox(
-                widthFactor: 1 / _modes.length,
-                heightFactor: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: p.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: p.line),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: .08),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                for (final (index, (mode, label, icon)) in _modes.indexed)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: index == chosen,
-                      label: 'Modo $label',
-                      excludeSemantics: true,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (theme.mode == mode) return;
-                          Haptics.selection();
-                          theme.setMode(mode);
-                        },
-                        child: _Segment(
-                          label: label,
-                          icon: icon,
-                          selected: index == chosen,
-                          color: index == chosen
-                              ? scheme.onSurface
-                              : scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      );
-    },
+    builder: (context, _) => PillSegments<ThemeMode>(
+      label: 'Modo',
+      selected: theme.mode,
+      segments: const [
+        PillSegment(ThemeMode.system, 'Sistema', semanticLabel: 'Modo Sistema'),
+        PillSegment(ThemeMode.light, 'Claro', semanticLabel: 'Modo Claro'),
+        PillSegment(ThemeMode.dark, 'Oscuro', semanticLabel: 'Modo Oscuro'),
+      ],
+      onSelected: (mode) {
+        if (theme.mode == mode) return;
+        Haptics.selection();
+        theme.setMode(mode);
+      },
+    ),
   );
 }
 
-class _Segment extends StatelessWidget {
-  const _Segment({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.color,
-  });
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final duration = motionDuration(context, PistoMotion.standard);
-    return Center(
-      // Con letra grande se encoge, no se sale.
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TweenAnimationBuilder<Color?>(
-              tween: ColorTween(end: color),
-              duration: duration,
-              builder: (context, value, _) =>
-                  Icon(icon, size: 18, color: value),
-            ),
-            const SizedBox(width: 6),
-            AnimatedDefaultTextStyle(
-              duration: duration,
-              style: Theme.of(context).textTheme.labelLarge!.copyWith(
-                color: color,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
-              child: Text(label, maxLines: 1),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// La temporada como fichas redondas en su color de acción, cada una con su
-/// símbolo (bandera, estrella, sol; «Ninguna» es el color del tema), y debajo
-/// «Según el calendario». Elegir una a mano la deja puesta, sea la fecha que
-/// sea; con el calendario se pone sola en su fecha. La que toca hoy lleva un
-/// calendarito.
+/// La temporada como fichas con su símbolo, en su color, y su nombre. Arriba, a lo
+/// ancho, «Automática»: la pone sola en su fecha y lleva el color de la que toca
+/// hoy. Las demás se quedan puestas sea la fecha que sea.
 class SeasonPicker extends StatelessWidget {
   const SeasonPicker({super.key, required this.theme});
   final ThemeController theme;
 
-  /// El nombre corto para la ficha; el completo va en la descripción.
+  /// El nombre corto para la ficha; el completo se lee en voz alta.
   static String _short(PistoSeasonTokens season) => switch (season.id) {
     'patrio' => 'Patrio',
     'verano' => 'Verano',
     _ => season.name,
   };
 
-  static IconData _icon(String? id) => switch (id) {
-    null => LucideIcons.palette,
+  static IconData _icon(String id) => switch (id) {
     'patrio' => LucideIcons.flag,
-    'navidad' => LucideIcons.star,
+    'navidad' => LucideIcons.treePine,
     'verano' => LucideIcons.sun,
     _ => LucideIcons.sparkles,
   };
+
+  /// Qué hace «Automática»: si está puesta, qué toca hoy y hasta cuándo.
+  String get _today {
+    if (!theme.seasonFollowsCalendar) return 'Cada una en su fecha';
+    final today = theme.seasonToday;
+    return today == null
+        ? 'Hoy no toca ninguna'
+        : 'Hoy: ${today.name}, hasta el '
+              '${dayAndMonth(seasonEnds(today, theme.today))}';
+  }
+
+  /// Lo que no se ve en las fichas; en Android, también lo del icono del launcher,
+  /// que sigue a la temporada (core/brand/app_icon.dart).
+  String _note(TargetPlatform platform) => [
+    if (!theme.seasonFollowsCalendar)
+      theme.season == null
+          ? 'No se pondrá ninguna, ni siquiera en su fecha.'
+          : 'Se queda puesta todo el año.',
+    if (platform == TargetPlatform.android)
+      'El icono de Pisto también cambia, al rato de salir.',
+  ].join(' ');
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: theme,
     builder: (context, _) {
-      final dark = Theme.of(context).brightness == Brightness.dark;
+      final data = Theme.of(context);
+      final dark = data.brightness == Brightness.dark;
       final base = dark ? theme.theme.dark : theme.theme.light;
-      final shown = theme.season;
-      final today = theme.seasonToday;
+      PistoPalette colors(PistoSeasonTokens season) =>
+          (dark ? season.dark : season.light).apply(base);
       final auto = theme.seasonFollowsCalendar;
-      final muted = Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
-      final options = <(PistoSeasonTokens?, String)>[
-        (null, 'Ninguna'),
-        for (final season in PistoTokens.seasons) (season, _short(season)),
-      ];
+      final shown = theme.season?.id;
+      final today = theme.seasonToday;
+      final note = _note(data.platform);
+      _SeasonTile tile({
+        required String label,
+        required String semantics,
+        required IconData icon,
+        required PistoPalette? palette,
+        required bool selected,
+        required VoidCallback choose,
+        String? detail,
+      }) => _SeasonTile(
+        label: label,
+        semantics: semantics,
+        icon: icon,
+        color: palette?.action ?? base.line,
+        onColor: palette?.onAction ?? base.text,
+        selected: selected,
+        detail: detail,
+        onTap: () {
+          if (selected) return;
+          Haptics.selection();
+          choose();
+        },
+      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              for (final (season, label) in options)
-                Expanded(
-                  child: Builder(
-                    builder: (context) {
-                      final colors = season == null
-                          ? base
-                          : (dark ? season.dark : season.light).apply(base);
-                      return _SeasonCoin(
-                        label: label,
-                        semantics: season == null
-                            ? 'Sin temporada'
-                            : 'Temporada ${season.name}',
-                        icon: _icon(season?.id),
-                        color: colors.action,
-                        onColor: colors.onAction,
-                        selected: season?.id == shown?.id,
-                        today: season != null && season.id == today?.id,
-                        onTap: () {
-                          if (!auto && season?.id == shown?.id) return;
-                          Haptics.selection();
-                          theme.setSeason(season?.id);
-                        },
-                      );
-                    },
-                  ),
-                ),
-            ],
+          tile(
+            label: 'Automática',
+            semantics: 'Temporada automática',
+            detail: _today,
+            icon: LucideIcons.calendarDays,
+            palette: today == null ? null : colors(today),
+            selected: auto,
+            choose: () => theme.setSeasonFollowsCalendar(true),
           ),
-          const SizedBox(height: 10),
-          AnimatedSwitcher(
-            duration: motionDuration(context, PistoMotion.fast),
-            child: Text(
-              shown == null
-                  ? 'El color de acción es el del tema.'
-                  : '${shown.description} ${seasonWhen(shown)}.',
-              key: ValueKey(shown?.id),
-              textAlign: TextAlign.center,
-              style: muted,
-            ),
+          const SizedBox(height: _gap),
+          LayoutBuilder(
+            builder: (context, box) {
+              // Con letra grande, una por fila: los nombres se leen.
+              final width = largeText(context)
+                  ? box.maxWidth
+                  : (box.maxWidth - _gap) / 2;
+              return Wrap(
+                spacing: _gap,
+                runSpacing: _gap,
+                children: [
+                  for (final option in [
+                    for (final season in PistoTokens.seasons)
+                      tile(
+                        label: _short(season),
+                        semantics: 'Temporada ${season.name}',
+                        icon: _icon(season.id),
+                        palette: colors(season),
+                        selected: !auto && shown == season.id,
+                        choose: () => theme.setSeason(season.id),
+                      ),
+                    tile(
+                      label: 'Ninguna',
+                      semantics: 'Sin temporada',
+                      icon: LucideIcons.ban,
+                      palette: null,
+                      selected: !auto && shown == null,
+                      choose: () => theme.setSeason(null),
+                    ),
+                  ])
+                    SizedBox(width: width, child: option),
+                ],
+              );
+            },
           ),
-          const SizedBox(height: 6),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Según el calendario',
-              style: Theme.of(context).textTheme.bodyLarge
-                  ?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              auto
-                  ? (today == null
-                        ? 'Hoy no toca ninguna. Se pondrá sola en su fecha.'
-                        : 'Hoy toca ${today.name}. Cambia sola en su fecha.')
-                  : (shown == null
-                        ? 'Sin temporada. Actívalo para que se ponga sola en su fecha.'
-                        : '${shown.name} se queda puesta. Actívalo para que cambie sola en su fecha.'),
-              style: muted,
-            ),
-            value: auto,
-            onChanged: theme.setSeasonFollowsCalendar,
-          ),
-          // El icono del launcher sigue a la temporada (core/brand/app_icon.dart).
-          if (Theme.of(context).platform == TargetPlatform.android)
+          if (note.isNotEmpty) ...[
+            const SizedBox(height: 10),
             Text(
-              'El icono de Pisto en tu teléfono se viste igual. Si cambias la '
-              'temporada aquí, el icono cambia unos minutos después de salir de '
-              'la app.',
-              style: muted,
+              note,
+              style: data.textTheme.bodySmall?.copyWith(
+                color: data.colorScheme.onSurfaceVariant,
+              ),
             ),
+          ],
         ],
       );
     },
   );
+
+  static const _gap = 8.0;
 }
 
-/// Una ficha de temporada: un círculo en su color con su símbolo. La elegida
-/// lleva un aro de tinta y se asienta con un resorte.
-class _SeasonCoin extends StatelessWidget {
-  const _SeasonCoin({
+/// Una ficha de temporada: su símbolo en su color y su nombre. La elegida lleva un
+/// borde de tinta, como las mascotas.
+class _SeasonTile extends StatelessWidget {
+  const _SeasonTile({
     required this.label,
     required this.semantics,
     required this.icon,
     required this.color,
     required this.onColor,
     required this.selected,
-    required this.today,
     required this.onTap,
+    this.detail,
   });
   final String label, semantics;
+  final String? detail;
   final IconData icon;
   final Color color, onColor;
-  final bool selected, today;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: today ? '$semantics, la de hoy' : semantics,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Column(
-          children: [
-            AnimatedContainer(
-              duration: motionDuration(context, PistoMotion.standard),
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? scheme.onSurface : Colors.transparent,
-                  width: 2,
-                ),
-              ),
-              child: AnimatedScale(
-                scale: selected ? 1 : .88,
-                duration: motionDuration(context, PistoMotion.springDuration),
-                curve: PistoMotion.spring,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(icon, size: 24, color: onColor),
-                    ),
-                    if (today)
-                      Positioned(
-                        right: -3,
-                        top: -3,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            color: scheme.surface,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: scheme.outlineVariant),
-                          ),
-                          child: Icon(
-                            LucideIcons.calendarCheck,
-                            size: 12,
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Option extends StatelessWidget {
-  const _Option({
-    required this.label,
-    required this.semantics,
-    required this.selected,
-    required this.preview,
-    required this.onTap,
-  });
-  final String label, semantics;
   final bool selected;
-  final Widget preview;
   final VoidCallback onTap;
 
   @override
@@ -454,146 +264,229 @@ class _Option extends StatelessWidget {
       button: true,
       selected: selected,
       label: semantics,
+      value: detail,
       excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Column(
-          children: [
-            AnimatedScale(
-              scale: selected ? 1 : .96,
-              duration: motionDuration(context, PistoMotion.springDuration),
-              curve: PistoMotion.spring,
-              child: AnimatedContainer(
-                duration: motionDuration(context, PistoMotion.standard),
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: selected ? scheme.onSurface : scheme.outlineVariant,
-                    width: selected ? 2 : 1,
-                  ),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: AspectRatio(aspectRatio: .78, child: preview),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+      onTap: onTap,
+      child: Material(
+        color: cardColor(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: selected ? scheme.onSurface : scheme.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
               children: [
-                AnimatedSwitcher(
-                  duration: motionDuration(context, PistoMotion.fast),
-                  child: selected
-                      ? Padding(
-                          key: const ValueKey('on'),
-                          padding: const EdgeInsets.only(right: 4),
-                          child: Icon(
-                            LucideIcons.circleCheckBig,
-                            size: 16,
-                            color: scheme.onSurface,
-                          ),
-                        )
-                      : const SizedBox(key: ValueKey('off')),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(icon, size: 18, color: onColor),
                 ),
-                // Con letra grande o pantalla estrecha se encoge, no se sale.
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      WholeWords(
+                        label,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
                       ),
-                    ),
+                      if (detail case final detail?)
+                        Text(
+                          detail,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Una pantalla de Pisto en miniatura con los colores de [palette]: barra,
-/// saldo, una tarjeta, dos filas y el botón de acción.
-class _Mock extends StatelessWidget {
-  const _Mock({required this.palette});
+/// El nombre de una opción: con letra grande o pantalla estrecha se encoge, no se
+/// corta ni se sale.
+class _Name extends StatelessWidget {
+  const _Name(this.text, {required this.selected});
+  final String text;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    // El mismo alto para todos, se encoja o no: así quedan en línea.
+    height: MediaQuery.textScalerOf(context).scale(20),
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        text,
+        maxLines: 1,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Un tema: su pantallita con el nombre debajo. La elegida lleva un aro de tinta.
+class _ThemeOption extends StatelessWidget {
+  const _ThemeOption({
+    required this.option,
+    required this.palette,
+    required this.selected,
+    required this.onTap,
+  });
+  final PistoThemeTokens option;
+  final PistoPalette palette;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: 'Tema ${option.name}',
+    // Quien no ve la pantallita oye cómo es.
+    hint: option.description,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
+        children: [
+          AnimatedContainer(
+            duration: motionDuration(context, PistoMotion.standard),
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: selected
+                    ? Theme.of(context).colorScheme.onSurface
+                    : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: MiniScreen(palette: palette),
+          ),
+          const SizedBox(height: 6),
+          _Name(option.name, selected: selected),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Pisto en miniatura con los colores de [palette]: el saldo, un movimiento y la
+/// barra con el «+». Son formas, sin texto: se entiende igual con letra grande.
+class MiniScreen extends StatelessWidget {
+  const MiniScreen({super.key, required this.palette});
   final PistoPalette palette;
 
   @override
   Widget build(BuildContext context) {
     final p = palette;
-    Widget bar(double width, Color color, {double height = 5}) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(height),
+    Widget bar(Color color, double part, double height) => FractionallySizedBox(
+      widthFactor: part,
+      alignment: Alignment.centerLeft,
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(height / 2),
+        ),
       ),
     );
-    return ColoredBox(
-      color: p.bg,
-      child: Padding(
-        padding: const EdgeInsets.all(9),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            bar(22, p.textMuted, height: 4),
-            const SizedBox(height: 4),
-            bar(44, p.text, height: 8),
-            const SizedBox(height: 6),
-            // Una tarjeta en la superficie del tema, con el verde de ingreso.
-            Container(
-              height: 24,
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: p.surface,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: p.line),
-              ),
-              alignment: Alignment.centerLeft,
-              child: bar(26, p.income, height: 5),
+    Widget dot(Color color, double size) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+    return Container(
+      height: 136,
+      padding: const EdgeInsets.fromLTRB(9, 11, 9, 8),
+      decoration: BoxDecoration(
+        color: p.bg,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: p.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          bar(p.text, .5, 6),
+          const SizedBox(height: 9),
+          Container(
+            padding: const EdgeInsets.fromLTRB(8, 9, 8, 9),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: p.line),
             ),
-            const SizedBox(height: 6),
-            for (var i = 0; i < 2; i++) ...[
-              Row(
-                children: [
-                  Container(
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: p.surfaceMuted,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(child: bar(double.infinity, p.line)),
-                ],
-              ),
-              const SizedBox(height: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                bar(p.text, .8, 7),
+                const SizedBox(height: 6),
+                bar(p.income, .5, 5),
+              ],
+            ),
+          ),
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              dot(p.surfaceMuted, 12),
+              const SizedBox(width: 6),
+              Expanded(child: bar(p.textMuted, .75, 5)),
             ],
-            // Un enlace, en el color de texto de acción.
-            bar(30, p.actionText, height: 4),
-            const Spacer(),
-            Center(
-              child: Container(
-                width: 24,
-                height: 11,
-                decoration: BoxDecoration(
-                  color: p.action,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
+          ),
+          const Spacer(),
+          Container(
+            height: 24,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: p.line),
             ),
-          ],
-        ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                dot(p.textMuted, 6),
+                Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: p.action,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Icon(LucideIcons.plus, size: 12, color: p.onAction),
+                ),
+                dot(p.textMuted, 6),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

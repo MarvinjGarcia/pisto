@@ -5,13 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/api/api_client.dart';
 import 'package:money_manager/core/catalog_controller.dart';
 import 'package:money_manager/core/money.dart';
-import 'package:money_manager/core/widgets/info_tip.dart';
 import 'package:money_manager/core/operation_id.dart';
 import 'package:money_manager/features/accounts/account_form.dart';
 import 'package:money_manager/features/accounts/accounts_screen.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/categories/category_form.dart';
 import 'package:money_manager/features/categories/categories_screen.dart';
+import 'package:money_manager/features/profile/form_sheet.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
 import 'widget_test.dart' show FakeFinance;
@@ -160,12 +160,6 @@ class CatalogFake extends FakeFinance {
   }
 }
 
-/// Abre el menú de acciones de una fila (cuenta o categoría) por su nombre.
-Future<void> openMenu(WidgetTester tester, String name) async {
-  await tester.tap(find.byTooltip('Acciones de $name'));
-  await tester.pumpAndSettle();
-}
-
 Future<void> showForm(WidgetTester tester, Widget form) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -179,7 +173,7 @@ Future<void> showForm(WidgetTester tester, Widget form) async {
                     repository: form.repository,
                     account: form.account,
                   )
-                : showDialog<void>(context: context, builder: (_) => form),
+                : showFormSheet<void>(context, form),
             child: const Text('Abrir'),
           ),
         ),
@@ -188,6 +182,15 @@ Future<void> showForm(WidgetTester tester, Widget form) async {
   );
   await tester.tap(find.text('Abrir'));
   await tester.pumpAndSettle();
+}
+
+/// Deja de contestar cuando se le dice.
+class _Failing extends CatalogFake {
+  @override
+  Future<List<Category>> categories(String workspaceId) async {
+    if (this.fail) throw const ApiException('Sin conexión.', status: 503);
+    return super.categories(workspaceId);
+  }
 }
 
 void main() {
@@ -219,28 +222,42 @@ void main() {
       );
     },
   );
+  test('a disposed catalog ignores late reads', () async {
+    final read = Completer<List<int>>();
+    final controller = CatalogController<int>(() => read.future);
+    final pending = controller.load();
+    controller.dispose();
+    read.complete([1]);
+    await pending;
+    expect(controller.items, isEmpty);
+    controller.put(2, (n) => n == 2);
+    expect(controller.items, isEmpty);
+  });
+
   test(
-    'disposed catalog ignores late reads and concurrent mutations are blocked',
+    'what is already known shows at once and wins over older reads',
     () async {
-      final read = Completer<List<int>>();
-      final controller = CatalogController<int>(() => read.future);
-      final pending = controller.load();
-      controller.dispose();
-      read.complete([1]);
-      await pending;
-      final active = CatalogController<int>(() async => [1]);
-      await active.load();
-      final write = Completer<void>();
-      final first = active.mutate(() => write.future);
-      expect(
-        await active.mutate(() async => fail('duplicate mutation')),
-        false,
-      );
-      write.complete();
-      expect(await first, true);
-      active.dispose();
+      final reads = <Completer<List<String>>>[];
+      final controller = CatalogController<String>(() {
+        reads.add(Completer());
+        return reads.last.future;
+      });
+      addTearDown(controller.dispose);
+      final first = controller.load();
+      reads.last.complete(['uno', 'dos']);
+      await first;
+      final old = controller.load();
+      controller.put('DOS', (n) => n == 'dos');
+      expect(controller.items, ['uno', 'DOS']);
+      // La que se pidió antes del cambio traía lo de antes.
+      reads.last.complete(['uno', 'dos']);
+      await old;
+      expect(controller.items, ['uno', 'DOS']);
+      controller.put('tres', (n) => n == 'tres');
+      expect(controller.items, ['uno', 'DOS', 'tres']);
     },
   );
+
   testWidgets(
     'account form validates signed opening balance and saves canonical creation data',
     (tester) async {
@@ -348,29 +365,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // El saldo se lee con símbolo y la cuenta ofrece Editar y Archivar.
-      expect(find.text('L 25.00'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Archivar cuenta'), 200);
-      expect(find.text('Editar cuenta'), findsOneWidget);
-      await tester.tap(find.text('Archivar cuenta'));
+      // El saldo se lee con símbolo: en el total y en su fila.
+      expect(find.textContaining('L 25.00'), findsNWidgets(2));
+      await tester.tap(find.text('Cash'));
+      await tester.pumpAndSettle();
+      final archive = find.widgetWithText(TextButton, 'Archivar cuenta');
+      await tester.tap(archive);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(repository.archives, 0);
-      await tester.scrollUntilVisible(find.text('Archivar cuenta'), 200);
-      await tester.tap(find.text('Archivar cuenta'));
+      await tester.tap(archive);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Archivar'));
       await tester.pumpAndSettle();
       expect(repository.archives, 1);
-      // Archivada: desaparece de la lista activa y se ve con el filtro.
-      expect(find.text('Cash'), findsNothing);
-      await tester.tap(find.widgetWithText(FilterChip, 'Archivadas'));
-      await tester.pumpAndSettle();
-      expect(find.text('Cash'), findsOneWidget);
-      await openMenu(tester, 'Cash');
+      // Archivada no se edita ni se vuelve a archivar: solo se restaura.
+      expect(find.text('Archivada'), findsOneWidget);
       expect(find.text('Editar'), findsNothing);
-      await tester.tap(find.text('Restaurar'));
+      expect(archive, findsNothing);
+      await tester.tap(find.text('Restaurar cuenta'));
       await tester.pumpAndSettle();
       expect(repository.accountRows.single.archived, false);
       expect(repository.accountRows.single.balance, BigInt.from(2500));
@@ -419,32 +433,34 @@ void main() {
     }
   });
 
-  testWidgets('the archive note lives behind an i, not in a fixed paragraph', (
+  testWidgets('a failed refresh leaves the categories on screen', (
     tester,
   ) async {
-    final repository = CatalogFake();
-    repository.accountRows.add(
-      Account(
-        id: 'a',
-        name: 'Cash',
-        currency: 'HNL',
-        balance: BigInt.from(2500),
-        included: true,
-        archived: false,
-      ),
-    );
+    final repository = _Failing()
+      ..categoryRows.add(
+        const Category(
+          id: 'food',
+          name: 'Comida',
+          kind: 'expense',
+          color: '#d9622b',
+          icon: 'utensils',
+          archived: false,
+        ),
+      );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: AccountsScreen(repository: repository, workspace: workspace),
+          body: CategoriesScreen(repository: repository, workspace: workspace),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Archivar conserva'), findsNothing);
-    await tester.tap(find.byType(InfoTip));
+    repository.fail = true;
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 500));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Archivar conserva'), findsOneWidget);
+    expect(find.text('Comida'), findsOneWidget);
+    expect(find.text('Sin conexión.'), findsOneWidget);
   });
 
   testWidgets('viewer and unknown roles have no write controls', (
@@ -488,20 +504,19 @@ void main() {
         tester,
         CategoryForm(workspace: workspace, repository: repository),
       );
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Crear'));
       await tester.pumpAndSettle();
       expect(repository.writes, isEmpty);
-      expect(
-        find.text('Escribe un nombre de 1 a 100 caracteres.'),
-        findsOneWidget,
-      );
-      await tester.enterText(find.byType(TextFormField).first, 'Gasolina');
+      expect(find.text('Escribe un nombre.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Gasolina');
       await tester.pump();
-      expect(find.text('Combustible'), findsOneWidget);
+      expect(find.text('Escribe un nombre.'), findsNothing);
       expect(find.text('Color · Azul'), findsOneWidget);
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.text('Crear'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Reintentar guardado'));
+      // Sin respuesta solo se repite lo mismo: así no se duplica.
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, false);
+      await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
       expect(repository.writes[0].body, repository.writes[1].body);
       expect(repository.writes[0].body['icon'], 'fuel');
@@ -517,68 +532,16 @@ void main() {
           category: category,
         ),
       );
+      await tester.enterText(find.byType(TextField), 'Combustible');
+      await tester.pump();
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
-      expect(repository.writes.last.body.keys.toSet(), {
-        'name',
-        'color',
-        'icon',
+      expect(repository.writes.last.body, {
+        'name': 'Combustible',
+        'color': '#2f6fb3',
+        'icon': 'fuel',
       });
       expect(repository.writes.last.id, category.id);
     },
   );
-  testWidgets('category filters, confirmation and restoration preserve type', (
-    tester,
-  ) async {
-    final repository = CatalogFake();
-    repository.categoryRows.addAll([
-      const Category(
-        id: 'food',
-        name: 'Food',
-        kind: 'expense',
-        color: '#6366f1',
-        icon: 'utensils',
-        archived: false,
-      ),
-      const Category(
-        id: 'salary',
-        name: 'Salary',
-        kind: 'income',
-        color: '#18864b',
-        icon: 'banknote',
-        archived: false,
-      ),
-    ]);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: CategoriesScreen(repository: repository, workspace: workspace),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Salary'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Gastos'));
-    await tester.pumpAndSettle();
-    expect(find.text('Salary'), findsNothing);
-    expect(find.text('Food'), findsOneWidget);
-    await openMenu(tester, 'Food');
-    await tester.tap(find.text('Archivar'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Archivar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Food'), findsNothing);
-    await tester.tap(find.widgetWithText(FilterChip, 'Archivadas'));
-    await tester.pumpAndSettle();
-    expect(find.text('Food'), findsOneWidget);
-    await openMenu(tester, 'Food');
-    expect(find.text('Editar'), findsNothing);
-    await tester.tap(find.text('Restaurar'));
-    await tester.pumpAndSettle();
-    expect(
-      repository.categoryRows.singleWhere((c) => c.id == 'food').kind,
-      'expense',
-    );
-    expect(repository.archives, 2);
-  });
 }

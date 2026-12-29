@@ -112,7 +112,7 @@ class CollapsedTitle extends StatelessWidget {
   }
 }
 
-/// Página abierta encima de las pestañas (Cuentas, Categorías, Configuración…).
+/// Página abierta encima de las pestañas (Cuentas, Categorías, Mi perfil…).
 ///
 /// Arriba del todo no hay barra: la flecha de volver va en la misma línea que el
 /// título grande de la pantalla («← Cuentas … +»), sin una fila vacía encima. Al

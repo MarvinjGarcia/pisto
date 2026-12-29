@@ -70,6 +70,10 @@ const currencyCatalog = <CurrencyInfo>[
   CurrencyInfo('NZD', 'Dólar neozelandés'),
 ];
 
+/// Las que el servidor acepta hoy en una cuenta (`accounts.dto.ts`). Ofrecer otra
+/// solo llevaría a un error al guardar.
+const accountCurrencies = ['HNL', 'USD', 'EUR'];
+
 /// Nombre de una moneda si está en el catálogo; si no, su código.
 String currencyName(String code) {
   for (final currency in currencyCatalog) {

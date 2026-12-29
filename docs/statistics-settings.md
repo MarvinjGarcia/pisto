@@ -83,9 +83,9 @@ conviene repetirla con la base real. Las consultas filtran por `workspace_id` y 
   para series.
 - Inicio: saldo total con tendencia de 30 días, mes en curso con variación, gasto diario,
   reparto por categoría, cuentas y últimos movimientos; el ojo oculta todos los importes de la
-  pantalla (preferencia local). Estadísticas: periodos rápidos (7, 30 y 90 días, este mes, mes
-  anterior, este año y rango propio), barras de ingresos y gastos, comparación con el periodo
-  anterior y reparto por categoría que lleva a Movimientos ya filtrado.
+  pantalla (preferencia local). Estadísticas: barras por semana, mes o año que cambian el
+  periodo, resumen comparado con los mismos días del anterior y desglose por categoría o por
+  cuenta. No usa `compare=previous`: pide el rango exacto (ver `docs/mobile-architecture.md`).
 
 ## Configuración
 
@@ -99,5 +99,8 @@ conviene repetirla con la base real. Las consultas filtran por `workspace_id` y 
   transacciones, saldos o importaciones existentes.
 - Tema Claro/Oscuro/Sistema reutiliza la preferencia local del navegador,
   no crea otra configuración paralela. Los tokens índigo sirven a ambos módulos.
-- No incluye cambio de contraseña/correo, gestión de miembros ni eliminación
-  de datos. Esas funciones requieren un flujo separado.
+- En la app no hay una pantalla «Configuración»: el nombre, la zona y la contraseña están en Más → Mi perfil;
+  el espacio, en Espacios; el tema, en Apariencia (ver `docs/mobile-architecture.md`, «Más y Mi perfil»).
+- No incluye cambio de correo, gestión de miembros ni eliminación
+  de datos. Esas funciones requieren un flujo separado. En la web la
+  contraseña solo se cambia con el enlace de recuperación.

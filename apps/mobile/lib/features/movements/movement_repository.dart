@@ -52,7 +52,9 @@ typedef MoneyFlow = ({BigInt income, BigInt expense});
 
 abstract interface class MovementRepository {
   Future<MovementPage> movements(String workspace, Map<String, String> filters);
-  Future<void> saveMovement(
+  /// Devuelve el id de lo guardado, para poder deshacerlo (null si el servidor no
+  /// lo dijo).
+  Future<String?> saveMovement(
     String workspace,
     Map<String, Object?> data, {
     String? id,
@@ -89,16 +91,17 @@ class ApiMovementRepository implements MovementRepository {
     ) as Map<String, dynamic>,
   );
   @override
-  Future<void> saveMovement(
+  Future<String?> saveMovement(
     String workspace,
     Map<String, Object?> data, {
     String? id,
   }) async {
-    await api.request(
+    final saved = await api.request(
       id == null ? 'POST' : 'PATCH',
       '${path(workspace)}${id == null ? '' : '/${Uri.encodeComponent(id)}'}',
       body: data,
     );
+    return saved is Map ? saved['id'] as String? : null;
   }
 
   @override

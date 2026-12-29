@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:money_manager/features/movements/movement_flow.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/auth/biometric_lock.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
@@ -11,6 +12,8 @@ import 'package:money_manager/core/theme/theme_controller.dart';
 import 'package:money_manager/core/usage_store.dart';
 import 'package:money_manager/core/shortcuts/app_shortcuts.dart';
 import 'package:money_manager/features/home/home_screen.dart';
+import 'package:money_manager/features/workspaces/finance_repository.dart';
+import 'package:money_manager/features/workspaces/space_style.dart';
 import 'package:money_manager/features/workspaces/workspace_selection.dart';
 
 import 'widget_test.dart' show FakeAuth, FakeFinance;
@@ -124,6 +127,23 @@ void main() {
       await protection.enter('one');
       await protection.enter('two');
       expect(device.calls, 1);
+    });
+
+    test('the time chosen for the app rules here too', () async {
+      await lock.unlock();
+      protection.restore('one');
+      expect(protection.allows('one'), true);
+      Future<bool> openAfter(Duration away) async {
+        protection.lock();
+        clock = clock.add(away);
+        protection.resume();
+        return protection.allows('one');
+      }
+
+      await lock.setGrace(const Duration(minutes: 15));
+      expect(await openAfter(const Duration(minutes: 14)), true);
+      await lock.setGrace(Duration.zero);
+      expect(await openAfter(const Duration(seconds: 1)), false);
     });
 
     test('an unlock expires after 30 seconds', () async {
@@ -378,10 +398,12 @@ void main() {
           now: () => clock,
         );
         prefs.values[('user', 'one')] = true;
+        final answer = appDevice.pending = Completer<bool>();
         await render(tester, biometricLock: lock);
         expect(find.text('Bienvenido de nuevo'), findsOneWidget);
         expect(finance.calls, isEmpty);
-        await press(tester, 'Desbloquear');
+        answer.complete(true);
+        await tester.pumpAndSettle();
         expect(find.byType(HomeScreen), findsOneWidget);
         expect(find.text('Espacio protegido'), findsNothing);
         expect(appDevice.calls, 1);
@@ -485,7 +507,6 @@ void main() {
       await render(tester, management: true);
       await press(tester, 'Desbloquear espacio');
       await openWorkspacePicker(tester);
-      await press(tester, 'Gestionar espacios');
       final prompts = device.calls;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -498,7 +519,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(find.text('Espacio protegido'), findsNothing);
-      expect(find.text('Espacios'), findsOneWidget);
+      expect(find.text('Tus espacios'), findsOneWidget);
       expect(device.calls, prompts);
     });
 
@@ -508,10 +529,10 @@ void main() {
       prefs.values[('user', 'one')] = true;
       await render(tester, shortcuts: ColdStartShortcuts());
       expect(find.text('Espacio protegido'), findsOneWidget);
-      expect(find.text('Nuevo movimiento'), findsNothing);
+      expect(find.byKey(movementFlowScreenKey), findsNothing);
       expect(finance.calls, isEmpty);
       await press(tester, 'Desbloquear espacio');
-      expect(find.text('Nuevo movimiento'), findsOneWidget);
+      expect(find.byKey(movementFlowScreenKey), findsOneWidget);
     });
 
     testWidgets(
@@ -521,8 +542,7 @@ void main() {
         await render(tester, management: true);
         await press(tester, 'Desbloquear espacio');
         await openWorkspacePicker(tester);
-        await press(tester, 'Gestionar espacios');
-        expect(find.text('Espacios'), findsOneWidget);
+        expect(find.text('Tus espacios'), findsOneWidget);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         clock = clock.add(const Duration(minutes: 6));
         tester.binding.handleAppLifecycleStateChanged(
@@ -531,44 +551,139 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Espacio protegido'), findsOneWidget);
         expect(find.text('Usar Compartido'), findsNothing);
-        expect(find.text('Espacios'), findsNothing);
+        expect(find.text('Tus espacios'), findsNothing);
         await press(tester, 'Desbloquear espacio');
-        expect(find.text('Espacios'), findsOneWidget);
-        await press(tester, 'Abrir espacio');
+        expect(find.text('Tus espacios'), findsOneWidget);
+        await press(tester, 'Compartido');
         expect(
           tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
           'two',
         );
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.text('Espacios'), findsNothing);
+        expect(find.text('Tus espacios'), findsNothing);
       },
     );
 
-    testWidgets(
-      'management exposes independent protection toggles including viewer spaces',
-      (tester) async {
-        await render(tester, management: true);
-        await openWorkspacePicker(tester);
-        await press(tester, 'Gestionar espacios');
-        expect(find.text('Proteger este espacio'), findsNWidgets(2));
-        final toggles = find.byType(SwitchListTile);
-        await tester.ensureVisible(toggles.first);
-        await tester.tap(toggles.first);
-        await tester.pumpAndSettle();
-        expect(protection.isProtected('one'), true);
-        expect(protection.isProtected('two'), false);
-        device.accepted = false;
-        await tester.tap(toggles.first);
-        await tester.pumpAndSettle();
-        expect(protection.isProtected('one'), true);
-        expect(find.text('Espacio protegido'), findsNothing);
-        expect(find.text('Proteger este espacio'), findsNWidgets(2));
-        expect(Navigator.of(tester.element(toggles.first)).canPop(), true);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.byType(HomeScreen), findsOneWidget);
-      },
-    );
+    Future<void> edit(WidgetTester tester, String name) async {
+      await openWorkspacePicker(tester);
+      await tester.tap(find.byTooltip('Editar $name'));
+      await tester.pumpAndSettle();
+    }
+
+    final toggle = find.widgetWithText(SwitchListTile, 'Proteger');
+
+    testWidgets('each space has its own lock, also one you only look at', (
+      tester,
+    ) async {
+      await render(tester, management: true);
+      await edit(tester, 'Compartido');
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      // Todavía no: se pide la huella al guardar.
+      expect(device.calls, 0);
+      await press(tester, 'Guardar');
+      expect(device.calls, 1);
+      expect(protection.isProtected('two'), true);
+      expect(protection.isProtected('one'), false);
+      expect(find.text('USD · Solo lectura · Protegido'), findsNothing);
+      expect(
+        find.textContaining('Protegido', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Espacio protegido'), findsNothing);
+      expect(find.text('Tus espacios'), findsOneWidget);
+    });
+
+    testWidgets('if it is not confirmed, it says so next to the switch', (
+      tester,
+    ) async {
+      await render(tester, management: true);
+      device.accepted = false;
+      await edit(tester, 'Personal');
+      await tester.enterText(find.byType(TextField).last, 'Mi casa');
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await press(tester, 'Guardar');
+      expect(protection.isProtected('one'), false);
+      // El formulario sigue abierto, con el aviso a la vista, y no se guardó
+      // nada a medias.
+      final notice = find.text(protection.message!);
+      expect(notice.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(notice).top - tester.getRect(toggle).bottom,
+        inInclusiveRange(-1, 24),
+      );
+      expect((finance as Spaces).updates, isEmpty);
+      device.accepted = true;
+      await press(tester, 'Guardar');
+      expect(protection.isProtected('one'), true);
+      expect((finance as Spaces).updates, [('one', 'Mi casa', 'HNL')]);
+    });
+
+    testWidgets('a new space is protected with a single prompt', (
+      tester,
+    ) async {
+      await render(tester, management: true);
+      await openWorkspacePicker(tester);
+      await press(tester, 'Nuevo espacio');
+      expect(tester.widget<SwitchListTile>(toggle).value, false);
+      await tester.enterText(find.byType(TextField).last, 'Negocio');
+      await press(tester, 'Proteger');
+      await press(tester, 'Crear');
+      expect(device.calls, 1);
+      expect(protection.isProtected('new'), true);
+      expect(
+        tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
+        'new',
+      );
+      expect(find.text('Ahora estás en Negocio'), findsOneWidget);
+    });
+
+    testWidgets('created but not protected is said as it is', (tester) async {
+      await render(tester, management: true);
+      device.accepted = false;
+      await openWorkspacePicker(tester);
+      await press(tester, 'Nuevo espacio');
+      await tester.enterText(find.byType(TextField).last, 'Negocio');
+      await press(tester, 'Proteger');
+      await press(tester, 'Crear');
+      expect(protection.isProtected('new'), false);
+      expect(find.textContaining('pero sin proteger'), findsOneWidget);
+      expect(
+        tester.widget<HomeScreen>(find.byType(HomeScreen)).workspace.id,
+        'new',
+      );
+    });
+
+    testWidgets('one made on another phone has a lock that works', (
+      tester,
+    ) async {
+      await render(tester, management: true);
+      (finance as Spaces).values.add(
+        const Workspace(
+          id: 'far',
+          name: 'Negocio',
+          currency: 'HNL',
+          role: 'owner',
+        ),
+      );
+      await edit(tester, 'Negocio');
+      expect(tester.widget<SwitchListTile>(toggle).value, false);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await press(tester, 'Guardar');
+      expect(protection.isProtected('far'), true);
+    });
+
+    testWidgets('the lock screen shows which space it is, with its look', (
+      tester,
+    ) async {
+      prefs.values[('user', 'one')] = true;
+      await render(tester);
+      expect(find.text('Espacio protegido'), findsOneWidget);
+      // El bloqueado, grande, y el otro en su botón.
+      final tiles = tester.widgetList<SpaceTile>(find.byType(SpaceTile));
+      expect([for (final tile in tiles) tile.size], [64, 26]);
+      expect({for (final tile in tiles) tile.look.color}, hasLength(2));
+    });
   });
 }

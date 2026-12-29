@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/api_client.dart';
 import '../../core/charts/chart_format.dart';
 import '../../core/money_format.dart';
+import '../../core/privacy.dart';
 import '../../core/widgets/error_panel.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
@@ -122,16 +123,16 @@ class _CategoryNotesSheetState extends State<CategoryNotesSheet> {
   }
 
   String _money(BigInt value) =>
-      widget.hidden ? '••••' : formatAmount(value, widget.row.currency);
-
-  String _times(int count) => count == 1 ? '1 vez' : '$count veces';
+      widget.hidden ? maskedAmount : formatAmount(value, widget.row.currency);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final row = widget.row;
-    final movements = row.count == 1 ? '1 movimiento' : '${row.count} movimientos';
+    final movements = row.count == 1
+        ? '1 movimiento'
+        : '${row.count} movimientos';
     final notes = _notes;
     return SafeArea(
       child: SingleChildScrollView(
@@ -176,7 +177,12 @@ class _CategoryNotesSheetState extends State<CategoryNotesSheet> {
             else if (_error != null && notes == null)
               ErrorPanel(message: _error!, retry: _load)
             else if (notes != null)
-              ..._body(theme, notes),
+              CategoryNotesList(
+                notes: notes,
+                currency: row.currency,
+                color: widget.color,
+                hidden: widget.hidden,
+              ),
             if (widget.onOpenMovements != null) ...[
               const SizedBox(height: 16),
               FilledButton(
@@ -196,47 +202,92 @@ class _CategoryNotesSheetState extends State<CategoryNotesSheet> {
       ),
     );
   }
+}
 
-  List<Widget> _body(ThemeData theme, CategoryNotes notes) {
+/// En qué se fue una categoría, nota por nota, con una barra que es su parte del
+/// total. Con [most], solo las mayores: las demás se juntan en «Otros».
+class CategoryNotesList extends StatelessWidget {
+  const CategoryNotesList({
+    super.key,
+    required this.notes,
+    required this.currency,
+    required this.color,
+    required this.hidden,
+    this.most,
+  });
+  final CategoryNotes notes;
+  final String currency;
+  final Color color;
+  final bool hidden;
+  final int? most;
+
+  String _money(BigInt value) =>
+      hidden ? maskedAmount : formatAmount(value, currency);
+
+  String _times(int count) => count == 1 ? '1 vez' : '$count veces';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (!notes.hasDetail) {
-      return [
-        Text(
-          'Todavía no hay detalles en las notas de esta categoría. Anota uno corto al registrar un movimiento (por ejemplo «Netflix») y aquí verás cuánto va a cada uno.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+      return Text(
+        'Todavía no hay detalles en las notas de esta categoría. Anota uno corto al registrar un movimiento (por ejemplo «Netflix») y aquí verás cuánto va a cada uno.',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
         ),
-      ];
+      );
     }
-    // Con nombre primero; lo que junta varias, al final y más discreto.
-    final rows = <({String label, NoteTotal total, bool quiet})>[
-      for (final item in notes.items)
-        (label: item.note ?? '', total: item, quiet: false),
-      if (notes.rest.count > 0)
-        (label: 'Otros', total: notes.rest, quiet: true),
-      if (notes.unnamed.count > 0)
-        (label: 'Sin detalle', total: notes.unnamed, quiet: true),
+    final shown = notes.items.take(most ?? notes.items.length).toList();
+    final others = [
+      ...notes.items.skip(shown.length),
+      if (notes.rest.count > 0) notes.rest,
     ];
-    final whole = notes.total.amount;
+    // Con nombre primero; lo que junta varias, al final y más discreto.
+    final rows = <({String label, BigInt amount, int count, bool quiet})>[
+      for (final item in shown)
+        (
+          label: item.note ?? '',
+          amount: item.amount,
+          count: item.count,
+          quiet: false,
+        ),
+      if (others.isNotEmpty)
+        (
+          label: 'Otros',
+          amount: others.fold(BigInt.zero, (sum, row) => sum + row.amount),
+          count: others.fold(0, (sum, row) => sum + row.count),
+          quiet: true,
+        ),
+      if (notes.unnamed.count > 0)
+        (
+          label: 'Sin detalle',
+          amount: notes.unnamed.amount,
+          count: notes.unnamed.count,
+          quiet: true,
+        ),
+    ];
     final largest = rows.fold(
       BigInt.zero,
-      (max, row) => row.total.amount > max ? row.total.amount : max,
+      (max, row) => row.amount > max ? row.amount : max,
     );
-    return [
-      const Divider(height: 1),
-      for (final row in rows) ...[
-        _NoteRow(
-          label: row.label,
-          amount: _money(row.total.amount),
-          percent: formatPercent(row.total.amount, whole),
-          times: _times(row.total.count),
-          ratio: chartRatio(row.total.amount.toString(), largest),
-          color: widget.color,
-          quiet: row.quiet,
-        ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         const Divider(height: 1),
+        for (final row in rows) ...[
+          _NoteRow(
+            label: row.label,
+            amount: _money(row.amount),
+            percent: formatPercent(row.amount, notes.total.amount),
+            times: _times(row.count),
+            ratio: chartRatio(row.amount.toString(), largest),
+            color: color,
+            quiet: row.quiet,
+          ),
+          const Divider(height: 1),
+        ],
       ],
-    ];
+    );
   }
 }
 
@@ -264,6 +315,14 @@ class _NoteRow extends StatelessWidget {
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final name = theme.textTheme.bodyLarge?.copyWith(
+      color: quiet ? theme.colorScheme.onSurfaceVariant : null,
+    );
+    final money = theme.textTheme.bodyLarge?.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     final detail = '$percent · $times';
     final bar = ExcludeSemantics(
       child: SizedBox(
@@ -289,30 +348,36 @@ class _NoteRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: quiet ? theme.colorScheme.onSurfaceVariant : null,
+            if (large)
+              // El importe baja solo si no cabe junto al nombre entero.
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  children: [
+                    Text(label, style: name),
+                    Text(amount, style: money),
+                  ],
+                ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: name,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  amount,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 8),
+                  Text(amount, style: money),
+                ],
+              ),
             const SizedBox(height: 6),
-            if (MediaQuery.textScalerOf(context).scale(1) > 1.3) ...[
+            if (large) ...[
               // Con letra grande el texto no cabe junto a la barra: baja.
               bar,
               const SizedBox(height: 6),

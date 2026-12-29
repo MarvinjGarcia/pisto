@@ -44,6 +44,7 @@ class MovementsScreen extends StatefulWidget {
     this.preset,
     this.refresh,
     this.onDataChanged,
+    this.onRecorded,
     this.usage,
   });
   final Workspace workspace;
@@ -67,6 +68,9 @@ class MovementsScreen extends StatefulWidget {
   /// Se avisa tras cambiar datos desde aquí (corregir, anular, restaurar): las
   /// demás pestañas (saldos, estadísticas) deben actualizarse al mostrarse.
   final VoidCallback? onDataChanged;
+
+  /// Se avisa tras registrar algo nuevo desde aquí: cuenta para la racha.
+  final VoidCallback? onRecorded;
   @override
   State<MovementsScreen> createState() => _MovementsScreenState();
 }
@@ -461,7 +465,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
   Future<void> _form({Movement? movement, Movement? template}) async {
     if (!widget.workspace.canWrite) return;
     var batch = false;
-    String? saved;
+    SavedMovement? saved;
     await showQuickAdd(
       context,
       workspace: widget.workspace,
@@ -474,20 +478,30 @@ class _MovementsScreenState extends State<MovementsScreen> {
       onBatch: movement == null && template == null ? () => batch = true : null,
     );
     if (batch && mounted) {
-      await showBatchAdd(
+      final count = await showBatchAdd(
         context,
         workspace: widget.workspace,
         finance: widget.finance,
         repository: widget.repository,
+        usage: widget.usage,
       );
+      if (count > 0) saved = SavedMovement(savedMovementsText(count));
     }
     // Se refresca siempre: tras una respuesta incierta el servidor pudo guardar.
     widget.onDataChanged?.call();
     if (!mounted) return;
-    if (saved != null) {
-      ScaffoldMessenger.maybeOf(context)
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(movementSavedSnackBar(saved!));
+    if (saved case final saved?) {
+      widget.onRecorded?.call();
+      showMovementSaved(
+        context,
+        saved,
+        repository: widget.repository,
+        workspaceId: widget.workspace.id,
+        onUndone: () {
+          widget.onDataChanged?.call();
+          if (mounted) _load(silent: true);
+        },
+      );
     }
     await _load(silent: true);
   }

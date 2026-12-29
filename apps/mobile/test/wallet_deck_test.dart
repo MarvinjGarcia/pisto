@@ -853,9 +853,15 @@ void main() {
       await tester.tap(tab('Billetera'));
       await tester.pumpAndSettle();
       await openDeck(tester);
+      final asked = movements.filters.length;
       await tester.tap(find.text('Nueva cuenta'));
       await tester.pumpAndSettle();
       expect(find.byType(AccountForm), findsOneWidget);
+      // Cerrarla sin tocar nada no vuelve a pedir nada.
+      await tester.tap(find.byTooltip('Cerrar editor'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountForm), findsNothing);
+      expect(movements.filters.length, asked);
     });
 
     testWidgets('back closes the deck without asking for anything again', (

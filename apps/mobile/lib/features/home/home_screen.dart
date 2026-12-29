@@ -64,6 +64,7 @@ class HomeScreen extends StatefulWidget {
     this.onTransfer,
     this.onNewAccount,
     this.onDataChanged,
+    this.onRecorded,
     this.usage,
     this.onFrontAccount,
     this.clock,
@@ -97,6 +98,9 @@ class HomeScreen extends StatefulWidget {
 
   /// Se corrigió o anuló un movimiento aquí: las demás pestañas quedan atrás.
   final VoidCallback? onDataChanged;
+
+  /// Se registró algo nuevo aquí («Repetir»): cuenta para la racha.
+  final VoidCallback? onRecorded;
 
   /// Recuerda la cuenta que va delante.
   final UsageStore? usage;
@@ -193,7 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   DateTime get _now => widget.clock?.call() ?? DateTime.now();
 
-  /// Saldos y totales ocultos (el ojo de esta pantalla y Configuración › Privacidad).
+  /// Saldos y totales ocultos (el ojo de esta pantalla y Más › Seguridad).
   bool get _hidden => _privacy.hideTotals;
 
   @override
@@ -544,6 +548,7 @@ class _HomeScreenState extends State<HomeScreen> {
       workspace: widget.workspace,
       finance: widget.finance,
       repository: widget.movements!,
+      usage: widget.usage,
       movement: movement,
     );
     // Siempre: tras una respuesta incierta el servidor pudo guardar.
@@ -552,7 +557,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Abre el registro con los mismos datos y fecha de hoy.
   Future<void> _repeat(Movement movement) async {
-    String? saved;
+    SavedMovement? saved;
     await showQuickAdd(
       context,
       workspace: widget.workspace,
@@ -563,9 +568,14 @@ class _HomeScreenState extends State<HomeScreen> {
       onSaved: (summary) => saved = summary,
     );
     if (mounted && saved != null) {
-      ScaffoldMessenger.maybeOf(context)
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(movementSavedSnackBar(saved!));
+      widget.onRecorded?.call();
+      showMovementSaved(
+        context,
+        saved!,
+        repository: widget.movements!,
+        workspaceId: widget.workspace.id,
+        onUndone: _changed,
+      );
     }
     // Siempre: tras una respuesta incierta el servidor pudo guardar.
     await _changed();

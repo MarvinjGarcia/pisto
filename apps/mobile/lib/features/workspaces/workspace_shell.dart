@@ -32,9 +32,11 @@ import '../accounts/account_form.dart';
 import '../accounts/account_style.dart';
 import '../accounts/accounts_screen.dart';
 import '../categories/categories_screen.dart';
+import '../categories/category.dart';
 import '../home/home_screen.dart';
 import '../home/home_wait.dart';
 import '../games/games_screen.dart';
+import '../games/games_store.dart';
 import '../movements/batch/batch_add_sheet.dart';
 import '../games/puzzle_screen.dart';
 import '../games/waiting_games.dart';
@@ -46,22 +48,25 @@ import '../movements/movements_preset.dart';
 import '../movements/movements_screen.dart';
 import '../movements/quick_add_sheet.dart';
 import '../settings/appearance_screen.dart';
+import '../settings/security_screen.dart';
 import '../settings/settings_repository.dart';
-import '../settings/settings_screen.dart';
+import '../profile/form_sheet.dart';
+import '../profile/profile_screen.dart';
+import '../profile/sign_out_dialog.dart';
 import '../backups/backup_repository.dart';
 import '../backups/backup_files.dart';
-import '../backups/import_backup_screen.dart';
-import '../backups/export_backup_screen.dart';
+import '../backups/backups_screen.dart';
+import '../backups/last_backup.dart';
 import '../statistics/statistics_repository.dart';
 import '../statistics/statistics_screen.dart';
 import 'finance_repository.dart';
 import 'workspace_repository.dart';
 import 'workspace_selection.dart';
-import 'workspaces_screen.dart';
-import 'more_previews.dart';
+import 'space_form.dart';
+import 'space_style.dart';
+import 'spaces_sheet.dart';
 import 'more_screen.dart';
 import 'profile_sheet.dart';
-import '../../core/theme/tokens.g.dart';
 
 enum _Tab { home, movements, statistics, more }
 
@@ -98,6 +103,7 @@ class WorkspaceShell extends StatefulWidget {
     this.workspaceSelection,
     this.protection,
     this.privacy,
+    this.styles,
     this.warmup,
   });
   final FinanceRepository repository;
@@ -115,6 +121,9 @@ class WorkspaceShell extends StatefulWidget {
   final WorkspaceSelection? workspaceSelection;
   final WorkspaceProtection? protection;
   final PrivacyController? privacy;
+
+  /// El color y el icono de cada espacio; la app los comparte con el bloqueo.
+  final SpaceStyles? styles;
 
   /// Recuerda la última cuenta usada; sin él solo dura mientras la app esté abierta.
   final UsageStore? usage;
@@ -136,8 +145,25 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   final _homeLogoKey = GlobalKey(debugLabel: 'home-logo');
   bool _curtainChecked = false, _curtain = false;
 
-  List<Workspace> _spaces = [];
-  String? _selected, _error, _name;
+  /// Los espacios, para la app y para la hoja «Tus espacios» mientras está abierta.
+  final _spaceList = ValueNotifier<List<Workspace>>(const []);
+  List<Workspace> get _spaces => _spaceList.value;
+  late final SpaceStyles _styles = widget.styles ?? SpaceStyles(_usage);
+  String? _selected, _error;
+
+  /// El perfil: su nombre se ve en el avatar, en Más y en la hoja de cuenta. Se
+  /// lee al abrir y cambia en cuanto se guarda otro.
+  final _profile = ValueNotifier<ProfileSettings?>(null);
+  String? get _name => switch (_profile.value?.displayName.trim()) {
+    null || '' => null,
+    final name => name,
+  };
+
+  /// Cuándo se guardó el último respaldo del espacio desde este teléfono.
+  final _lastBackup = ValueNotifier<DateTime?>(null);
+
+  /// La versión instalada, para la lista de Más.
+  String? _version;
   late final WorkspaceSelection _selection =
       widget.workspaceSelection ?? MemoryWorkspaceSelection();
   bool _loading = true, _signingOut = false;
@@ -223,6 +249,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _loadedAt[_Tab.home] = _now;
     _shortcuts.listen(_onShortcut);
     widget.protection?.addListener(_protectionChanged);
+    _styles.addListener(_stylesChanged);
     widget.protection?.onSelect = _switchSpace;
     widget.protection?.canSelect = _canChooseSpace;
     _warmup.addListener(_serverChanged);
@@ -231,7 +258,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _waitOnScreen = _wait.onScreen;
     _waitStage = _wait.stage;
     _load();
-    _loadName();
+    _loadProfile();
+    GamesStore.instance.load();
+    AboutScreen.installedVersion().then((version) {
+      if (mounted && version != null) setState(() => _version = version);
+    });
   }
 
   VoidCallback? _curtainListener;
@@ -302,6 +333,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     for (final signal in _signals.values) {
       signal.dispose();
     }
+    _styles.removeListener(_stylesChanged);
+    if (widget.styles == null) _styles.dispose();
+    _spaceList.dispose();
+    _profile.dispose();
+    _lastBackup.dispose();
     super.dispose();
   }
 
@@ -310,6 +346,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
 
   bool get _canAccess =>
       _selected != null && (widget.protection?.allows(_selected!) ?? true);
+
+  void _stylesChanged() {
+    if (mounted) setState(() {});
+  }
 
   void _protectionChanged() {
     if (!mounted) return;
@@ -350,8 +390,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       setState(() {
         _selected = workspace;
         if (home) _tab = _Tab.home;
+        _lastBackup.value = null;
         _resetTabs();
       });
+      unawaited(_readLastBackup());
       final user = widget.auth.userId;
       if (user != null) await _selection.save(user, workspace);
     } finally {
@@ -499,7 +541,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             content: Text('Tu partida de ${unfinished.title} quedó guardada.'),
             action: SnackBarAction(
               label: 'Seguir',
-              onPressed: () => _open(PuzzleScreen(game: unfinished)),
+              onPressed: () => _open((_) => PuzzleScreen(game: unfinished)),
             ),
           ),
         );
@@ -553,16 +595,26 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     }
   }
 
-  /// Nombre del perfil para el avatar; si falla se usa el correo.
-  Future<void> _loadName() async {
+  /// El perfil, para el avatar; si falla se usa el correo.
+  Future<void> _loadProfile() async {
     try {
       final profile = await widget.settings?.profile();
-      if (mounted && profile != null && profile.displayName.isNotEmpty) {
-        setState(() => _name = profile.displayName);
-      }
+      // Si entretanto se guardó otro, ese es el bueno.
+      if (profile != null && _profile.value == null) _setProfile(profile);
     } catch (_) {
       /* El avatar usa el correo como respaldo. */
     }
+  }
+
+  void _setProfile(ProfileSettings profile) {
+    if (mounted) setState(() => _profile.value = profile);
+  }
+
+  Future<void> _readLastBackup() async {
+    final space = _selected;
+    if (space == null) return;
+    final at = await _usage.lastBackup(space);
+    if (mounted && space == _selected) _lastBackup.value = at;
   }
 
   /// Elige el espacio entre [spaces] (el recordado o el primero) y prepara su
@@ -576,8 +628,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       for (final space in spaces) space.id: space.name,
     });
     if (!mounted) return;
+    await _styles.load(spaces);
+    if (!mounted) return;
     setState(() {
-      _spaces = spaces;
+      _spaceList.value = spaces;
       if (!spaces.any((space) => space.id == _selected)) {
         _selected =
             spaces.where((space) => space.id == remembered).firstOrNull?.id ??
@@ -585,6 +639,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         if (_selected != null) widget.protection?.restore(_selected!);
       }
     });
+    unawaited(_readLastBackup());
     if (_selected != null) await _loadPrivacy(_selected!);
     if (!mounted) return;
     if (preferred != null && preferred != _selected) {
@@ -649,7 +704,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   }
 
   Future<void> _signOut() async {
-    if (_signingOut) return;
+    if (_signingOut || !await confirmSignOut(context) || !mounted) return;
     setState(() => _signingOut = true);
     try {
       await widget.auth.signOut();
@@ -792,32 +847,133 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     _drift = 0;
   }
 
-  /// Abre un módulo a pantalla completa. Al volver se refrescan las pestañas
-  /// porque pudo cambiar algo (cuentas, categorías, ajustes).
-  Future<void> _open(Widget page) async {
+  /// Abre un módulo a pantalla completa. [page] recibe a quién avisar si algo
+  /// cambia ahí: solo entonces se refrescan las pestañas al volver. Mirar y salir
+  /// no vuelve a pedir nada.
+  Future<void> _open(Widget Function(VoidCallback changed) page) async {
+    var changed = false, closed = false;
+    final child = page(() {
+      // Un «Deshacer» puede llegar cuando la pantalla ya se cerró.
+      if (closed) {
+        _dataChanged();
+      } else {
+        changed = true;
+      }
+    });
     await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => PistoPage(child: page)));
-    _dataChanged();
+        .push(MaterialPageRoute<void>(builder: (_) => PistoPage(child: child)));
+    closed = true;
+    if (changed) _dataChanged();
   }
 
-  Future<void> _importBackup(Workspace workspace) async {
+  Future<void> _openAccounts(Workspace workspace) => _open(
+    (changed) => AccountsScreen(
+      key: ValueKey('${workspace.id}:accounts'),
+      workspace: workspace,
+      repository: widget.repository,
+      usage: _usage,
+      onChanged: changed,
+      detail: (account, refresh) => _accountPage(
+        workspace,
+        account,
+        onChanged: () {
+          changed();
+          refresh();
+        },
+        onMoved: refresh,
+      ),
+    ),
+  );
+
+  /// La pantalla de una cuenta: la misma desde la Billetera y desde Cuentas.
+  /// [onMoved]: se volvió de registrar con ella; las pestañas ya lo saben.
+  Widget _accountPage(
+    Workspace workspace,
+    Account account, {
+    required VoidCallback onChanged,
+    VoidCallback? onMoved,
+  }) {
+    final moves = widget.movements != null;
+    return AccountDetailScreen(
+      key: ValueKey('${workspace.id}:account:${account.id}'),
+      workspace: workspace,
+      finance: widget.repository,
+      account: account,
+      movements: widget.movements,
+      usage: _usage,
+      onChanged: onChanged,
+      onRecorded: _celebrateStreak,
+      onRegister: !moves
+          ? null
+          : (account) async {
+              await _newMovement(workspace, account: account.id);
+              onMoved?.call();
+            },
+      onTransfer: !moves
+          ? null
+          : (account) async {
+              await _newMovement(
+                workspace,
+                account: account.id,
+                kind: 'transfer',
+              );
+              onMoved?.call();
+            },
+      onOpenMovements: !moves
+          ? null
+          : (account) {
+              Navigator.of(context).popUntil((r) => r.isFirst);
+              _openPreset(MovementsPreset(accountId: account.id));
+            },
+      onAnalyze: widget.statistics == null
+          ? null
+          : (account) {
+              Navigator.of(context).popUntil((r) => r.isFirst);
+              _openStatistics(account.id);
+            },
+    );
+  }
+
+  Future<void> _openBackups(Workspace workspace) async {
     final backups = widget.backups;
-    if (backups == null || !workspace.canWrite) return;
-    final imported = await Navigator.of(context).push<String>(
+    if (backups == null) return;
+    var attempted = false;
+    final imported = await Navigator.of(context).push<ImportedBackup>(
       MaterialPageRoute(
         builder: (_) => PistoPage(
-          child: ImportBackupScreen(
+          child: BackupsScreen(
             workspace: workspace,
             repository: backups,
             files: widget.backupFiles ?? DeviceBackupFiles(),
+            usage: _usage,
+            spaces: _spaces,
+            onImportAttempt: () => attempted = true,
+            clock: widget.clock,
           ),
         ),
       ),
     );
     if (!mounted) return;
-    // Refresh even when an uncertain confirmation was closed without a result.
-    await _load(preferred: imported);
-    if (mounted && imported != null && _error == null) {
+    unawaited(_readLastBackup());
+    if (imported == null) {
+      // Se confirmó y se salió sin respuesta: el espacio pudo crearse.
+      if (attempted) await _refreshSpaces();
+      return;
+    }
+    if (imported.existed) {
+      // Ya estaba: es cambiar de espacio, no hay nada nuevo que cargar.
+      if (!_spaces.any((space) => space.id == imported.workspace)) {
+        await _refreshSpaces();
+      }
+      if (!mounted) return;
+      await _switchSpace(imported.workspace, home: true);
+      if (mounted && _selected == imported.workspace && _canAccess) {
+        _say('Ahora estás en ${_workspace?.name}');
+      }
+      return;
+    }
+    await _load(preferred: imported.workspace);
+    if (mounted && _error == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Respaldo importado. Ya puedes usar su espacio.'),
@@ -826,98 +982,148 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     }
   }
 
-  Future<void> _manageSpaces({bool create = false}) async {
-    final repository = widget.workspaces;
-    if (repository == null) return;
-    final selected = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (_) => WorkspacesScreen(
-          finance: widget.repository,
-          repository: repository,
-          active: _selected,
-          protection: widget.protection,
-          createInitially: create,
-        ),
-      ),
-    );
-    if (mounted) await _load(preferred: selected);
+  /// Pone al día la lista de espacios sin quitar nada de la pantalla. Si cambió la
+  /// moneda del activo o lo que se puede hacer en él, sus pestañas se vuelven a
+  /// abrir (ver `_scope`); si ya no está, se carga todo de nuevo.
+  Future<void> _updateSpaces(List<Workspace> spaces) async {
+    bool same(Workspace a, Workspace b) =>
+        a.id == b.id &&
+        a.name == b.name &&
+        a.currency == b.currency &&
+        a.role == b.role;
+    if (spaces.length == _spaces.length &&
+        spaces.indexed.every((e) => same(e.$2, _spaces[e.$1]))) {
+      return;
+    }
+    final before = _workspace;
+    final now = spaces.where((space) => space.id == _selected).firstOrNull;
+    if (before == null || now == null) return _load();
+    await _apply(spaces);
+    if (mounted && _scope(now) != _scope(before)) {
+      setState(_resetTabs);
+      _syncShortcuts();
+    }
   }
 
-  Future<void> _chooseSpace() async {
-    final selected = await showModalBottomSheet<String>(
+  /// Cuántas veces se cambió la lista desde aquí: una respuesta pedida antes del
+  /// último cambio ya es vieja y lo desharía.
+  int _spaceEdits = 0;
+
+  Future<void> _refreshSpaces() async {
+    final edits = _spaceEdits;
+    try {
+      final spaces = await widget.repository.workspaces();
+      if (mounted && !_switching && edits == _spaceEdits) {
+        await _updateSpaces(spaces);
+      }
+    } catch (_) {
+      /* Se sigue con los que ya se conocían. */
+    }
+  }
+
+  /// «Tus espacios»: usar otro, editarlos o crear uno. Mientras se mira, la lista se
+  /// pone al día por detrás (uno creado en otro teléfono aparece solo).
+  Future<void> _openSpaces() async {
+    unawaited(_refreshSpaces());
+    SpaceSaved? created;
+    var unsure = false;
+    final chosen = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(
-              'Cambiar espacio',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Cada espacio mantiene sus cuentas y movimientos por separado.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 16),
-            for (final space in _spaces)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(PistoTokens.radiusLg),
-                  ),
-                  // El espacio activo lleva el fondo tonal del tema; el resto,
-                  // filas planas.
-                  leading: CircleAvatar(
-                    backgroundColor: Theme.of(context).colorScheme.surface,
-                    child: Icon(
-                      widget.protection?.isProtected(space.id) == true
-                          ? LucideIcons.lock
-                          : LucideIcons.layers,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  title: Text(space.name),
-                  subtitle: Text(
-                    '${space.currency} · ${workspaceRole(space.role)}',
-                  ),
-                  trailing: space.id == _selected
-                      ? const Icon(LucideIcons.circleCheckBig)
-                      : null,
-                  selected: space.id == _selected,
-                  onTap: () => Navigator.pop(context, space.id),
-                ),
-              ),
-            if (widget.workspaces != null) ...[
-              const Divider(),
-              ListTile(
-                leading: const Icon(LucideIcons.plus),
-                title: const Text('Crear espacio'),
-                onTap: () => Navigator.pop(context, 'create'),
-              ),
-              ListTile(
-                leading: const Icon(LucideIcons.layers),
-                title: const Text('Gestionar espacios'),
-                onTap: () => Navigator.pop(context, 'manage'),
-              ),
-            ],
-          ],
-        ),
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (_) => SpacesSheet(
+        spaces: _spaceList,
+        styles: _styles,
+        protection: widget.protection,
+        active: _selected,
+        onEdit: (space) => _editSpace(space),
+        onCreate: widget.workspaces == null
+            ? null
+            : () async {
+                created = await _spaceForm(onUnsure: () => unsure = true);
+                // Sin respuesta pudo crearse: si es así, aparece en la lista.
+                if (created == null && unsure) await _refreshSpaces();
+                return created?.space.id;
+              },
       ),
     );
-    if (!mounted || selected == null) return;
-    if (selected == 'create' || selected == 'manage') {
-      await _manageSpaces(create: selected == 'create');
-      return;
+    if (!mounted || chosen == null) return;
+    if (created case final space?) return _enterCreated(space);
+    if (chosen == _selected && _canAccess) return;
+    await _switchSpace(chosen);
+    if (mounted && _selected == chosen && _canAccess) {
+      _say('Ahora estás en ${_workspace?.name}');
     }
-    await _switchSpace(selected);
   }
+
+  Future<SpaceSaved?> _spaceForm({Workspace? space, VoidCallback? onUnsure}) =>
+      showFormSheet<SpaceSaved>(
+        context,
+        SpaceForm(
+          repository: widget.workspaces,
+          styles: _styles,
+          protection: widget.protection,
+          space: space,
+          currency: _workspace?.currency,
+          onUnsure: onUnsure,
+        ),
+      );
+
+  Future<void> _editSpace(Workspace space) async {
+    var unsure = false;
+    final saved = await _spaceForm(space: space, onUnsure: () => unsure = true);
+    if (!mounted) return;
+    if (saved != null) {
+      _spaceEdits++;
+      await _updateSpaces([
+        for (final old in _spaces) old.id == saved.space.id ? saved.space : old,
+      ]);
+    } else if (unsure) {
+      await _refreshSpaces();
+    }
+  }
+
+  /// Sin ningún espacio todavía: se crea el primero.
+  Future<void> _createFirstSpace() async {
+    var unsure = false;
+    final created = await _spaceForm(onUnsure: () => unsure = true);
+    if (!mounted) return;
+    if (created != null) {
+      await _enterCreated(created);
+    } else if (unsure) {
+      await _load();
+    }
+  }
+
+  /// Entra en uno recién creado, por la Billetera: lo que sigue es su primera
+  /// cuenta. Se protege ya dentro, y así la huella se pide una sola vez.
+  Future<void> _enterCreated(SpaceSaved created) async {
+    final space = created.space;
+    _spaceEdits++;
+    await _apply([
+      for (final old in _spaces)
+        if (old.id != space.id) old,
+      space,
+    ], preferred: space.id);
+    if (!mounted) return;
+    final protection = widget.protection;
+    if (created.protect && protection != null) {
+      await protection.setProtected(space.id, true);
+      if (!mounted) return;
+      if (!protection.isProtected(space.id)) {
+        return _say(
+          '«${space.name}» se creó, pero sin proteger. Puedes hacerlo al editarlo.',
+        );
+      }
+    }
+    _say('Ahora estás en ${space.name}');
+  }
+
+  void _say(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _newMovement(
     Workspace workspace, {
@@ -931,7 +1137,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     setState(() {}); // el «+» se vuelve «×» mientras la hoja está abierta
     var first = false;
     var batch = false;
-    String? saved;
+    SavedMovement? saved;
     try {
       await showQuickAdd(
         context,
@@ -950,19 +1156,25 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       _adding = false;
       if (mounted) setState(() {});
     }
-    // «Varios» en la hoja: se cerró para anotar muchos de una vez.
-    if (batch && mounted) {
-      await _newBatch(workspace);
-      return;
-    }
     // Se refresca siempre: tras una respuesta incierta el servidor pudo haber
     // guardado el movimiento aunque la hoja se cierre sin confirmación.
     _dataChanged();
-    if (saved != null) _celebrateStreak();
-    if (saved != null && !first && mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(movementSavedSnackBar(saved!));
+    // «Varios» en la hoja: se cerró para anotar muchos de una vez. Si algo se
+    // guarda ahí, avisa y cuenta para la racha por su lado.
+    final many = batch && mounted ? await _newBatch(workspace) : 0;
+    if (saved != null && many == 0) {
+      _celebrateStreak();
+      if (!first && mounted) {
+        showMovementSaved(
+          context,
+          saved!,
+          repository: repository,
+          workspaceId: workspace.id,
+          onUndone: () {
+            if (mounted) _dataChanged();
+          },
+        );
+      }
     }
     if (first && mounted) {
       showCelebration(
@@ -978,9 +1190,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       context,
       workspace: workspace,
       repository: widget.repository,
+      usage: _usage,
     );
-    // Siempre: tras una respuesta incierta el servidor pudo guardarla.
-    _dataChanged();
+    // Cerrarla sin intentar guardar no cambia nada; tras una respuesta incierta
+    // el servidor pudo guardarla.
+    if (saved != false) _dataChanged();
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -989,9 +1203,10 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   }
 
   /// «Anotar varios»: muchos movimientos de una vez, escritos como lista.
-  Future<void> _newBatch(Workspace workspace) async {
+  /// Devuelve cuántos se guardaron.
+  Future<int> _newBatch(Workspace workspace) async {
     final repository = widget.movements;
-    if (repository == null || _adding || !_canAccess) return;
+    if (repository == null || _adding || !_canAccess) return 0;
     _adding = true;
     setState(() {});
     var count = 0;
@@ -1009,54 +1224,80 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     }
     // Se refresca siempre: pudo guardarse una parte antes de cerrar.
     _dataChanged();
-    if (count == 0 || !mounted) return;
+    if (count == 0 || !mounted) return count;
     _celebrateStreak();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        movementSavedSnackBar(
-          count == 1 ? '1 movimiento guardado' : '$count movimientos guardados',
-        ),
-      );
+      ..showSnackBar(movementSavedSnackBar(savedMovementsText(count)));
+    return count;
   }
 
   /// Los avisos del banco que esperan confirmación.
   Future<void> _openPending(Workspace workspace) => _open(
-    PendingScreen(
+    (changed) => PendingScreen(
       key: ValueKey('${workspace.id}:pending'),
       workspace: workspace,
       finance: widget.repository,
       inbox: widget.inbox!,
       movements: widget.movements,
+      onChanged: changed,
     ),
   );
 
-  Future<void> _openProfile() async {
-    final changeSpace = await showModalBottomSheet<bool>(
+  Future<void> _openProfile() => _open(
+    (_) => ProfileScreen(
+      auth: widget.auth,
+      settings: widget.settings,
+      initial: _profile.value,
+      onSaved: _setProfile,
+      onSignOut: _signOut,
+    ),
+  );
+
+  bool get _canChangeSpace => _spaces.isNotEmpty || widget.workspaces != null;
+
+  /// La hoja de cuenta, desde el avatar de las demás pestañas.
+  Future<void> _openAccount() async {
+    if (_profile.value == null) unawaited(_loadProfile());
+    final choice = await showModalBottomSheet<ProfileChoice>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (sheetContext) => ProfileSheet(
-        auth: widget.auth,
-        settings: widget.settings,
+      builder: (_) => ProfileSheet(
+        email: widget.auth.email,
+        profile: _profile,
         theme: widget.theme,
         workspace: _workspace,
-        protected:
-            _selected != null &&
-            (widget.protection?.isProtected(_selected!) ?? false),
-        onChangeSpace: _spaces.isEmpty && widget.workspaces == null
-            ? null
-            : () => Navigator.pop(sheetContext, true),
-        onSignOut: _signOut,
+        look: switch (_workspace) {
+          null => null,
+          final space => _styles.look(space.id, space.name),
+        },
+        protected: _protected(_workspace),
+        canChangeSpace: _canChangeSpace,
       ),
     );
-    if (mounted && changeSpace == true) await _chooseSpace();
+    if (!mounted) return;
+    switch (choice) {
+      case ProfileChoice.profile:
+        await _openProfile();
+      case ProfileChoice.space:
+        await _openSpaces();
+      case ProfileChoice.signOut:
+        await _signOut();
+      case null:
+        break;
+    }
   }
 
+  /// De qué son las pestañas abiertas: con otra moneda u otro permiso no sirven.
+  static String _scope(Workspace space) =>
+      '${space.id}:${space.currency}:${space.role}';
+
   Widget _page(_Tab tab, Workspace workspace) {
-    final scope = workspace.id;
+    final scope = _scope(workspace);
     return switch (tab) {
       _Tab.home => HomeScreen(
+        onRecorded: _celebrateStreak,
         key: ValueKey('$scope:home'),
         refresh: _signals[_Tab.home],
         banner: widget.inbox == null || !workspace.canWrite
@@ -1113,48 +1354,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         onOpenAccount: (account) => _whenAwake(
           'te llevo a ${account.name}',
           () => _open(
-            AccountDetailScreen(
-              key: ValueKey('${workspace.id}:account:${account.id}'),
-              workspace: workspace,
-              finance: widget.repository,
-              account: account,
-              movements: widget.movements,
-              onRegister: widget.movements == null
-                  ? null
-                  : (account) => _newMovement(workspace, account: account.id),
-              onTransfer: widget.movements == null
-                  ? null
-                  : (account) => _newMovement(
-                      workspace,
-                      account: account.id,
-                      kind: 'transfer',
-                    ),
-              onOpenMovements: widget.movements == null
-                  ? null
-                  : (account) {
-                      Navigator.of(context).popUntil((r) => r.isFirst);
-                      _openPreset(MovementsPreset(accountId: account.id));
-                    },
-              onAnalyze: widget.statistics == null
-                  ? null
-                  : (account) {
-                      Navigator.of(context).popUntil((r) => r.isFirst);
-                      _openStatistics(account.id);
-                    },
-            ),
+            (changed) => _accountPage(workspace, account, onChanged: changed),
           ),
         ),
-        onOpenAccounts: () => _whenAwake(
-          'te llevo a Cuentas',
-          () => _open(
-            AccountsScreen(
-              key: ValueKey('${workspace.id}:accounts'),
-              workspace: workspace,
-              repository: widget.repository,
-              movements: widget.movements,
-            ),
-          ),
-        ),
+        onOpenAccounts: () =>
+            _whenAwake('te llevo a Cuentas', () => _openAccounts(workspace)),
       ),
       _Tab.movements => MovementsScreen(
         key: ValueKey('$scope:movements:$_presetSerial'),
@@ -1165,6 +1369,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         showCreateButton: false,
         preset: _preset,
         onDataChanged: _markOthersStale,
+        onRecorded: _celebrateStreak,
         usage: widget.usage,
       ),
       _Tab.statistics => StatisticsScreen(
@@ -1174,154 +1379,98 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         workspace: workspace,
         finance: widget.repository,
         repository: widget.statistics!,
-        movements: widget.movements,
         onOpenMovements: widget.movements == null ? null : _openPreset,
       ),
       _Tab.more => MoreScreen(
         key: ValueKey('$scope:more'),
+        refresh: _signals[_Tab.more],
         profile: MoreProfile(
-          name: _name ?? widget.auth.email ?? 'Mi cuenta',
-          detail: 'Espacio ${workspace.name}',
+          name: _name ?? widget.auth.email ?? 'Mi perfil',
+          detail: _name == null ? null : widget.auth.email,
           initial: avatarInitial(_name ?? widget.auth.email ?? workspace.name),
           onTap: _openProfile,
         ),
-        entries: [
-          // Lo que se toca más, primero; luego dónde viven los datos; al final la
-          // app misma.
-          MoreEntry(
-            group: 'Tu dinero',
-            icon: LucideIcons.wallet,
-            title: 'Cuentas',
-            subtitle: 'Saldos, tipos y archivado',
-            preview: AccountsPreview(
-              load: () => widget.repository.accounts(workspace.id),
-              currency: workspace.currency,
-              refresh: _signals[_Tab.more],
-            ),
+        notices: widget.inbox == null || !workspace.canWrite
+            ? null
+            : MoreNotices(
+                count: () async =>
+                    (await widget.inbox!.pending(workspace.id)).length,
+                onTap: () => _openPending(workspace),
+              ),
+        accounts: () => widget.repository.accounts(workspace.id),
+        categories: () => widget.repository.categories(workspace.id),
+        onAccounts: () => _openAccounts(workspace),
+        onCategories: () => _open(
+          (changed) => CategoriesScreen(
+            key: ValueKey('${workspace.id}:categories'),
+            workspace: workspace,
+            repository: widget.repository,
+            statistics: widget.statistics,
+            movements: widget.movements,
+            usage: _usage,
+            clock: widget.clock,
+            onChanged: changed,
+            onRecorded: _celebrateStreak,
+            onOpenMovements: widget.movements == null
+                ? null
+                : (preset) {
+                    Navigator.of(context).popUntil((r) => r.isFirst);
+                    _openPreset(preset);
+                  },
+          ),
+        ),
+        options: [
+          MoreOption(
+            icon: LucideIcons.palette,
+            title: 'Apariencia',
+            changes: widget.theme,
+            status: (_) => appearanceSummary(widget.theme),
+            onTap: () => _open((_) => AppearanceScreen(theme: widget.theme)),
+          ),
+          MoreOption(
+            icon: LucideIcons.fingerprint,
+            title: 'Seguridad',
+            changes: widget.protection,
+            status: (context) =>
+                securitySummary(context, protection: widget.protection),
             onTap: () => _open(
-              AccountsScreen(
-                key: ValueKey('${workspace.id}:accounts'),
-                workspace: workspace,
-                repository: widget.repository,
-                movements: widget.movements,
+              (_) => SecurityScreen(
+                protection: widget.protection,
+                styles: _styles,
+                auth: widget.auth,
               ),
             ),
           ),
-          MoreEntry(
-            group: 'Tu dinero',
-            icon: LucideIcons.tag,
-            title: 'Categorías',
-            subtitle: 'Ingresos y gastos, colores e iconos',
-            preview: CategoriesPreview(
-              load: () => widget.repository.categories(workspace.id),
-              refresh: _signals[_Tab.more],
+          if (widget.backups != null)
+            MoreOption(
+              icon: LucideIcons.archive,
+              title: 'Respaldos',
+              changes: _lastBackup,
+              status: (_) => lastBackupText(_lastBackup.value, _now),
+              overdue: () => backupIsOld(_lastBackup.value, _now),
+              onTap: () => _openBackups(workspace),
             ),
-            onTap: () => _open(
-              CategoriesScreen(
-                key: ValueKey('${workspace.id}:categories'),
-                workspace: workspace,
-                repository: widget.repository,
-              ),
-            ),
-          ),
-          if (widget.inbox != null && workspace.canWrite)
-            MoreEntry(
-              tile: MoreTile.inbox,
-              icon: LucideIcons.mailCheck,
-              title: 'Por confirmar',
-              subtitle: 'Avisos del banco por correo',
-              onTap: () => _openPending(workspace),
-            ),
-          if (widget.workspaces != null)
-            MoreEntry(
-              group: 'Espacios y respaldos',
-              tile: MoreTile.spaces,
-              icon: LucideIcons.users,
-              title: 'Espacios',
-              subtitle: workspace.name,
-              onTap: _manageSpaces,
-            ),
-          if (widget.backups != null) ...[
-            MoreEntry(
-              group: 'Espacios y respaldos',
-              icon: LucideIcons.upload,
-              title: 'Exportar respaldo',
-              subtitle: 'Guardar un archivo .pisto.json de este espacio',
-              onTap: () => _open(
-                ExportBackupScreen(
-                  workspace: workspace,
-                  repository: widget.backups!,
-                  files: widget.backupFiles ?? DeviceBackupFiles(),
-                ),
-              ),
-            ),
-            if (workspace.canWrite)
-              MoreEntry(
-                group: 'Espacios y respaldos',
-                icon: LucideIcons.download,
-                title: 'Importar respaldo',
-                subtitle: 'Restaurar .pisto.json o traer un .mmbackup',
-                onTap: () => _importBackup(workspace),
-              ),
-          ],
-          MoreEntry(
-            group: 'La app',
-            icon: LucideIcons.settings,
-            title: widget.settings == null ? 'Apariencia' : 'Configuración',
-            subtitle: widget.settings == null
-                ? 'Tema claro u oscuro'
-                : 'Perfil, apariencia, seguridad y privacidad',
-            onTap: () => _open(
-              widget.settings == null
-                  ? AppearanceScreen(theme: widget.theme)
-                  : _settingsScreen(workspace, SettingsFocus.appearance),
-            ),
-          ),
-          if (widget.settings != null)
-            MoreEntry(
-              tile: MoreTile.security,
-              icon: LucideIcons.fingerprint,
-              title: 'Seguridad',
-              subtitle: 'Huella y privacidad',
-              onTap: () =>
-                  _open(_settingsScreen(workspace, SettingsFocus.security)),
-            ),
-          MoreEntry(
-            group: 'La app',
+          MoreOption(
             icon: LucideIcons.puzzle,
             title: 'Juegos',
-            subtitle: 'La partida del día, tu racha y Junta pisto',
-            onTap: () => _open(const GamesScreen()),
+            changes: GamesStore.instance,
+            status: (_) => switch (GamesStore.instance.streak(_now)) {
+              0 => 'La partida del día',
+              1 => 'Racha de 1 día',
+              final days => 'Racha de $days días',
+            },
+            onTap: () => _open((_) => const GamesScreen()),
           ),
-          MoreEntry(
-            group: 'La app',
+          MoreOption(
             icon: LucideIcons.info,
             title: 'Acerca de Pisto',
-            subtitle: 'Versión, lema y tus datos',
-            onTap: () => _open(const AboutScreen()),
+            status: (_) => _version,
+            onTap: () => _open((_) => const AboutScreen()),
           ),
         ],
-        onSignOut: _signOut,
       ),
     };
   }
-
-  Widget _settingsScreen(Workspace workspace, [SettingsFocus? focus]) =>
-      SettingsScreen(
-        key: ValueKey('${workspace.id}:settings:${focus?.name}'),
-        focus: focus,
-        workspace: workspace,
-        repository: widget.settings!,
-        theme: widget.theme,
-        // El espacio se edita en Espacios; al volver, la
-        // configuración muestra cómo quedó el actual.
-        onManageSpaces: widget.workspaces == null
-            ? null
-            : () async {
-                await _manageSpaces();
-                return _workspace;
-              },
-      );
 
   /// Las pestañas ya vistas siguen vivas pero ocultas (sin pintar ni animar).
   Widget _body(Workspace workspace) => TabFade(
@@ -1451,11 +1600,20 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             tab: _tab,
             title: _tab == _Tab.home ? null : _item(_tab).label,
             // El espacio se nombra solo si hay varios.
-            // (o si está protegido, para que se vea el candado).
-            workspaceName: _spaces.length < 2 && !_protected(workspace)
+            // (o si está protegido, para que se vea el candado). En Más ya lo
+            // dice la píldora con que se cambia.
+            workspaceName:
+                _tab == _Tab.more ||
+                    _spaces.length < 2 && !_protected(workspace)
                 ? null
                 : workspace?.name,
             protected: _protected(workspace),
+            color: workspace == null
+                ? null
+                : categoryColor(
+                    _styles.look(workspace.id, workspace.name).color,
+                  ),
+            onSpace: _openSpaces,
           ),
           bottom: TitleBarEdge(visible: _scrolled.contains(_tab)),
           actions: [
@@ -1485,25 +1643,35 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               ),
               const SizedBox(width: 8),
             ],
-            Builder(
-              builder: (context) {
-                final scheme = Theme.of(context).colorScheme;
-                return IconButton(
-                  tooltip: 'Mi cuenta',
-                  onPressed: _openProfile,
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    fixedSize: const Size.square(44),
-                    foregroundColor: scheme.surface,
-                  ),
-                  icon: PistoAvatar(
-                    initial: avatarInitial(
-                      _name ?? widget.auth.email ?? workspace?.name,
+            // En Más el avatar ya está en la fila del perfil: aquí va el
+            // espacio, que se cambia en dos toques.
+            if (_tab == _Tab.more && workspace != null)
+              _SpacePill(
+                look: _styles.look(workspace.id, workspace.name),
+                name: workspace.name,
+                protected: _protected(workspace),
+                onTap: _openSpaces,
+              )
+            else
+              Builder(
+                builder: (context) {
+                  final scheme = Theme.of(context).colorScheme;
+                  return IconButton(
+                    tooltip: 'Mi cuenta',
+                    onPressed: _openAccount,
+                    padding: EdgeInsets.zero,
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size.square(44),
+                      foregroundColor: scheme.surface,
                     ),
-                  ),
-                );
-              },
-            ),
+                    icon: PistoAvatar(
+                      initial: avatarInitial(
+                        _name ?? widget.auth.email ?? workspace?.name,
+                      ),
+                    ),
+                  );
+                },
+              ),
             const SizedBox(width: 16),
           ],
         ),
@@ -1518,10 +1686,11 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text('No tienes espacios financieros asignados.'),
+                      const Text('Crea un espacio para empezar.'),
+                      const SizedBox(height: 16),
                       if (widget.workspaces != null)
                         FilledButton(
-                          onPressed: () => _manageSpaces(create: true),
+                          onPressed: _createFirstSpace,
                           child: const Text('Crear espacio'),
                         ),
                     ],
@@ -1568,6 +1737,78 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   }
 }
 
+/// El espacio en que estás, en la barra de Más: tocarlo ofrece los demás.
+class _SpacePill extends StatelessWidget {
+  const _SpacePill({
+    required this.look,
+    required this.name,
+    required this.protected,
+    required this.onTap,
+  });
+  final SpaceLook look;
+  final String name;
+  final bool protected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Tooltip(
+      message: 'Cambiar espacio',
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label:
+            'Espacio actual: $name${protected ? ', protegido' : ''}. Cambiar espacio',
+        excludeSemantics: true,
+        child: Material(
+          color: scheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(999),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: 44,
+                // Un nombre largo se recorta antes de tapar el título.
+                maxWidth: MediaQuery.sizeOf(context).width * .55,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(9, 6, 12, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SpaceTile(look, size: 26),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        name,
+                        key: const ValueKey('active-workspace-pill'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (protected) ...[
+                      const SizedBox(width: 6),
+                      const Icon(LucideIcons.lock, size: 14),
+                    ],
+                    const SizedBox(width: 6),
+                    const Icon(LucideIcons.chevronDown, size: 17),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Lo que dice la barra superior: en Inicio, la marca; en las demás pestañas,
 /// el nombre del módulo, con el espacio debajo en los dos casos. Al cambiar de
 /// pestaña el título nuevo sube y aparece mientras el anterior se desvanece.
@@ -1578,6 +1819,8 @@ class _TabTitle extends StatelessWidget {
     required this.title,
     required this.workspaceName,
     required this.protected,
+    required this.color,
+    required this.onSpace,
   });
   final GlobalKey? logoKey;
   final _Tab tab;
@@ -1585,13 +1828,19 @@ class _TabTitle extends StatelessWidget {
   final String? workspaceName;
   final bool protected;
 
+  /// El color del espacio, en un punto junto a su nombre.
+  final Color? color;
+
+  /// Tocar el título, donde se nombra el espacio, ofrece los demás.
+  final VoidCallback onSpace;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final name = workspaceName;
     final heading = title;
-    return AnimatedSwitcher(
+    final titles = AnimatedSwitcher(
       duration: motionDuration(context, PistoMotion.standard),
       switchInCurve: PistoMotion.curve,
       switchOutCurve: Curves.easeIn,
@@ -1635,11 +1884,28 @@ class _TabTitle extends StatelessWidget {
           if (name != null) ...[
             SizedBox(height: heading == null ? 4 : 0),
             Semantics(
-              label: 'Espacio actual: $name${protected ? ', protegido' : ''}',
+              button: true,
+              label:
+                  'Espacio actual: $name${protected ? ', protegido' : ''}. Cambiar espacio',
+              onTap: onSpace,
               excludeSemantics: true,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (color != null) ...[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        // De noche, más claro: son colores de fondo oscuro.
+                        color: theme.brightness == Brightness.dark
+                            ? Color.lerp(color, Colors.white, .35)
+                            : color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   if (protected) ...[
                     Icon(LucideIcons.lock, size: 12, color: muted),
                     const SizedBox(width: 4),
@@ -1653,6 +1919,8 @@ class _TabTitle extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 3),
+                  Icon(LucideIcons.chevronDown, size: 13, color: muted),
                 ],
               ),
             ),
@@ -1660,5 +1928,14 @@ class _TabTitle extends StatelessWidget {
         ],
       ),
     );
+    // Todo el título, no solo la línea pequeña: se acierta con el pulgar.
+    return name == null
+        ? titles
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onSpace,
+            excludeFromSemantics: true,
+            child: titles,
+          );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/features/movements/amount_keypad.dart';
+import 'package:money_manager/features/movements/category_tiles.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 
@@ -84,7 +85,7 @@ void main() {
       testWidgets(phone, (tester) async {
         await open(tester, phone: phone);
         final (size, _, bottom) = _phones[phone]!;
-        final save = tester.getRect(find.text('Guardar gasto'));
+        final save = tester.getRect(find.byType(FilledButton));
         expect(save.bottom, lessThanOrEqualTo(size.height - bottom));
         var last = 0.0;
         for (final key in ['1', '5', '9', '.', '0', amountKeypadDelete]) {
@@ -99,6 +100,35 @@ void main() {
         expect(find.byKey(movementNoteKey).hitTestable(), findsOneWidget);
         expect(amountField.hitTestable(), findsOneWidget);
         expect(find.text('Efectivo').hitTestable(), findsOneWidget);
+        // Las categorías, enteras por encima del teclado.
+        final food = find.text('Comida');
+        expect(food.hitTestable(), findsOneWidget);
+        final keypad = tester.getRect(find.byType(AmountKeypad));
+        expect(tester.getRect(food).bottom, lessThanOrEqualTo(keypad.top));
+        if (phone != 'iPhone SE') {
+          final all = tester.getRect(find.byKey(movementCategoryAllKey));
+          expect(all.bottom, lessThanOrEqualTo(keypad.top));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final phone in _phones.keys) {
+      testWidgets('both accounts of a transfer, on $phone', (tester) async {
+        await open(tester, phone: phone);
+        await tester.tap(find.text('Transferir'));
+        await tester.pumpAndSettle();
+        final keypad = tester.getRect(find.byType(AmountKeypad));
+        final row = find.byKey(const ValueKey('transfer-destinations'));
+        final cards = tester.getRect(row);
+        // En un teléfono bajo se llega deslizando; en los demás, enteras.
+        if (phone == 'iPhone SE') {
+          await tester.ensureVisible(row);
+          await tester.pumpAndSettle();
+          expect(tester.getRect(row).bottom, lessThanOrEqualTo(keypad.top + 1));
+        } else {
+          expect(cards.bottom, lessThanOrEqualTo(keypad.top));
+        }
         expect(tester.takeException(), isNull);
       });
     }
@@ -108,7 +138,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await typeAmount(tester, '12');
       expect(typedInAmount(tester), '12');
-      expect(find.text('Guardar gasto').hitTestable(), findsOneWidget);
+      expect(find.text('Elige una categoría').hitTestable(), findsOneWidget);
     });
   });
 
@@ -173,13 +203,13 @@ void main() {
     ) async {
       await open(tester);
       await typeAmount(tester, '5');
-      await tester.tap(find.text('Varios'));
+      await tester.tap(find.byTooltip('Anotar varios'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Seguir aquí'));
       await tester.pumpAndSettle();
       expect(batches, 0);
       expect(isOpen(), isTrue);
-      await tester.tap(find.text('Varios'));
+      await tester.tap(find.byTooltip('Anotar varios'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Descartar'));
       await tester.pumpAndSettle();
@@ -187,7 +217,9 @@ void main() {
       expect(isOpen(), isFalse);
     });
 
-    testWidgets('after an uncertain save it does not ask', (tester) async {
+    testWidgets('after an uncertain save it says what to check', (
+      tester,
+    ) async {
       await open(tester);
       await fillMovement(tester);
       repository.fail = true;
@@ -196,7 +228,17 @@ void main() {
       expect(find.text('Reintentar'), findsOneWidget);
       await tester.tap(find.byTooltip('Cerrar'));
       await tester.pumpAndSettle();
+      expect(find.text('¿Salir sin confirmar?'), findsOneWidget);
+      await tester.tap(find.text('Seguir aquí'));
+      await tester.pumpAndSettle();
+      // Lo escrito sigue ahí, listo para reintentar.
+      expect(typedInAmount(tester), '5');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Salir'));
+      await tester.pumpAndSettle();
       expect(isOpen(), isFalse);
+      expect(repository.saves, hasLength(1));
     });
 
     testWidgets('a correction asks only if something changed', (tester) async {
@@ -205,6 +247,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(isOpen(), isFalse);
       await open(tester, correct: record());
+      await tester.tap(find.byKey(movementNoteKey));
+      await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Nota'), 'Cena');
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Cerrar'));

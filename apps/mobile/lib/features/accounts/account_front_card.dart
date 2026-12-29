@@ -50,6 +50,7 @@ class AccountFrontCard extends StatefulWidget {
     this.showCurrency = true,
     this.foot,
     this.height,
+    this.nameLines = 1,
   });
   final Account account;
   final VoidCallback? onTap, onNext, onPrevious;
@@ -71,6 +72,9 @@ class AccountFrontCard extends StatefulWidget {
   /// El alto de su contenido. Si el hueco es menor (mientras el mazo se abre o se
   /// cierra) la tarjeta se pliega: lo de abajo se tapa en vez de apretarse.
   final double? height;
+
+  /// En cuántos renglones pueden ir el nombre y el pie, si no caben en uno.
+  final int nameLines;
 
   @override
   State<AccountFrontCard> createState() => _AccountFrontCardState();
@@ -214,7 +218,7 @@ class _AccountFrontCardState extends State<AccountFrontCard>
                                 child: ExcludeSemantics(
                                   child: Text(
                                     account.name,
-                                    maxLines: 1,
+                                    maxLines: widget.nameLines,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: ink,
@@ -266,7 +270,7 @@ class _AccountFrontCardState extends State<AccountFrontCard>
                           const SizedBox(height: 2),
                           Text(
                             widget.footer!,
-                            maxLines: 1,
+                            maxLines: widget.nameLines,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: soft,

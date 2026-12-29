@@ -5,20 +5,20 @@ import '../../core/charts/chart_format.dart';
 import '../../core/charts/donut.dart';
 import '../../core/money_format.dart';
 import '../../core/widgets/tinted_dot.dart';
-import '../../core/motion/motion.dart';
-import '../../core/theme/semantic_colors.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../categories/category_presentation.dart';
+import 'ranked_row.dart';
 import 'statistics_repository.dart';
 import '../../core/theme/tokens.g.dart';
 
 /// Reparto por categoría.
 ///
-/// - Completo (Estadísticas, «En qué se fue»): la lista de categorías de mayor a
-///   menor, cada una con su ficha de color e icono, su nombre e importe y debajo
-///   una barra fina de su color que crece al aparecer. No lleva dona: la lista ya
-///   da nombre, proporción e importe exacto, y es la que lleva al detalle.
+/// - Completo (Estadísticas, «Por categoría»): la lista de mayor a menor, cada una
+///   con su ficha, su importe, una barra del mismo color que la ficha con su parte
+///   del total, su porcentaje y cuánto cambió. Las que no caben en [limit] se
+///   resumen en un renglón. No lleva dona: la lista ya da nombre, proporción e
+///   importe exacto, y es la que lleva al detalle.
 /// - Compacto: dona con las cinco mayores más «Otras» y su leyenda.
 class CategoryBreakdown extends StatefulWidget {
   const CategoryBreakdown({
@@ -26,11 +26,13 @@ class CategoryBreakdown extends StatefulWidget {
     required this.rows,
     required this.currency,
     required this.kind,
-    this.previous = const [],
+    this.previous,
+    this.comparedWith = 'antes',
     this.categories = const [],
     this.hidden = false,
     this.compact = false,
     this.limit,
+    this.onToggle,
     this.onSelect,
     this.onDetail,
   });
@@ -39,8 +41,12 @@ class CategoryBreakdown extends StatefulWidget {
   final List<CategoryTotal> rows;
   final String currency, kind;
 
-  /// Las mismas categorías en el periodo anterior (puede estar vacío).
-  final List<CategoryTotal> previous;
+  /// Las mismas categorías en el periodo con que se compara; null si no se sabe
+  /// (aún no llega, falló o no hubo nada).
+  final List<CategoryTotal>? previous;
+
+  /// Con qué se compara: «al 28 de noviembre».
+  final String comparedWith;
 
   /// Categorías del espacio: cada porción toma el color de la suya, el mismo que
   /// ve en las listas. Sin ellas (o si dos chocan) se usa la paleta de la gráfica.
@@ -51,8 +57,10 @@ class CategoryBreakdown extends StatefulWidget {
   final bool compact;
 
   /// En la lista completa, cuántas categorías se muestran como mucho (las
-  /// mayores); sin él, todas. Quien la muestra decide cuándo verlas todas.
+  /// mayores); sin él, todas. Quien la muestra decide cuándo verlas todas, con
+  /// [onToggle].
   final int? limit;
+  final VoidCallback? onToggle;
   final ValueChanged<CategoryTotal>? onSelect;
 
   /// Al tocar una fila de la lista: abre el detalle de esa categoría, con el color
@@ -131,13 +139,46 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
     return r * r + g * g + bl * bl < 56 * 56;
   }
 
-  BigInt _previousOf(CategoryTotal row) {
-    for (final candidate in widget.previous) {
-      if (candidate.id == row.id && candidate.name == row.name) {
-        return candidate.amount;
-      }
+  /// El color de una categoría en la lista: el de su ficha. Cada renglón ya se
+  /// distingue por su nombre y su icono, así que no hace falta cambiarlo aunque
+  /// dos se parezcan.
+  Color _rowColor(CategoryTotal row, int rank, Brightness brightness) {
+    final category = widget.categories.where((c) => c.id == row.id).firstOrNull;
+    return category == null
+        ? ChartColors.slice(rank, brightness)
+        : TintedDot.accent(categoryColor(_present(row).color), brightness);
+  }
+
+  Category _present(CategoryTotal row) => presentedCategory(
+    category: widget.categories.where((c) => c.id == row.id).firstOrNull,
+    name: row.name,
+    kind: widget.kind,
+    id: row.id,
+  );
+
+  /// «L 860.00 menos», «igual» o «nuevo» frente al periodo anterior.
+  ({String text, String hint, bool strong})? _change(CategoryTotal row) {
+    final previous = widget.previous;
+    if (previous == null) return null;
+    final before = previous
+        .where((other) => other.id == row.id)
+        .fold(BigInt.zero, (sum, other) => sum + other.amount);
+    final than = widget.comparedWith;
+    if (before == BigInt.zero) {
+      return (text: 'nuevo', hint: 'nada $than', strong: false);
     }
-    return BigInt.zero;
+    final diff = row.amount - before;
+    if (diff == BigInt.zero) {
+      return (text: 'igual', hint: 'igual que $than', strong: false);
+    }
+    final more = diff > BigInt.zero;
+    final text = '${_money(diff.abs())} ${more ? 'más' : 'menos'}';
+    return (
+      text: text,
+      hint: '$text que $than',
+      // Lo que conviene ver: un gasto que subió o un ingreso que bajó.
+      strong: more == (widget.kind == 'expense'),
+    );
   }
 
   @override
@@ -209,43 +250,67 @@ class _CategoryBreakdownState extends State<CategoryBreakdown> {
               Expanded(child: legend),
             ],
           ),
-        if (!widget.compact) ...[
-          for (final (index, row)
-              in widget.rows.take(widget.limit ?? widget.rows.length).indexed)
-            _RankedRow(
-              row: row,
-              category: presentedCategory(
-                category: widget.categories
-                    .where((c) => c.id == row.id)
-                    .firstOrNull,
-                name: row.name,
-                kind: widget.kind,
-                id: row.id,
-              ),
-              color: colorOf(index < ChartColors.slots ? index : null),
-              percent: formatPercent(row.amount, total),
-              ratio: chartRatio(
-                row.amount.toString(),
-                widget.rows.first.amount,
-              ),
-              amount: _money(row.amount),
-              previous: _previousOf(row),
-              kind: widget.kind,
-              hidden: widget.hidden,
-              onTap: row.id == null
-                  ? null
-                  : widget.onDetail != null
-                  ? () => widget.onDetail!(
-                      row,
-                      colorOf(index < ChartColors.slots ? index : null),
-                    )
-                  : widget.onSelect != null
-                  ? () => widget.onSelect!(row)
-                  : null,
-            ),
-        ],
+        if (!widget.compact) ..._list(theme),
       ],
     );
+  }
+
+  List<Widget> _list(ThemeData theme) {
+    final rows = widget.rows;
+    final shares = wholePercents([for (final row in rows) row.amount]);
+    final shown = rows.take(widget.limit ?? rows.length).length;
+    final rest = rows.skip(shown);
+    final restTotal = rest.fold(BigInt.zero, (sum, row) => sum + row.amount);
+    return [
+      for (final (index, row) in rows.take(shown).indexed)
+        () {
+          final color = _rowColor(row, index, theme.brightness);
+          final change = _change(row);
+          return RankedRow(
+            key: ValueKey('${widget.kind}-${row.id ?? row.name}'),
+            leading: CategoryDot(category: _present(row), size: 40),
+            name: row.name,
+            amount: _money(row.amount),
+            share: formatShare(shares[index], row.amount),
+            ratio: chartRatio('${row.amount}', _total),
+            color: color,
+            change: change?.text,
+            changeHint: change?.hint,
+            strongChange: change?.strong ?? false,
+            onTap: row.id == null
+                ? null
+                : widget.onDetail != null
+                ? () => widget.onDetail!(row, color)
+                : widget.onSelect != null
+                ? () => widget.onSelect!(row)
+                : null,
+          );
+        }(),
+      if (widget.onToggle != null && (rest.isNotEmpty || widget.limit == null))
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                rest.isEmpty
+                    ? ''
+                    : '${rest.length == 1 ? 'Otra' : 'Otras ${rest.length}'} · ${_money(restTotal)}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: widget.onToggle,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.only(left: 16),
+              ),
+              child: Text(rest.isEmpty ? 'Ver menos' : 'Ver todo'),
+            ),
+          ],
+        ),
+    ];
   }
 }
 
@@ -299,135 +364,6 @@ class _LegendRow extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RankedRow extends StatelessWidget {
-  const _RankedRow({
-    required this.row,
-    required this.category,
-    required this.color,
-    required this.percent,
-    required this.ratio,
-    required this.amount,
-    required this.previous,
-    required this.kind,
-    required this.hidden,
-    required this.onTap,
-  });
-  final CategoryTotal row;
-
-  /// Cómo se dibuja la categoría (su ficha de color e icono).
-  final Category category;
-  final Color color;
-  final String percent, amount;
-  final double ratio;
-  final BigInt previous;
-  final String kind;
-  final bool hidden;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final base = theme.textTheme.bodyMedium;
-    final change = variationPercent(row.amount, previous);
-    final changeText = change == null
-        ? null
-        : '${change > 0
-              ? '↑'
-              : change < 0
-              ? '↓'
-              : '='} ${formatVariation(change)} frente al período anterior';
-    // A la vista solo nombre, importe y barra; el reparto y la variación se
-    // leen con el lector de pantalla.
-    final detail = [percent, ?changeText].join(' · ');
-    // Crece desde cero al aparecer, una sola vez.
-    final bar = ExcludeSemantics(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(3),
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: reduceMotion(context) ? ratio : 0, end: ratio),
-          duration: motionDuration(context, const Duration(milliseconds: 700)),
-          curve: Curves.easeOutCubic,
-          builder: (context, value, _) => LinearProgressIndicator(
-            value: value,
-            minHeight: 6,
-            color: color,
-            backgroundColor: PistoColors.of(context).surfaceMuted,
-          ),
-        ),
-      ),
-    );
-    return MergeSemantics(
-      child: Semantics(
-        button: onTap != null,
-        value: detail,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(PistoTokens.radiusSm),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  CategoryDot(category: category, size: 40),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                row.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: base?.copyWith(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            // Un importe enorme (o con letra grande) se encoge
-                            // en lugar de desbordar la fila.
-                            Flexible(
-                              flex: 2,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerRight,
-                                child: Text(
-                                  amount,
-                                  maxLines: 1,
-                                  style: base?.copyWith(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        bar,
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

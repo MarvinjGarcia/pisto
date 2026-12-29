@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/usage_store.dart';
+import 'package:money_manager/features/accounts/account_mini_card.dart';
+import 'package:money_manager/features/movements/amount_keypad.dart';
 import 'package:money_manager/features/movements/movement_repository.dart';
+import 'package:money_manager/features/movements/movement_type_selector.dart';
 import 'package:money_manager/features/movements/quick_add_sheet.dart';
 
 import 'amount_helpers.dart';
@@ -57,9 +60,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  FilledButton primary(WidgetTester tester) => tester.widget<FilledButton>(
-    find.widgetWithText(FilledButton, 'Guardar cambios'),
-  );
+  FilledButton primary(WidgetTester tester) =>
+      tester.widget<FilledButton>(find.byType(FilledButton));
 
   setUp(() {
     repository = FakeMovements();
@@ -78,18 +80,13 @@ void main() {
     tester,
   ) async {
     await edit(tester, expense());
-    expect(find.text('Corregir movimiento'), findsOneWidget);
+    expect(find.text('Corregir gasto'), findsOneWidget);
     expect(find.text('Nuevo movimiento'), findsNothing);
-    expect(find.byType(SegmentedButton<String>), findsNothing);
-    expect(find.widgetWithText(Chip, 'Gasto'), findsOneWidget);
+    expect(find.byType(MovementTypeSelector), findsNothing);
     expect(find.text('12.50'), findsOneWidget);
-    // Al corregir no se abre el teclado solo: primero se ve el movimiento.
-    expect(tester.widget<TextField>(amountField).focusNode!.hasFocus, isFalse);
-    await tester.tap(amountField);
-    await tester.pump();
-    expect(tester.widget<TextField>(amountField).focusNode!.hasFocus, isTrue);
-    expect(find.text('Almuerzo'), findsOneWidget, reason: 'la nota ya abierta');
-    // La categoría elegida es una ficha marcada, no un chip.
+    expect(find.text('Almuerzo'), findsOneWidget, reason: 'la nota se ve');
+    expect(find.widgetWithText(TextField, 'Nota'), findsNothing);
+    // La categoría que tiene se ve elegida.
     expect(
       tester.getSemantics(find.bySemanticsLabel('Comida').first),
       isSemantics(isButton: true, isSelected: true),
@@ -121,7 +118,7 @@ void main() {
         isNull,
         reason: 'corregir no cambia la cuenta recordada',
       );
-      expect(find.text('Corregir movimiento'), findsNothing);
+      expect(find.text('Corregir gasto'), findsNothing);
     },
   );
 
@@ -129,12 +126,14 @@ void main() {
     tester,
   ) async {
     await edit(tester, expense());
-    await tester.enterText(amountField, '');
+    await tester.longPress(find.byKey(amountKeypadKey(amountKeypadDelete)));
     await tester.pump();
+    expect(typedInAmount(tester), '', reason: 'mantener borrar lo vacía');
     await typeAmount(tester, '75');
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Ayer'));
-    await tester.pump();
-    await tester.enterText(find.byType(TextField).last, 'Cena');
+    await pickDay(tester, 'Ayer');
+    await tester.tap(find.byKey(movementNoteKey));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Nota'), 'Cena');
     await tester.tap(find.text('Guardar cambios'));
     await tester.pumpAndSettle();
     final saved = repository.saves.single;
@@ -160,7 +159,7 @@ void main() {
         ..['category_id'] = null
         ..['entries'] = [entry('cash', '-2000'), entry('bank', '2000')],
     );
-    expect(find.widgetWithText(Chip, 'Transferencia'), findsOneWidget);
+    expect(find.text('Corregir transferencia'), findsOneWidget);
     await tester.tap(find.text('Guardar cambios'));
     await tester.pumpAndSettle();
     final saved = repository.saves.single;
@@ -194,13 +193,13 @@ void main() {
     await edit(tester, expense());
     await tester.tap(find.text('Guardar cambios'));
     await tester.pumpAndSettle();
-    expect(find.text('Respuesta incierta'), findsOneWidget);
+    expect(find.textContaining('No sabemos si llegó'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Reintentar'));
     await tester.pumpAndSettle();
     expect(repository.saves, hasLength(2));
     expect(repository.saves[1], repository.saves[0]);
     expect(repository.edited, 'movement');
-    expect(find.text('Corregir movimiento'), findsNothing);
+    expect(find.text('Corregir gasto'), findsNothing);
   });
 
   testWidgets('an archived account must be replaced before saving', (
@@ -213,9 +212,8 @@ void main() {
       reason: 'explica por qué no se puede guardar',
     );
     expect(primary(tester).onPressed, isNull);
-    await tester.tap(find.byTooltip('Cuenta'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('bank').last);
+    expect(find.text('Elige una cuenta'), findsOneWidget);
+    await tester.tap(find.byKey(accountMiniCardKey('bank')));
     await tester.pumpAndSettle();
     expect(find.textContaining('ya no está activa'), findsNothing);
     await tester.tap(find.text('Guardar cambios'));

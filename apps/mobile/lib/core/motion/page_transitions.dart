@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'motion.dart';
 
 /// Transición de las pantallas que se abren encima (Cuentas, Categorías,
-/// Configuración…): un eje compartido horizontal, el patrón de movimiento de
+/// Mi perfil…): un eje compartido horizontal, el patrón de movimiento de
 /// Material para ir «hacia adelante» en la jerarquía. Con «reducir animaciones»
 /// la pantalla aparece sin movimiento.
 class PistoPageTransitionsBuilder extends PageTransitionsBuilder {

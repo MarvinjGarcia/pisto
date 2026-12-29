@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/motion/motion.dart';
-
-/// Un dato con su icono en un círculo tonal: «Incluye cuentas…», «No incluye
+/// Un dato con su icono en un círculo tonal: «Lleva tus cuentas…», «No lleva
 /// contraseñas…». Más fácil de recorrer que un párrafo.
 class BackupFact extends StatelessWidget {
   const BackupFact({
@@ -58,169 +55,86 @@ class BackupFact extends StatelessWidget {
   }
 }
 
-/// Un aviso que no se puede pasar por alto: caja con un tinte del color dado,
-/// icono, título en negrita y explicación.
-class BackupCallout extends StatelessWidget {
-  const BackupCallout({
+/// Una fila de tarjeta que se despliega: lo que conviene tener a mano sin que ocupe
+/// la pantalla.
+class BackupFold extends StatelessWidget {
+  const BackupFold({
     super.key,
     required this.icon,
     required this.title,
-    required this.message,
+    required this.children,
     this.color,
+    this.open = false,
   });
   final IconData icon;
-  final String title, message;
+  final String title;
+  final List<Widget> children;
 
-  /// Por defecto, el rojo de los avisos.
+  /// El del icono; por defecto, el del texto.
   final Color? color;
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tone = color ?? theme.colorScheme.error;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          tone.withValues(alpha: .08),
-          theme.colorScheme.surface,
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tone.withValues(alpha: .25)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: tone),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(color: tone),
-                ),
-                const SizedBox(height: 2),
-                Text(message, style: theme.textTheme.bodySmall),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Encabezado de un paso: número en un círculo y qué se hace. El paso actual va
-/// en tinta; los que aún no tocan, apagados.
-class BackupStep extends StatelessWidget {
-  const BackupStep({
-    super.key,
-    required this.number,
-    required this.title,
-    this.active = true,
-  });
-  final int number;
-  final String title;
-  final bool active;
+  /// Empieza desplegada.
+  final bool open;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Semantics(
-      header: true,
-      child: Row(
-        children: [
-          AnimatedContainer(
-            duration: motionDuration(context, PistoMotion.standard),
-            width: 26,
-            height: 26,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: active ? scheme.onSurface : scheme.surfaceContainerHighest,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              '$number',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: active ? scheme.surface : scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: active ? null : scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
+    return ExpansionTile(
+      initiallyExpanded: open,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      leading: Icon(
+        icon,
+        size: 20,
+        color: color ?? theme.colorScheme.onSurface,
       ),
+      iconColor: theme.colorScheme.onSurfaceVariant,
+      collapsedIconColor: theme.colorScheme.onSurfaceVariant,
+      textColor: theme.colorScheme.onSurface,
+      title: Text(
+        title,
+        style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      children: children,
     );
   }
 }
 
-/// El archivo como objeto: una ficha con icono de documento, su nombre y un
-/// detalle.
-class BackupFileTile extends StatelessWidget {
-  const BackupFileTile({super.key, required this.name, required this.detail});
-  final String name, detail;
+/// Lo que pasó con lo último que se pidió, dicho también en voz alta.
+class BackupNotice extends StatelessWidget {
+  const BackupNotice(this.text, {super.key, this.failed = false});
+  final String text;
+  final bool failed;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant),
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: failed ? Theme.of(context).colorScheme.error : null,
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 48,
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(6),
-                topRight: Radius.circular(14),
-                bottomLeft: Radius.circular(6),
-                bottomRight: Radius.circular(6),
-              ),
-            ),
-            child: Icon(LucideIcons.fileText, color: scheme.onPrimaryContainer),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                Text(
-                  detail,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }
+
+/// Por qué «Atrás» no sale todavía. Con [onLeave] se puede salir igual.
+void sayStillBusy(
+  BuildContext context,
+  String text, {
+  String leave = 'Salir',
+  VoidCallback? onLeave,
+}) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(
+    SnackBar(
+      content: Text(text),
+      persist: false,
+      action: onLeave == null
+          ? null
+          : SnackBarAction(label: leave, onPressed: onLeave),
+    ),
+  );

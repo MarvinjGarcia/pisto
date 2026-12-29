@@ -148,6 +148,8 @@ class PistoAvatar extends StatelessWidget {
             ? Text(
                 initial,
                 key: ValueKey('initial:$initial'),
+                // Mide lo que su círculo: con letra grande se saldría de él.
+                textScaler: TextScaler.noScaling,
                 style: TextStyle(
                   fontFamily: PistoTokens.fontFamily,
                   fontSize: size * .4,
@@ -165,6 +167,7 @@ class PistoAvatar extends StatelessWidget {
                 // Si faltara el archivo, la inicial.
                 errorBuilder: (context, error, stack) => Text(
                   initial,
+                  textScaler: TextScaler.noScaling,
                   style: TextStyle(
                     fontSize: size * .4,
                     fontWeight: FontWeight.w800,

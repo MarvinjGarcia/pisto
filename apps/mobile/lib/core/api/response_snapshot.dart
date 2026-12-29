@@ -56,7 +56,6 @@ class ResponseSnapshot {
     RegExp(r'^/me$'),
     RegExp(r'^/workspaces/[^/]+/accounts(\?.*)?$'),
     RegExp(r'^/workspaces/[^/]+/categories\?status=all$'),
-    RegExp(r'^/workspaces/[^/]+/statistics\?'),
     RegExp(r'^/workspaces/[^/]+/transactions\?limit=3&offset=0&'),
     _monthOfAccount,
   ];
@@ -67,7 +66,22 @@ class ResponseSnapshot {
   );
 
   /// Solo lo que pinta el arranque; el resto de la app siempre va al servidor.
-  static bool keeps(String path) => _kept.any((rule) => rule.hasMatch(path));
+  static bool keeps(String path) =>
+      _kept.any((rule) => rule.hasMatch(path)) || _isHomeMonth(path);
+
+  /// El resumen del mes que pinta Billetera: del día 1 a hoy, por mes y sin
+  /// filtros. Los de la pestaña Estadísticas (otros periodos, día a día, una
+  /// cuenta) no se guardan: como solo se queda uno, lo borrarían.
+  static bool _isHomeMonth(String path) {
+    if (!_isStatistics(path)) return false;
+    final query = Uri.parse(path).queryParameters;
+    final from = query['from'] ?? '', to = query['to'] ?? '';
+    return query.length == 3 &&
+        query['granularity'] == 'month' &&
+        from.length == 10 &&
+        from.endsWith('-01') &&
+        to.startsWith(from.substring(0, 7));
+  }
 
   String? _user;
   Map<String, Object?> _bodies = {};

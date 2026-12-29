@@ -7,6 +7,7 @@ import '../../core/motion/flight.dart';
 import '../../core/motion/skeleton.dart';
 import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
+import '../../core/widgets/row_card.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../categories/category_presentation.dart';
@@ -41,11 +42,13 @@ String movementTitle(Movement movement) {
 ///
 /// Con [showAccount] en falso (listas compactas como Inicio) la cuenta se omite
 /// cuando la categoría ya ocupa la línea; si no hay otra cosa que decir, se
-/// muestra igual. Con [accountElsewhere] la fila ya la escribe en otro sitio
+/// muestra igual. Sin [showCategory] no se repite la de la pantalla en que se está.
+/// Con [accountElsewhere] la fila ya la escribe en otro sitio
 /// (bajo el importe) y aquí no se repite nunca, aunque la línea quede vacía.
 String movementSubtitle(
   Movement movement, {
   bool showAccount = true,
+  bool showCategory = true,
   bool accountElsewhere = false,
 }) {
   final entries = movement.entries;
@@ -63,7 +66,7 @@ String movementSubtitle(
   final account = entries.isEmpty ? null : entries.first['account_name'];
   final category = movement.data['category_name'] as String?;
   final noteIsTitle = movement.note.trim().isNotEmpty;
-  final showsCategory = noteIsTitle && category != null;
+  final showsCategory = showCategory && noteIsTitle && category != null;
   return [
     if (showsCategory) category,
     if (!accountElsewhere && (showAccount || !showsCategory)) ?account,
@@ -359,6 +362,7 @@ class MovementRow extends StatelessWidget {
     required this.onTap,
     this.hideAmount = false,
     this.showAccount = true,
+    this.showCategory = true,
     this.flightId,
     this.inset = 0,
     this.showDate = false,
@@ -379,6 +383,9 @@ class MovementRow extends StatelessWidget {
   /// Escribe la cuenta en la segunda línea; Inicio la omite (la ve quien abre el
   /// movimiento) para que cada fila diga solo qué fue y de qué categoría.
   final bool showAccount;
+
+  /// Escribe la categoría; sobra en la pantalla de esa categoría.
+  final bool showCategory;
 
   /// Margen a los lados, dentro de una tarjeta; el toque sigue cubriendo todo
   /// el ancho.
@@ -421,10 +428,59 @@ class MovementRow extends StatelessWidget {
       movementSubtitle(
         movement,
         showAccount: showAccount,
+        showCategory: showCategory,
         accountElsewhere: tagName != null,
       ),
       if (showDate) formatDay(movement.occurred),
     ].where((part) => part.isNotEmpty).join(' · ');
+    // Con letra grande el importe va debajo: al lado no dejaría ver el nombre.
+    final large = largeText(context);
+    final figures = Column(
+      crossAxisAlignment: large
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            hideAmount || PrivacyScope.of(context).hideAmounts
+                ? maskedAmount
+                : movementAmount(movement),
+            style: amountStyle,
+          ),
+        ),
+        if (tagName != null)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: tagColor ?? muted,
+                    borderRadius: BorderRadius.circular(2.5),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    tagName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -444,7 +500,7 @@ class MovementRow extends StatelessWidget {
                 children: [
                   Text(
                     movementTitle(movement),
-                    maxLines: 1,
+                    maxLines: large ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       fontSize: 14.5,
@@ -458,58 +514,18 @@ class MovementRow extends StatelessWidget {
                   if (subtitle.isNotEmpty)
                     Text(
                       subtitle,
-                      maxLines: 1,
+                      maxLines: large ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 12.5,
                         color: muted,
                       ),
                     ),
+                  if (large) figures,
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  hideAmount || PrivacyScope.of(context).hideAmounts
-                      ? maskedAmount
-                      : movementAmount(movement),
-                  style: amountStyle,
-                ),
-                if (tagName != null)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 120),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: tagColor ?? muted,
-                            borderRadius: BorderRadius.circular(2.5),
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            tagName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: muted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+            if (!large) ...[const SizedBox(width: 10), figures],
           ],
         ),
       ),

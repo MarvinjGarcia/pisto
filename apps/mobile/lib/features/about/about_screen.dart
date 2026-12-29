@@ -18,6 +18,15 @@ class AboutScreen extends StatelessWidget {
   /// Cómo se lee la versión; por omisión, del paquete instalado.
   final Future<String> Function()? version;
 
+  /// Solo el número («1.0.0»), para la lista de Más; nulo si no se puede leer.
+  static Future<String?> installedVersion() async {
+    try {
+      return (await PackageInfo.fromPlatform()).version;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<String> _installed() async {
     final info = await PackageInfo.fromPlatform();
     return 'Versión ${info.version} (${info.buildNumber})';
@@ -84,7 +93,11 @@ class AboutScreen extends StatelessWidget {
               ),
               _Fact(
                 icon: LucideIcons.smartphone,
-                text: 'La app no guarda importes ni movimientos en el teléfono; solo recuerda tu sesión y algunas preferencias, como el tema o la última cuenta usada.',
+                text: 'Para abrir al instante, el teléfono guarda una copia cifrada de lo último que viste: saldos, categorías, el resumen del mes y los últimos movimientos.',
+              ),
+              _Fact(
+                icon: LucideIcons.logOut,
+                text: 'Esa copia se borra al cerrar sesión. En el teléfono quedan solo tus preferencias, como el tema o la última cuenta usada, y tus juegos.',
               ),
             ],
           ),
@@ -101,7 +114,7 @@ class AboutScreen extends StatelessWidget {
               ),
               _Fact(
                 icon: LucideIcons.shapes,
-                text: 'Íconos Lucide, con licencia ISC.',
+                text: 'Iconos Lucide, con licencia ISC.',
               ),
             ],
           ),

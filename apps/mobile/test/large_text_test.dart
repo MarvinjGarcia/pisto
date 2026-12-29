@@ -9,7 +9,11 @@ import 'package:money_manager/features/auth/new_password_screen.dart';
 import 'package:money_manager/features/categories/categories_screen.dart';
 import 'package:money_manager/features/categories/category_form.dart';
 import 'package:money_manager/features/categories/category_organizer.dart';
-import 'package:money_manager/features/settings/settings_screen.dart';
+import 'package:money_manager/core/privacy.dart';
+import 'package:money_manager/features/profile/password_sheet.dart';
+import 'package:money_manager/features/profile/profile_screen.dart';
+import 'package:money_manager/features/settings/appearance_screen.dart';
+import 'package:money_manager/features/settings/security_screen.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
 
 import 'catalog_test.dart' show CatalogFake, workspace;
@@ -138,10 +142,10 @@ void main() {
       Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) =>
-                  CategoryForm(workspace: workspace, repository: repository),
+            onPressed: () => showCategoryEditor(
+              context,
+              workspace: workspace,
+              repository: repository,
             ),
             child: const Text('Abrir'),
           ),
@@ -174,17 +178,36 @@ void main() {
     expectNoOverflow();
   });
 
-  testWidgets('settings', (tester) async {
+  testWidgets('profile, appearance and security', (tester) async {
     final theme = ThemeController(persist: false);
+    final auth = FakeAuth('user');
     addTearDown(theme.dispose);
+    addTearDown(auth.events.close);
     await pump(
       tester,
       Scaffold(
-        body: SettingsScreen(
-          workspace: workspace,
-          repository: FakeSettings(),
-          theme: theme,
+        body: ProfileScreen(
+          auth: auth,
+          settings: FakeSettings(),
+          onSignOut: () {},
         ),
+      ),
+    );
+    expectNoOverflow();
+    await tester.tap(find.text('Nombre'));
+    await tester.pumpAndSettle();
+    expectNoOverflow();
+    await pump(tester, Scaffold(body: PasswordSheet(auth: auth)));
+    expectNoOverflow();
+    await pump(tester, Scaffold(body: AppearanceScreen(theme: theme)));
+    expectNoOverflow();
+    final privacy = PrivacyController();
+    addTearDown(privacy.dispose);
+    await pump(
+      tester,
+      PrivacyScope(
+        controller: privacy,
+        child: Scaffold(body: SecurityScreen(auth: auth)),
       ),
     );
     expectNoOverflow();

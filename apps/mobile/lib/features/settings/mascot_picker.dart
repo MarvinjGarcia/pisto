@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/mascot/mascot.dart';
+import '../../core/motion/haptics.dart';
 
 /// Clave de cada opción del selector (para las pruebas). `null` es «Ninguna».
 ValueKey<String> mascotOptionKey(MascotKind? kind) =>
@@ -37,7 +38,7 @@ class MascotPicker extends StatelessWidget {
                       selected: current == kind,
                       onTap: () {
                         if (current == kind) return;
-                        HapticFeedback.selectionClick();
+                        Haptics.selection();
                         source.choose(kind);
                       },
                     ),
@@ -83,6 +84,7 @@ class _Option extends StatelessWidget {
       selected: selected,
       label: 'Mascota $label',
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: scheme.surfaceContainerLowest,
         shape: RoundedRectangleBorder(
@@ -103,7 +105,7 @@ class _Option extends StatelessWidget {
                   dimension: 60,
                   child: kind == null
                       ? Icon(
-                          Icons.block_rounded,
+                          LucideIcons.ban,
                           size: 30,
                           color: scheme.onSurfaceVariant,
                         )
@@ -117,12 +119,20 @@ class _Option extends StatelessWidget {
                         ),
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                // Con letra grande se encoge, entero; todas igual de altas.
+                SizedBox(
+                  height: MediaQuery.textScalerOf(context).scale(18),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
               ],

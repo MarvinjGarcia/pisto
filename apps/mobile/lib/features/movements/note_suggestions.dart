@@ -81,7 +81,7 @@ List<String> matchingNoteSuggestions(List<String> suggestions, String typed) {
   ];
 }
 
-/// Fila de sugerencias justo encima de la nota: un toque la rellena y otro la
+/// Fila de sugerencias justo debajo de la nota: un toque la rellena y otro la
 /// quita. Va en una sola línea desplazable para que la hoja no crezca. No dibuja
 /// nada si no hay sugerencias que ofrecer.
 class NoteSuggestionChips extends StatelessWidget {
@@ -111,7 +111,7 @@ class NoteSuggestionChips extends StatelessWidget {
     // La separación va aquí dentro para que, sin sugerencias, no quede un hueco
     // suelto.
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(top: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

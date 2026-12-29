@@ -11,13 +11,13 @@ import 'package:money_manager/features/accounts/account_classifier.dart';
 import 'package:money_manager/features/accounts/account_form.dart';
 import 'package:money_manager/features/accounts/account_style.dart';
 import 'package:money_manager/features/accounts/accounts_screen.dart';
-import 'package:money_manager/features/categories/categories_screen.dart';
 import 'package:money_manager/features/categories/category.dart';
 import 'package:money_manager/features/categories/category_form.dart';
 import 'package:money_manager/features/categories/category_icons.dart';
 import 'package:money_manager/features/categories/category_organizer.dart';
 import 'package:money_manager/features/categories/category_palette.dart';
 import 'package:money_manager/features/categories/category_suggestions.dart';
+import 'package:money_manager/features/categories/icon_choices.dart';
 import 'package:money_manager/features/movements/movements_screen.dart';
 import 'package:money_manager/features/workspaces/finance_repository.dart';
 
@@ -298,7 +298,7 @@ void main() {
         }
         expect(reds, ['#b34747']);
         expect(paletteName('#D9622B'), 'Naranja');
-        expect(paletteName('#123456'), '#123456');
+        expect(paletteName('#123456'), 'Actual');
         expect(paletteName(null), 'Sin color');
       },
     );
@@ -428,14 +428,14 @@ void main() {
         tester,
         CategoryForm(workspace: workspace, repository: repository),
       );
-      await tester.tap(find.text('General'));
+      await tester.tap(find.text('Más'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Café'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField).first, 'Gasolina');
+      await tester.enterText(find.byType(TextField), 'Gasolina');
       await tester.pump();
-      expect(find.text('Combustible'), findsNothing);
-      await tester.tap(find.text('Guardar'));
+      expect(find.byKey(const ValueKey('icon-fuel')), findsNothing);
+      await tester.tap(find.text('Crear'));
       await tester.pumpAndSettle();
       expect(repository.writes.single.body['icon'], 'coffee');
     });
@@ -448,7 +448,7 @@ void main() {
         tester,
         CategoryForm(workspace: workspace, repository: CatalogFake()),
       );
-      await tester.tap(find.text('General'));
+      await tester.tap(find.text('Más'));
       await tester.pumpAndSettle();
       expect(find.text('Comida y bebida'), findsOneWidget);
       expect(find.text('Cine'), findsOneWidget);
@@ -472,11 +472,11 @@ void main() {
           tester,
           CategoryForm(workspace: workspace, repository: repository),
         );
-        await tester.enterText(find.byType(TextFormField).first, 'Algo');
+        await tester.enterText(find.byType(TextField), 'Algo');
         await tester.tap(find.bySemanticsLabel('Color Rosa'));
         await tester.pump();
         expect(find.text('Color · Rosa'), findsOneWidget);
-        await tester.tap(find.text('Guardar'));
+        await tester.tap(find.text('Crear'));
         await tester.pumpAndSettle();
         expect(repository.writes.single.body['color'], '#c2456b');
         semantics.dispose();
@@ -505,6 +505,11 @@ void main() {
           ),
         );
         expect(find.bySemanticsLabel('Color Actual'), findsOneWidget);
+        // Su código no le dice nada a nadie.
+        expect(find.text('Color · Actual'), findsOneWidget);
+        expect(find.textContaining('#'), findsNothing);
+        await tester.enterText(find.byType(TextField), 'Otra');
+        await tester.pump();
         await tester.tap(find.text('Guardar'));
         await tester.pumpAndSettle();
         expect(repository.writes.single.body['color'], '#123456');
@@ -520,142 +525,41 @@ void main() {
         tester,
         CategoryForm(workspace: workspace, repository: CatalogFake()),
       );
-      await tester.enterText(find.byType(TextFormField).first, 'Salario');
+      bool chosen(String icon) =>
+          tester.widget<IconChoices>(find.byType(IconChoices)).selected == icon;
+      await tester.enterText(find.byType(TextField), 'Salario');
       await tester.pump();
       // Como gasto «Salario» no se reconoce.
-      expect(find.text('General'), findsOneWidget);
+      expect(chosen('tag'), isTrue);
       await tester.tap(find.text('Ingreso'));
       await tester.pump();
-      expect(find.text('Trabajo'), findsOneWidget);
-    });
-  });
-
-  group('categories screen', () {
-    Future<void> render(
-      WidgetTester tester,
-      CatalogFake repository, {
-      Workspace space = workspace,
-    }) async {
-      tester.view.physicalSize = const Size(900, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CategoriesScreen(repository: repository, workspace: space),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets(
-      'no categories shows a guided empty state that opens the form',
-      (tester) async {
-        await render(tester, CatalogFake());
-        expect(find.text('Aún no tienes categorías'), findsOneWidget);
-        await tester.tap(find.text('Crear mi primera categoría'));
-        await tester.pumpAndSettle();
-        expect(find.byType(CategoryForm), findsOneWidget);
-      },
-    );
-
-    testWidgets('a viewer sees the explanation but no way to create', (
-      tester,
-    ) async {
-      await render(tester, CatalogFake(), space: viewer);
-      expect(find.text('Aún no tienes categorías'), findsOneWidget);
-      expect(find.text('Crear mi primera categoría'), findsNothing);
-    });
-
-    testWidgets(
-      'the organizer banner counts categories with the generic icon',
-      (tester) async {
-        final repository = CatalogFake()
-          ..categoryRows.addAll([
-            category('a', 'Gasolina'),
-            category('b', 'Cine', icon: null),
-            category('c', 'Salud', icon: 'heart'),
-            category('d', 'Vieja', archived: true),
-          ]);
-        await render(tester, repository);
-        expect(find.text('2 categorías sin icono propio'), findsOneWidget);
-        await render(tester, repository, space: viewer);
-        expect(find.textContaining('sin icono propio'), findsNothing);
-      },
-    );
-
-    testWidgets('no banner once every category has its own icon', (
-      tester,
-    ) async {
-      final repository = CatalogFake()
-        ..categoryRows.add(category('c', 'Salud', icon: 'heart'));
-      await render(tester, repository);
-      expect(find.textContaining('sin icono propio'), findsNothing);
-    });
-
-    testWidgets('searching appears with many categories and narrows the list', (
-      tester,
-    ) async {
-      final repository = CatalogFake()
-        ..categoryRows.addAll([
-          for (var i = 0; i < 12; i++)
-            category(
-              'c$i',
-              i == 7 ? 'Veterinario' : 'Categoría $i',
-              icon: 'heart',
-            ),
-        ]);
-      await render(tester, repository);
-      expect(find.text('12 categorías'), findsOneWidget);
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Buscar categoría'),
-        'veter',
-      );
-      await tester.pump();
-      expect(find.text('Veterinario'), findsOneWidget);
-      expect(find.text('Categoría 3'), findsNothing);
-      expect(find.text('1 categoría'), findsOneWidget);
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Buscar categoría'),
-        'nada',
-      );
-      await tester.pump();
-      expect(find.text('No hay categorías en este filtro'), findsOneWidget);
-    });
-
-    testWidgets('tapping a row edits it; the menu is the only other action', (
-      tester,
-    ) async {
-      final repository = CatalogFake()
-        ..categoryRows.add(category('a', 'Comida', icon: 'utensils'));
-      await render(tester, repository);
-      await tester.tap(find.text('Comida'));
-      await tester.pumpAndSettle();
-      expect(find.byType(CategoryForm), findsOneWidget);
+      expect(chosen('briefcase-business'), isTrue);
     });
   });
 
   group('category organizer', () {
     late FlakyFake repository;
-    int? result;
+    CategoriesOrganized? result;
+    late List<String> saved;
 
     Future<void> open(WidgetTester tester) async {
       tester.view.physicalSize = const Size(900, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       result = null;
+      saved = [];
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
                 onPressed: () async =>
-                    result = await Navigator.of(context).push<int>(
+                    result = await Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => CategoryOrganizerScreen(
                           workspace: workspace,
                           repository: repository,
+                          onSaved: (category) => saved.add(category.id),
                         ),
                       ),
                     ),
@@ -712,7 +616,8 @@ void main() {
           'icon': 'briefcase-business',
         });
         expect(byId.containsKey('odd'), isFalse);
-        expect(result, 2);
+        expect(result, (applied: 2, left: 0));
+        expect(saved, ['fuel', 'pay']);
         expect(find.byType(CategoryOrganizerScreen), findsNothing);
       },
     );
@@ -742,7 +647,7 @@ void main() {
         expect(find.text('Aplicar 2 cambios'), findsOneWidget);
         await tester.tap(find.text('Xyzzy'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('General'));
+        await tester.tap(find.text('Más'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Música'));
         await tester.pumpAndSettle();
@@ -753,7 +658,7 @@ void main() {
         await tester.pumpAndSettle();
         final odd = repository.writes.singleWhere((w) => w.id == 'odd').body;
         expect(odd['icon'], 'music');
-        expect(result, 3);
+        expect(result, (applied: 3, left: 0));
       },
     );
 
@@ -781,7 +686,7 @@ void main() {
         await tester.tap(find.text('Aplicar 1 cambio'));
         await tester.pumpAndSettle();
         expect(find.byType(CategoryOrganizerScreen), findsNothing);
-        expect(result, 2);
+        expect(result, (applied: 2, left: 0));
       },
     );
 
@@ -796,7 +701,7 @@ void main() {
       await tester.tap(find.text('Ahora no'));
       await tester.pumpAndSettle();
       expect(repository.writes, isEmpty);
-      expect(result, 0);
+      expect(result, isNull);
     });
   });
 
@@ -834,16 +739,14 @@ void main() {
       tester,
     ) async {
       await render(tester);
+      // Todas a la vez, sin mazo que pasar.
       expect(find.text('L 1,500.00'), findsOneWidget);
       expect(find.text('−L 25.00'), findsOneWidget);
-      await tester.tap(find.text('Zzz'));
-      await tester.pumpAndSettle();
-      expect(find.text('USD'), findsWidgets);
-      expect(find.text('Otra'), findsWidgets);
-      await tester.tap(find.byTooltip('Cuenta siguiente'));
-      await tester.pumpAndSettle();
+      expect(find.text(r'$0.00'), findsOneWidget);
+      expect(find.text('Zzz'), findsOneWidget);
+      expect(find.text('Otra'), findsNWidgets(4));
       expect(find.text('Ahorro'), findsOneWidget);
-      expect(find.text('Cuenta bancaria'), findsWidgets);
+      expect(find.text('Banco'), findsOneWidget);
     });
 
     testWidgets(
@@ -952,9 +855,7 @@ void main() {
         await tester.pump();
         expect(
           tester
-              .widget<ChoiceChip>(
-                find.widgetWithText(ChoiceChip, 'Tarjeta de crédito'),
-              )
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Tarjeta'))
               .selected,
           isTrue,
         );
@@ -975,27 +876,22 @@ void main() {
       },
     );
 
-    testWidgets('the currency is picked from a searchable list', (
+    testWidgets('only the currencies the server accepts are offered', (
       tester,
     ) async {
       await showForm(
         tester,
         AccountForm(workspace: workspace, repository: repository),
       );
-      await tester.ensureVisible(find.textContaining('Lempira'));
-      await tester.tap(find.textContaining('Lempira'));
+      await tester.tap(find.byTooltip('Moneda de la cuenta'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'quetzal');
+      expect(find.byType(PopupMenuItem<String>), findsNWidgets(3));
+      await tester.tap(find.text('EUR · Euro'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('GTQ · Quetzal guatemalteco'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byType(TextFormField).first,
-        'Cuenta Guatemala',
-      );
+      await tester.enterText(find.byType(TextFormField).first, 'Cuenta Madrid');
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
-      expect(repository.writes.single.body['currency'], 'GTQ');
+      expect(repository.writes.single.body['currency'], 'EUR');
     });
 
     testWidgets('type, icon and colour are saved independently', (
@@ -1094,7 +990,7 @@ void main() {
     });
   });
 
-  testWidgets('the wallet opens its editor as a bottom sheet', (tester) async {
+  testWidgets('an account opens its editor as a bottom sheet', (tester) async {
     final repository = CatalogFake()..accountRows.add(account('a', 'Efectivo'));
     await tester.pumpWidget(
       MaterialApp(
@@ -1104,8 +1000,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Editar cuenta'), 200);
-    await tester.tap(find.text('Editar cuenta'));
+    await tester.tap(find.text('Efectivo').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editar'));
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
