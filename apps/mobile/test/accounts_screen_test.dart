@@ -297,7 +297,7 @@ void main() {
   testWidgets('with everything archived, they are in sight', (tester) async {
     finance.accountRows.removeWhere((a) => !a.archived);
     await render(tester);
-    expect(find.textContaining('No tienes cuentas abiertas'), findsOneWidget);
+    expect(find.text('Todas tus cuentas están archivadas.'), findsOneWidget);
     expect(find.text('Cuenta vieja'), findsOneWidget);
   });
 
@@ -369,7 +369,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.byType(AccountThumb), findsNWidgets(6));
-    expect(find.textContaining('No pudimos completar'), findsOneWidget);
+    expect(find.textContaining('No pudimos hacerlo'), findsOneWidget);
     expect(find.textContaining('private detail'), findsNothing);
   });
 

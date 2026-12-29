@@ -31,13 +31,6 @@ class AppearanceScreen extends StatelessWidget {
       const SizedBox(height: 26),
       const GroupTitle('Mascota'),
       MascotPicker(store: mascots),
-      const SizedBox(height: 22),
-      Text(
-        'Se guarda en este teléfono.',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-      ),
     ],
   );
 }

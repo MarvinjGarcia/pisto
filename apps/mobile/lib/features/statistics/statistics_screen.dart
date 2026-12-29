@@ -720,8 +720,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
-  /// Lo acumulado día a día contra el periodo anterior, con sus extremos y el
-  /// nombre de la línea punteada.
+  /// Lo acumulado día a día contra el periodo anterior, con sus extremos y, junto
+  /// a una muestra de la línea punteada, de qué periodo es.
   Widget _pace(
     BuildContext context,
     _View view,
@@ -764,13 +764,27 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(start, style: style),
-                Flexible(
-                  child: Text(
-                    compared ? 'línea punteada: ${comparison.name}' : '',
-                    textAlign: TextAlign.center,
-                    style: style,
+                if (compared)
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CustomPaint(
+                          size: const Size(17, 2),
+                          painter: _DashMark(style?.color ?? Colors.grey),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            comparison.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
                 Text(end, style: style),
               ],
             ),
@@ -831,6 +845,30 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 }
 
 /// Cuánto cambió una cifra frente al periodo anterior.
+/// Un trozo de la línea punteada de la gráfica, para decir de qué periodo es.
+class _DashMark extends CustomPainter {
+  const _DashMark(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.6;
+    // Los mismos trazos que la gráfica: tres de línea y cuatro de hueco.
+    for (var x = 0.0; x < size.width; x += 7) {
+      canvas.drawLine(
+        Offset(x, size.height / 2),
+        Offset(x + 3, size.height / 2),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashMark old) => old.color != color;
+}
+
 class _Change {
   const _Change(this.amount, this.rest, {this.good = false});
 

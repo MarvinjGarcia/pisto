@@ -216,7 +216,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
               EmptyState(
                 mascot: MascotPose.card,
                 title: 'Crea tu primera cuenta',
-                message: 'Una cuenta es donde está tu dinero: efectivo, una cuenta de banco o una tarjeta. Con ella ya puedes registrar movimientos.',
+                message: 'Una cuenta es donde está tu dinero: efectivo, una cuenta de banco o una tarjeta.',
                 actionLabel: canWrite ? 'Crear mi primera cuenta' : null,
                 onAction: canWrite ? _create : null,
               )
@@ -255,7 +255,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
       if (open.isEmpty)
         const Padding(
           padding: EdgeInsets.only(top: 20),
-          child: Text('No tienes cuentas abiertas: todas están archivadas.'),
+          child: Text('Todas tus cuentas están archivadas.'),
         ),
       if (counted.isNotEmpty) ...[
         const _GroupTitle('Suman a tu total'),

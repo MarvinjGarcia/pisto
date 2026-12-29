@@ -514,14 +514,14 @@ void main() {
       await open(tester);
       await typeAmount(tester, '180');
       await write(tester, 'Burger King');
-      expect(find.text('Irá a Comida rápida ✦'), findsOneWidget);
+      expect(find.text('Irá a Comida rápida · sugerida'), findsOneWidget);
       expect(find.text('Guardar gasto'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextField, 'Nota'),
         'uno del centro',
       );
       await tester.pumpAndSettle();
-      expect(find.text('Irá a Gasolina ✦'), findsOneWidget);
+      expect(find.text('Irá a Gasolina · sugerida'), findsOneWidget);
       await tap(tester, find.byTooltip('Listo'));
       expect(chosenCategory(tester), 'fuel');
       await tap(tester, find.text('Guardar gasto'));

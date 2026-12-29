@@ -105,7 +105,8 @@ class _BackupsScreenState extends State<BackupsScreen> {
         if (mounted) _last = now;
       }
       say(switch ((what, saved)) {
-        (_, false) => 'No se guardó: cerraste la ventana sin elegir dónde.',
+        (_, false) =>
+          'No se guardó porque cerraste la ventana sin elegir dónde.',
         (_Export.backup, true) =>
           'Respaldo guardado. Consérvalo en un lugar privado.',
         (_Export.sheet, true) => 'Listo. Ábrelo con Excel o Google Sheets.',
@@ -114,7 +115,7 @@ class _BackupsScreenState extends State<BackupsScreen> {
       say(
         error is ApiException
             ? error.message
-            : 'No pudimos preparar el archivo. Intenta nuevamente.',
+            : 'No pudimos preparar el archivo. Inténtalo de nuevo.',
         failed: true,
       );
     } finally {
@@ -324,7 +325,7 @@ class _BackupCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'No va cifrado: guárdalo donde solo tú puedas abrirlo.',
+                      'No va cifrado. Guárdalo donde solo tú puedas abrirlo.',
                       style: muted,
                     ),
                   ),

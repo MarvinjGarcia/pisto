@@ -61,12 +61,9 @@ en Ejecutar y depurar, y pulsa **F5**. Mantén encendido el backend.
 
 Direcciones locales predeterminadas:
 
-Flutter ya tiene ingreso con la cuenta web, selección de espacio, resumen y CRUD
-de cuentas/categorías, además del tema índigo Claro/Oscuro/Sistema. Para ver la importación,
-selecciona **Respaldo personal**. La tarea previa de F5 reutiliza la configuración pública de
-Supabase de la web y apunta a `10.0.2.2:3000` en un emulador Android. Arranca primero
-el emulador y el backend. Detalles para dispositivos físicos y arquitectura en
-`docs/mobile-architecture.md`. El siguiente módulo móvil será Movimientos.
+La tarea previa de F5 reutiliza la configuración pública de Supabase de la web y apunta a
+`10.0.2.2:3000` en un emulador Android. Arranca primero el emulador y el backend. Detalles para
+dispositivos físicos y arquitectura en `docs/mobile-architecture.md`.
 
 Para iOS (solo en Mac, con Xcode y CocoaPods), abre un simulador y usa la misma
 configuración de F5. En debug la app cambia `10.0.2.2` por `127.0.0.1` en iOS, así que el
@@ -140,8 +137,7 @@ cerradas. Las cuentas se crean y editan mediante funciones acotadas que validan 
 La migración crea un workspace personal para nuevos
 usuarios de Supabase Auth. La web incluye registro, login, cierre de sesión y dashboard privado.
 El backend verifica el token con Supabase Auth y `/api/v1/me` consulta el perfil y los espacios
-con RLS y privilegios de usuario, no administrativos. La importación está implementada;
-Flutter cuenta con autenticación, resumen y CRUD de cuentas/categorías; movimientos pendientes.
+con RLS y privilegios de usuario, no administrativos. La importación está implementada.
 
 ### Cuentas financieras
 
@@ -237,8 +233,6 @@ Endpoints autenticados bajo `/api/v1/workspaces/:workspaceId/transactions`:
 
 Migraciones: `supabase/migrations/20261009000400_transaction_operations.sql` y, para
 restaurar, `20261010000200_transaction_restore.sql`.
-Flutter ya incorpora autenticación, espacios, resumen y CRUD de cuentas/categorías;
-movimientos, estadísticas/configuración completa y mejoras visuales siguen pendientes.
 
 ### Importar tu respaldo personal
 

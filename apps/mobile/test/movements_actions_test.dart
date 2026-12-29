@@ -334,10 +334,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Restaurar'));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('cuenta del movimiento está archivada'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('su cuenta está archivada'), findsOneWidget);
       expect(find.text('private'), findsNothing);
       await open(tester, RestoreFails(503)..cancellations = 1);
       await tester.tap(find.text('Almuerzo').first);

@@ -1,9 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/brand/boot_curtain.dart';
@@ -29,6 +27,8 @@ import 'movements_test.dart' show record;
 import 'pending_inbox_test.dart' show notice;
 import 'quick_add_test.dart' show ScriptedMovements;
 import 'statistics_test.dart' show FakeStatistics, reportJson;
+
+import 'capture_helpers.dart';
 
 const _seasons = ['navidad', 'patrio', 'verano'];
 
@@ -159,20 +159,13 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  /// Con `--dart-define=SEASON_CAPTURES=carpeta` guarda lo que se ve.
-  Future<void> capture(WidgetTester tester, String name) async {
-    const directory = String.fromEnvironment('SEASON_CAPTURES');
-    if (directory.isEmpty) return;
-    await tester.runAsync(() async {
-      final image = await tester
-          .renderObject<RenderRepaintBoundary>(find.byKey(canvas))
-          .toImage(pixelRatio: 2);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      await File('$directory/$name.png')
-          .writeAsBytes(bytes!.buffer.asUint8List());
-      image.dispose();
-    });
-  }
+  /// Con `--dart-define=PISTO_CAPTURES=<carpeta>` guarda la imagen para mirarla.
+  Future<void> capture(WidgetTester tester, String name) => saveCapture(
+    tester,
+    find.byKey(canvas),
+    'temporadas/$name',
+    pixelRatio: 2,
+  );
 
   group('the drawing', () {
     test('only the three seasons have one', () {

@@ -50,7 +50,7 @@ class PendingDraft {
   String note;
   String? accountId, destinationId, categoryId;
 
-  /// La categoría la puso Pisto (se marca con ✦ hasta que la persona elija).
+  /// La categoría la puso Pisto (se marca «sugerida» hasta que la persona elija).
   bool guessed;
 
   bool get ready =>
@@ -485,7 +485,7 @@ class _PendingScreenState extends State<PendingScreen> {
         child: Text(
           key: ValueKey(waiting),
           waiting == 0
-              ? 'Toca uno para corregirlo. Lo marcado con ✦ lo sugirió Pisto.'
+              ? 'Toca uno para corregirlo.'
               : 'A $waiting les falta la cuenta o la categoría. Tócalos para elegirla.',
           style: theme.textTheme.bodySmall?.copyWith(
             color: waiting == 0
@@ -599,13 +599,13 @@ class PendingRow extends StatelessWidget {
     final detail = [
       item.source,
       if (missing == null && !transfer)
-        '${category!.name}${draft.guessed ? ' ✦' : ''}',
+        '${category!.name}${draft.guessed ? ' · sugerida' : ''}',
       if (missing == null && transfer) 'Transferencia',
     ].join(' · ');
     final warning = item.duplicate != null
         ? '¿Ya lo anotaste? Se parece a ${_similar(item.duplicate!)}'
         : item.relatedId != null
-        ? 'Otro aviso tiene el mismo importe: puede ser el mismo pago'
+        ? 'Otro aviso tiene el mismo importe. Puede ser el mismo pago'
         : null;
     return Semantics(
       button: onTap != null,

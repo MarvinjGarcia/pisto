@@ -1,9 +1,6 @@
-import 'dart:io';
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
@@ -21,6 +18,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'movement_filter_helpers.dart';
 import 'catalog_test.dart' show CatalogFake, workspace, showForm;
 import 'movements_test.dart' show FakeMovements;
+
+import 'capture_helpers.dart';
 
 class _SinglePageMovements extends FakeMovements {
   @override
@@ -352,22 +351,11 @@ void main() {
           }
         }
         expect(tester.takeException(), isNull);
-        const directory = String.fromEnvironment('WALLET_CAPTURES');
-        if (directory.isNotEmpty) {
-          await tester.runAsync(() async {
-            final boundary = tester.renderObject<RenderRepaintBoundary>(
-              find.byKey(capture),
-            );
-            final image = await boundary.toImage();
-            final bytes = await image.toByteData(
-              format: ui.ImageByteFormat.png,
-            );
-            await Directory(directory).create(recursive: true);
-            await File('$directory/$module-${brightness.name}.png')
-                .writeAsBytes(bytes!.buffer.asUint8List());
-            image.dispose();
-          });
-        }
+        await saveCapture(
+          tester,
+          find.byKey(capture),
+          'cuentas/$module-${brightness.name}',
+        );
       });
     }
   }

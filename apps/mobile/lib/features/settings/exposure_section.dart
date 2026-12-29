@@ -395,9 +395,7 @@ class _SameEverywhereState extends State<_SameEverywhere> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            'Listo: igual en tus ${widget.spaces.length} espacios.',
-          ),
+          content: Text('Quedó igual en tus ${widget.spaces.length} espacios.'),
         ),
       );
   }

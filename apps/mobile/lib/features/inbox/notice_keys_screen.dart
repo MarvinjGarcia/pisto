@@ -205,7 +205,7 @@ class _NoticeKeysScreenState extends State<NoticeKeysScreen> {
                 'llegan los avisos y crea un proyecto nuevo.',
             'Pega el script «avisos-pisto.gs» y, en Configuración del proyecto, '
                 'agrega la propiedad PISTO_KEY con tu llave.',
-            'Ejecuta «instalar» y acepta los permisos. Listo: los avisos de los '
+            'Ejecuta «instalar» y acepta los permisos. Los avisos de los '
                 'últimos 7 días llegan a «Por confirmar».',
           ].indexed)
             Padding(
@@ -233,7 +233,7 @@ class _NoticeKeysScreenState extends State<NoticeKeysScreen> {
             ),
           const SizedBox(height: 8),
           Text(
-            'Para apagarlo, desconecta la llave: el script deja de funcionar al '
+            'Para apagarlo, desconecta la llave. El script deja de funcionar al '
             'instante.',
             style: muted,
           ),
@@ -270,7 +270,7 @@ class _FreshKey extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Cópiala ahora: por seguridad no se vuelve a mostrar.',
+                'Cópiala ahora. Por seguridad no se vuelve a mostrar.',
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 10),

@@ -29,11 +29,6 @@ abstract interface class UsageStore {
   Future<bool> hideAmounts({String? scope});
   Future<void> saveHideAmounts(bool hidden, {String? scope});
 
-  /// Cuántas veces se le mostró a la persona que las cuentas de Movimientos se
-  /// deslizan. Es del dispositivo, no del espacio: el gesto es el mismo en todos.
-  Future<int> walletHints();
-  Future<void> saveWalletHints(int count);
-
   /// Cuándo se guardó desde este teléfono el último respaldo del espacio.
   Future<DateTime?> lastBackup(String workspaceId);
   Future<void> saveLastBackup(String workspaceId, DateTime at);
@@ -58,7 +53,6 @@ class MemoryUsageStore implements UsageStore {
   final _accounts = <String, String>{}, _fronts = <String, String>{};
   final _topCategories = <String, List<String>>{};
   bool _hidden = false, _hiddenAmounts = false;
-  int _walletHints = 0;
   String? _legacyScope;
   final _totals = <String, bool>{}, _amounts = <String, bool>{};
   @override
@@ -97,11 +91,6 @@ class MemoryUsageStore implements UsageStore {
   Future<void> saveTopCategories(String workspaceId, List<String> ids) async {
     _topCategories[workspaceId] = List.of(ids);
   }
-
-  @override
-  Future<int> walletHints() async => _walletHints;
-  @override
-  Future<void> saveWalletHints(int count) async => _walletHints = count;
 
   final _backups = <String, DateTime>{};
   @override
@@ -268,26 +257,6 @@ class PrefsUsageStore implements UsageStore {
   Future<void> saveHideBalances(bool hidden, {String? scope}) async {
     try {
       await _writePrivacy(_hiddenKey, hidden, scope);
-    } catch (_) {
-      /* Es una comodidad: nunca bloquea nada. */
-    }
-  }
-
-  static const _walletHintsKey = 'pisto.walletHints';
-  @override
-  Future<int> walletHints() async {
-    try {
-      return await _preferences.getInt(_walletHintsKey) ?? 0;
-    } catch (_) {
-      // Sin poder leerlo, mejor no insistir con la pista que repetirla siempre.
-      return 1 << 30;
-    }
-  }
-
-  @override
-  Future<void> saveWalletHints(int count) async {
-    try {
-      await _preferences.setInt(_walletHintsKey, count);
     } catch (_) {
       /* Es una comodidad: nunca bloquea nada. */
     }

@@ -125,10 +125,7 @@ class _GamesScreenState extends State<GamesScreen> {
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: ScreenTitle(
-                'Juegos',
-                subtitle: 'Un rato con tu pisto, sin gastar ni un centavo',
-              ),
+              child: ScreenTitle('Juegos'),
             ),
             if (widget.warmup case final warmup?)
               Padding(

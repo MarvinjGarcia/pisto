@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:money_manager/features/movements/movement_flow.dart';
 import 'package:money_manager/app.dart';
 import 'package:money_manager/core/api/server_warmup.dart';
+import 'package:money_manager/core/brand/boot_curtain.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/shortcuts/app_shortcuts.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
@@ -225,12 +226,32 @@ void main() {
       matching: find.text(text),
     );
 
+    /// Plegada no mide nada: la lista la da por oculta.
+    final card = find.byType(HomeWaitCard, skipOffstage: false);
+
+    /// La espera a pantalla completa.
+    final cover = find.byType(BootCurtain);
+    Finder inCover(String text) =>
+        find.descendant(of: cover, matching: find.text(text));
+
+    /// «Ver lo guardado» y lo que tarda la pantalla completa en irse.
+    Future<void> peek(WidgetTester tester) async {
+      await tester.tap(inCover('Ver lo guardado'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(BootCurtain.exitDuration);
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
     /// [on]: la sección que se estaba viendo cuando el servidor se durmió.
+    /// [saved]: se pidió ver lo guardado, que es lo que miran casi todas estas
+    /// pruebas; sin él queda la espera a pantalla completa.
     Future<void> render(
       WidgetTester tester, {
       Size size = const Size(900, 2400),
       String? on,
       bool offline = false,
+      bool saved = true,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -259,6 +280,11 @@ void main() {
       warmup.markSleeping(offline: offline);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
+      // Sin conexión no hay pantalla completa: se ve lo guardado de una vez.
+      if (offline) return;
+      // La entrada del logotipo y el fundido de la pantalla completa.
+      await tester.pump(const Duration(milliseconds: 1500));
+      if (saved) await peek(tester);
     }
 
     tearDown(() async {
@@ -286,6 +312,161 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
     }
+
+    testWidgets('the wait takes the whole screen and offers to play', (
+      tester,
+    ) async {
+      await render(tester, saved: false);
+      expect(inCover(WakingText.asleep), findsOneWidget);
+      expect(inCover('Jugar mientras'), findsOneWidget);
+      expect(inCover('Ver lo guardado'), findsOneWidget);
+      expect(find.bySemanticsLabel('Jugar mientras despierta'), findsOneWidget);
+      expect(inBar(WakingText.asleep), findsNothing);
+      // Se cuenta una sola vez: ni la tarjeta de Inicio ni la barra la repiten
+      // por detrás, y el lector de pantalla no lee lo que está tapado.
+      expect(tester.getSize(card).height, 0);
+      expect(
+        tester
+            .widget<ExcludeSemantics>(
+              find
+                  .ancestor(
+                    of: find.byType(PistoNavBar),
+                    matching: find.byType(ExcludeSemantics),
+                  )
+                  .last,
+            )
+            .excluding,
+        isTrue,
+      );
+      // Lo de detrás no se toca.
+      await tester.tap(tab('Movimientos'), warnIfMissed: false);
+      await settle(tester);
+      expect(find.textContaining('Al despertar'), findsNothing);
+
+      // Al contestar lo celebra un momento y deja la app donde iba.
+      warmup.markAwake();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(inCover('¡Listo!'), findsOneWidget);
+      // Los botones se apagan sin soltar su sitio, para que el texto no salte.
+      expect(inCover('Jugar mientras').hitTestable(), findsNothing);
+      // Tampoco se asoma la píldora de la barra por detrás.
+      expect(inBar(WakingText.asleep), findsNothing);
+      await tester.pump(BootCurtain.cheer);
+      await tester.pump(BootCurtain.exitDuration ~/ 2);
+      expect(cover, findsOneWidget, reason: 'se va con su animación');
+      await tester.pumpAndSettle();
+      expect(cover, findsNothing);
+      expect(find.text('Tienes en total'), findsOneWidget);
+      // La tarjeta no vuelve a contar lo que ya se contó en grande.
+      expect(tester.getSize(card).height, 0);
+      expect(find.text(WakingText.awake), findsNothing);
+      await tester.tap(tab('Movimientos'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MovementsScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('«Jugar mientras» opens the games over the wait', (
+      tester,
+    ) async {
+      await render(tester, saved: false);
+      await tester.tap(inCover('Jugar mientras'));
+      await games(tester);
+      expect(find.byType(GamesScreen), findsOneWidget);
+      // Salir con el servidor aún dormido vuelve a la espera.
+      await tester.binding.handlePopRoute();
+      await games(tester);
+      expect(find.byType(GamesScreen), findsNothing);
+      expect(inCover(WakingText.asleep), findsOneWidget);
+
+      // Si contesta mientras se juega, al salir la app ya está abierta.
+      await tester.tap(inCover('Jugar mientras'));
+      await games(tester);
+      warmup.markAwake();
+      await games(tester);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byType(GamesScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(cover, findsNothing);
+      expect(find.text('Tienes en total'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      '«Ver lo guardado» leaves the wait in the card until it wakes',
+      (tester) async {
+        await render(tester, saved: false);
+        await peek(tester);
+        expect(cover, findsNothing);
+        expect(inCard(WakingText.asleep), findsOneWidget);
+        expect(inCard('Jugar'), findsOneWidget);
+        // Mientras siga dormido no vuelve a taparse.
+        warmup.estimate = const Duration(seconds: 40);
+        await tester.pump(const Duration(seconds: 3));
+        expect(cover, findsNothing);
+        await wake(tester);
+        expect(find.text(WakingText.asleep), findsNothing);
+
+        // La próxima vez que duerma se cuenta en grande otra vez.
+        warmup.markSleeping();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1500));
+        expect(inCover(WakingText.asleep), findsOneWidget);
+        await wake(tester);
+        expect(cover, findsNothing);
+      },
+    );
+
+    testWidgets('without internet the saved copy shows, and it stays', (
+      tester,
+    ) async {
+      await render(tester, offline: true);
+      expect(cover, findsNothing);
+      expect(inCard(WakingText.offline), findsOneWidget);
+      // Vuelve la conexión y el servidor duerme: sigue en la tarjeta, para que
+      // la pantalla no vaya y venga con una red que falla a ratos.
+      warmup.markSleeping();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(cover, findsNothing);
+      expect(inCard(WakingText.asleep), findsOneWidget);
+      await wake(tester);
+    });
+
+    testWidgets('losing the connection lifts the full screen', (tester) async {
+      await render(tester, saved: false);
+      expect(inCover(WakingText.asleep), findsOneWidget);
+      warmup.markSleeping(offline: true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(BootCurtain.exitDuration);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(cover, findsNothing);
+      expect(inCard(WakingText.offline), findsOneWidget);
+      await wake(tester);
+    });
+
+    testWidgets('with reduced motion the wait comes and goes at once', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await render(tester, saved: false);
+      expect(inCover(WakingText.asleep), findsOneWidget);
+      // Los juegos se abren aparte: se ofrecen igual.
+      expect(inCover('Jugar mientras'), findsOneWidget);
+      warmup.markAwake();
+      await tester.pump();
+      await tester.pump();
+      expect(cover, findsNothing);
+      expect(find.text('Tienes en total'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('modules and the + wait, then the last request opens', (
       tester,

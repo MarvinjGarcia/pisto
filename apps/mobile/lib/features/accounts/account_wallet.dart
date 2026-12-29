@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/motion/motion.dart';
 import '../../core/privacy.dart';
@@ -96,21 +95,6 @@ class AccountCardSwatch extends StatelessWidget {
     );
   }
 }
-
-/// Icono de cada fondo en el selector del editor.
-IconData accountCardDesignIcon(String design) => switch (design) {
-  'gradient' => LucideIcons.blend,
-  'rings' => LucideIcons.circle,
-  'waves' => LucideIcons.waves,
-  'diagonal' => LucideIcons.slash,
-  'dots' => LucideIcons.grip,
-  'grid' => LucideIcons.grid3x3,
-  'topo' => LucideIcons.mountain,
-  'stripes' => LucideIcons.alignJustify,
-  'mesh' => LucideIcons.spline,
-  'monogram' => LucideIcons.type,
-  _ => LucideIcons.square,
-};
 
 /// Si el fondo [design] se dibuja con trazos sobre el color de la tarjeta.
 bool accountCardPatterned(String? design) => _patterned.contains(design);

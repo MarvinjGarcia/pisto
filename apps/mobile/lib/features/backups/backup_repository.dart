@@ -97,7 +97,7 @@ class ApiBackupRepository implements BackupRepository {
     String offset,
   ) async {
     if (file.bytes.isEmpty || file.bytes.length > maxBackupBytes) {
-      throw const ApiException('Selecciona un respaldo válido de hasta 8 MB.');
+      throw const ApiException('Elige un respaldo válido de hasta 8 MB.');
     }
     final sent = file.native ? '+00:00' : offset;
     _kept.removeWhere((kept) => kept.preview.expired(now()));

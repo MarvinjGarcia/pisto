@@ -269,9 +269,10 @@ class EquilibrioReason {
     final others = income ? 'gastos' : 'ingresos';
     return switch (rule) {
       EquilibrioRule.pair =>
-        'En la $where hay dos $others juntos: al lado va $it.',
+        'En la $where hay dos $others juntos, así que al lado va $it.',
       EquilibrioRule.gap => 'Entre dos $others de la $where va $it.',
-      EquilibrioRule.full => 'La $where ya tiene sus 3 $others: aquí va $it.',
+      EquilibrioRule.full =>
+        'La $where ya tiene sus 3 $others, así que aquí va $it.',
     };
   }
 }

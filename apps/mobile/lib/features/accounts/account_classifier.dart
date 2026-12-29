@@ -176,7 +176,7 @@ class _AccountClassifierScreenState extends State<AccountClassifierScreen> {
                         padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                         children: [
                           Text(
-                            'Estas cuentas figuran como «Otra». Te proponemos un tipo según su nombre: ajústalo si hace falta y aplica. Los saldos no cambian.',
+                            'Estas cuentas figuran como «Otra». Les proponemos un tipo según su nombre. Cambia el que no sea y aplica. Los saldos no cambian.',
                             style: theme.textTheme.bodyMedium,
                           ),
                           if (_error != null)
@@ -215,7 +215,7 @@ class _AccountClassifierScreenState extends State<AccountClassifierScreen> {
                                       ),
                                       Text(
                                         row.failed
-                                            ? 'No se pudo guardar. Intenta de nuevo.'
+                                            ? 'No pudimos guardarlo. Inténtalo de nuevo.'
                                             : '${row.account.currency} · ${PrivacyScope.of(context).total(row.account.balance, row.account.currency)}',
                                         style: theme.textTheme.bodySmall
                                             ?.copyWith(

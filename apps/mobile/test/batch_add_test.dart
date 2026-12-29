@@ -136,9 +136,9 @@ void main() {
     await tester.tap(find.text('Revisar 3 movimientos'));
     await tester.pumpAndSettle();
     // Categorías sugeridas: el tema de la nota y el nombre.
-    expect(find.text('Comida ✦'), findsOneWidget);
-    expect(find.text('Gasolina ✦'), findsOneWidget);
-    expect(find.text('Salario ✦'), findsOneWidget);
+    expect(find.text('Comida · sugerida'), findsOneWidget);
+    expect(find.text('Gasolina · sugerida'), findsOneWidget);
+    expect(find.text('Salario · sugerida'), findsOneWidget);
     expect(find.textContaining('Hoy ·'), findsOneWidget);
     expect(find.text('«hola»'), findsOneWidget);
 
@@ -186,7 +186,7 @@ void main() {
     // La otra con la misma nota la tomó también.
     expect(find.text('Elige la categoría'), findsNothing);
     expect(find.text('Casa'), findsOneWidget);
-    expect(find.text('Casa ✦'), findsOneWidget);
+    expect(find.text('Casa · sugerida'), findsOneWidget);
 
     await save(tester, 'Guardar 2 movimientos');
     expect(repository.saves.map((s) => s['categoryId']), ['home', 'home']);
@@ -228,7 +228,7 @@ void main() {
     await tester.pumpAndSettle();
     repository.fail = true;
     await save(tester, 'Guardar 2 movimientos');
-    expect(find.textContaining('reintenta lo que falta'), findsOneWidget);
+    expect(find.textContaining('Reintenta lo que falta'), findsOneWidget);
     expect(find.text('Reintentar (2)'), findsOneWidget);
     expect(result, isNull);
 

@@ -161,12 +161,3 @@ Map<String, BigInt> accountTotals(List<Account> accounts) {
   }
   return result;
 }
-
-String formatMoney(BigInt minor, String currency) {
-  final absolute = minor.abs();
-  final units = (absolute ~/ BigInt.from(100)).toString().replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
-    (_) => ',',
-  );
-  return '${minor.isNegative ? '-' : ''}$units.${(absolute % BigInt.from(100)).toString().padLeft(2, '0')} $currency';
-}

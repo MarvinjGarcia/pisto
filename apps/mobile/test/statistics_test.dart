@@ -636,7 +636,7 @@ void main() {
       ) async {
         await render(tester);
         await openFirst(tester);
-        expect(find.textContaining('Todavía no hay detalles'), findsOneWidget);
+        expect(find.textContaining('Aún no hay detalles'), findsOneWidget);
         expect(find.text('Otros'), findsNothing);
         // El camino a los movimientos sigue ahí.
         expect(detailButton, findsOneWidget);

@@ -273,7 +273,7 @@ class WorkspaceProtection extends ChangeNotifier {
       if (active == workspace) _unlocked = !value || _foreground;
     } catch (_) {
       if (epoch == _epoch) {
-        message = 'No pudimos guardar la protección. Inténtalo nuevamente.';
+        message = 'No pudimos guardar la protección. Inténtalo de nuevo.';
       }
     } finally {
       busy = false;

@@ -855,7 +855,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           // Pudo llegar o no. Reintentar es seguro: van los mismos datos y el
           // mismo identificador, y el servidor no lo guarda dos veces.
           _error =
-              'No sabemos si llegó a guardarse. Reintenta: si ya estaba '
+              'No sabemos si llegó a guardarse. Si reintentas y ya estaba '
               'guardado, no se duplica.';
         } else {
           _error = (error as ApiException).message;
@@ -912,9 +912,15 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         !_noteOpen &&
         !_loadFailed &&
         (_loaded ? _accounts.isNotEmpty : widget.template == null && !_editing);
-    return PopScope(
-      canPop: _canPop,
-      onPopInvokedWithResult: _onBack,
+    return ListenableBuilder(
+      // Si se puede cerrar sin preguntar depende de lo escrito: lo sigue desde
+      // fuera, sin rehacer la hoja (que va entera en `child`).
+      listenable: _amount,
+      builder: (context, child) => PopScope(
+        canPop: _canPop,
+        onPopInvokedWithResult: _onBack,
+        child: child!,
+      ),
       child: MovementFlow(
         label: _editing
             ? 'Corregir movimiento'
@@ -970,7 +976,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   child: Text(error, style: TextStyle(color: scheme.error)),
                 ),
               ),
-            _saveButtons(theme),
+            _withAmount(() => _saveButtons(theme)),
           ],
         ),
       ),
@@ -1100,11 +1106,13 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
           label: _kind == 'income'
               ? '¿A qué cuenta entra?'
               : '¿De qué cuenta sale?',
-          child: AccountMiniCardRow(
-            accounts: _accounts,
-            selected: _account,
-            preview: _preview(_source, out: _kind != 'income'),
-            onSelected: _locked ? null : _setAccount,
+          child: _withAmount(
+            () => AccountMiniCardRow(
+              accounts: _accounts,
+              selected: _account,
+              preview: _preview(_source, out: _kind != 'income'),
+              onSelected: _locked ? null : _setAccount,
+            ),
           ),
         ),
         SizedBox(height: transfer ? 8 : 12),
@@ -1119,17 +1127,19 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               container: true,
               explicitChildNodes: true,
               label: '¿A qué cuenta va?',
-              child: AccountMiniCardRow(
-                key: const ValueKey('transfer-destinations'),
-                accounts: _destinations,
-                selected: _destination,
-                preview: _preview(_selectedDestination, out: false),
-                onSelected: _locked
-                    ? null
-                    : (id) {
-                        Haptics.selection();
-                        setState(() => _destination = id);
-                      },
+              child: _withAmount(
+                () => AccountMiniCardRow(
+                  key: const ValueKey('transfer-destinations'),
+                  accounts: _destinations,
+                  selected: _destination,
+                  preview: _preview(_selectedDestination, out: false),
+                  onSelected: _locked
+                      ? null
+                      : (id) {
+                          Haptics.selection();
+                          setState(() => _destination = id);
+                        },
+                ),
               ),
             ),
         ] else if (_order == null)
@@ -1139,7 +1149,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             const Padding(
               padding: EdgeInsets.only(bottom: 10),
               child: Text(
-                'Todavía no tienes categorías de este tipo. Crea la primera para continuar.',
+                'Aún no tienes categorías de este tipo. Crea la primera para continuar.',
               ),
             ),
           CategoryTiles(
@@ -1196,10 +1206,22 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   // --------------------------------------------------------------- importe
 
-  void _onAmountChanged() => setState(() {
-    _justSaved = false;
-    if (_attempt == null) _error = null;
-  });
+  /// Rehace [build] con cada tecla del importe. Todo lo que en la hoja se
+  /// calcule con la cifra (la cifra misma, lo que falta para guardar, cómo
+  /// quedará la cuenta) va aquí dentro: una tecla ya no rehace la hoja entera.
+  Widget _withAmount(Widget Function() build) =>
+      ListenableBuilder(listenable: _amount, builder: (context, _) => build());
+
+  /// Cada tecla rehace solo lo que va en [_withAmount]. El resto de la hoja se
+  /// rehace si la tecla, además, quita el aviso de guardado o un error.
+  void _onAmountChanged() {
+    final clears = _justSaved || (_attempt == null && _error != null);
+    if (!clears) return;
+    setState(() {
+      _justSaved = false;
+      if (_attempt == null) _error = null;
+    });
+  }
 
   /// Una tecla del teclado de la hoja.
   void _keypad(String key) {
@@ -1216,83 +1238,85 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   Widget _amountField(ThemeData theme) {
     final symbol = currencySymbol(_currency);
     final scheme = theme.colorScheme;
-    final size = _typed.length <= 6
-        ? 48.0
-        : _typed.length <= 8
-        ? 42.0
-        : 34.0;
-    final style = theme.textTheme.displayMedium?.copyWith(
-      fontSize: size,
-      height: 1.1,
-      fontWeight: FontWeight.w800,
-      color: scheme.onSurface,
-      letterSpacing: -1.5,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
     return Semantics(
       label: 'Importe en $_currency',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         // Toda la franja vale para volver al importe, no solo la cifra.
         onTap: _locked ? null : _amountFocus.requestFocus,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            ExcludeSemantics(
-              child: Text(
-                symbol,
-                style: _amount.text.isEmpty
-                    ? style?.copyWith(color: scheme.outline)
-                    : style,
+        child: _withAmount(() {
+          final size = _typed.length <= 6
+              ? 48.0
+              : _typed.length <= 8
+              ? 42.0
+              : 34.0;
+          final style = theme.textTheme.displayMedium?.copyWith(
+            fontSize: size,
+            height: 1.1,
+            fontWeight: FontWeight.w800,
+            color: scheme.onSurface,
+            letterSpacing: -1.5,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          );
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              ExcludeSemantics(
+                child: Text(
+                  symbol,
+                  style: _amount.text.isEmpty
+                      ? style?.copyWith(color: scheme.outline)
+                      : style,
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              // El campo mide lo que mide el importe, pegado al símbolo: con él
-              // vacío, el cursor va delante del «0» y no encima.
-              child: IntrinsicWidth(
-                child: TextField(
-                  key: amountFieldKey,
-                  controller: _amount,
-                  focusNode: _amountFocus,
-                  enabled: !_locked,
-                  autofocus: true,
-                  // El teclado es el de la hoja: el del sistema no se abre (uno
-                  // físico sigue funcionando).
-                  keyboardType: TextInputType.none,
-                  cursorColor: scheme.primary,
-                  cursorWidth: 3,
-                  textInputAction: TextInputAction.done,
-                  style: style,
-                  inputFormatters: const [GroupedAmountFormatter()],
-                  onChanged: (_) => _onAmountChanged(),
-                  onSubmitted: (_) => _dismissKeyboard(),
-                  // Sin subrayado ni caja: el cursor y el «0» en tono suave
-                  // bastan para ver dónde se teclea.
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: false,
-                    // Un poco a la derecha: el cursor va delante, sin taparlo.
-                    hint: Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: Text(
-                        '0',
-                        style: style?.copyWith(color: scheme.outline),
+              const SizedBox(width: 10),
+              Flexible(
+                // El campo mide lo que mide el importe, pegado al símbolo: con él
+                // vacío, el cursor va delante del «0» y no encima.
+                child: IntrinsicWidth(
+                  child: TextField(
+                    key: amountFieldKey,
+                    controller: _amount,
+                    focusNode: _amountFocus,
+                    enabled: !_locked,
+                    autofocus: true,
+                    // El teclado es el de la hoja: el del sistema no se abre (uno
+                    // físico sigue funcionando).
+                    keyboardType: TextInputType.none,
+                    cursorColor: scheme.primary,
+                    cursorWidth: 3,
+                    textInputAction: TextInputAction.done,
+                    style: style,
+                    inputFormatters: const [GroupedAmountFormatter()],
+                    onChanged: (_) => _onAmountChanged(),
+                    onSubmitted: (_) => _dismissKeyboard(),
+                    // Sin subrayado ni caja: el cursor y el «0» en tono suave
+                    // bastan para ver dónde se teclea.
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: false,
+                      // Un poco a la derecha: el cursor va delante, sin taparlo.
+                      hint: Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Text(
+                          '0',
+                          style: style?.copyWith(color: scheme.outline),
+                        ),
                       ),
+                      contentPadding: EdgeInsets.zero,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
                     ),
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
+            ],
+          );
+        }),
       ),
     );
   }
@@ -1410,7 +1434,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      'Irá a ${guessed.name} ✦',
+                      'Irá a ${guessed.name} · sugerida',
                       semanticsLabel:
                           'Irá a ${guessed.name}, sugerida por Pisto',
                       maxLines: 1,

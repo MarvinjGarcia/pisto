@@ -75,7 +75,7 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
   String _message(Object error) => switch (error) {
     ApiException(:final message) => message,
     FormatException(:final message) => message,
-    _ => 'No pudimos procesar el respaldo. Intenta nuevamente.',
+    _ => 'No pudimos procesar el respaldo. Inténtalo de nuevo.',
   };
 
   /// El nombre que tenía el espacio. Si ya hay uno que se llama igual, se dice que
@@ -219,8 +219,7 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
         _busy = null;
         if (outcomeUnknown(error)) {
           _unsure = true;
-          _error =
-              'No llegó la respuesta. Vuelve a intentarlo: no se duplica nada.';
+          _error = 'No llegó la respuesta. Si lo intentas de nuevo, no se duplica nada.';
         } else {
           _error = _message(error);
         }
@@ -482,7 +481,7 @@ class _ImportBackupScreenState extends State<ImportBackupScreen> {
       _ => ('Crear espacio', _create),
     };
     final hint = busy == _Step.reading
-        ? 'Se está leyendo el archivo. Todavía no se guarda nada.'
+        ? 'Se está leyendo el archivo. Aún no se guarda nada.'
         : busy == _Step.creating
         ? 'Creando el espacio…'
         : preview != null && !existing
@@ -552,7 +551,7 @@ class _Start extends StatelessWidget {
       ),
       BackupFact(
         icon: LucideIcons.layers,
-        text: 'Va a un espacio nuevo: los que ya tienes no se tocan.',
+        text: 'Va a un espacio nuevo. Los que ya tienes no se tocan.',
       ),
     ],
   );

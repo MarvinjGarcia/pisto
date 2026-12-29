@@ -239,7 +239,7 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
                         ),
                         Text(
                           row.failed
-                              ? 'No se pudo guardar. Toca para reintentar.'
+                              ? 'No pudimos guardarlo. Toca para reintentar.'
                               : row.decided
                               ? '${info.label} · ${paletteName(row.color)} · ${row.category.kind == 'income' ? 'ingreso' : 'gasto'}'
                               : 'Toca para elegir icono y color',
@@ -292,7 +292,7 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'Todas tus categorías ya tienen icono. Puedes cambiar cualquiera desde la lista.',
+                      'Todas tus categorías ya tienen icono.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyLarge,
                     ),
@@ -307,7 +307,7 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
                           Padding(
                             padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                             child: Text(
-                              'Estas categorías tienen el icono genérico. Te proponemos uno según su nombre: revisa, cambia lo que quieras y aplica. Nada se guarda hasta que aplicas.',
+                              'Estas categorías tienen el icono genérico. Les proponemos uno según su nombre. Cambia lo que quieras. Nada se guarda hasta que aplicas.',
                               style: theme.textTheme.bodyMedium,
                             ),
                           ),
@@ -333,7 +333,7 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
                             Padding(
                               padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
                               child: Text(
-                                'No reconocimos estos nombres: elige un icono o déjalos como están.',
+                                'No reconocimos estos nombres. Elige un icono o déjalos como están.',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),

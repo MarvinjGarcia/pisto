@@ -241,7 +241,7 @@ class _Tile extends StatelessWidget {
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
-                              LucideIcons.sparkles,
+                              LucideIcons.lightbulb,
                               size: 11,
                               color: scheme.onPrimary,
                             ),

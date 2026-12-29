@@ -234,7 +234,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
             child: Text(
-              'Las estadísticas cuentan los días con tu zona horaria. Los movimientos conservan la hora con que los anotaste.',
+              'Las estadísticas cuentan los días con tu zona horaria.',
               style: theme.textTheme.bodySmall?.copyWith(color: muted),
             ),
           ),

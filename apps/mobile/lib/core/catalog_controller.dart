@@ -23,7 +23,7 @@ class CatalogController<T> extends ChangeNotifier {
 
   static String _text(Object cause) => cause is ApiException
       ? cause.message
-      : 'No pudimos completar la operación. Inténtalo de nuevo.';
+      : 'No pudimos hacerlo. Inténtalo de nuevo.';
 
   Future<void> load() async {
     if (_disposed) return;

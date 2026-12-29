@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -15,6 +13,8 @@ import 'package:money_manager/features/workspaces/finance_repository.dart';
 import 'package:money_manager/features/workspaces/more_screen.dart';
 import 'package:money_manager/features/workspaces/more_tiles.dart';
 import 'package:money_manager/core/widgets/pressable.dart';
+
+import 'capture_helpers.dart';
 
 Account _account(String id, String color, {bool archived = false}) => Account(
   id: id,
@@ -498,15 +498,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // `--dart-define=MORE_CAPTURES=<carpeta>` guarda imágenes para mirarlas.
-  const captures = String.fromEnvironment('MORE_CAPTURES');
+  // `--dart-define=PISTO_CAPTURES=<carpeta>` guarda imágenes para mirarlas.
   for (final (name, brightness, size, scale, notices) in [
     ('claro', Brightness.light, const Size(390, 760), 1.0, 3),
     ('oscuro', Brightness.dark, const Size(390, 760), 1.0, 3),
     ('chico', Brightness.light, const Size(320, 760), 1.0, 0),
     ('grande', Brightness.light, const Size(360, 1180), 2.0, 3),
   ]) {
-    testWidgets('capture $name', skip: captures.isEmpty, (tester) async {
+    testWidgets('capture $name', skip: captureFolder.isEmpty, (tester) async {
       await tester.runAsync(() => loadFonts(icons: true));
       final key = GlobalKey();
       await render(
@@ -517,15 +516,7 @@ void main() {
         brightness: brightness,
         capture: key,
       );
-      await tester.runAsync(() async {
-        final image =
-            await (key.currentContext!.findRenderObject()!
-                    as RenderRepaintBoundary)
-                .toImage(pixelRatio: 2);
-        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        await File('$captures/mas-$name.png')
-            .writeAsBytes(bytes!.buffer.asUint8List());
-      });
+      await saveCapture(tester, find.byKey(key), 'mas/$name', pixelRatio: 2);
     });
   }
 

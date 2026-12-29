@@ -232,7 +232,7 @@ class CategoryNotesList extends StatelessWidget {
     final theme = Theme.of(context);
     if (!notes.hasDetail) {
       return Text(
-        'Todavía no hay detalles en las notas de esta categoría. Anota uno corto al registrar un movimiento (por ejemplo «Netflix») y aquí verás cuánto va a cada uno.',
+        'Aún no hay detalles en las notas de esta categoría. Anota uno corto al registrar, como «Netflix», y aquí verás cuánto va a cada uno.',
         style: theme.textTheme.bodyMedium?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
         ),

@@ -417,7 +417,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
           child: Text(
             archived.isEmpty
                 ? 'No tienes categorías de ${_kind == 'income' ? 'ingresos' : 'gastos'}.'
-                : 'No tienes ninguna en uso: están archivadas.',
+                : 'Las que tienes están archivadas.',
           ),
         ),
       if (used.isNotEmpty || none.isNotEmpty) ...[

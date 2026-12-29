@@ -123,7 +123,7 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
           padding: EdgeInsets.fromLTRB(20, 20, 20, 0),
           child: ScreenTitle(
             'Junta pisto',
-            subtitle: 'Contrarreloj: junta todo lo que puedas',
+            subtitle: 'Junta todo lo que puedas contra el reloj',
           ),
         ),
         if (widget.warmup case final warmup?)
@@ -196,7 +196,7 @@ class _JuntaPistoScreenState extends State<JuntaPistoScreen> {
                   ),
                   _Rule(
                     mark: const JuntaItemMark(JuntaItemKind.receipt),
-                    label: 'Factura: resta y corta la racha',
+                    label: 'La factura resta y corta la racha',
                     value: '−${_money(-JuntaPistoModel.receiptValue)}',
                     negative: true,
                   ),

@@ -40,7 +40,7 @@ class DeviceBackupFiles implements BackupFiles {
     if (file == null) return null;
     final name = file.name.toLowerCase();
     if (!name.endsWith('.mmbackup') && !name.endsWith('.pisto.json')) {
-      throw const FormatException('Selecciona un .mmbackup o .pisto.json.');
+      throw const FormatException('Elige un .mmbackup o un .pisto.json.');
     }
     final size = file.lengthSync() ?? await file.length();
     if (size != null && size > maxBackupBytes) {

@@ -376,12 +376,6 @@ void main() {
     await openPicker(tester);
     expect(find.byKey(accountPickerSheetKey), findsOneWidget);
     expect(
-      find.text(
-        'El icono y el color dependen del tipo configurado en cada cuenta.',
-      ),
-      findsOneWidget,
-    );
-    expect(
       find.descendant(
         of: find.byKey(accountPickerSheetKey),
         matching: find.text('Efectivo · HNL'),

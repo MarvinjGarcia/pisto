@@ -407,8 +407,6 @@ void main() {
       }
       expect(timezoneCatalog.first.id, 'America/Tegucigalpa');
       expect(timezoneCatalog.first.city, 'Tegucigalpa');
-      expect(timezonePlace('America/Argentina/Buenos_Aires'), 'Argentina');
-      expect(timezonePlace('Mars/Olympus'), 'Mars/Olympus');
     });
   });
 
@@ -680,7 +678,7 @@ void main() {
           findsNothing,
           reason: 'la guardada sale de la lista',
         );
-        expect(find.textContaining('No se pudo guardar'), findsOneWidget);
+        expect(find.textContaining('No pudimos guardarlo'), findsOneWidget);
         expect(find.byType(CategoryOrganizerScreen), findsOneWidget);
         repository.failing.clear();
         await tester.tap(find.text('Aplicar 1 cambio'));

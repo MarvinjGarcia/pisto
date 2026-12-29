@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:money_manager/app.dart';
+import 'package:money_manager/core/api/server_warmup.dart';
 import 'package:money_manager/core/auth/session_controller.dart';
 import 'package:money_manager/core/brand/boot_curtain.dart';
 import 'package:money_manager/core/brand/pisto_loading.dart';
 import 'package:money_manager/core/motion/flight.dart';
 import 'package:money_manager/core/theme/pisto_theme.dart';
 import 'package:money_manager/core/theme/theme_controller.dart';
+import 'package:money_manager/core/widgets/waking.dart';
 import 'package:money_manager/features/auth/login_screen.dart';
 import 'package:money_manager/features/workspaces/workspace_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -147,6 +153,130 @@ void main() {
       expect(gone.top, closeTo(rest.top - 260, .01));
       expect(gone.width, rest.width);
       expect(opacity(tester), 0);
+    });
+  });
+
+  group('opening with the server asleep', () {
+    late Completer<http.Response> answer;
+    late ServerWarmup warmup;
+    final curtain = find.byType(BootCurtain);
+    Finder inCurtain(String text) =>
+        find.descendant(of: curtain, matching: find.text(text));
+
+    /// Abre la app con un servidor que no contesta hasta [answer].
+    Future<void> open(WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      BootCurtain.enabled = true;
+      BootCurtain.reset();
+      PistoBrandIntro.resetEntry();
+      final original = ServerWarmup.instance;
+      answer = Completer<http.Response>();
+      warmup = ServerWarmup.instance = ServerWarmup(
+        transport: MockClient((_) => answer.future),
+      );
+      // Un día sin temporada: su saludo no es de estas pruebas.
+      DateTime plain() => DateTime(2026, 11, 3, 10);
+      final auth = FakeAuth('user');
+      final session = SessionController(auth);
+      final theme = ThemeController(persist: false, clock: plain);
+      addTearDown(() async {
+        BootCurtain.enabled = false;
+        BootCurtain.reset();
+        PistoBrandIntro.resetEntry();
+        ServerWarmup.instance = original;
+        warmup.dispose();
+        session.dispose();
+        theme.dispose();
+        await auth.events.close();
+      });
+      warmup.start('https://example.test');
+      await tester.pumpWidget(
+        MoneyManagerApp(
+          session: session,
+          repository: FakeFinance(),
+          theme: theme,
+          clock: plain,
+        ),
+      );
+    }
+
+    testWidgets('the curtain stays and tells the wait', (tester) async {
+      await open(tester);
+      // La entrada de la marca termina y el servidor no ha contestado: la
+      // cortina no se abre ni un momento.
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(warmup.sleeping, isTrue);
+      expect(curtain, findsOneWidget);
+      expect(BootCurtain.holding.value, isTrue, reason: 'Inicio aún no entra');
+      expect(inCurtain('Jugar mientras'), findsNothing, reason: 'aún es corta');
+
+      // Detenida un rato, cuenta la espera en grande y deja jugar.
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(inCurtain(WakingText.asleep), findsOneWidget);
+      expect(inCurtain('Jugar mientras').hitTestable(), findsOneWidget);
+      expect(inCurtain('Ver lo guardado').hitTestable(), findsOneWidget);
+
+      // Contesta: lo celebra y se abre sobre Inicio, como en cualquier arranque.
+      answer.complete(http.Response('{}', 200));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(inCurtain('¡Listo!'), findsOneWidget);
+      expect(curtain, findsOneWidget);
+      await tester.pump(BootCurtain.cheer);
+      await tester.pump(BootCurtain.exitDuration ~/ 2);
+      expect(curtain, findsOneWidget);
+      expect(BootCurtain.holding.value, isFalse, reason: 'Inicio ya entra');
+      await tester.pumpAndSettle();
+      expect(curtain, findsNothing);
+      expect(find.text('Tienes en total'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a server that answers soon opens as always', (tester) async {
+      await open(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      answer.complete(http.Response('{}', 200));
+      // Sale cuando termina la entrada, sin haber contado ninguna espera.
+      var told = false;
+      for (var i = 0; i < 40 && curtain.evaluate().isNotEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        told |= find.text(WakingText.asleep).evaluate().isNotEmpty;
+        told |= find.text('¡Listo!').evaluate().isNotEmpty;
+      }
+      await tester.pumpAndSettle();
+      expect(curtain, findsNothing);
+      expect(told, isFalse);
+      expect(find.text('Tienes en total'), findsOneWidget);
+    });
+
+    testWidgets('with reduced motion the loading screen stays in place', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await open(tester);
+      // Inicio no se asoma antes de la espera: sigue la pantalla de carga.
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (find.byType(WorkspaceShell).evaluate().isEmpty) continue;
+        expect(curtain, findsOneWidget, reason: 'a los ${(i + 1) * 100} ms');
+      }
+      expect(inCurtain(WakingText.asleep), findsOneWidget);
+      expect(inCurtain('Jugar mientras').hitTestable(), findsOneWidget);
+      answer.complete(http.Response('{}', 200));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(curtain, findsNothing);
+      expect(find.text('Tienes en total'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

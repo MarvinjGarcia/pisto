@@ -1,10 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -19,6 +16,8 @@ import 'statistics_test.dart' show FakeStatistics, emptyNotes;
 import 'widget_test.dart' show FakeAuth;
 
 import 'package:money_manager/core/widgets/pisto_loader.dart';
+
+import 'capture_helpers.dart';
 
 CategoryTotal food({String amount = '70000', int count = 11}) => CategoryTotal({
   'currency': 'HNL',
@@ -123,23 +122,9 @@ void main() {
         : await tester.pump(const Duration(milliseconds: 500));
   }
 
-  /// Con `--dart-define=NOTES_CAPTURES=<carpeta>` guarda la imagen para
-  /// revisarla; sin él no hace nada.
-  Future<void> capture(WidgetTester tester, String name) async {
-    const directory = String.fromEnvironment('NOTES_CAPTURES');
-    if (directory.isEmpty) return;
-    await tester.runAsync(() async {
-      final boundary = tester.renderObject<RenderRepaintBoundary>(
-        find.byKey(canvas),
-      );
-      final image = await boundary.toImage();
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      await Directory(directory).create(recursive: true);
-      await File('$directory/$name.png')
-          .writeAsBytes(bytes!.buffer.asUint8List());
-      image.dispose();
-    });
-  }
+  /// Con `--dart-define=PISTO_CAPTURES=<carpeta>` guarda la imagen para mirarla.
+  Future<void> capture(WidgetTester tester, String name) =>
+      saveCapture(tester, find.byKey(canvas), 'notas-de-categoria/$name');
 
   group('model', () {
     test('reads exact amounts and tells whether there is any detail', () {
@@ -272,7 +257,7 @@ void main() {
     testWidgets('an empty category explains itself', (tester) async {
       await open(tester, onOpenMovements: () {});
       await capture(tester, 'light-empty');
-      expect(find.textContaining('Todavía no hay detalles'), findsOneWidget);
+      expect(find.textContaining('Aún no hay detalles'), findsOneWidget);
     });
 
     testWidgets('closing it before the answer arrives is harmless', (

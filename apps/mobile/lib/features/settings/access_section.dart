@@ -58,7 +58,7 @@ class _AccessSectionState extends State<AccessSection> {
     String result;
     try {
       await widget.auth.signOutOthers();
-      result = 'Listo: tu cuenta solo sigue abierta aquí.';
+      result = 'Tu cuenta ya solo está abierta en este teléfono.';
     } catch (_) {
       result =
           'No pudimos cerrar las otras sesiones. Revisa tu conexión e '

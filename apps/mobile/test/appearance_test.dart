@@ -190,9 +190,10 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('it is said once that it stays on this phone', (tester) async {
+  testWidgets('the icon note shows only where the icon changes', (
+    tester,
+  ) async {
     await render(tester);
-    expect(find.textContaining('Se guarda'), findsOneWidget);
     expect(find.textContaining('El icono de Pisto'), findsOneWidget);
     // En iPhone el icono no cambia: no se promete.
     await render(tester, platform: TargetPlatform.iOS);
