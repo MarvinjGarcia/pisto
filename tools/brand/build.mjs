@@ -3,7 +3,9 @@
 //     recuadro exacto (Dart y TypeScript);
 //   - copia, byte a byte, los iconos de Android (capas adaptativas, iconos heredados) y los
 //     favicons de la web que el kit ya trae listos;
-//   - deriva del isotipo monocromo las dos marcas de la pantalla de arranque (claro y oscuro).
+//   - deriva del isotipo monocromo las dos marcas de la pantalla de arranque (claro y oscuro);
+//   - lleva la firma de quien hizo la app (marvs, en design/brand/marvs) tal cual a la web y
+//     a la app móvil (el nombre suelto, en la app, como trazo).
 // Para adoptar un kit nuevo: copiarlo a design/brand/vN y cambiar KIT aquí.
 //   node tools/brand/build.mjs           escribe los archivos
 //   node tools/brand/build.mjs --check   falla si no están al día
@@ -132,8 +134,57 @@ ${Object.entries(seasonLayers)
 }
 `;
 
+// ---------------------------------------------------------------- la firma de marvs
+const MARVS = 'design/brand/marvs';
+/** Los trazos de un SVG en uno solo, con los `translate` y `scale` de sus grupos ya aplicados. */
+function flatten(file) {
+  const svg = readFileSync(new URL(`${MARVS}/${file}`, root), 'utf8');
+  const stack = [[1, 0, 0]]; // escala, x, y
+  const within = (tag) => {
+    const [scale, x, y] = stack.at(-1);
+    const transform = /transform="([^"]*)"/.exec(tag)?.[1] ?? '';
+    if (transform.replace(/translate\([^)]*\)|scale\([^)]*\)|\s/g, '')) throw new Error(`${file}: transformación no admitida.`);
+    const [dx = 0, dy = 0] = (/translate\(([^)]*)\)/.exec(transform)?.[1] ?? '').split(/[\s,]+/).filter(Boolean).map(Number);
+    const factor = Number(/scale\(([^)]*)\)/.exec(transform)?.[1] ?? 1);
+    return [scale * factor, x + dx * scale, y + dy * scale];
+  };
+  const out = [];
+  for (const [tag] of svg.matchAll(/<\/?g\b[^>]*>|<path\b[^>]*>/g)) {
+    if (tag === '</g>') stack.pop();
+    else if (tag.startsWith('<g')) stack.push(within(tag));
+    else {
+      const [scale, dx, dy] = within(tag);
+      const d = /\sd="([^"]+)"/.exec(tag)[1];
+      if (/[^MLHVCQZ0-9.,\s-]/.test(d)) throw new Error(`${file}: el trazo usa comandos que el lector no admite.`);
+      const at = (v, offset) => String(Math.round((v * scale + offset) * 10) / 10);
+      let [px, py] = [0, 0];
+      for (const [, command, rest] of d.matchAll(/([MLHVCQZ])([^MLHVCQZ]*)/g)) {
+        const n = (rest.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+        if (command === 'Z') {
+          out.push('Z');
+          continue;
+        }
+        // H y V pasan a L: el lector de la app solo conoce puntos completos.
+        const points = command === 'H' ? n.flatMap((x) => [x, py]) : command === 'V' ? n.flatMap((y) => [px, y]) : n;
+        [px, py] = points.slice(-2);
+        out.push(command === 'H' || command === 'V' ? 'L' : command, ...points.map((v, i) => at(v, i % 2 ? dy : dx)));
+      }
+    }
+  }
+  const [width, height] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg).slice(1).map(Number);
+  return { d: out.join(' '), width, height };
+}
+const signature = flatten('marvs-nombre-claro.svg');
+const marvsDart = `// GENERADO por tools/brand/build.mjs desde ${MARVS}. No editar a mano.
+// La firma de quien hizo la app, con el lienzo de su SVG original (relleno par-impar).
+
+const marvsWidth = ${signature.width}.0, marvsHeight = ${signature.height}.0;
+const marvsPathData = '${signature.d}';
+`;
+
 const outputs = [
   ['apps/mobile/lib/core/brand/brand_paths.g.dart', dart],
+  ['apps/mobile/lib/core/brand/marvs_paths.g.dart', marvsDart],
   ['apps/web/src/assets/brand.generated.ts', ts],
   ['apps/web/src/assets/brandSeasons.generated.ts', seasonsTs],
 ];
@@ -156,6 +207,11 @@ const copies = [
 ];
 const kitFile = (name) => readFileSync(new URL(`${KIT}/${name}`, root));
 const files = copies.map(([from, to]) => [to, kitFile(from)]);
+const marvs = (name) => readFileSync(new URL(`${MARVS}/marvs-${name}`, root));
+for (const ground of ['claro', 'oscuro']) {
+  for (const name of ['nombre', 'principal']) files.push([`apps/web/public/marvs/${name}-${ground}.svg`, marvs(`${name}-${ground}.svg`)]);
+  files.push([`apps/mobile/assets/marvs/principal-${ground}.png`, marvs(`principal-${ground}.png`)]);
+}
 const tokens = JSON.parse(readFileSync(new URL('design/tokens.json', root), 'utf8'));
 
 // Iconos de temporada del launcher: la misma familia con el sufijo de la temporada

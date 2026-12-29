@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'brand_paths.g.dart';
 import 'brand_seasons.g.dart';
 
-/// Convierte datos de trazo SVG con comandos absolutos M, L, Q y Z (los que usa
+/// Convierte datos de trazo SVG con comandos absolutos M, L, Q, C y Z (los que usa
 /// el kit de marca) en un [Path]. Es deliberadamente estrecho: si el kit cambia a
 /// otros comandos, `tools/brand/build.mjs` lo rechaza antes de llegar aquí.
 Path parseBrandPath(String data) {
@@ -26,6 +26,9 @@ Path parseBrandPath(String data) {
       case 'Q':
         final cx = next(), cy = next(), x = next(), y = next();
         path.quadraticBezierTo(cx, cy, x, y);
+      case 'C':
+        final ax = next(), ay = next(), bx = next(), by = next();
+        path.cubicTo(ax, ay, bx, by, next(), next());
       case 'Z':
         path.close();
       default:

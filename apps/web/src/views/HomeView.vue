@@ -9,11 +9,10 @@ import PistoLogo from '../components/PistoLogo.vue'
 import AccountsShot from '../components/landing/AccountsShot.vue'
 import BiteCoin from '../components/landing/BiteCoin.vue'
 import CategoryStrip from '../components/landing/CategoryStrip.vue'
-import HeroArt from '../components/landing/HeroArt.vue'
+import HeroPhone from '../components/landing/HeroPhone.vue'
 import MovementsShot from '../components/landing/MovementsShot.vue'
 import NoticesShot from '../components/landing/NoticesShot.vue'
 import StatsShot from '../components/landing/StatsShot.vue'
-import CardPattern from '../components/wallet/CardPattern.vue'
 
 const auth = useAuthStore()
 const extras = [
@@ -56,10 +55,10 @@ const extras = [
         </p>
       </div>
 
-      <HeroArt />
+      <HeroPhone />
     </section>
 
-    <section class="strip" aria-labelledby="strip-title">
+    <section class="strip is-sand" aria-labelledby="strip-title">
       <h2 id="strip-title" class="strip-title">
         Ponle icono y color a tus categorías
         <span class="muted">
@@ -70,8 +69,7 @@ const extras = [
       <CategoryStrip />
     </section>
 
-    <section class="feature is-green" aria-labelledby="feature-1">
-      <CardPattern design="topo" />
+    <section class="feature" aria-labelledby="feature-1">
       <div class="feature-copy">
         <h2 id="feature-1">Anota el gasto antes de guardar el vuelto</h2>
         <p>
@@ -87,7 +85,7 @@ const extras = [
       <div class="feature-art"><MovementsShot /></div>
     </section>
 
-    <section class="feature is-flip is-amber" aria-labelledby="feature-2">
+    <section class="feature is-flip is-sand" aria-labelledby="feature-2">
       <div class="feature-copy">
         <h2 id="feature-2">Las compras con tarjeta llegan solas</h2>
         <p>
@@ -120,8 +118,7 @@ const extras = [
       <div class="feature-art"><AccountsShot /></div>
     </section>
 
-    <section class="feature is-flip is-blue" aria-labelledby="feature-4">
-      <CardPattern design="rings" />
+    <section class="feature is-flip is-sand" aria-labelledby="feature-4">
       <div class="feature-copy">
         <h2 id="feature-4">Mira si vas gastando más que el mes pasado</h2>
         <p>

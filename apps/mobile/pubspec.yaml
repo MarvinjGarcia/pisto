@@ -75,6 +75,8 @@ flutter:
     - assets/mascots/bony/
     - assets/mascots/barrito/
     - assets/mascots/guara/
+    # La firma completa de quien hizo la app (la copia tools/brand/build.mjs).
+    - assets/marvs/
 
   # Gabarito (SIL Open Font License, assets/fonts/OFL.txt), incluida en la app:
   # nunca se descarga en ejecución.

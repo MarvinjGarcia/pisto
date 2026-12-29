@@ -470,6 +470,20 @@ describe('menú de la cuenta', () => {
     expect(wrapper!.get('[data-testid="page"]').text()).toBe('Respaldo')
     expect(wrapper!.find('.boot').exists()).toBe(false)
   })
+  it('signs the loading screen, and only that one', async () => {
+    let answer!: (data: ReturnType<typeof identity>) => void
+    await mountLayout('/dashboard', new Promise((resolve) => (answer = resolve)) as never)
+    // Al cargar, solo el nombre: la firma completa es para los créditos.
+    const sign = wrapper!.get('.boot .marvs-signature img')
+    expect(sign.attributes()).toMatchObject({
+      alt: 'marvs software',
+      src: '/marvs/nombre-claro.svg',
+    })
+    answer(identity())
+    await flushPromises()
+    expect(wrapper!.find('[data-testid="page"]').exists()).toBe(true)
+    expect(wrapper!.find('.marvs-signature').exists()).toBe(false)
+  })
 
   it('keeps what it shows if the quiet profile refresh fails', async () => {
     await mountLayout()

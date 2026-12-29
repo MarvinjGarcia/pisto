@@ -24,6 +24,7 @@ import CommandPalette, { type PaletteItem } from '../components/layout/CommandPa
 import MoreSheet from '../components/layout/MoreSheet.vue'
 import UserMenu from '../components/layout/UserMenu.vue'
 import MovementSheet from '../components/MovementSheet.vue'
+import MarvsSignature from '../components/MarvsSignature.vue'
 import PistoLogo from '../components/PistoLogo.vue'
 import { inboxLink, linksFor } from './navigation'
 import { themes } from '../assets/themes.generated'
@@ -331,6 +332,7 @@ const page = computed(() => route.matched[route.matched.length - 1]?.path ?? rou
       <small>{{ slowConnection ? 'Puede tardar un minuto' : '' }}</small>
     </p>
     <span class="wait-bar" aria-hidden="true" />
+    <MarvsSignature />
   </div>
   <div v-else-if="error" class="boot" role="alert">
     <PistoLogo />

@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { total, wallet } from '../components/landing/sample'
 import { categoryIconCatalog } from '../lib/categoryIcons'
 import { categoryPalette } from '../lib/categoryPalette'
+import { useThemeStore } from '../stores/theme'
 import HomeView from '../views/HomeView.vue'
 
 const state = reactive({ signedIn: false })
@@ -50,84 +51,67 @@ describe('Landing', () => {
     expect(wrapper!.text()).toContain('Cuánto tienes y dónde lo tienes')
   })
 
-  it('gives every section its own ground, never the same as the one above', async () => {
+  it('alternates white and sand, so each section is told apart from the one above', async () => {
     await mountHome()
-    const grounds = wrapper!.findAll('.landing > *').map((section) => {
-      const names = section.classes()
-      return names.find((name) => name.startsWith('is-') && name !== 'is-flip') ?? names[0]
-    })
-    expect(grounds).toEqual([
-      'hero',
-      'strip',
-      'is-green',
-      'is-amber',
-      'feature',
-      'is-blue',
-      'extras',
-      'closing',
-      'landing-foot',
+    const sections = wrapper!.findAll('.landing > *:not(.hero, .closing, .landing-foot)')
+    expect(sections.map((section) => section.classes('is-sand'))).toEqual([
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
     ])
   })
 
-  it('shows today’s wallet with made-up data that adds up', async () => {
-    await mountHome()
-    const mock = wrapper!.get('.mock')
-    expect(mock.get('.balance-figure').attributes('aria-label')).toBe('Saldo total L 24,380.50')
-    expect(mock.get('.month-pill').text()).toContain('Te quedan L 9,900.00 de ')
-    expect(mock.findAll('.card-name').map((n) => n.text())).toEqual([
-      'Tarjeta',
-      'Banco',
-      'Efectivo',
-    ])
-    expect(mock.get('.is-front').text()).toContain('3,240')
-    expect(mock.findAll('.movement-row')).toHaveLength(2)
+  it('adds up in every sample, the phone included', () => {
     const sum = [...wallet].reduce((all, account) => all + BigInt(account.balance_minor), 0n)
     expect(sum).toBe(total)
   })
 
-  it('shows the entry sheet already filled when there is no movement', async () => {
-    await mountHome()
-    const phone = wrapper!.get('.phone')
-    expect(phone.get<HTMLInputElement>('.amount-input').element.value).toBe('45')
-    expect(phone.get('.tile.is-selected').text()).toBe('Café')
-    // Solo las que caben enteras en la pantalla del teléfono.
-    expect(phone.findAll('.mini-card')).toHaveLength(2)
-    expect(phone.get('.mini-card.is-selected').text()).toContain('Quedan L 3,195.00')
+  it('shows the real app in the phone, in the mode of the page', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+    try {
+      await mountHome()
+      // Sin movimiento, solo el final: el café ya está anotado y no se baja nada más.
+      const images = () => wrapper!.findAll('.phone img').map((image) => image.attributes('src'))
+      expect(images()).toEqual([expect.stringContaining('saved-light')])
+      useThemeStore().dark = true
+      await flushPromises()
+      expect(images()).toEqual([expect.stringContaining('saved-dark')])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
-  it('writes down a coffee in four taps and drops it on its card', async () => {
+  it('writes down a coffee once and ends on the wallet that counts it', async () => {
     vi.useFakeTimers()
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width') }))
     try {
       await mountHome()
       const phone = wrapper!.get('.phone')
-      const amount = phone.get<HTMLInputElement>('.amount-input').element
-      expect(amount.value).toBe('')
-      expect(phone.find('.tile.is-selected').exists()).toBe(false)
-      await vi.advanceTimersByTimeAsync(1800)
-      expect(amount.value).toBe('4')
-      await vi.advanceTimersByTimeAsync(400)
-      expect(amount.value).toBe('45')
-      await vi.advanceTimersByTimeAsync(800)
-      expect(phone.get('.tile.is-selected').text()).toBe('Café')
-      expect(wrapper!.find('.wallet-landing').exists()).toBe(false)
-      await vi.advanceTimersByTimeAsync(1000)
-      expect(phone.get('.btn-primary').classes()).toContain('is-tapped')
-      const mock = wrapper!.get('.mock')
-      expect(mock.get('.is-front .wallet-landing').text()).toBe('−L 45.00')
-      expect(mock.get('.is-front').text()).toContain('3,195')
-      expect(mock.get('.movement-row').text()).toContain('Café')
-      // Entra uno y sale otro: la portada no cambia de alto.
-      expect(mock.findAll('.movement-row')).toHaveLength(2)
+      const screen = () => phone.get('.phone-screen > img').attributes('src')
+      const sheet = phone.get('.phone-sheet')
+      expect(screen()).toContain('wallet-light')
+      expect(sheet.classes()).not.toContain('is-up')
+      await vi.advanceTimersByTimeAsync(1200)
+      expect(phone.find('.phone-tap').exists()).toBe(true)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(sheet.classes()).toContain('is-up')
+      expect(sheet.get('img').attributes('src')).toContain('entry-light')
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(sheet.get('img').attributes('src')).toContain('coffee-light')
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(sheet.classes()).not.toContain('is-up')
+      expect(screen()).toContain('saved-light')
+      expect(phone.find('.phone-tap').exists()).toBe(false)
     } finally {
-      vi.unstubAllGlobals()
       vi.useRealTimers()
     }
   })
 
   it('keeps every sample out of reach of the keyboard and of assistive technology', async () => {
     await mountHome()
-    const selectors = ['.mock', '.phone', '.feature .shot', '.strip-list', '.hero-scribble']
+    const selectors = ['.phone', '.feature .shot', '.strip-list']
     for (const selector of [...selectors, '.bite-coin']) {
       const nodes = wrapper!.findAll(selector)
       const hidden = nodes.filter((node) => node.element.closest('[aria-hidden="true"]'))
@@ -138,7 +122,7 @@ describe('Landing', () => {
       })
     }
     expect(wrapper!.findAll('.feature .shot')).toHaveLength(4)
-    for (const sample of wrapper!.findAll('.mock, .phone, .shot'))
+    for (const sample of wrapper!.findAll('.phone, .shot'))
       expect(sample.attributes('inert')).toBeDefined()
     // Fuera de las muestras solo quedan los enlaces de la página.
     expect(wrapper!.findAll('button').every((b) => !!b.element.closest('[inert]'))).toBe(true)

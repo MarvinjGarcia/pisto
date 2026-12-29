@@ -156,7 +156,12 @@ void main() {
       final bounds = word.getBounds();
       expect(bounds.width, greaterThan(10));
       expect(word.fillType, PathFillType.evenOdd);
-      expect(() => parseBrandPath('M0 0C1 1 2 2 3 3'), throwsFormatException);
+      // Las curvas C son de la firma de marvs; lo demás se sigue rechazando.
+      expect(
+        parseBrandPath('M0 0C0 10 10 10 10 0Z').contains(const Offset(5, 5)),
+        isTrue,
+      );
+      expect(() => parseBrandPath('M0 0A1 1 0 0 0 3 3'), throwsFormatException);
     });
 
     testWidgets('the wordmark keeps the proportion of the kit and says Pisto', (
