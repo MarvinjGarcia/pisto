@@ -309,8 +309,12 @@ void main() {
           query['to'],
           DateTime(now.year, now.month, now.day + 1).toUtc().toIso8601String(),
         );
-        // Un rango es un filtro, no dos.
-        expect(filterLabel(tester, 'fecha'), '30 días');
+        // Un rango es un filtro, no dos. El día 30 es el mismo rango que «Este
+        // mes», y se llama así.
+        expect(
+          filterLabel(tester, 'fecha'),
+          now.day == 30 ? 'Este mes' : '30 días',
+        );
         await tester.tap(clear('fecha'));
         await tester.pumpAndSettle();
         expect(repository.pages.last.containsKey('from'), isFalse);
