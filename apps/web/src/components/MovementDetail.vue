@@ -15,6 +15,7 @@ import { useHideBalances } from '../composables/useHideBalances'
 import type { Account } from '../lib/accounts'
 import { categoryIcon } from '../lib/categoryIcons'
 import { formatDateTime } from '../lib/format'
+import { logoColors, merchantOf, merchantOfCategory } from '../lib/merchants'
 import { formatAmount } from '../lib/money'
 import {
   isBalanceAdjustment,
@@ -30,6 +31,7 @@ import {
 } from '../lib/transactions'
 import type { Category } from '../lib/categories'
 import AccountMark from './AccountMark.vue'
+import MerchantLogo from './MerchantLogo.vue'
 
 /** Lo que se toca en el recibo para ver solo sus movimientos. */
 export type ReceiptFilter = { accountId: string } | { categoryId: string; kind: string }
@@ -67,14 +69,22 @@ const editable = computed(
 )
 const cancelled = computed(() => !!props.movement?.deleted_at)
 const adjustment = computed(() => !!props.movement && isBalanceAdjustment(props.movement))
-const icon = computed(() =>
+/** Lo que no lleva categoría: transferencias, saldos iniciales y ajustes. */
+const symbol = computed(() =>
   props.movement?.kind === 'transfer'
     ? ArrowLeftRight
     : props.movement?.kind === 'opening_balance'
       ? Flag
       : adjustment.value
         ? Scale
-        : categoryIcon(props.category?.icon).component,
+        : null,
+)
+const merchant = computed(() =>
+  symbol.value ? null : (merchantOf(props.movement?.note) ?? merchantOfCategory(props.category)),
+)
+const logo = computed(() => merchant.value?.logo)
+const icon = computed(
+  () => symbol.value ?? categoryIcon(merchant.value?.icon ?? props.category?.icon).component,
 )
 const color = computed(() => props.category?.color ?? undefined)
 
@@ -150,11 +160,18 @@ const spoken = toRef(() =>
     <DialogPortal>
       <DialogOverlay class="overlay" />
       <DialogContent v-if="movement" class="sheet sheet-side receipt">
-        <header class="receipt-head" :style="{ '--dot': color }">
+        <header
+          class="receipt-head"
+          :class="{ merchant: logo }"
+          :style="logo ? logoColors(logo) : { '--dot': color }"
+        >
           <DialogClose class="icon-button receipt-close" aria-label="Cerrar">
             <X :size="20" aria-hidden="true" />
           </DialogClose>
-          <span class="receipt-icon" aria-hidden="true"><component :is="icon" :size="28" /></span>
+          <span class="receipt-icon" aria-hidden="true">
+            <MerchantLogo v-if="merchant && logo" :id="merchant.id" :size="56" />
+            <component :is="icon" v-else :size="28" />
+          </span>
           <p
             class="receipt-amount tabular"
             :class="{

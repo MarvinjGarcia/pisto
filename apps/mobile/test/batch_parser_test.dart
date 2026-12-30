@@ -167,6 +167,34 @@ antier 40 pan
       expect(guess.guess('', kind: 'expense'), isNull);
     });
 
+    test('one kind of fast food stands for another before other food', () {
+      Category of(String id, String name, String icon) => Category(
+        id: id,
+        name: name,
+        kind: 'expense',
+        color: null,
+        icon: icon,
+        archived: false,
+      );
+      // Aunque «Comida» se use más: el pollo y la hamburguesa van con la
+      // pizza; el helado, con el pastel.
+      final guess = CategoryGuess(
+        categories: [
+          food,
+          of('fast', 'Antojos', 'pizza'),
+          of('sweets', 'Gustos', 'cake'),
+        ],
+        history: [past('Sopa', 'food')],
+      );
+      for (final note in ['KFC', 'Burger King', "Wendy's", 'Subway', 'Pizza']) {
+        expect(guess.guess(note, kind: 'expense'), 'fast', reason: note);
+      }
+      for (final note in ['Helado', 'Donas']) {
+        expect(guess.guess(note, kind: 'expense'), 'sweets', reason: note);
+      }
+      expect(guess.guess('almuerzo', kind: 'expense'), 'food');
+    });
+
     test('learns from what is chosen in the batch', () {
       final guess = CategoryGuess(categories: const [food, transport]);
       expect(guess.guess('Don Pancho', kind: 'expense'), isNull);

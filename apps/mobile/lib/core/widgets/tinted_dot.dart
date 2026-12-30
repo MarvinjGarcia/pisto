@@ -21,6 +21,12 @@ class TintedDot extends StatelessWidget {
   /// Fondo del círculo sobre la superficie.
   static Color tint(Color base) => base.withValues(alpha: .18);
 
+  /// El cuadro redondeado de lado [size] con el tinte de [base].
+  static BoxDecoration box(Color base, double size) => BoxDecoration(
+    color: tint(base),
+    borderRadius: BorderRadius.circular(size * .36),
+  );
+
   /// Color de una categoría para barras y porciones de gráfica: el propio en
   /// claro y algo aclarado en oscuro, para que se lea sobre el fondo oscuro.
   static Color accent(Color base, Brightness brightness) => brightness ==
@@ -42,10 +48,7 @@ class TintedDot extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: tint(color),
-        borderRadius: BorderRadius.circular(size * .36),
-      ),
+      decoration: box(color, size),
       // Decorativo: la etiqueta accesible es el nombre de quien lo lleva.
       child: ExcludeSemantics(
         child: icon != null

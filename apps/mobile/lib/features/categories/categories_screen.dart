@@ -17,6 +17,7 @@ import '../../core/widgets/pisto_refresh.dart';
 import '../../core/widgets/row_card.dart';
 import '../../core/widgets/screen_title.dart';
 import '../../core/widgets/title_bar.dart';
+import '../merchants/merchant.dart';
 import '../movements/movement_repository.dart';
 import '../movements/movements_preset.dart';
 import '../statistics/statistics_repository.dart';
@@ -351,7 +352,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         ? const <Category>[]
         : [
             for (final c in all)
-              if (!c.archived && needsPresentation(c) && !_plain.contains(c.id))
+              if (!c.archived &&
+                  needsPresentation(c) &&
+                  merchantOfCategory(c) == null &&
+                  !_plain.contains(c.id))
                 c,
           ];
     final mine = all.where((c) => c.kind == _kind).toList()

@@ -1,0 +1,43 @@
+{
+  "$comment": "Comercios que se reconocen por la nota de un movimiento (ver README.md). Tras editarlo: `npm run merchants`.",
+  "logos": [
+    { "id": "mcdonalds", "name": "McDonald's", "color": "#FBC817", "light": "#B87800", "words": ["mcdonald", "mc donald", "macdonald", "mac donald", "mccafe"] },
+    { "id": "burger-king", "name": "Burger King", "color": "#D62300", "side": 58, "words": ["burger king", "burgerking", "burguer king", "bk$"] },
+    { "id": "kfc", "name": "KFC", "color": "#F40027", "words": ["kfc$", "kentucky fried"] },
+    { "id": "starbucks", "name": "Starbucks", "color": "#006241", "dark": "#3DA67F", "side": 66, "words": ["starbuck"] },
+    { "id": "playstation", "name": "PlayStation", "color": "#0070D1", "words": ["playstation", "play station", "psn$", "ps plus$", "ps4$", "ps5$"] },
+    { "id": "xbox", "name": "Xbox", "color": "#107C10", "words": ["xbox", "game pass$", "gamepass$"] },
+    { "id": "netflix", "name": "Netflix", "color": "#E50914", "words": ["netflix"] },
+    { "id": "spotify", "name": "Spotify", "color": "#1ED760", "words": ["spotify"] },
+    { "id": "uber", "name": "Uber", "color": "#000000", "tint": "#8C8C8C", "dark": "#E8E4DC", "words": ["uber"] },
+    { "id": "hbo-max", "name": "HBO Max", "color": "#000000", "tint": "#8C8C8C", "dark": "#E8E4DC", "words": ["hbo"] },
+    { "id": "disney-plus", "name": "Disney+", "color": "#113CCF", "dark": "#9DB0FF", "side": 66, "words": ["disney"] },
+    { "id": "twitch", "name": "Twitch", "color": "#9146FF", "words": ["twitch"] },
+    { "id": "youtube", "name": "YouTube", "color": "#FF0000", "words": ["youtube", "you tube"] },
+    { "id": "amazon", "name": "Amazon", "color": "#FF9900", "words": ["amazon", "amzn", "prime video", "primevideo", "prime$"] },
+    { "id": "steam", "name": "Steam", "color": "#000000", "tint": "#8C8C8C", "dark": "#E8E4DC", "words": ["steam$", "steamgames", "steampowered"] },
+    { "id": "chatgpt", "name": "ChatGPT", "color": "#000000", "tint": "#8C8C8C", "dark": "#E8E4DC", "words": ["chatgpt", "chat gpt", "openai"] },
+    { "id": "claude", "name": "Claude", "color": "#D97757", "words": ["claude$", "anthropic"] }
+  ],
+  "icons": [
+    { "id": "wendys", "name": "Wendy's", "icon": "hamburger", "words": ["wendys$", "wendy s$"] },
+    { "id": "pizza-hut", "name": "Pizza Hut", "icon": "pizza", "words": ["pizza hut", "pizzahut"] },
+    { "id": "dominos", "name": "Domino's", "icon": "pizza", "words": ["dominos$", "domino s$", "domino pizza"] },
+    { "id": "little-caesars", "name": "Little Caesars", "icon": "pizza", "words": ["little caesar", "little cesar"] },
+    { "id": "popeyes", "name": "Popeyes", "icon": "drumstick", "words": ["popeyes$", "popeye s$"] },
+    { "id": "subway", "name": "Subway", "icon": "sandwich", "words": ["subway$"] },
+    { "id": "dunkin", "name": "Dunkin'", "icon": "donut", "words": ["dunkin"] },
+    { "id": "papa-johns", "name": "Papa John's", "icon": "pizza", "words": ["papa johns$", "papa john s$", "papa jhons$", "papajohns"] },
+    { "id": "churchs", "name": "Church's Chicken", "icon": "drumstick", "words": ["churchs$", "church s$", "churches$"] },
+    { "id": "shein", "name": "Shein", "icon": "shirt", "words": ["shein$"] }
+  ],
+  "common": [
+    { "id": "pizza", "name": "Pizza", "icon": "pizza", "words": ["pizza"] },
+    { "id": "pollo", "name": "Pollo", "icon": "drumstick", "words": ["pollo", "alitas$"] },
+    { "id": "hamburguesa", "name": "Hamburguesa", "icon": "hamburger", "words": ["hamburguesa", "burger$"] },
+    { "id": "sandwich", "name": "Sándwich", "icon": "sandwich", "words": ["sandwich"] },
+    { "id": "helado", "name": "Helado", "icon": "ice-cream-cone", "words": ["helado", "ice cream$"] },
+    { "id": "pastel", "name": "Pastel", "icon": "cake", "words": ["pastel", "postre"] },
+    { "id": "cine", "name": "Cine", "icon": "film", "words": ["cine$"] }
+  ]
+}

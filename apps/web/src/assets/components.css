@@ -260,6 +260,18 @@
   color: var(--dot, var(--color-muted));
   background: color-mix(in srgb, var(--dot, var(--color-muted)) 16%, var(--color-surface));
 }
+/* El logo de un comercio: en claro el fondo sale del color de la marca; en oscuro, del ya aclarado. */
+.merchant {
+  --dot: var(--logo-tint);
+  --logo: var(--logo-light);
+}
+:root[data-theme='dark'] .merchant {
+  --dot: var(--logo-dark);
+  --logo: var(--logo-dark);
+}
+.category-dot.merchant {
+  color: var(--logo);
+}
 
 /* ------------------------------------------------------------------ importe grande */
 .amount-row {

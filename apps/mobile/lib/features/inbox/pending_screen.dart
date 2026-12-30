@@ -17,7 +17,7 @@ import '../../core/widgets/pisto_loader.dart';
 import '../../core/widgets/screen_title.dart';
 import '../accounts/account_mini_card.dart';
 import '../categories/category.dart';
-import '../categories/category_dot.dart';
+import '../merchants/note_dot.dart';
 import '../movements/batch/batch_parser.dart';
 import '../movements/batch/category_guess.dart';
 import '../movements/movement_category_picker.dart';
@@ -665,8 +665,9 @@ class PendingRow extends StatelessWidget {
                                 : colors.actionText,
                           ),
                         )
-                      : CategoryDot(
+                      : NoteDot(
                           key: ValueKey(category!.id),
+                          note: draft.note,
                           category: movementCategoryPresentation(category!),
                         ),
                 ),

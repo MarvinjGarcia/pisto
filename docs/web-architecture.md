@@ -55,6 +55,7 @@ Funcionan con las mismas reglas que la app móvil. La lógica está en `lib`, si
 | --- | --- | --- |
 | `wallet.ts` | Qué cuenta va delante, cuáles asoman y con cuál se paga una tarjeta | `home_wallet.dart` |
 | `categoryGuess.ts`, `categorySuggestions.ts` | Categoría que parece por la nota; una prueba compara las palabras con las de la app | `category_guess.dart`, `category_suggestions.dart` |
+| `merchants.ts` | Comercio que nombra una nota (o una categoría sin icono), para dibujar su logo; las dos leen `design/merchants` y sus casos | `merchant.dart` |
 | `noteSuggestions.ts` | Notas ya usadas en una categoría | `note_suggestions.dart` |
 | `batchParser.ts` | Lo que se entiende en «Anotar varios» | `batch_parser.dart` |
 | `dateRanges.ts` | Rangos rápidos y cómo se nombran | `movement_filters.dart` |
@@ -180,7 +181,7 @@ cuenta. `components/movements`: filtros, totales, tarjeta de un día y las parte
 fila, revisión, franja y llaves de los avisos del banco. `components/statistics`, `components/accounts` y
 `components/categories`: las partes de esas pantallas.
 
-Catálogos de datos: `lib/categoryIcons.ts` (69 iconos, **los mismos** que la lista permitida por la
+Catálogos de datos: `lib/categoryIcons.ts` (77 iconos, **los mismos** que la lista permitida por la
 API y que la app móvil; una prueba lo vigila), `lib/categoryPalette.ts` (17 colores con nombre, los
 de la app móvil; también vigilado), `lib/accountStyle.ts` (icono y color por tipo de cuenta),
 `lib/pickerOptions.ts` (zonas horarias y monedas con `Intl`, solo al abrir el selector).
@@ -239,8 +240,8 @@ comandos y la cabecera pública (`ThemeControl`).
 
 Presupuesto medido con `npm run bundle:check` (parte de `npm run check`, después de `build`; mide los
 archivos de `apps/web/dist` con gzip): **carga inicial ≤ 170 KB** (HTML, JS precargado y CSS de la
-primera pantalla) y **total ≤ 300 KB**. Medido el 2026-12-29: inicial ≈ 142 KB, total ≈ 299.8 KB en
-65 archivos: no queda margen, lo próximo que se añada tendrá que recortar algo. Una pantalla de dentro baja ≈ 171–174 KB en unos 23 archivos, contando la carga inicial; la landing,
+primera pantalla) y **total ≤ 305 KB** (eran 300 hasta los logos de comercios). Medido el 2026-12-30: inicial ≈ 145 KB,
+total ≈ 302 KB en 65 archivos: queda poco margen. Los logos no cuentan: cada uno se baja aparte, si sale en pantalla. Una pantalla de dentro baja ≈ 171–174 KB en unos 23 archivos, contando la carga inicial; la landing,
 144 KB. `vite.config.ts` junta los iconos y lo que usan cuatro pantallas o más: sin eso eran 104 archivos y el
 total no cabía. También quita al compilar las claves internas de los iconos (`plainIcons`, casi 3 KB). Si se toca esa regla, medir también lo que baja cada pantalla, no solo el total. Si se supera el
 presupuesto, el script indica qué ajustar (¿una librería nueva, un icono de más?).

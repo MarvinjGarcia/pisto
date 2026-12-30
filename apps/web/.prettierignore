@@ -1,6 +1,7 @@
-# Los genera tools/ (npm run tokens / npm run brand); su forma exacta la comprueba el CI.
+# Los genera tools/ (npm run tokens / npm run brand / npm run merchants); su forma exacta la comprueba el CI.
 src/assets/tokens.generated.css
 src/assets/themes.generated.ts
 src/assets/brand.generated.ts
 src/assets/brandSeasons.generated.ts
+src/assets/merchants.generated.ts
 dist

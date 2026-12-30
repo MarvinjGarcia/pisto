@@ -25,6 +25,7 @@ Guías aparte: [arranque](mobile-startup.md), [bloqueo de la app](mobile-biometr
 | `features/movements` | La lista, el recibo y la hoja de registrar (`quick_add_sheet.dart`); «Varios» está en `batch/`. |
 | `features/statistics` | Estadísticas y sus piezas. |
 | `features/accounts`, `features/categories` | Lista, detalle, formulario y asistente de cada una. |
+| `features/merchants` | El comercio que nombra una nota y su logo (`NoteDot`); la lista se genera. |
 | `features/inbox` | Avisos del banco: «Por confirmar» y las llaves que los reciben. |
 | `features/settings`, `features/profile`, `features/backups`, `features/about` | Apariencia y Seguridad, Mi perfil, Respaldos y Acerca de Pisto. |
 | `features/games`, `features/junta_pisto` | Los juegos. |
@@ -85,8 +86,13 @@ todas las listas de movimientos. `WholeWords` encoge un título lo justo para no
 
 **Iconos de categoría.** Su identificador es el nombre de Lucide. La lista permitida vive en
 `apps/api/src/categories/icon-catalog.ts` y una prueba móvil exige que coincida con `categoryIconCatalog`. Para
-añadir uno: agregarlo en los dos sitios y, si la web debe dibujarlo, en `CategoryIcon.vue`. No hace falta
-migración.
+añadir uno: agregarlo en los dos sitios y, para la web, en `lib/categoryIcons.ts`. No hace falta migración, pero
+la API se despliega antes: la anterior rechaza el icono nuevo.
+
+**Logos de comercios.** Si la nota de un ingreso o gasto nombra un comercio conocido («Netflix»), la fila y el
+recibo llevan su logo en vez del icono de la categoría (`NoteDot`); si nombra algo corriente («pizza»), su icono.
+Una categoría sin icono propio que se llama como un comercio («Amazon») también lleva el logo (`CategoryDot`). La lista, los colores y los trazos salen de
+`design/merchants` con `npm run merchants`, para las dos apps a la vez.
 
 ## Movimiento
 

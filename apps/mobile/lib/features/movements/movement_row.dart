@@ -9,8 +9,8 @@ import '../../core/privacy.dart';
 import '../../core/theme/semantic_colors.dart';
 import '../../core/widgets/row_card.dart';
 import '../categories/category.dart';
-import '../categories/category_dot.dart';
 import '../categories/category_presentation.dart';
+import '../merchants/note_dot.dart';
 import 'movement_groups.dart';
 import 'movement_repository.dart';
 import '../../core/theme/tokens.g.dart';
@@ -229,22 +229,24 @@ class DayHeader extends StatelessWidget {
 }
 
 /// El símbolo de lo que no lleva categoría: transferencias, saldos iniciales y
-/// ajustes de saldo. `null` si lo suyo es la ficha de su categoría.
+/// ajustes de saldo. `null` si lo suyo es su comercio o su categoría.
 IconData? movementSymbol(Movement movement) => switch (movement.kind) {
   'transfer' => LucideIcons.arrowLeftRight,
   'opening_balance' => LucideIcons.flag,
   _ => isBalanceAdjustment(movement) ? LucideIcons.scale : null,
 };
 
-/// El icono de una fila: la ficha de su categoría o, si no la lleva, un cuadro
-/// neutro con su símbolo.
+/// El icono de una fila: el logo de su comercio, la ficha de su categoría o, si
+/// no la lleva, un cuadro neutro con su símbolo.
 Widget movementLeading(
   BuildContext context,
   Movement movement,
   Category? category,
 ) {
   final symbol = movementSymbol(movement);
-  return symbol == null ? CategoryDot(category: category) : _SymbolBox(symbol);
+  return symbol == null
+      ? NoteDot(note: movement.note, category: category)
+      : _SymbolBox(symbol);
 }
 
 class _SymbolBox extends StatelessWidget {

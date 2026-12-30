@@ -21,7 +21,7 @@ class CategoryIconInfo {
 /// Icono que se usa cuando una categoría no tiene o no se reconoce el suyo.
 const genericCategoryIcon = 'tag';
 
-/// Los 69 iconos permitidos. Un test compara estos identificadores con
+/// Los 77 iconos permitidos. Un test compara estos identificadores con
 /// `apps/api/src/categories/icon-catalog.ts`: si se añade uno aquí, hay que
 /// añadirlo allí (y al revés).
 const categoryIconCatalog = <CategoryIconInfo>[
@@ -30,17 +30,24 @@ const categoryIconCatalog = <CategoryIconInfo>[
   CategoryIconInfo('ellipsis', 'Otros', 'General', LucideIcons.ellipsis, 'varios diversos misceláneo'),
   CategoryIconInfo('utensils', 'Comida', 'Comida y bebida', LucideIcons.utensils, 'restaurante almuerzo cena desayuno alimentos'),
   CategoryIconInfo('coffee', 'Café', 'Comida y bebida', LucideIcons.coffee, 'cafetería té desayuno'),
-  CategoryIconInfo('pizza', 'Comida rápida', 'Comida y bebida', LucideIcons.pizza, 'pizza hamburguesa delivery'),
+  CategoryIconInfo('hamburger', 'Comida rápida', 'Comida y bebida', LucideIcons.hamburger, 'hamburguesa delivery'),
+  CategoryIconInfo('pizza', 'Pizza', 'Comida y bebida', LucideIcons.pizza, 'pizzería comida rápida delivery'),
+  CategoryIconInfo('drumstick', 'Pollo', 'Comida y bebida', LucideIcons.drumstick, 'pollo frito alitas comida rápida'),
+  CategoryIconInfo('sandwich', 'Sándwich', 'Comida y bebida', LucideIcons.sandwich, 'torta pan comida rápida'),
   CategoryIconInfo('beer', 'Bar y bebidas', 'Comida y bebida', LucideIcons.beer, 'cerveza licor trago salida'),
   CategoryIconInfo('apple', 'Mercado', 'Comida y bebida', LucideIcons.apple, 'supermercado pulpería despensa frutas verduras'),
   CategoryIconInfo('cake', 'Postres', 'Comida y bebida', LucideIcons.cake, 'pastel panadería cumpleaños dulces'),
+  CategoryIconInfo('donut', 'Donas', 'Comida y bebida', LucideIcons.donut, 'rosquillas dulces postre'),
+  CategoryIconInfo('ice-cream-cone', 'Helados', 'Comida y bebida', LucideIcons.iceCreamCone, 'cono nieve sorbete postre'),
   CategoryIconInfo('shopping-cart', 'Compras', 'Compras', LucideIcons.shoppingCart, 'carrito tienda'),
   CategoryIconInfo('shopping-bag', 'Tiendas', 'Compras', LucideIcons.shoppingBag, 'bolsa centro comercial'),
   CategoryIconInfo('shirt', 'Ropa', 'Compras', LucideIcons.shirt, 'vestimenta calzado zapatos'),
   CategoryIconInfo('smartphone', 'Celular', 'Compras', LucideIcons.smartphone, 'teléfono móvil plan recarga'),
   CategoryIconInfo('laptop', 'Laptop', 'Compras', LucideIcons.laptop, 'computadora tecnología electrónica equipo'),
   CategoryIconInfo('tv', 'Televisión', 'Compras', LucideIcons.tv, 'cable streaming suscripción'),
+  CategoryIconInfo('bot', 'Inteligencia artificial', 'Compras', LucideIcons.bot, 'ia chatgpt claude asistente'),
   CategoryIconInfo('gem', 'Joyas', 'Compras', LucideIcons.gem, 'accesorios lujo'),
+  CategoryIconInfo('package', 'Paquetes', 'Compras', LucideIcons.package, 'envío paquetería courier encomienda'),
   CategoryIconInfo('car', 'Transporte', 'Transporte', LucideIcons.car, 'vehículo auto carro'),
   CategoryIconInfo('fuel', 'Combustible', 'Transporte', LucideIcons.fuel, 'gasolina diesel gasolinera'),
   CategoryIconInfo('bus', 'Bus', 'Transporte', LucideIcons.bus, 'autobús pasaje colectivo'),
@@ -62,7 +69,8 @@ const categoryIconCatalog = <CategoryIconInfo>[
   CategoryIconInfo('flame', 'Gas', 'Hogar y servicios', LucideIcons.flame, 'cocina cilindro propano'),
   CategoryIconInfo('heart', 'Salud', 'Salud y bienestar', LucideIcons.heart, 'bienestar cuidado'),
   CategoryIconInfo('pill', 'Farmacia', 'Salud y bienestar', LucideIcons.pill, 'medicina medicamentos'),
-  CategoryIconInfo('stethoscope', 'Médico', 'Salud y bienestar', LucideIcons.stethoscope, 'doctor consulta clínica hospital dentista'),
+  CategoryIconInfo('stethoscope', 'Médico', 'Salud y bienestar', LucideIcons.stethoscope, 'doctor consulta clínica hospital'),
+  CategoryIconInfo('toothbrush', 'Dental', 'Salud y bienestar', LucideIcons.toothbrush, 'dentista dientes ortodoncia brackets'),
   CategoryIconInfo('dumbbell', 'Ejercicio', 'Salud y bienestar', LucideIcons.dumbbell, 'gimnasio deporte'),
   CategoryIconInfo('sparkles', 'Belleza', 'Salud y bienestar', LucideIcons.sparkles, 'cosméticos spa cuidado personal'),
   CategoryIconInfo('scissors', 'Peluquería', 'Salud y bienestar', LucideIcons.scissors, 'barbería corte'),

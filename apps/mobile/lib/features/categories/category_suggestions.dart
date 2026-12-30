@@ -38,7 +38,7 @@ const _slate = '#5b6e86', _grey = '#6b6b6b';
 
 final _rules = <_Rule>[
   // Ingresos (solo aplican a categorías de ingreso).
-  _Rule(['salario', 'sueldo', 'nomina', 'quincena', 'pago mensual', 'paga\$', 'trabajo', 'planilla'], 'briefcase-business', _green, 'income'),
+  _Rule(['salario', 'sueldo', 'nomina', 'quincena', 'pago mensual', 'paga\$', 'trabajo', 'planilla', 'prestaciones'], 'briefcase-business', _green, 'income'),
   _Rule(['freelance', 'honorario', 'consultor', 'proyecto', 'comision', 'servicios prestados'], 'handshake', _teal, 'income'),
   _Rule(['interes', 'rendimiento', 'dividendo', 'ganancia', 'invers'], 'trending-up', _green, 'income'),
   _Rule(['venta', 'vendi'], 'shopping-bag', _indigo, 'income'),
@@ -48,10 +48,15 @@ final _rules = <_Rule>[
   _Rule(['prestamo'], 'landmark', _slate, 'income'),
   _Rule(['otro', 'varios', 'diverso', 'extra'], 'banknote', _green, 'income'),
   // Comida y bebida.
-  _Rule(['pizza', 'hamburgues', 'comida rapida', 'fast food', 'pollo frito', 'delivery', 'burger', 'mcdonald', 'wendy', 'kfc\$', 'popeyes', 'little caesars', 'domino', 'subway', 'taco bell', 'campero'], 'pizza', _orange),
+  _Rule(['pizza', 'little caesars', 'domino'], 'pizza', _orange),
+  _Rule(['pollo frito', 'kfc\$', 'popeyes', 'campero'], 'drumstick', _orange),
+  _Rule(['sandwich', 'subway'], 'sandwich', _orange),
+  _Rule(['hamburgues', 'comida rapida', 'fast food', 'delivery', 'burger', 'mcdonald', 'wendy', 'taco bell'], 'hamburger', _orange),
   _Rule(['cafe', 'cafeteria', 'espresso americano', 'starbucks', 'dunkin'], 'coffee', _brown),
   _Rule(['cerveza', 'licor', 'trago', 'bar\$', 'bares', 'discoteca', 'bebida', 'antro'], 'beer', _brown),
-  _Rule(['postre', 'pastel', 'panaderia', 'reposteria', 'dulce', 'helado'], 'cake', _magenta),
+  _Rule(['postre', 'pastel', 'panaderia', 'reposteria', 'dulce'], 'cake', _magenta),
+  _Rule(['helado'], 'ice-cream-cone', _magenta),
+  _Rule(['donas\$', 'donut'], 'donut', _magenta),
   _Rule(['super', 'mercado', 'pulperia', 'despensa', 'abarrote', 'verdura', 'fruta', 'carniceria', 'walmart', 'pricesmart'], 'apple', _lime),
   _Rule(['restaurante', 'comida', 'almuerzo', 'cena\$', 'desayuno', 'aliment', 'comer'], 'utensils', _orange),
   // Transporte.
@@ -70,6 +75,7 @@ final _rules = <_Rule>[
   _Rule(['luz\$', 'electric', 'energia', 'enee\$'], 'zap', _ochre),
   _Rule(['internet', 'wifi', 'telecom'], 'wifi', _indigo),
   _Rule(['telefono', 'celular', 'movil', 'recarga', 'plan de datos', 'tigo\$', 'claro\$'], 'smartphone', _indigo),
+  _Rule(['dental', 'dentista', 'odontolog', 'ortodon', 'brackets'], 'toothbrush', _rose),
   _Rule(['limpieza', 'aseo', 'lavander', 'detergente'], 'spray-can', _teal),
   _Rule(['gas\$', 'cocina', 'propano'], 'flame', _orange),
   _Rule(['repara', 'manteni', 'plomer', 'electricista'], 'wrench', _ochre),
@@ -80,7 +86,7 @@ final _rules = <_Rule>[
   _Rule(['gimnasio', 'gym\$', 'ejercicio', 'deporte', 'fitness'], 'dumbbell', _green),
   _Rule(['peluquer', 'barber', 'corte de pelo'], 'scissors', _magenta),
   _Rule(['belleza', 'cosmetic', 'spa\$', 'maquillaje', 'estetica', 'cuidado personal'], 'sparkles', _magenta),
-  _Rule(['medic', 'doctor', 'clinica', 'hospital', 'dentista', 'consulta', 'laboratorio'], 'stethoscope', _rose),
+  _Rule(['medic', 'doctor', 'clinica', 'hospital', 'consulta', 'laboratorio'], 'stethoscope', _rose),
   _Rule(['salud', 'bienestar'], 'heart', _rose),
   // Familia y educación.
   _Rule(['bebe', 'panal', 'guarderia', 'infantil', 'hijo'], 'baby', _rose),
@@ -103,6 +109,8 @@ final _rules = <_Rule>[
   _Rule(['ropa', 'vestimenta', 'calzado', 'zapato', 'vestido'], 'shirt', _indigo),
   _Rule(['electron', 'tecnolog', 'computador', 'laptop', 'tablet'], 'laptop', _indigo),
   _Rule(['joya', 'accesorio', 'reloj'], 'gem', _indigo),
+  _Rule(['ia\$', 'inteligencia artificial', 'chatgpt', 'openai', 'claude\$'], 'bot', _indigo),
+  _Rule(['envio', 'paquete', 'paqueteria', 'courier', 'encomienda'], 'package', _ochre),
   _Rule(['compra', 'tienda', 'centro comercial', 'shopping', 'mall\$'], 'shopping-cart', _indigo),
   // Dinero.
   _Rule(['impuesto', 'tribut', 'isr\$', 'isv\$'], 'percent', _slate),
@@ -111,6 +119,7 @@ final _rules = <_Rule>[
   _Rule(['iglesia'], 'church', _teal),
   _Rule(['ahorro', 'alcancia'], 'piggy-bank', _green),
   _Rule(['inversion', 'invers'], 'trending-up', _green),
+  _Rule(['efectivo', 'cajero'], 'banknote', _green),
   _Rule(['tarjeta'], 'credit-card', _slate),
   _Rule(['banco', 'comision', 'prestamo', 'deuda', 'credito', 'cargo bancario'], 'landmark', _slate),
   _Rule(['factura', 'recibo', 'servicios'], 'receipt', _slate),

@@ -13,6 +13,8 @@
   genera los trazos del móvil y la web (y, para la web, los accesorios de temporada), copia los iconos de Android y los favicons de la web y deriva las
   marcas de la pantalla de arranque. `npm run brand:check` (parte de `npm run check`) vigila que la app
   coincida con el kit.
+- `merchants/`: los comercios que se reconocen por la nota de un movimiento, con su logo. `npm run merchants`
+  los lleva a las dos apps ([README](merchants/README.md)).
 - Reglas de uso del logo y límites (el vector es una aproximación trazada; sin comprobación jurídica
   de marca): `brand/v2/README.md` y [ADR 0004](../docs/decisions/0004-name-pisto.md).
 

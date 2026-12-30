@@ -106,9 +106,9 @@ Color over(Color tint, Color surface) => Color.alphaBlend(tint, surface);
 
 void main() {
   group('icon catalog', () {
-    test('has 69 unique identifiers, each with label, group and glyph', () {
-      expect(categoryIconCatalog, hasLength(69));
-      expect(categoryIconIndex, hasLength(69));
+    test('has 77 unique identifiers, each with label, group and glyph', () {
+      expect(categoryIconCatalog, hasLength(77));
+      expect(categoryIconIndex, hasLength(77));
       for (final entry in categoryIconCatalog) {
         expect(entry.id, matches(RegExp(r'^[a-z][a-z0-9]*(-[a-z0-9]+)*$')));
         expect(entry.label.trim(), isNotEmpty);
@@ -141,9 +141,11 @@ void main() {
       expect(first('gasolina'), 'fuel');
       expect(first('FARMACIA'), 'pill');
       expect(first('cafe'), 'coffee');
-      expect(first('comida rapida'), 'pizza');
+      expect(first('comida rapida'), 'hamburger');
+      expect(first('pizza'), 'pizza');
+      expect(first('helado'), 'ice-cream-cone');
       expect(searchCategoryIcons('zzzz'), isEmpty);
-      expect(searchCategoryIcons('  '), hasLength(69));
+      expect(searchCategoryIcons('  '), hasLength(77));
     });
   });
 
@@ -153,7 +155,19 @@ void main() {
         'Alimentación': 'utensils',
         'Alimentos': 'utensils',
         'Comida': 'utensils',
-        'Comida rápida': 'pizza',
+        'Comida rápida': 'hamburger',
+        'Pizza': 'pizza',
+        'Pollo frito': 'drumstick',
+        'Envios de paquetes': 'package',
+        'Dental': 'toothbrush',
+        'Limpieza dental': 'toothbrush',
+        'IA': 'bot',
+        'Efectivo': 'banknote',
+        'Sándwiches': 'sandwich',
+        'Postres y helados': 'cake',
+        'Helados': 'ice-cream-cone',
+        'Donas': 'donut',
+        'Donaciones': 'hand-heart',
         'Supermercado': 'apple',
         'Café con amigos': 'coffee',
         'Gasolina': 'fuel',

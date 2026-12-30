@@ -12,7 +12,7 @@ describe('category icon catalog', () => {
     )
     const allowed = [...source.matchAll(/^\s+'([a-z0-9-]+)',$/gm)].map((match) => match[1]).sort()
     expect(categoryIconCatalog.map((icon) => icon.id).sort()).toEqual(allowed)
-    expect(allowed).toHaveLength(69)
+    expect(allowed).toHaveLength(77)
   })
   it('falls back to the generic icon for anything unknown', () => {
     expect(categoryIcon('does-not-exist').id).toBe('tag')

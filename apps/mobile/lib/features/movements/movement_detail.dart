@@ -14,6 +14,8 @@ import '../../core/widgets/pisto_loader.dart';
 import '../accounts/account_style.dart';
 import '../categories/category.dart';
 import '../categories/category_dot.dart';
+import '../merchants/merchant.dart';
+import '../merchants/note_dot.dart';
 import '../workspaces/finance_repository.dart';
 import 'movement_groups.dart' show isBalanceAdjustment;
 import 'movement_repository.dart';
@@ -216,7 +218,7 @@ Future<void> showMovementRevisions(
 );
 
 /// El detalle de un movimiento, como un recibo: arriba, sobre un tinte del color
-/// de su categoría, el icono, el importe grande y qué fue; una línea punteada; y
+/// de su comercio o su categoría, el icono, el importe grande y qué fue; una línea punteada; y
 /// debajo los datos, con la cuenta en su color de tarjeta. Al abrirse, el icono
 /// aparece con un pequeño rebote y el importe cuenta hasta su valor.
 class _Receipt extends StatelessWidget {
@@ -365,8 +367,13 @@ class _Receipt extends StatelessWidget {
     final money = movementMoney(movement);
     final symbol = movementSymbol(movement);
     final repeat = onRepeat;
-    final tone = movement.cancelled || category == null
+    final logo = symbol == null
+        ? (merchantOf(movement.note) ?? merchantOfCategory(category))?.logo
+        : null;
+    final tone = movement.cancelled || (category == null && logo == null)
         ? scheme.outline
+        : logo != null
+        ? logo.base(theme.brightness)
         : categoryColor(category!.color);
     final tint = Color.alphaBlend(
       tone.withValues(alpha: theme.brightness == Brightness.dark ? .16 : .10),
@@ -397,7 +404,11 @@ class _Receipt extends StatelessWidget {
                       flying: flying,
                       landingKey: iconKey,
                       child: symbol == null
-                          ? CategoryDot(category: category, size: 56)
+                          ? NoteDot(
+                              note: movement.note,
+                              category: category,
+                              size: 56,
+                            )
                           : Container(
                               width: 56,
                               height: 56,

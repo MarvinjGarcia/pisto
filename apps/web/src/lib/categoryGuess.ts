@@ -4,7 +4,8 @@
 // 1. La misma nota en movimientos anteriores de ese tipo (la categoría más usada).
 // 2. Su primera palabra en movimientos anteriores («uber centro» → lo que fue «uber aeropuerto»).
 // 3. Una categoría cuyo nombre aparece en la nota («gasolina» → Gasolina).
-// 4. El tema de la nota: la categoría que lleva el mismo icono o, si no, uno del mismo grupo.
+// 4. El tema de la nota: la categoría que lleva el mismo icono o, si no, uno parecido («KFC» → la que
+//    lleva la hamburguesa) o del mismo grupo.
 //
 // Sin pistas, `null`: la persona elige.
 import type { Category } from './categories'
@@ -14,6 +15,12 @@ import { foldText } from './search'
 import type { Movement } from './transactions'
 
 type Counts = Map<string, number>
+
+/** Iconos que dicen casi lo mismo: quien solo tiene «Comida rápida» lleva ahí la pizza y el pollo. */
+const alike = [
+  ['hamburger', 'pizza', 'drumstick', 'sandwich'],
+  ['cake', 'donut', 'ice-cream-cone'],
+]
 
 const normal = (note: string) =>
   foldText(note)
@@ -78,10 +85,16 @@ export class CategoryGuess {
     if (!theme || theme === genericCategoryIcon) return null
     const same = ofKind.find((c) => iconOf(c) === theme)
     if (same) return same.id
+    const mostUsed = (test: (icon: string) => boolean) =>
+      ofKind
+        .filter((c) => iconOf(c) !== genericCategoryIcon && test(iconOf(c)))
+        .sort((a, b) => (this.uses.get(b.id) ?? 0) - (this.uses.get(a.id) ?? 0))[0]?.id
+    const kin = alike.find((icons) => icons.includes(theme)) ?? []
     const group = categoryIcon(theme).group
-    const near = ofKind
-      .filter((c) => iconOf(c) !== genericCategoryIcon && categoryIcon(iconOf(c)).group === group)
-      .sort((a, b) => (this.uses.get(b.id) ?? 0) - (this.uses.get(a.id) ?? 0))
-    return near[0]?.id ?? null
+    return (
+      mostUsed((icon) => kin.includes(icon)) ??
+      mostUsed((icon) => categoryIcon(icon).group === group) ??
+      null
+    )
   }
 }

@@ -7,7 +7,7 @@ import { providerName, sourceOf, type PendingMovement } from '../../lib/inbox'
 import { formatAmount, typedMinor } from '../../lib/money'
 import { missingOf, similarTo, type PendingDraft } from '../../lib/pendingDraft'
 import AccountMark from '../AccountMark.vue'
-import CategoryDot from '../CategoryDot.vue'
+import NoteDot from '../NoteDot.vue'
 
 // Un aviso en la lista: qué pasó, de dónde vino y lo que falta para confirmarlo.
 const props = defineProps<{
@@ -72,13 +72,7 @@ const symbol = computed(() =>
       >
         <component :is="symbol" :size="19" />
       </span>
-      <CategoryDot
-        v-else
-        :key="category?.id"
-        :icon="category?.icon"
-        :color="category?.color"
-        :name="category?.name"
-      />
+      <NoteDot v-else :key="category?.id" :note="draft.note" :category="category" />
     </Transition>
     <span class="movement-text">
       <span class="movement-title">{{ draft.note.trim() || providerName(item) }}</span>

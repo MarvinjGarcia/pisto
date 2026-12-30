@@ -2,7 +2,6 @@ import '../../../core/text.dart';
 import '../../categories/category.dart';
 import '../../categories/category_icons.dart';
 import '../../categories/category_suggestions.dart';
-import '../movement_category_picker.dart';
 import '../movement_repository.dart';
 
 /// Adivina la categoría de una nota («Uber» → Transporte) con lo que ya se
@@ -13,7 +12,8 @@ import '../movement_repository.dart';
 ///    → lo que fue «uber aeropuerto»).
 /// 3. Una categoría cuyo nombre aparece en la nota («gasolina» → Gasolina).
 /// 4. El tema de la nota según el catálogo de iconos («almuerzo» → la
-///    categoría con el icono de cubiertos).
+///    categoría con el icono de cubiertos; «KFC» → la que lleva la
+///    hamburguesa, si ninguna lleva el pollo).
 ///
 /// Sin pistas, `null`: la persona elige.
 class CategoryGuess {
@@ -38,6 +38,13 @@ class CategoryGuess {
 
   /// Cuántas veces se usó cada categoría.
   final _uses = <String, int>{};
+
+  /// Iconos que dicen casi lo mismo: quien solo tiene «Comida rápida» lleva
+  /// ahí la pizza y el pollo.
+  static const _alike = [
+    {'hamburger', 'pizza', 'drumstick', 'sandwich'},
+    {'cake', 'donut', 'ice-cream-cone'},
+  ];
 
   static String _key(String kind, String text) => '$kind|$text';
 
@@ -98,23 +105,28 @@ class CategoryGuess {
     }).toList()..sort((a, b) => b.name.length - a.name.length);
     if (named.isNotEmpty) return named.first.id;
     // El tema según el catálogo: la nota y la categoría llevarían el mismo
-    // icono («almuerzo» → cubiertos) o, si no, uno del mismo grupo («uber»
-    // → taxi → la de Transporte; entre varias, la más usada).
+    // icono («almuerzo» → cubiertos) o, si no, uno parecido («KFC» → la de la
+    // hamburguesa) o del mismo grupo («uber» → taxi → la de Transporte); entre
+    // varias, la más usada.
     final theme = suggestCategory(note, kind: kind)?.icon;
     if (theme == null || theme == genericCategoryIcon) return null;
-    String? icon(Category c) => movementCategoryPresentation(c).icon;
+    String? icon(Category c) => needsPresentation(c)
+        ? suggestCategory(c.name, kind: c.kind)?.icon ?? c.icon
+        : c.icon;
     for (final c in ofKind) {
       if (icon(c) == theme) return c.id;
     }
+    String? mostUsed(bool Function(String? icon) test) {
+      final found = [
+        for (final c in ofKind)
+          if (icon(c) != genericCategoryIcon && test(icon(c))) c,
+      ]..sort((a, b) => (_uses[b.id] ?? 0) - (_uses[a.id] ?? 0));
+      return found.firstOrNull?.id;
+    }
+
+    final kin = _alike.where((icons) => icons.contains(theme)).firstOrNull;
     final group = categoryIconFor(theme).group;
-    final sameGroup = [
-      for (final c in ofKind)
-        if (icon(c) != genericCategoryIcon &&
-            categoryIconFor(icon(c)).group == group)
-          c,
-    ];
-    if (sameGroup.isEmpty) return null;
-    sameGroup.sort((a, b) => (_uses[b.id] ?? 0) - (_uses[a.id] ?? 0));
-    return sameGroup.first.id;
+    return mostUsed((icon) => kin?.contains(icon) ?? false) ??
+        mostUsed((icon) => categoryIconFor(icon).group == group);
   }
 }
