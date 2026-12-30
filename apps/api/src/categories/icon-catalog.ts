@@ -14,10 +14,15 @@ export const categoryIcons = [
   // Comida y bebida
   'utensils',
   'coffee',
+  'hamburger',
   'pizza',
+  'drumstick',
+  'sandwich',
   'beer',
   'apple',
   'cake',
+  'donut',
+  'ice-cream-cone',
   // Compras
   'shopping-cart',
   'shopping-bag',
@@ -25,7 +30,9 @@ export const categoryIcons = [
   'smartphone',
   'laptop',
   'tv',
+  'bot',
   'gem',
+  'package',
   // Transporte
   'car',
   'fuel',
@@ -51,6 +58,7 @@ export const categoryIcons = [
   'heart',
   'pill',
   'stethoscope',
+  'toothbrush',
   'dumbbell',
   'sparkles',
   'scissors',

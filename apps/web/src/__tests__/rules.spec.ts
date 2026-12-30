@@ -159,6 +159,16 @@ describe('la categoría que parece por la nota', () => {
     expect(guess.guess('sueldo', 'expense')).toBeNull()
     expect(guess.guess('cosas raras', 'expense')).toBeNull()
   })
+  it('takes one kind of fast food for another before anything else to eat', () => {
+    const fast = category('fast', 'Antojos', 'expense', 'pizza')
+    const sweets = category('sweets', 'Gustos', 'expense', 'cake')
+    // Aunque «Comida» se use más: el pollo y la hamburguesa van con la pizza; el helado, con el pastel.
+    const guess = new CategoryGuess([...all, fast, sweets], [past('Sopa', 'food')])
+    const of = (...notes: string[]) => [...new Set(notes.map((n) => guess.guess(n, 'expense')))]
+    expect(of('KFC', 'Burger King', "Wendy's", 'Subway', 'Pizza')).toEqual(['fast'])
+    expect(of('Helado', 'Donas')).toEqual(['sweets'])
+    expect(guess.guess('almuerzo', 'expense')).toBe('food')
+  })
   it('learns from what was just saved, and ignores cancelled and archived', () => {
     const guess = new CategoryGuess(
       [...all, { ...category('old', 'Vieja', 'expense', 'star'), archived_at: '2026-01-01' }],

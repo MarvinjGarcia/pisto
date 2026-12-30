@@ -28,7 +28,7 @@ import { lastAccount, saveLastAccount } from '../../lib/wallet'
 import { useConfirm } from '../../stores/confirm'
 import { useToastStore } from '../../stores/toasts'
 import { useUiStore } from '../../stores/ui'
-import CategoryDot from '../CategoryDot.vue'
+import NoteDot from '../NoteDot.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
 import AccountCards from './AccountCards.vue'
 import CategoryTiles from './CategoryTiles.vue'
@@ -436,11 +436,7 @@ const kinds = [
                     :aria-expanded="editingId === item.id"
                     @click="toggleEdit(item)"
                   >
-                    <CategoryDot
-                      :icon="categoryById.get(item.categoryId)?.icon"
-                      :color="categoryById.get(item.categoryId)?.color"
-                      :name="categoryById.get(item.categoryId)?.name"
-                    />
+                    <NoteDot :note="item.note" :category="categoryById.get(item.categoryId)" />
                     <span class="movement-text">
                       <span class="movement-title">{{
                         item.note || categoryById.get(item.categoryId)?.name || 'Sin nota'

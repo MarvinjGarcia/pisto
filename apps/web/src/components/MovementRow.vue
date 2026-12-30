@@ -13,7 +13,7 @@ import {
 } from '../lib/movementView'
 import type { Movement } from '../lib/transactions'
 import AccountMark from './AccountMark.vue'
-import CategoryDot from './CategoryDot.vue'
+import NoteDot from './NoteDot.vue'
 
 // Una fila: qué fue y su categoría a la izquierda; cuánto y de qué cuenta, a la derecha.
 const props = defineProps<{
@@ -54,7 +54,7 @@ const account = computed(() => (props.withoutAccount ? undefined : movementAccou
     <span v-if="symbol" class="category-dot plain-dot" aria-hidden="true">
       <component :is="symbol" :size="20" />
     </span>
-    <CategoryDot v-else :icon="category?.icon" :color="category?.color" :name="category?.name" />
+    <NoteDot v-else :note="movement.note" :category="category" />
     <span class="movement-text">
       <span class="movement-title">{{ movementTitle(movement) }}</span>
       <span v-if="subtitle" class="movement-sub">{{ subtitle }}</span>

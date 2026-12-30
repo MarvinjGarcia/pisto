@@ -5,6 +5,7 @@ import '../../core/widgets/apply_bar.dart';
 import '../../core/widgets/error_panel.dart';
 import '../../core/widgets/row_card.dart';
 import '../../core/widgets/tinted_dot.dart';
+import '../merchants/merchant.dart';
 import '../workspaces/finance_repository.dart';
 import 'category.dart';
 import 'category_icons.dart';
@@ -87,7 +88,9 @@ class _CategoryOrganizerScreenState extends State<CategoryOrganizerScreen> {
       setState(() {
         _rows = [
           for (final category in all)
-            if (!category.archived && needsPresentation(category))
+            if (!category.archived &&
+                needsPresentation(category) &&
+                merchantOfCategory(category) == null)
               _Row(
                 category,
                 suggestCategory(category.name, kind: category.kind),

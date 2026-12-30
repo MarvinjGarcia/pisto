@@ -15,7 +15,7 @@ import '../../../core/usage_store.dart';
 import '../../../core/widgets/pisto_loader.dart';
 import '../../accounts/account_mini_card.dart';
 import '../../categories/category.dart';
-import '../../categories/category_dot.dart';
+import '../../merchants/note_dot.dart';
 import '../../workspaces/finance_repository.dart';
 import '../movement_category_picker.dart';
 import '../movement_flow.dart';
@@ -1102,8 +1102,9 @@ class _ItemRow extends StatelessWidget {
                             color: colors.actionText,
                           ),
                         )
-                      : CategoryDot(
+                      : NoteDot(
                           key: ValueKey(category!.id),
+                          note: item.note,
                           category: movementCategoryPresentation(category!),
                         ),
                 ),

@@ -536,7 +536,7 @@ describe('Categorías', () => {
 
   it('organizes the ones without an icon: proposes, applies, and retries the failures', async () => {
     const plain = [
-      make('v', 'Netflix', { icon: 'tag', color: null }),
+      make('v', 'Streaming', { icon: 'tag', color: null }),
       make('z', 'Zeta', { icon: null, color: null }),
     ]
     mocks.listCategories.mockResolvedValue([food, ...plain])

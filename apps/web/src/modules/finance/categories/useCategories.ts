@@ -9,6 +9,7 @@ import {
   type Category,
 } from '../../../lib/categories'
 import { categoryMonth, needsIcon, type CategoryMonth } from '../../../lib/categoryRules'
+import { merchantOfCategory } from '../../../lib/merchants'
 import { apiDate } from '../../../lib/format'
 import { addReviewed, reviewed } from '../../../lib/reviewed'
 import { getStatistics } from '../../../lib/statistics'
@@ -77,7 +78,9 @@ export function useCategories(workspace: ComputedRef<Workspace | null>) {
   /** Las que se dejaron sin icono a propósito: no se vuelve a proponer uno. */
   const plain = ref(reviewed('plainCategories', workspace.value?.id ?? ''))
   const pending = computed(() =>
-    categories.value.filter((c) => !c.archived_at && needsIcon(c) && !plain.value.has(c.id)),
+    categories.value.filter(
+      (c) => !c.archived_at && needsIcon(c) && !merchantOfCategory(c) && !plain.value.has(c.id),
+    ),
   )
   function keepPlain(ids: string[]) {
     if (workspace.value) plain.value = addReviewed('plainCategories', workspace.value.id, ids)

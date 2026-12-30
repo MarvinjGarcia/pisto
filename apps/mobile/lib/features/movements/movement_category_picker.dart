@@ -9,6 +9,7 @@ import '../categories/category.dart';
 import '../categories/category_dot.dart';
 import '../categories/category_icons.dart';
 import '../categories/category_suggestions.dart';
+import '../merchants/merchant.dart';
 import '../../core/theme/tokens.g.dart';
 import '../../core/motion/sheets.dart';
 import '../../core/widgets/pressable.dart';
@@ -16,7 +17,9 @@ import '../../core/widgets/pressable.dart';
 /// Visual sections reuse the existing icon catalog; they do not change the
 /// user's categories or create a new hierarchy in the database.
 Category movementCategoryPresentation(Category category) {
-  if (!needsPresentation(category)) return category;
+  if (!needsPresentation(category) || merchantOfCategory(category) != null) {
+    return category; // Su logo lo pone CategoryDot.
+  }
   final suggestion = suggestCategory(category.name, kind: category.kind);
   if (suggestion == null) return category;
   return Category(
